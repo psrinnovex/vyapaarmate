@@ -18,7 +18,7 @@ import { newId, newToken, pepper, sha256 } from "./tokens";
  * - Admins: work email and password, then an authenticator code (or a recovery code).
  */
 
-const ACCOUNT_COLUMNS = "id, phone, email, name, role, shop_id, totp_secret, password_hash, disabled_at";
+const ACCOUNT_COLUMNS = "id, phone, email, name, role, shop_id, job, totp_secret, password_hash, disabled_at";
 
 const phone = z
   .string()

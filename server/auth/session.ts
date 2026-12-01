@@ -20,6 +20,7 @@ export interface Account {
   name: string;
   role: "customer" | "owner" | "staff" | "admin";
   shop_id: string | null;
+  job?: string | null;
   totp_secret: string | null;
   password_hash: string | null;
   disabled_at: Date | null;
@@ -83,7 +84,7 @@ export async function readSession(request: Request): Promise<Session | null> {
   if (!found?.token || found.token.length > 200) return null;
   const tokenHash = sha256(found.token);
   const [row] = await query<Account & { device: string; kind: "web" | "app"; two_step_ok: boolean; last_seen: Date }>(
-    `SELECT a.id, a.phone, a.email, a.name, a.role, a.shop_id, a.totp_secret, a.password_hash, a.disabled_at,
+    `SELECT a.id, a.phone, a.email, a.name, a.role, a.shop_id, a.job, a.totp_secret, a.password_hash, a.disabled_at,
             s.device, s.kind, s.two_step_ok, s.last_seen
        FROM vm.session s JOIN vm.account a ON a.id = s.account_id
       WHERE s.token_hash = $1 AND s.expires_at > now()`,
@@ -131,5 +132,5 @@ export async function requireSession(request: Request) {
 }
 
 export function publicAccount(account: Account) {
-  return { id: account.id, name: account.name, phone: account.phone, email: account.email, role: account.role, shopId: account.shop_id };
+  return { id: account.id, name: account.name, phone: account.phone, email: account.email, role: account.role, shopId: account.shop_id, job: account.job ?? null };
 }

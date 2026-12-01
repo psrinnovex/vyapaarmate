@@ -1,7 +1,9 @@
 "use client";
 
 import "@/screens/join/parts/forms.css";
-import { useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { api } from "@/features/sync/account";
+import { syncMode } from "@/features/sync/runtime";
 import { Act, Icon, Inp, Sheet, toast, useShortcuts } from "@/ui/vm";
 import { QR_SHOP } from "@/ui/vm/qr-data";
 import { cleanMobile } from "@/screens/join/parts/checks";
@@ -35,9 +37,41 @@ function usePeople(): [Person[], (p: Person[]) => void] {
   return [list, (p) => settingsStore.set((cur) => ({ actions: { ...(cur.actions ?? {}), staff: p } }))];
 }
 
+type TeamPerson = { id: string; name: string; phone: string | null; role: string; lastActive: number | null; you: boolean };
+
+const shown = (t: TeamPerson): Person => ({
+  id: t.id,
+  name: t.you ? `${t.name} (you)` : t.name,
+  contact: t.phone ? `+91 ${t.phone.slice(0, 5)} ${t.phone.slice(5)}` : "",
+  role: t.role,
+  uses: t.role === "Owner" ? "Phone app, console" : (USES[t.role] ?? "Phone app"),
+  last: t.lastActive ? new Date(t.lastActive).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "Invited, not joined yet"
+});
+
+/** Real data: the team from the server; changes are saved there (no undo). */
+function useTeam() {
+  const [people, setPeople] = useState<Person[] | null>(null);
+  useEffect(() => {
+    if (syncMode() !== "remote") return;
+    api<{ people: TeamPerson[] }>("/api/v2/team")
+      .then((data) => setPeople(data.people.map(shown)))
+      .catch((error: Error) => toast(error.message, { tone: "bad" }));
+  }, []);
+  const call = async (path: string, method: "POST" | "PATCH" | "DELETE", payload?: unknown) => {
+    const response = await fetch(path, { method, headers: { "Content-Type": "application/json" }, body: payload ? JSON.stringify(payload) : undefined, credentials: "include" });
+    const data = (await response.json().catch(() => ({}))) as { people?: TeamPerson[]; error?: string };
+    if (!response.ok) throw new Error(data.error ?? "That didn't save. Try again.");
+    if (data.people) setPeople(data.people.map(shown));
+  };
+  return { people, call };
+}
+
 /** B46: the people table. Invite adds a row; Edit changes the role or removes someone, with Undo. */
 export function StaffPeople() {
-  const [people, setPeople] = usePeople();
+  const [localPeople, setPeople] = usePeople();
+  const remote = syncMode() === "remote";
+  const team = useTeam();
+  const people = remote ? (team.people ?? []) : localPeople;
   const [editing, setEditing] = useState<Person | "new" | null>(null);
   const [hi, setHi] = useState(-1);
   const rows = useRef<(HTMLTableRowElement | null)[]>([]);
@@ -52,6 +86,18 @@ export function StaffPeople() {
     const v = { name: String(form.values.get("name")).trim(), phone: cleanMobile(String(form.values.get("phone") ?? "")), role: String(form.values.get("role")) };
     const before = people;
     const contact = v.phone ? `+91 ${v.phone.slice(0, 5)} ${v.phone.slice(5)}` : "PIN on counter screen";
+    if (remote) {
+      if (editing === "new" && !v.phone) return toast("Add their mobile number: they sign in with it.", { tone: "bad" });
+      const target = editing;
+      const done =
+        target === "new"
+          ? team.call("/api/v2/team", "POST", { name: v.name, phone: v.phone, job: v.role }).then(() => toast(`${v.name} added. They get a WhatsApp invite to sign in.`, { tone: "ok" }))
+          : target && target.role !== "Owner"
+            ? team.call(`/api/v2/team/${target.id}`, "PATCH", { name: v.name, job: v.role }).then(() => toast("Saved", { tone: "ok" }))
+            : Promise.resolve(toast("The owner's details change in Shop profile.", { tone: "info" }));
+      void done.then(() => setEditing(null)).catch((error: Error) => toast(error.message, { tone: "bad", ms: 5000 }));
+      return;
+    }
     if (editing === "new") {
       setPeople([...people, { id: `p${Date.now()}`, name: v.name, contact, role: v.role, uses: USES[v.role] ?? "Phone app", last: "Invited, not joined yet" }]);
       toast(`Invite sent to ${v.name} on WhatsApp (demo)`, { tone: "ok", action: { label: "Undo", onClick: () => setPeople(before) } });
@@ -62,6 +108,16 @@ export function StaffPeople() {
     setEditing(null);
   };
   const remove = (p: Person) => {
+    if (remote) {
+      void team
+        .call(`/api/v2/team/${p.id}`, "DELETE")
+        .then(() => {
+          setEditing(null);
+          toast(`${p.name} removed. Their phone is signed out.`, { tone: "ok" });
+        })
+        .catch((error: Error) => toast(error.message, { tone: "bad" }));
+      return;
+    }
     const before = people;
     setPeople(people.filter((x) => x.id !== p.id));
     setEditing(null);

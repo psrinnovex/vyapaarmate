@@ -86,8 +86,14 @@ async function retention() {
   }
 }
 
+/** Tells someone they were added to a business's team. */
+async function teamInvite(job: Job) {
+  await sendWhatsApp(String(job.payload.phone), String(job.payload.text));
+}
+
 export const handlers: Record<string, (job: Job) => Promise<void>> = {
   "message.send": messageSend,
+  "team.invite": teamInvite,
   "push.send": pushSend,
   "webhook.cashfree": cashfreeWebhook,
   retention
