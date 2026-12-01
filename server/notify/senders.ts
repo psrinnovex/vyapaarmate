@@ -20,9 +20,25 @@ async function post(url: string, body: unknown, headers: Record<string, string>)
   return response.json().catch(() => ({}));
 }
 
-/** Development only: codes are printed, and returned to the screen so testing needs no phone. */
+function localDatabase() {
+  try {
+    const host = new URL(process.env.VM_DATABASE_URL || process.env.DATABASE_URL || "").hostname;
+    return ["localhost", "127.0.0.1", "::1", "[::1]"].includes(host);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Testing only: codes are printed, and returned to the screen so testing needs no phone. In
+ * development; or a production build checked locally with VM_SHOW_TEST_CODES=true, which works
+ * only against a database on this machine, so a live deployment can never show codes.
+ */
 export function showCodesInDevelopment() {
-  return process.env.NODE_ENV !== "production" && (process.env.VM_OTP_DRIVER ?? "log") === "log" && (process.env.VM_EMAIL_DRIVER ?? "log") === "log";
+  const logs = (process.env.VM_OTP_DRIVER ?? (process.env.NODE_ENV === "production" ? "whatsapp" : "log")) === "log" && (process.env.VM_EMAIL_DRIVER ?? "log") === "log";
+  if (!logs) return false;
+  if (process.env.NODE_ENV !== "production") return true;
+  return process.env.VM_SHOW_TEST_CODES === "true" && localDatabase();
 }
 
 export async function sendCode(phone: string, code: string) {

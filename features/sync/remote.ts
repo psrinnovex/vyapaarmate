@@ -106,7 +106,11 @@ export class RemoteLink implements HubLink {
   private pulling: Promise<void> | null = null;
   private again = false;
   private poll: ReturnType<typeof setInterval> | null = null;
+  /** Loads run one after another: a follow never lands in the middle of a full load. */
   private following: Promise<void> = Promise.resolve();
+  private loading: Promise<unknown> = Promise.resolve();
+  /** A full load is queued and will include whatever is followed before it runs. */
+  private helloWaiting = false;
   account: Account | null = null;
 
   constructor(
@@ -137,7 +141,19 @@ export class RemoteLink implements HubLink {
 
   // ---------- HubLink ----------
 
-  async hello(): Promise<{ world: World; seq: number; actor?: Actor }> {
+  hello(): Promise<{ world: World; seq: number; actor?: Actor }> {
+    this.helloWaiting = true;
+    const run = this.following
+      .catch(() => undefined)
+      .then(() => {
+        this.helloWaiting = false;
+        return this.load();
+      });
+    this.loading = run.catch(() => undefined);
+    return run;
+  }
+
+  private async load(): Promise<{ world: World; seq: number; actor?: Actor }> {
     const result = await this.call<{ world: World; heads: Record<string, number>; account: Account | null }>("/api/v2/sync/snapshot", this.scope);
     this.cursors = new Map(Object.entries(result.heads));
     this.account = result.account;
@@ -195,7 +211,10 @@ export class RemoteLink implements HubLink {
 
   /** Adds businesses, the directory, the signed-in person's orders or tracking links to what this device loads. */
   follow(part: Scope): Promise<void> {
-    this.following = this.following.then(async () => {
+    // Wait for a full load already running (not one queued after this follow, which includes it).
+    const running = this.loading;
+    this.following = this.following.catch(() => undefined).then(async () => {
+      await running;
       if (covers(this.scope, part)) return;
       const fresh: Scope = {
         shops: (part.shops ?? []).filter((id) => !this.scope.shops?.includes(id)),
@@ -205,7 +224,8 @@ export class RemoteLink implements HubLink {
         tokens: (part.tokens ?? []).filter((t) => !this.scope.tokens?.includes(t))
       };
       this.scope = merge(this.scope, part);
-      if (!this.listeners.size) return; // Not started: hello() will load the whole scope.
+      // Not started, or a full load is queued: it loads the whole scope, this part included.
+      if (!this.listeners.size || this.helloWaiting) return;
       const result = await this.call<{ world: World; heads: Record<string, number> }>("/api/v2/sync/snapshot", fresh);
       for (const [shopId, seq] of Object.entries(result.heads)) if (!this.cursors.has(shopId)) this.cursors.set(shopId, seq);
       this.emit([{ seq: 0, id: `follow-${this.local + 1}`, shopId: "", kind: "sync.follow", summary: "", changes: putsOf(result.world), at: Date.now(), by: "", mutationId: null }]);
@@ -252,7 +272,7 @@ export class RemoteLink implements HubLink {
       try {
         do {
           this.again = false;
-          await this.following;
+          await this.following.catch(() => undefined);
           if (!this.cursors.size) return;
           const result = await this.call<{ shops: Record<string, { events: SyncEvent[]; head: number; reset?: boolean; more?: boolean }> }>("/api/v2/sync/pull", {
             cursors: Object.fromEntries(this.cursors),

@@ -24,7 +24,9 @@ def totp(secret: str) -> str:
 
 def watch(page, who):
     page.on("pageerror", lambda e: errors.append(f"{who} pageerror: {e}"))
-    page.on("console", lambda m: errors.append(f"{who} {m.type}: {m.text}") if m.type == "error" and "TUNNEL" not in m.text and "speed-insights" not in m.text else None)
+    # Failed requests are reported by URL below; Vercel's own analytics only exists on Vercel.
+    page.on("console", lambda m: errors.append(f"{who} {m.type}: {m.text}") if m.type == "error" and "TUNNEL" not in m.text and "speed-insights" not in m.text and not m.text.startswith("Failed to load resource") else None)
+    page.on("response", lambda r: errors.append(f"{who} HTTP {r.status} {r.url}") if r.status >= 400 and r.url.startswith(B) and "/_vercel/" not in r.url else None)
 
 
 def shot(page, name):
