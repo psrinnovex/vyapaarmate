@@ -9,6 +9,8 @@ import { Act, Icon, Inp, Tick, toast } from "@/ui/vm";
 import { DockPortal } from "./checkout";
 import { FieldError } from "./kit";
 import { sendCode, setProfile, useShopState } from "./store";
+import { passwordSignIn, requestReset, resetPassword } from "@/features/sync/account";
+import { syncMode } from "@/features/sync/runtime";
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -151,6 +153,8 @@ export function SignInEmail() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [tried, setTried] = useState(false);
   const emailRef = useRef<HTMLInputElement>(null);
@@ -165,6 +169,27 @@ export function SignInEmail() {
     if (errors.email) return emailRef.current?.focus();
     if (errors.password) return passRef.current?.focus();
     const clean = email.trim().toLowerCase();
+    if (syncMode() === "remote") {
+      setBusy(true);
+      passwordSignIn(clean, password, "customer")
+        .then(({ account }) => {
+          setBusy(false);
+          setProfile((p) => ({ signedIn: true, email: clean, name: account.name || p.name || nameFromEmail(clean), phone: account.phone ?? p.phone, verified: account.phone ?? p.verified }));
+          if (account.phone) {
+            toast("Signed in", { tone: "ok" });
+            router.push("/me", { transitionTypes: ["nav-forward"] });
+          } else {
+            toast("Signed in. Add your phone number once, so you can use a code next time.", { tone: "ok", ms: 4500 });
+            router.push("/signin?add=phone", { transitionTypes: ["nav-forward"] });
+          }
+        })
+        .catch((error: Error) => {
+          setBusy(false);
+          setFailure(error.message);
+          passRef.current?.focus();
+        });
+      return;
+    }
     let hasPhone = false;
     setProfile((p) => {
       hasPhone = !!p.phone;
@@ -211,7 +236,8 @@ export function SignInEmail() {
           Forgot password?
         </Link>
       </p>
-      <button type="button" data-submit className="btn signal lg" style={{ width: "100%", marginTop: 22 }} onClick={submit}>
+      <FieldError id="err-signin">{failure}</FieldError>
+      <button type="button" data-submit className={`btn signal lg${busy ? " busy" : ""}`} aria-busy={busy} style={{ width: "100%", marginTop: 22 }} onClick={submit}>
         Sign in
       </button>
       <div className="panel" style={{ padding: "14px 16px", marginTop: 20, fontSize: 14, lineHeight: 1.5 }}>
@@ -324,6 +350,7 @@ export function ResetPassword({ initialEmail }: { initialEmail?: string }) {
     setTouched(true);
     if (!emailPattern.test(value.trim())) return ref.current?.focus();
     setSentAt(Date.now());
+    if (syncMode() === "remote") void requestReset(value.trim().toLowerCase()).catch(() => undefined);
     toast("Reset link sent", { tone: "ok" });
   };
   const wait = sentAt ? Math.max(0, 30 - Math.floor((now - sentAt) / 1000)) : 0;
@@ -372,12 +399,14 @@ export function ResetPassword({ initialEmail }: { initialEmail?: string }) {
               )}
             </span>
           </p>
-          <p style={{ marginTop: 8, color: "#0b5cad" }}>
-            Demo: no email is sent.{" "}
-            <Link href={`/reset-password/new?email=${encodeURIComponent(value.trim())}`} transitionTypes={["nav-forward"]} style={{ fontWeight: 600, color: "inherit" }}>
-              Open the reset link
-            </Link>
-          </p>
+          {syncMode() !== "remote" && (
+            <p style={{ marginTop: 8, color: "#0b5cad" }}>
+              Demo: no email is sent.{" "}
+              <Link href={`/reset-password/new?email=${encodeURIComponent(value.trim())}`} transitionTypes={["nav-forward"]} style={{ fontWeight: 600, color: "inherit" }}>
+                Open the reset link
+              </Link>
+            </p>
+          )}
         </div>
       )}
       <p style={{ fontSize: 15, marginTop: 22 }}>
@@ -400,13 +429,15 @@ function strength(p: string) {
   return { score, word: score >= 4 ? "Strong." : score === 3 ? "Good." : "Fair." };
 }
 
-export function NewPassword({ email: given }: { email?: string }) {
+export function NewPassword({ email: given, token }: { email?: string; token?: string }) {
   const router = useRouter();
   const { profile } = useShopState();
   const email = given || profile.email || "your account";
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
   const [tried, setTried] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
   const first = useRef<HTMLInputElement>(null);
   const second = useRef<HTMLInputElement>(null);
   const s = strength(password);
@@ -418,6 +449,24 @@ export function NewPassword({ email: given }: { email?: string }) {
     setTried(true);
     if (errors.password) return first.current?.focus();
     if (errors.again) return second.current?.focus();
+    if (syncMode() === "remote") {
+      if (!token) return setFailure("Open the link from the email again; this page needs it.");
+      setBusy(true);
+      resetPassword(token, password)
+        .then(({ account, next }) => {
+          setBusy(false);
+          if (account.role === "admin") return router.push(next ? "/admin/sign-in/code" : "/admin", { transitionTypes: ["nav-forward"] });
+          if (account.role === "owner" || account.role === "staff") return router.push("/console", { transitionTypes: ["nav-forward"] });
+          setProfile((p) => ({ signedIn: true, email: account.email ?? given ?? p.email, name: account.name || p.name, phone: account.phone ?? p.phone, verified: account.phone ?? p.verified }));
+          toast("Password saved. You're signed in.", { tone: "ok" });
+          router.push("/shops", { transitionTypes: ["nav-forward"] });
+        })
+        .catch((error: Error) => {
+          setBusy(false);
+          setFailure(error.message);
+        });
+      return;
+    }
     setProfile((p) => ({ signedIn: true, email: given || p.email, name: p.name || (given ? nameFromEmail(given) : p.name) }));
     toast("Password saved. You're signed in.", { tone: "ok" });
     router.push("/shops", { transitionTypes: ["nav-forward"] });
@@ -444,9 +493,10 @@ export function NewPassword({ email: given }: { email?: string }) {
       <div className="panel" style={{ padding: "14px 16px", marginTop: 18, fontSize: 14, lineHeight: 1.5 }}>
         Saving signs you out on your other phones and computers.
       </div>
+      <FieldError id="err-reset">{failure}</FieldError>
       <button type="button" data-submit hidden onClick={submit} />
       <DockPortal>
-        <button type="button" className="btn signal lg" style={{ width: "100%" }} onClick={submit}>
+        <button type="button" className={`btn signal lg${busy ? " busy" : ""}`} aria-busy={busy} style={{ width: "100%" }} onClick={submit}>
           Save and sign in
         </button>
       </DockPortal>

@@ -1,12 +1,22 @@
-import { SyncClient } from "./client";
+import { SyncClient, type QueueStore } from "./client";
 import { demoNet, type HubLink } from "./hub";
 import { DEMO_OWNER_SHOP } from "./seed";
-import type { Actor } from "./model";
+import { RemoteLink, type Account, type Scope } from "./remote";
+import type { Actor, Mutation } from "./model";
 
 /**
- * Devices in this browser. Each key is one device with its own queue and cursor, all talking to
- * the same demo server, the way an owner's phone and the counter computer talk to VyapaarMate.
+ * Devices in this browser.
+ *
+ * Demo (NEXT_PUBLIC_SYNC_MODE unset or "demo"): each key is one device with its own queue and
+ * cursor, all talking to the in-browser demo server, the way an owner's phone and the counter
+ * computer talk to VyapaarMate.
+ *
+ * Remote (NEXT_PUBLIC_SYNC_MODE="remote"): one device per browser, signed in as whoever the
+ * session says, talking to the VyapaarMate server. The marketing pages' "lab-" devices always
+ * stay on the demo server.
  */
+
+export const syncMode = (): "demo" | "remote" => (process.env.NEXT_PUBLIC_SYNC_MODE === "remote" ? "remote" : "demo");
 
 const clients = new Map<string, SyncClient>();
 
@@ -33,9 +43,99 @@ function actorFor(key: string): Actor {
   return { role: "customer", shopId: null, device: "customer-web" };
 }
 
+// ---------- Remote ----------
+
+let remote: { link: RemoteLink; client: SyncClient } | null = null;
+const accountListeners = new Set<(account: Account | null) => void>();
+
+function browserDevice() {
+  const key = "vm.device";
+  try {
+    const saved = localStorage.getItem(key);
+    if (saved && /^[A-Za-z0-9_-]{8,40}$/.test(saved)) return saved;
+    const fresh = `web${crypto.randomUUID().replace(/-/g, "").slice(0, 20)}`;
+    localStorage.setItem(key, fresh);
+    return fresh;
+  } catch {
+    return `web${Math.random().toString(36).slice(2, 14)}`;
+  }
+}
+
+function browserQueue(device: string): QueueStore {
+  const key = `vm.queue.${device}`;
+  return {
+    load: () => {
+      try {
+        const list = JSON.parse(localStorage.getItem(key) ?? "[]") as Mutation[];
+        return Array.isArray(list) ? list : [];
+      } catch {
+        return [];
+      }
+    },
+    save: (pending) => {
+      try {
+        if (pending.length) localStorage.setItem(key, JSON.stringify(pending));
+        else localStorage.removeItem(key);
+      } catch {
+        // Storage full or blocked: changes still send while this tab stays open.
+      }
+    }
+  };
+}
+
+function remoteDevice() {
+  if (remote) return remote;
+  const device = browserDevice();
+  let retry: ReturnType<typeof setInterval> | null = null;
+  const link = new RemoteLink({
+    base: "",
+    device,
+    onAccount: (account) => {
+      for (const listener of accountListeners) listener(account);
+    },
+    onNetwork: (online) => {
+      client.setOnline(online && navigator.onLine !== false);
+      if (online && retry) {
+        clearInterval(retry);
+        retry = null;
+      }
+      if (!online && !retry) retry = setInterval(() => link.schedulePull(0), 4_000);
+    }
+  });
+  const client = new SyncClient({ link, actor: link.actor(), latency: () => 0, store: browserQueue(device) });
+  window.addEventListener("online", () => client.setOnline(true));
+  window.addEventListener("offline", () => client.setOnline(false));
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") link.schedulePull(0);
+  });
+  remote = { link, client };
+  return remote;
+}
+
+/** Adds to what this browser loads and follows live (a shop, the directory, own orders, a tracking link). */
+export function follow(scope: Scope) {
+  if (typeof window === "undefined" || syncMode() !== "remote") return Promise.resolve();
+  return remoteDevice().link.follow(scope);
+}
+
+/** Told who is signed in each time the data loads (remote mode). */
+export function onAccount(listener: (account: Account | null) => void) {
+  accountListeners.add(listener);
+  return () => {
+    accountListeners.delete(listener);
+  };
+}
+
+/** After signing in or out: drop what was loaded and load again as the new person. */
+export function restartSync(scope: Scope = {}) {
+  if (typeof window === "undefined" || syncMode() !== "remote" || !remote) return;
+  remote.link.restart(scope);
+}
+
 /** The sync client for a device key, created once per tab. On the server it never connects. */
 export function deviceClient(key: string): SyncClient {
   if (typeof window === "undefined") return serverClient;
+  if (syncMode() === "remote" && !key.startsWith("lab-")) return remoteDevice().client;
   let client = clients.get(key);
   if (!client) {
     client = new SyncClient({ link: demoNet(), actor: actorFor(key) });

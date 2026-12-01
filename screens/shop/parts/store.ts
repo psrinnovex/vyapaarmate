@@ -8,6 +8,8 @@
  */
 import { useSyncExternalStore } from "react";
 import type { OrderType } from "@/features/sync/model";
+import { requestCode } from "@/features/sync/account";
+import { syncMode } from "@/features/sync/runtime";
 import type { CartLine } from "./data";
 
 export interface Cart {
@@ -50,6 +52,10 @@ export interface Verify {
   sentAt: number;
   name?: string;
   email?: string;
+  /** With real sign-in: the server's id for the code, a test code (development only), or why sending failed. */
+  otpId?: string;
+  devCode?: string;
+  error?: string;
 }
 
 export interface Ticket {
@@ -213,8 +219,15 @@ export function clearCart() {
   setCart(emptyCart);
 }
 
-/** A demo one-time code. Real codes come by SMS; the demo shows it on screen. */
+/** Sends a one-time code: by the server with real sign-in, or a demo code shown on screen. */
 export function sendCode(phone: string, purpose: Purpose, extra: Partial<Verify> = {}) {
+  if (syncMode() === "remote") {
+    update(() => ({ verify: { phone, purpose, code: "", sentAt: Date.now(), ...extra } }));
+    requestCode(phone, "customer")
+      .then((sent) => update((s) => (s.verify?.phone === phone ? { verify: { ...s.verify, otpId: sent.otpId, devCode: sent.devCode, error: undefined } } : {})))
+      .catch((error: Error) => update((s) => (s.verify?.phone === phone ? { verify: { ...s.verify, error: error.message } } : {})));
+    return "";
+  }
   const code = String(Math.floor(100000 + Math.random() * 900000));
   update(() => ({ verify: { phone, purpose, code, sentAt: Date.now(), ...extra } }));
   return code;

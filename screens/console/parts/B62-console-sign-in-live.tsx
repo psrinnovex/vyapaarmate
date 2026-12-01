@@ -5,7 +5,10 @@ import { Fragment, useState } from "react";
 import { Act, Icon, Inp, Otp, Seg, Tick, toast } from "@/ui/vm";
 import { inr } from "@/features/sync/format";
 import { cleanPhone, phonePattern } from "@/features/sync/model";
-import { Count, OwnerSync, Wash, firstName, paidToday, useShopData } from "./shop-ops";
+import { confirmCode, passwordSignIn, requestCode, requestReset } from "@/features/sync/account";
+import { SyncProvider } from "@/features/sync/react";
+import { syncMode } from "@/features/sync/runtime";
+import { Count, Wash, firstName, paidToday, useShopData } from "./shop-ops";
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const segStyle = {
@@ -25,13 +28,35 @@ export function SignInForm() {
   const [codeSent, setCodeSent] = useState(false);
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [otp, setOtp] = useState<{ otpId: string; devCode?: string } | null>(null);
+  const [failure, setFailure] = useState("");
+  const remote = syncMode() === "remote";
+  const after = () => {
+    const back = new URLSearchParams(window.location.search).get("next");
+    return back?.startsWith("/console") ? back : "/console";
+  };
+  const failed = (error: Error) => {
+    setBusy(false);
+    setFailure(error.message);
+    toast(error.message, { tone: "bad", ms: 5000 });
+  };
 
   const emailErr = !emailPattern.test(email.trim()) ? "Enter the email you registered with, like name@gmail.com." : "";
   const passErr = password.length < 8 ? "Your password has at least 8 characters." : "";
   const phoneErr = !phonePattern.test(cleanPhone(mobile)) ? "Enter your 10-digit mobile number." : "";
 
-  const done = () => {
+  const done = (code = "") => {
     setBusy(true);
+    if (remote) {
+      if (!otp) return failed(new Error("Ask for a code first."));
+      confirmCode({ otpId: otp.otpId, phone: cleanPhone(mobile), code, purpose: "business" })
+        .then(({ account }) => {
+          toast(`Signed in as ${account.name || "the owner"}`, { tone: "ok" });
+          router.push(after(), { transitionTypes: ["nav-forward"] });
+        })
+        .catch(failed);
+      return;
+    }
     window.setTimeout(() => {
       toast(`Signed in as Venkata Ramana${own ? ". This computer stays signed in." : ""}`, { tone: "ok" });
       router.push("/console", { transitionTypes: ["nav-forward"] });
@@ -42,11 +67,33 @@ export function SignInForm() {
     setTried(true);
     if (emailErr) return document.getElementById("signin-email")?.focus();
     if (passErr) return document.getElementById("signin-password")?.focus();
+    if (remote) {
+      setBusy(true);
+      passwordSignIn(email.trim().toLowerCase(), password, "business")
+        .then(({ account }) => {
+          toast(`Signed in as ${account.name || "the owner"}`, { tone: "ok" });
+          router.push(after(), { transitionTypes: ["nav-forward"] });
+        })
+        .catch(failed);
+      return;
+    }
     done();
   };
   const sendCode = () => {
     setTried(true);
     if (phoneErr) return document.getElementById("signin-phone")?.focus();
+    if (remote) {
+      setFailure("");
+      requestCode(cleanPhone(mobile), "business")
+        .then((sent) => {
+          setOtp(sent);
+          setCodeSent(true);
+          setTried(false);
+          toast(`Code sent to +91 ${cleanPhone(mobile)}`, { tone: "ok" });
+        })
+        .catch(failed);
+      return;
+    }
     setCodeSent(true);
     setTried(false);
     toast(`Code sent to +91 ${cleanPhone(mobile)} by SMS`, { tone: "ok" });
@@ -121,7 +168,8 @@ export function SignInForm() {
                   document.getElementById("signin-email")?.focus();
                   return;
                 }
-                toast(`We sent a reset link to ${email.trim()}. Demo: no email is sent.`, { tone: "info", ms: 5000 });
+                if (remote) void requestReset(email.trim().toLowerCase()).catch(() => undefined);
+                toast(remote ? `If ${email.trim()} has an account, a reset link is on its way. It works for 30 minutes.` : `We sent a reset link to ${email.trim()}. Demo: no email is sent.`, { tone: "info", ms: 5000 });
               }}
             >
               Forgot password?
@@ -130,9 +178,16 @@ export function SignInForm() {
           <button type="button" data-submit="" className={`btn signal lg${busy ? " busy" : ""}`} style={{ width: "100%", marginTop: "20px" }} onClick={submitEmail} aria-busy={busy}>
             Sign in
           </button>
-          <p className="muted" style={{ fontSize: 13, marginTop: 8 }}>
-            Demo: any password of 8 or more characters works.
-          </p>
+          {failure && (
+            <p className="field-error" role="alert" style={{ marginTop: 8 }}>
+              {failure}
+            </p>
+          )}
+          {!remote && (
+            <p className="muted" style={{ fontSize: 13, marginTop: 8 }}>
+              Demo: any password of 8 or more characters works.
+            </p>
+          )}
         </>
       ) : (
         <>
@@ -161,10 +216,15 @@ export function SignInForm() {
           ) : (
             <>
               <p style={{ fontWeight: 600, fontSize: 15, marginTop: 16 }}>Code from the SMS</p>
-              <Otp length={6} height={52} fontSize={24} style={{ marginTop: 8 }} onComplete={() => done()} />
+              <Otp length={6} height={52} fontSize={24} style={{ marginTop: 8 }} error={!!failure} onChange={() => failure && setFailure("")} onComplete={(code) => done(code)} />
+              {failure && (
+                <p className="field-error" role="alert" style={{ marginTop: 8 }}>
+                  {failure}
+                </p>
+              )}
               <p className="muted" style={{ fontSize: 13, marginTop: 8 }}>
-                Demo: any 6 digits work.{" "}
-                <Act onClick={() => toast("A new code is on its way.", { tone: "info" })} style={{ fontWeight: 600 }}>
+                {remote ? (otp?.devCode ? `Testing: your code is ${otp.devCode}. ` : "") : "Demo: any 6 digits work. "}
+                <Act onClick={() => (remote ? sendCode() : toast("A new code is on its way.", { tone: "info" }))} style={{ fontWeight: 600 }}>
                   Send again
                 </Act>
               </p>
@@ -176,11 +236,12 @@ export function SignInForm() {
   );
 }
 
+/** A live preview of a demo shop beside the form; it never shows a real business's data. */
 export function SignInLivePanel() {
   return (
-    <OwnerSync>
+    <SyncProvider device="lab-counter">
       <LivePanel />
-    </OwnerSync>
+    </SyncProvider>
   );
 }
 

@@ -8,10 +8,9 @@ import { ownerKey } from "@/features/sync/runtime";
 import { istDay, type Order, type OrderStatus, type OrderType, type Shop, type World } from "@/features/sync/model";
 import { inr } from "@/features/sync/format";
 
-/** Shops the live console boards run on (demo data in features/sync). */
-export const COUNTER_SHOP = "s_sai";
-export const SALON_SHOP = "s_glow";
-export const CLINIC_SHOP = "s_care";
+/** Shops the live console boards run on: seeded demo businesses, or the signed-in owner's business. */
+import { BUSINESS as COUNTER_SHOP, CLINIC_BUSINESS as CLINIC_SHOP, SALON_BUSINESS as SALON_SHOP } from "@/features/sync/business";
+export { COUNTER_SHOP, SALON_SHOP, CLINIC_SHOP };
 
 /** Connects a board to the owner's device for one shop. */
 export function OwnerSync({ shop = COUNTER_SHOP, children }: { shop?: string; children: ReactNode }) {

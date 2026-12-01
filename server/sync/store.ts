@@ -1,0 +1,169 @@
+import type { PoolClient } from "pg";
+import { emptyWorld, istDay, IST_OFFSET_MS, type Change, type Mutation, type Table, type World } from "@/features/sync/model";
+import type { Db } from "@/server/db";
+
+/** Rows in vm.row, read into and written out of the shared World shape. */
+
+export const TABLES: Table[] = ["shops", "categories", "items", "customers", "orders", "payments", "messages", "offers", "tickets"];
+export const PLATFORM = "platform";
+
+type Row = { tbl: Table; id: string; shop_id: string; data: Record<string, unknown> };
+
+export function shopIdOf(table: Table, row: Record<string, unknown>): string {
+  if (table === "shops") return String(row.id);
+  return row.shopId ? String(row.shopId) : PLATFORM;
+}
+
+export function addRows(world: World, rows: Row[]) {
+  for (const row of rows) (world[row.tbl] as Record<string, unknown>)[row.id] = row.data;
+  return world;
+}
+
+async function rows(db: Db, sql: string, values: unknown[]): Promise<Row[]> {
+  return (await db.query(sql, values)).rows as Row[];
+}
+
+export async function rowById(db: Db, table: Table, id: string) {
+  const [row] = await rows(db, "SELECT tbl, id, shop_id, data FROM vm.row WHERE tbl = $1 AND id = $2", [table, id]);
+  return row ?? null;
+}
+
+const SELECT = "SELECT tbl, id, shop_id, data FROM vm.row";
+
+/** Start of today in India, as epoch ms. */
+export function istDayStart(now: number) {
+  const day = istDay(now);
+  return Date.parse(`${day}T00:00:00Z`) - IST_OFFSET_MS;
+}
+
+function slugOf(name: string) {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+}
+
+/** Which business a change belongs to, read before locking it. */
+export async function targetShop(db: Db, mutation: Mutation): Promise<string | null> {
+  const args = mutation.args as unknown as Record<string, unknown>;
+  switch (mutation.name) {
+    case "shop.register":
+      return `s_${mutation.id}`;
+    case "order.status":
+    case "order.cancel":
+    case "payment.record":
+      return (await rowById(db, "orders", String(args.orderId)))?.shop_id ?? null;
+    case "item.available":
+    case "item.price":
+    case "item.stock":
+    case "item.update":
+    case "item.remove":
+      return (await rowById(db, "items", String(args.itemId)))?.shop_id ?? null;
+    case "offer.active":
+      return (await rowById(db, "offers", String(args.offerId)))?.shop_id ?? null;
+    case "ticket.status":
+      return (await rowById(db, "tickets", String(args.ticketId)))?.shop_id ?? null;
+    default:
+      return typeof args.shopId === "string" ? args.shopId : null;
+  }
+}
+
+/**
+ * Loads just the rows a change's rules read. Called with the business locked, so what is read
+ * cannot change before the result is written.
+ */
+export async function loadFor(db: Db, mutation: Mutation, shopId: string, now: number): Promise<World> {
+  const world = emptyWorld();
+  const args = mutation.args as unknown as Record<string, unknown>;
+  const add = (list: Row[]) => addRows(world, list);
+  const shop = () => rows(db, `${SELECT} WHERE tbl = 'shops' AND id = $1`, [shopId]).then(add);
+  const tables = (names: Table[]) => rows(db, `${SELECT} WHERE shop_id = $1 AND tbl = ANY($2::text[])`, [shopId, names]).then(add);
+  const order = async (orderId: string) => {
+    add(await rows(db, `${SELECT} WHERE tbl = 'orders' AND id = $1 AND shop_id = $2`, [orderId, shopId]));
+    const found = world.orders[orderId];
+    if (!found) return;
+    const itemIds = found.lines.map((line) => line.itemId);
+    add(await rows(db, `${SELECT} WHERE tbl = 'items' AND id = ANY($1::text[]) AND shop_id = $2`, [itemIds, shopId]));
+    add(await rows(db, `${SELECT} WHERE tbl = 'payments' AND data->>'orderId' = $1`, [orderId]));
+    add(await rows(db, `${SELECT} WHERE tbl = 'customers' AND id = $1`, [found.customerId]));
+  };
+
+  switch (mutation.name) {
+    case "order.place": {
+      await shop();
+      const lines = (args.lines as { itemId: string }[]) ?? [];
+      add(await rows(db, `${SELECT} WHERE tbl = 'items' AND id = ANY($1::text[]) AND shop_id = $2`, [lines.map((l) => l.itemId), shopId]));
+      await tables(["offers"]);
+      const phone = String((args.customer as { phone?: string })?.phone ?? "").replace(/\D/g, "").slice(-10);
+      add(await rows(db, `${SELECT} WHERE tbl = 'customers' AND shop_id = $1 AND data->>'phone' = $2`, [shopId, phone]));
+      // Today's orders, for the next counter token.
+      add(await rows(db, `${SELECT} WHERE tbl = 'orders' AND shop_id = $1 AND (data->>'createdAt')::bigint >= $2`, [shopId, istDayStart(now)]));
+      break;
+    }
+    case "order.status":
+    case "order.cancel":
+    case "payment.record":
+      await shop();
+      await order(String(args.orderId));
+      break;
+    case "item.available":
+    case "item.price":
+    case "item.stock":
+    case "item.remove":
+      await shop();
+      add(await rows(db, `${SELECT} WHERE tbl = 'items' AND id = $1`, [String(args.itemId)]));
+      break;
+    case "item.add":
+    case "item.update":
+      await shop();
+      await tables(["categories", "items"]);
+      break;
+    case "shop.register": {
+      const slug = slugOf(String(args.name ?? ""));
+      add(await rows(db, `${SELECT} WHERE tbl = 'shops' AND data->>'slug' = $1`, [slug]));
+      break;
+    }
+    case "offer.active":
+    case "offer.add":
+      await shop();
+      await tables(["offers"]);
+      break;
+    case "message.remind":
+      await shop();
+      add(await rows(db, `${SELECT} WHERE tbl = 'customers' AND id = $1 AND shop_id = $2`, [String(args.customerId), shopId]));
+      break;
+    case "ticket.status":
+      add(await rows(db, `${SELECT} WHERE tbl = 'tickets' AND id = $1`, [String(args.ticketId)]));
+      if (shopId !== PLATFORM) await shop();
+      break;
+    default:
+      await shop();
+  }
+  return world;
+}
+
+/** Writes the rows a change touched, as they are after it. */
+export async function writeRows(db: PoolClient, after: World, changes: Change[], shopId: string) {
+  const seen = new Set<string>();
+  const upserts: { tbl: Table; id: string; shop: string; data: unknown }[] = [];
+  const deletes: { tbl: Table; id: string }[] = [];
+  for (const change of changes) {
+    const key = `${change.table}/${change.id}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const row = (after[change.table] as unknown as Record<string, Record<string, unknown>>)[change.id];
+    if (!row) {
+      deletes.push({ tbl: change.table, id: change.id });
+      continue;
+    }
+    const owner = shopIdOf(change.table, row);
+    if (owner !== shopId) throw new Error(`A change for ${shopId} tried to write ${key} of ${owner}.`);
+    upserts.push({ tbl: change.table, id: change.id, shop: owner, data: row });
+  }
+  if (upserts.length) {
+    await db.query(
+      `INSERT INTO vm.row (tbl, id, shop_id, data)
+       SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::jsonb[])
+       ON CONFLICT (tbl, id) DO UPDATE SET data = EXCLUDED.data, updated_at = now()`,
+      [upserts.map((u) => u.tbl), upserts.map((u) => u.id), upserts.map((u) => u.shop), upserts.map((u) => JSON.stringify(u.data))]
+    );
+  }
+  for (const row of deletes) await db.query("DELETE FROM vm.row WHERE tbl = $1 AND id = $2 AND shop_id = $3", [row.tbl, row.id, shopId]);
+}

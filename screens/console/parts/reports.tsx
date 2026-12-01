@@ -4,7 +4,7 @@ import "@/screens/join/parts/forms.css";
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { SyncProvider, useNow, useWorld } from "@/features/sync/react";
 import { ownerKey } from "@/features/sync/runtime";
-import { DEMO_OWNER_SHOP } from "@/features/sync/seed";
+import { BUSINESS } from "@/features/sync/business";
 import { istDay, istHour, type World } from "@/features/sync/model";
 import { ConsoleMain, CountUp, Icon, Seg, toast } from "@/ui/vm";
 import { inr } from "@/screens/join/parts/checks";
@@ -76,8 +76,8 @@ const wobble = (s: string) => {
 };
 
 function series(world: World, period: Period, now: number) {
-  const hist = world.history.filter((d) => d.shopId === DEMO_OWNER_SHOP);
-  const today = Object.values(world.orders).filter((o) => o.shopId === DEMO_OWNER_SHOP && o.status !== "CANCELLED" && now && istDay(o.createdAt) === istDay(now));
+  const hist = world.history.filter((d) => d.shopId === BUSINESS);
+  const today = Object.values(world.orders).filter((o) => o.shopId === BUSINESS && o.status !== "CANCELLED" && now && istDay(o.createdAt) === istDay(now));
   const wk = new Intl.DateTimeFormat("en-IN", { weekday: "short", timeZone: "Asia/Kolkata" });
   const days: Point[] = hist.map((d) => ({ key: d.day, label: wk.format(new Date(`${d.day}T12:00:00+05:30`)), sales: d.sales, orders: d.orders, hours: d.hours }));
   if (period === 0) {
@@ -124,7 +124,7 @@ function ReportsInner() {
   const orders = data.pts.reduce((s, p) => s + p.orders, 0);
   const avg = orders ? Math.round(sales / orders) : 0;
   const delta = data.prev ? sales - data.prev.sales : 0;
-  const customers = Object.values(world.customers).filter((c) => c.shopId === DEMO_OWNER_SHOP);
+  const customers = Object.values(world.customers).filter((c) => c.shopId === BUSINESS);
   const repeat = customers.length ? Math.round((customers.filter((c) => c.orders > 1).length / customers.length) * 100) : 0;
   const max = Math.max(1, ...data.pts.map((p) => p.sales));
   const best = data.pts.reduce((b, p, i) => (p.sales > (data.pts[b]?.sales ?? -1) ? i : b), 0);
@@ -143,7 +143,7 @@ function ReportsInner() {
   const scale = period === 0 ? 1 : orders / Math.max(1, data.todayOrders.length);
   const top = [...mix.entries()].map(([name, m]) => ({ name, qty: Math.round(m.qty * scale), amount: Math.round((m.amount * scale) / 100) * 100 })).sort((a, b) => b.amount - a.amount).slice(0, 4);
 
-  const pays = Object.values(world.payments).filter((p) => p.shopId === DEMO_OWNER_SHOP && p.status === "COMPLETED");
+  const pays = Object.values(world.payments).filter((p) => p.shopId === BUSINESS && p.status === "COMPLETED");
   const upi = pays.filter((p) => p.method === "UPI").length;
   const upiPct = pays.length ? Math.round((upi / pays.length) * 100) : 0;
   const parts = [

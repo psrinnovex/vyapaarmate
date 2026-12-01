@@ -1,0 +1,87 @@
+/**
+ * Outgoing codes, links and messages. The driver is chosen by environment:
+ *   VM_OTP_DRIVER   = log (development) | whatsapp (Meta WhatsApp Cloud API authentication template)
+ *   VM_EMAIL_DRIVER = log (development) | resend
+ *   VM_MSG_DRIVER   = log (development) | whatsapp
+ * In development every send is printed to the server log instead.
+ */
+
+const GRAPH = "https://graph.facebook.com/v21.0";
+
+function need(name: string) {
+  const value = process.env[name];
+  if (!value) throw new Error(`${name} is not set.`);
+  return value;
+}
+
+async function post(url: string, body: unknown, headers: Record<string, string>) {
+  const response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(10_000) });
+  if (!response.ok) throw new Error(`${new URL(url).host} answered ${response.status}: ${(await response.text()).slice(0, 300)}`);
+  return response.json().catch(() => ({}));
+}
+
+/** Development only: codes are printed, and returned to the screen so testing needs no phone. */
+export function showCodesInDevelopment() {
+  return process.env.NODE_ENV !== "production" && (process.env.VM_OTP_DRIVER ?? "log") === "log" && (process.env.VM_EMAIL_DRIVER ?? "log") === "log";
+}
+
+export async function sendCode(phone: string, code: string) {
+  const driver = process.env.VM_OTP_DRIVER ?? (process.env.NODE_ENV === "production" ? "whatsapp" : "log");
+  if (driver === "log") {
+    console.log(`[code] ${phone}: ${code}`);
+    return;
+  }
+  if (driver === "whatsapp") {
+    // An approved "authentication" template with a copy-code button.
+    await post(
+      `${GRAPH}/${need("WHATSAPP_PHONE_NUMBER_ID")}/messages`,
+      {
+        messaging_product: "whatsapp",
+        to: `91${phone}`,
+        type: "template",
+        template: {
+          name: process.env.VM_WA_OTP_TEMPLATE ?? "vyapaarmate_code",
+          language: { code: "en" },
+          components: [
+            { type: "body", parameters: [{ type: "text", text: code }] },
+            { type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: code }] }
+          ]
+        }
+      },
+      { Authorization: `Bearer ${need("WHATSAPP_ACCESS_TOKEN")}` }
+    );
+    return;
+  }
+  throw new Error(`Unknown VM_OTP_DRIVER ${driver}.`);
+}
+
+export async function sendEmail(to: string, subject: string, text: string) {
+  const driver = process.env.VM_EMAIL_DRIVER ?? "log";
+  if (driver === "log") {
+    console.log(`[email] to ${to}: ${subject}\n${text}`);
+    return;
+  }
+  if (driver === "resend") {
+    await post("https://api.resend.com/emails", { from: need("VM_EMAIL_FROM"), to: [to], subject, text }, { Authorization: `Bearer ${need("RESEND_API_KEY")}` });
+    return;
+  }
+  throw new Error(`Unknown VM_EMAIL_DRIVER ${driver}.`);
+}
+
+/** A business message to a customer (order updates, reminders). Free-form text works inside WhatsApp's 24-hour window. */
+export async function sendWhatsApp(phone: string, text: string): Promise<{ id: string | null }> {
+  const driver = process.env.VM_MSG_DRIVER ?? "log";
+  if (driver === "log") {
+    console.log(`[whatsapp] ${phone}: ${text}`);
+    return { id: null };
+  }
+  if (driver === "whatsapp") {
+    const result = (await post(
+      `${GRAPH}/${need("WHATSAPP_PHONE_NUMBER_ID")}/messages`,
+      { messaging_product: "whatsapp", to: `91${phone}`, type: "text", text: { body: text.slice(0, 4000) } },
+      { Authorization: `Bearer ${need("WHATSAPP_ACCESS_TOKEN")}` }
+    )) as { messages?: { id: string }[] };
+    return { id: result.messages?.[0]?.id ?? null };
+  }
+  throw new Error(`Unknown VM_MSG_DRIVER ${driver}.`);
+}

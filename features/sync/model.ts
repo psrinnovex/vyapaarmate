@@ -47,6 +47,10 @@ export interface Shop {
   deliveryFee: Paise;
   createdAt: number;
   reviewNote: string;
+  /** Image ids (see server/media): the shop's logo, its cover photo and up to 8 more photos. */
+  logo?: string | null;
+  cover?: string | null;
+  photos?: string[];
 }
 
 export interface Category {
@@ -67,6 +71,9 @@ export interface Item {
   available: boolean;
   stock: number | null;
   sold: number;
+  /** Image id of the item's photo (see server/media). */
+  photo?: string | null;
+  description?: string;
 }
 
 export interface Customer {
@@ -301,6 +308,8 @@ export interface Actor {
   /** Shop the owner manages; customers and admins have none. */
   shopId: string | null;
   device: string;
+  /** A customer's phone, proven with a code. Set by the server; a device's own guess is not trusted. */
+  phone?: string | null;
 }
 
 export interface MutatorContext {
@@ -327,11 +336,14 @@ export interface PlaceOrderArgs {
 export interface MutationArgs {
   "order.place": PlaceOrderArgs;
   "order.status": { orderId: string; status: OrderStatus; reason?: string };
+  "order.cancel": { orderId: string; reason: string };
   "payment.record": { orderId: string; method: PayMethod; ref?: string };
   "item.available": { itemId: string; available: boolean };
   "item.price": { itemId: string; price: Paise };
   "item.stock": { itemId: string; stock: number | null };
-  "item.add": { shopId: string; categoryId: string; name: string; price: Paise; food?: FoodType; minutes?: number };
+  "item.add": { shopId: string; categoryId: string; name: string; price: Paise; food?: FoodType; minutes?: number; photo?: string | null; description?: string };
+  "item.update": { itemId: string; patch: Partial<Pick<Item, "name" | "categoryId" | "food" | "minutes" | "photo" | "description">> };
+  "item.remove": { itemId: string };
   "shop.open": { shopId: string; open: boolean };
   "shop.update": { shopId: string; patch: Partial<Pick<Shop, EditableShopField>> };
   "shop.register": RegisterShopArgs;
@@ -367,7 +379,15 @@ export type EditableShopField =
   | "prepMinutes"
   | "delivery"
   | "deliveryFee"
-  | "plan";
+  | "plan"
+  | "logo"
+  | "cover"
+  | "photos";
+
+export const EDITABLE_SHOP_FIELDS: readonly EditableShopField[] = [
+  "name", "local", "tagline", "area", "city", "phone", "upi", "hours", "legalName", "address", "gstin", "fssai",
+  "prepMinutes", "delivery", "deliveryFee", "plan", "logo", "cover", "photos"
+];
 
 export interface RegisterShopArgs {
   name: string;
@@ -391,6 +411,11 @@ type Mutator<N extends MutationName> = (ctx: MutatorContext, args: MutationArgs[
 
 function requireShop(ctx: MutatorContext, shopId: string) {
   return ctx.world.shops[shopId] ?? fail("This shop no longer exists.");
+}
+
+/** A customer, or the owner of a different business acting as one. */
+function actsAsCustomer(ctx: MutatorContext, shopId: string) {
+  return ctx.actor.role === "customer" || (ctx.actor.role === "owner" && ctx.actor.shopId !== shopId);
 }
 
 function requireOwner(ctx: MutatorContext, shopId: string) {
@@ -474,14 +499,21 @@ function messagePut(ctx: MutatorContext, shopId: string, customer: Customer, ord
 export const mutators: { [N in MutationName]: Mutator<N> } = {
   "order.place"(ctx, args) {
     const shop = requireShop(ctx, args.shopId);
-    if (ctx.actor.role !== "customer" && ctx.actor.role !== "system") requireOwner(ctx, shop.id);
+    // Another business's owner ordering here is a customer like anyone else.
+    const asCustomer = actsAsCustomer(ctx, shop.id);
+    if (!asCustomer && ctx.actor.role !== "system") requireOwner(ctx, shop.id);
     if (shop.status !== "APPROVED") fail(`${shop.name} is not taking orders yet.`);
     if (!shop.open) fail(`${shop.name} is closed right now. Try again when it opens (${shop.hours}).`);
     const name = args.customer.name.trim();
     const phone = cleanPhone(args.customer.phone);
     if (name.length < 2) fail("Add your name so the shop knows whose order it is.");
     if (!phonePattern.test(phone)) fail("Enter a 10-digit Indian mobile number.");
-    if (!args.lines.length) fail("Your cart is empty.");
+    // On the server a customer's phone comes from the code they verified; the order must use it.
+    if (asCustomer && ctx.actor.phone !== undefined && ctx.actor.phone !== phone) {
+      fail(ctx.actor.phone ? "Orders are placed on the number you verified. Sign in again to use another number." : "Verify your phone number to place the order.");
+    }
+    if (!Array.isArray(args.lines) || !args.lines.length) fail("Your cart is empty.");
+    if (args.lines.length > 60) fail("That is too many different items for one order.");
     if (args.type === "DELIVERY" && !shop.delivery) fail(`${shop.name} does not deliver. Choose pickup.`);
 
     const changes: Change[] = [];
@@ -597,11 +629,30 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     return { shopId: shop.id, kind: `order.${args.status.toLowerCase()}`, summary: `#${order.token} ${word.toLowerCase()}`, changes };
   },
 
+  "order.cancel"(ctx, args) {
+    const order = ctx.world.orders[args.orderId] ?? fail("This order no longer exists.");
+    const shop = requireShop(ctx, order.shopId);
+    const reason = (args.reason ?? "").trim();
+    if (!reason) fail("Tell the shop why, so they can plan.");
+    const byCustomer = actsAsCustomer(ctx, shop.id);
+    if (byCustomer) {
+      if (!ctx.actor.phone || ctx.actor.phone !== order.phone) fail("Only the person who placed this order can cancel it.");
+      const booking = isService(shop.kind);
+      const early = order.status === "NEW" || (booking && order.status === "ACCEPTED" && order.slot !== null && order.slot - ctx.now > 2 * 60 * 60 * 1000);
+      if (!early) fail(booking ? "This booking is less than two hours away. Call the shop to change it." : "The shop has already accepted this order. Call them to change it.");
+    } else {
+      requireOwner(ctx, shop.id);
+    }
+    const draft = mutators["order.status"]({ ...ctx, actor: { ...ctx.actor, role: "system" } }, { orderId: order.id, status: "CANCELLED", reason: byCustomer ? `Cancelled by the customer: ${reason}` : reason });
+    return { ...draft, kind: "order.cancelled", summary: `#${order.token} cancelled${byCustomer ? " by the customer" : ""}` };
+  },
+
   "payment.record"(ctx, args) {
     const order = ctx.world.orders[args.orderId] ?? fail("This order no longer exists.");
     const shop = requireShop(ctx, order.shopId);
-    if (args.method === "CASH") requireOwner(ctx, shop.id);
-    else if (ctx.actor.role === "owner") requireOwner(ctx, shop.id);
+    // Money goes straight to the shop's UPI; the shop (or, later, its bank feed) says when it arrived.
+    if (actsAsCustomer(ctx, shop.id)) fail("The shop confirms your payment when the money reaches them.");
+    requireOwner(ctx, shop.id);
     if (order.pay === "COMPLETED") fail(`Order #${order.token} is already paid.`);
     if (order.status === "CANCELLED") fail(`Order #${order.token} was cancelled, so it can't be paid.`);
     const payment: Payment = {
@@ -673,7 +724,47 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     const item: Item = { id: ctx.newId("i"), shopId: shop.id, categoryId: args.categoryId, name, price: args.price, available: true, stock: null, sold: 0 };
     if (args.food) item.food = args.food;
     if (args.minutes) item.minutes = args.minutes;
+    if (args.photo) item.photo = args.photo;
+    if (args.description?.trim()) item.description = args.description.trim().slice(0, 300);
     return { shopId: shop.id, kind: "item.added", summary: `${name} added at ${inr(args.price)}`, changes: [{ table: "items", op: "put", id: item.id, row: item }] };
+  },
+
+  "item.update"(ctx, args) {
+    const item = ctx.world.items[args.itemId] ?? fail("This item no longer exists.");
+    requireOwner(ctx, item.shopId);
+    const patch: Record<string, unknown> = {};
+    const p = args.patch ?? {};
+    if (p.name !== undefined) {
+      const name = String(p.name).trim();
+      if (name.length < 2) fail("Give the item a name.");
+      const duplicate = Object.values(ctx.world.items).some((i) => i.shopId === item.shopId && i.id !== item.id && i.name.toLowerCase() === name.toLowerCase());
+      if (duplicate) fail(`${name} is already on your list.`);
+      patch.name = name;
+    }
+    if (p.categoryId !== undefined) {
+      const category = ctx.world.categories[p.categoryId];
+      if (!category || category.shopId !== item.shopId) fail("Choose a section for this item.");
+      patch.categoryId = p.categoryId;
+    }
+    if (p.food !== undefined) {
+      if (!["VEG", "NON_VEG", "EGG"].includes(String(p.food))) fail("Choose veg, egg or non-veg.");
+      patch.food = p.food;
+    }
+    if (p.minutes !== undefined) {
+      const minutes = Number(p.minutes);
+      if (!Number.isInteger(minutes) || minutes < 0 || minutes > 600) fail("Enter the time in minutes, up to 600.");
+      patch.minutes = minutes;
+    }
+    if (p.photo !== undefined) patch.photo = p.photo ? String(p.photo).slice(0, 80) : null;
+    if (p.description !== undefined) patch.description = String(p.description).trim().slice(0, 300);
+    if (!Object.keys(patch).length) fail("Nothing changed.");
+    return { shopId: item.shopId, kind: "item.updated", summary: `${String(patch.name ?? item.name)} updated`, changes: [{ table: "items", op: "patch", id: item.id, patch }] };
+  },
+
+  "item.remove"(ctx, args) {
+    const item = ctx.world.items[args.itemId] ?? fail("This item no longer exists.");
+    requireOwner(ctx, item.shopId);
+    return { shopId: item.shopId, kind: "item.removed", summary: `${item.name} removed from the menu`, changes: [{ table: "items", op: "del", id: item.id }] };
   },
 
   "shop.open"(ctx, args) {
@@ -690,7 +781,17 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
   "shop.update"(ctx, args) {
     const shop = requireShop(ctx, args.shopId);
     requireOwner(ctx, shop.id);
-    const patch = { ...args.patch };
+    // Only the editable fields; anything else in the request (status, plan approval...) is ignored.
+    const patch: Partial<Pick<Shop, EditableShopField>> = {};
+    for (const key of EDITABLE_SHOP_FIELDS) if (args.patch && key in args.patch) (patch as Record<string, unknown>)[key] = (args.patch as Record<string, unknown>)[key];
+    if (patch.plan !== undefined && ctx.actor.role !== "admin" && ctx.actor.role !== "system") delete patch.plan;
+    if (!Object.keys(patch).length) fail("Nothing changed.");
+    if (patch.logo !== undefined) patch.logo = patch.logo ? String(patch.logo).slice(0, 80) : null;
+    if (patch.cover !== undefined) patch.cover = patch.cover ? String(patch.cover).slice(0, 80) : null;
+    if (patch.photos !== undefined) {
+      if (!Array.isArray(patch.photos) || patch.photos.length > 8) fail("A shop can show up to 8 photos.");
+      patch.photos = patch.photos.map((id) => String(id).slice(0, 80));
+    }
     if (patch.name !== undefined && patch.name.trim().length < 2) fail("Shop name is too short.");
     if (patch.phone !== undefined && !phonePattern.test(cleanPhone(patch.phone))) fail("Enter a 10-digit Indian mobile number.");
     if (patch.upi !== undefined && !upiPattern.test(patch.upi.trim())) fail("Enter a UPI ID like yourshop@okaxis.");

@@ -5,15 +5,15 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type Keyboard
 import { toast } from "@/ui/vm";
 import { SyncProvider, useClient, useNow, useSnapshot } from "@/features/sync/react";
 import { ownerKey } from "@/features/sync/runtime";
-import { DEMO_OWNER_SHOP } from "@/features/sync/seed";
+import { BUSINESS } from "@/features/sync/business";
 import { istDay, type Category, type Customer, type Item, type MutationArgs, type MutationName, type Order, type Payment, type World } from "@/features/sync/model";
 import { readLocal, useLocal } from "./shop-ops-store";
 
-export const SHOP_ID = DEMO_OWNER_SHOP;
+export { BUSINESS as SHOP_ID };
 
 /** Connects a part of a console page to the owner's sync client (one per tab, shared). */
 export function OwnerSync({ children }: { children: ReactNode }) {
-  return <SyncProvider device={ownerKey(SHOP_ID)}>{children}</SyncProvider>;
+  return <SyncProvider device={ownerKey(BUSINESS)}>{children}</SyncProvider>;
 }
 
 /** "Masala dosa" -> "masala-dosa", "Idli (2)" -> "idli-2". */
@@ -38,24 +38,24 @@ export function useShopData() {
   const now = useNow(30_000);
   const { world, ready } = snap;
   return useMemo(() => {
-    const shop = world.shops[SHOP_ID];
+    const shop = world.shops[BUSINESS];
     const today = now ? istDay(now) : "";
     const items = Object.values(world.items)
-      .filter((i) => i.shopId === SHOP_ID)
+      .filter((i) => i.shopId === BUSINESS)
       .map((i) => (local.items[i.id]?.name ? { ...i, name: local.items[i.id].name as string } : i));
     const synced = Object.values(world.categories)
-      .filter((c) => c.shopId === SHOP_ID)
+      .filter((c) => c.shopId === BUSINESS)
       .map((c) => ({ ...c, name: local.sectionNames[c.id] ?? c.name, local: false }));
-    const extra = local.newSections.map((s, i) => ({ id: s.id, shopId: SHOP_ID, name: local.sectionNames[s.id] ?? s.name, sort: 1000 + i, local: true }));
+    const extra = local.newSections.map((s, i) => ({ id: s.id, shopId: BUSINESS, name: local.sectionNames[s.id] ?? s.name, sort: 1000 + i, local: true }));
     const rank = (id: string, sort: number) => {
       const at = local.sectionOrder.indexOf(id);
       return at === -1 ? 500 + sort : at;
     };
     const sections: (Category & { local: boolean })[] = [...synced, ...extra].sort((a, b) => rank(a.id, a.sort) - rank(b.id, b.sort));
-    const orders = Object.values(world.orders).filter((o) => o.shopId === SHOP_ID);
+    const orders = Object.values(world.orders).filter((o) => o.shopId === BUSINESS);
     const todays = orders.filter((o) => today && istDay(o.createdAt) === today);
-    const payments = Object.values(world.payments).filter((p) => p.shopId === SHOP_ID);
-    const customers = Object.values(world.customers).filter((c) => c.shopId === SHOP_ID);
+    const payments = Object.values(world.payments).filter((p) => p.shopId === BUSINESS);
+    const customers = Object.values(world.customers).filter((c) => c.shopId === BUSINESS);
     return { ready: ready && !!shop && !!now, shop, items, sections, orders, todays, payments, customers, now, today, world };
   }, [world, ready, local.items, local.sectionNames, local.newSections, local.sectionOrder, now]);
 }

@@ -39,9 +39,12 @@ export function useSyncEvents(listener: (event: SyncEvent, own: boolean) => void
 export function useNow(ms = 30_000) {
   const [now, setNow] = useState(0);
   useEffect(() => {
-    setNow(Date.now());
+    const first = setTimeout(() => setNow(Date.now()), 0);
     const timer = setInterval(() => setNow(Date.now()), ms);
-    return () => clearInterval(timer);
+    return () => {
+      clearTimeout(first);
+      clearInterval(timer);
+    };
   }, [ms]);
   return now;
 }

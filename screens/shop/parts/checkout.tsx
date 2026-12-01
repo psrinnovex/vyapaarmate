@@ -9,6 +9,8 @@ import { useClient, useNow, useSnapshot } from "@/features/sync/react";
 import { inr, phone as fmtPhone, plural, time } from "@/features/sync/format";
 import { cleanPhone, isService, phonePattern, type Order, type Shop, type World } from "@/features/sync/model";
 import { Act, Icon, Inp, Otp, Qr, Seg, Tick, toast } from "@/ui/vm";
+import { confirmCode, deleteAccount, signedInPhone, useFollow } from "@/features/sync/account";
+import { syncMode } from "@/features/sync/runtime";
 import { istDayOf, linesText, minutesOfDayIST, orderByKey, orderKey, orderTypes, parseHours, quote, shortDate, typePhrase, atIST } from "./data";
 import { doneHref, payHeld, placeOrder } from "./hooks";
 import { Arrive, FieldError, Skeleton, Stepper } from "./kit";
@@ -50,7 +52,9 @@ function useTarget(orderParam?: string) {
   const snap = useSnapshot();
   const state = useShopState();
   const world = snap.world;
-  const ready = snap.ready && state.loaded;
+  // Real data: the cart's menu, the customer's orders and an order named by its tracking key.
+  const followed = useFollow({ mine: true, shops: state.cart.shopId ? [state.cart.shopId] : [], tokens: orderParam && !orderParam.startsWith("o_") ? [orderParam] : [] });
+  const ready = snap.ready && state.loaded && followed;
   const heldKey = orderParam ?? state.checkout.held ?? "";
   const order = heldKey ? orderByKey(world, heldKey) : null;
   const usable = order && order.pay === "PENDING" && order.status !== "CANCELLED" ? order : null;
@@ -340,7 +344,7 @@ export function DetailsForm() {
     }
     const phone = cleanPhone(checkout.phone);
     setCheckout({ phone, name: checkout.name.trim() });
-    if (profile.verified === phone) {
+    if (profile.verified === phone && (syncMode() !== "remote" || signedInPhone() === phone)) {
       toast("This number is already checked on this phone", { tone: "ok" });
       router.push("/checkout/pay", { transitionTypes: ["nav-forward"] });
       return;
@@ -495,6 +499,7 @@ export function VerifyCode() {
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [round, setRound] = useState(0);
+  const [busy, setBusy] = useState(false);
   if (!loaded) return <Skeleton h={200} style={{ marginTop: 20 }} />;
   if (!verify) {
     return (
@@ -518,9 +523,31 @@ export function VerifyCode() {
     );
   }
   const left = Math.max(0, 30 - Math.floor((now - verify.sentAt) / 1000));
+  const remote = syncMode() === "remote";
   const finish = (value: string) => {
     if (value.length < 6) {
       setError("Enter all 6 digits of the code.");
+      return;
+    }
+    if (remote) {
+      if (busy) return;
+      if (!verify.otpId) {
+        setError(verify.error ?? "The code is still on its way. Wait a moment, or send a new one.");
+        return;
+      }
+      setBusy(true);
+      confirmCode({ otpId: verify.otpId, phone: verify.phone, code: value, purpose: "customer", name: verify.name, email: verify.email || undefined })
+        .then(async ({ account }) => {
+          if (verify.purpose === "delete") await deleteAccount();
+          setBusy(false);
+          signedIn(account.name);
+        })
+        .catch((failure: Error) => {
+          setBusy(false);
+          setError(failure.message);
+          setRound((r) => r + 1);
+          setCode("");
+        });
       return;
     }
     if (value !== verify.code) {
@@ -531,13 +558,16 @@ export function VerifyCode() {
     }
     setError(null);
     const known = Object.values(snap.world.customers).find((c) => c.phone === verify.phone);
+    signedIn(known?.name ?? "");
+  };
+  const signedIn = (knownName: string) => {
     if (verify.purpose === "delete") {
       update((s) => ({ verify: null, profile: { ...s.profile, signedIn: false, name: "", phone: "", email: "", verified: "", saved: [], mine: [], consent: {}, consentLog: [], requests: [], tickets: [], ratings: {} } }));
       toast("Your account is deleted. Shops keep bills for past orders, without your login.", { tone: "ok", ms: 5000 });
       router.push("/shops", { transitionTypes: ["nav-forward"] });
       return;
     }
-    const name = verify.name || getShopState().profile.name || getShopState().checkout.name || known?.name || "";
+    const name = verify.name || getShopState().profile.name || getShopState().checkout.name || knownName || "";
     update((s) => ({
       verify: null,
       profile: { ...s.profile, signedIn: true, verified: verify.phone, phone: verify.phone, name: name || s.profile.name, email: verify.email ?? s.profile.email }
@@ -587,16 +617,31 @@ export function VerifyCode() {
           </Act>
         )}
       </p>
-      <p className="panel" style={{ marginTop: 14, padding: "10px 14px", fontSize: 14, background: "#e5f0fb", color: "#0b5cad" }}>
-        Demo: no SMS is sent. Your code is <b className="num" style={{ fontSize: 16 }}>{verify.code}</b>.
-      </p>
+      {remote ? (
+        <>
+          {verify.error && (
+            <p className="field-error" role="alert" style={{ marginTop: 10 }}>
+              {verify.error}
+            </p>
+          )}
+          {verify.devCode && (
+            <p className="panel" style={{ marginTop: 14, padding: "10px 14px", fontSize: 14, background: "#e5f0fb", color: "#0b5cad" }}>
+              Testing: your code is <b className="num" style={{ fontSize: 16 }}>{verify.devCode}</b>.
+            </p>
+          )}
+        </>
+      ) : (
+        <p className="panel" style={{ marginTop: 14, padding: "10px 14px", fontSize: 14, background: "#e5f0fb", color: "#0b5cad" }}>
+          Demo: no SMS is sent. Your code is <b className="num" style={{ fontSize: 16 }}>{verify.code}</b>.
+        </p>
+      )}
       <div className="panel" style={{ marginTop: 14, padding: "14px 16px", fontSize: 14, lineHeight: 1.5 }}>
         {verify.purpose === "delete"
           ? "Entering the code deletes your account on this phone and every other device."
           : "You only do this once on this phone. It keeps your order history safe, because nobody else can order with your number."}
       </div>
       <DockPortal>
-        <button type="button" className={`btn ${verify.purpose === "delete" ? "danger" : "signal"} lg`} onClick={() => finish(code)}>
+        <button type="button" className={`btn ${verify.purpose === "delete" ? "danger" : "signal"} lg${busy ? " busy" : ""}`} aria-busy={busy} onClick={() => finish(code)}>
           {verify.purpose === "delete" ? "Delete my account" : verify.purpose === "checkout" ? "Verify and continue" : "Verify"}
         </button>
       </DockPortal>
@@ -691,6 +736,12 @@ export function PayScreen({ orderParam }: { orderParam?: string }) {
   );
 }
 
+/** A UPI payment link (opens UPI apps on a phone; also the QR code's contents). */
+function upiLink(shop: Shop, order: Order) {
+  const params = new URLSearchParams({ pa: shop.upi, pn: shop.name, am: (order.total / 100).toFixed(2), cu: "INR", tn: `Order ${order.token} at ${shop.name}`, tr: order.publicToken });
+  return `upi://pay?${params.toString()}`;
+}
+
 // ---------- C09 Waiting for payment ----------
 
 export function WaitingScreen({ orderParam, via }: { orderParam?: string; via?: string }) {
@@ -727,11 +778,44 @@ export function WaitingScreen({ orderParam, via }: { orderParam?: string; via?: 
     succeedRef.current = succeed;
   });
 
+  const remote = syncMode() === "remote";
   useEffect(() => {
-    if (!valid) return;
+    if (!valid || remote) return;
     const timer = window.setTimeout(() => succeedRef.current(), 4_500);
     return () => window.clearTimeout(timer);
-  }, [valid]);
+  }, [valid, remote]);
+
+  // Real money: the order goes to the shop now, unpaid; the customer pays the shop's UPI ID from
+  // their own app, and this screen moves on when the shop confirms the money arrived.
+  const placing = useRef(false);
+  useEffect(() => {
+    if (!remote || !valid || order || placing.current || !shop) return;
+    placing.current = true;
+    const r = placeOrder(client, shop, getShopState().cart, "UPI", false);
+    if (!r.ok) {
+      placing.current = false;
+      return;
+    }
+    setCheckout({ held: r.id });
+    router.replace(`/checkout/waiting?order=${encodeURIComponent(r.key)}${via === "qr" ? "&via=qr" : ""}`);
+  }, [remote, valid, order, shop, client, router, via]);
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!remote || !order || !shop || via === "qr" || opened.current) return;
+    if (!/Android|iPhone|iPad/i.test(navigator.userAgent)) return;
+    opened.current = true;
+    window.location.href = upiLink(shop, order);
+  }, [remote, order, shop, via]);
+  // `order` is only the unpaid order; once paid it drops out, so watch the order itself.
+  const placedOrder = remote && orderParam ? orderByKey(t.world, orderParam) : null;
+  const placedShop = placedOrder ? t.world.shops[placedOrder.shopId] : null;
+  useEffect(() => {
+    if (!placedOrder || !placedShop || placedOrder.pay !== "COMPLETED" || done.current) return;
+    done.current = true;
+    setCheckout({ held: null, failedAt: null });
+    toast(`${inr(placedOrder.total)} paid to ${placedShop.name}`, { tone: "ok" });
+    router.replace(doneHref(placedShop, orderKey(placedOrder), !placedOrder.slot && isService(placedShop.kind)), { transitionTypes: ["nav-forward"] });
+  }, [placedOrder, placedShop, router]);
 
   if (!ready) return <Skeleton h={300} style={{ marginTop: 20 }} />;
   if (!valid || !shop) return <Empty title="Nothing to pay for" text="Your cart is empty and no order is waiting for payment." />;
@@ -793,10 +877,10 @@ export function WaitingScreen({ orderParam, via }: { orderParam?: string; via?: 
           </p>
           <div className="card" style={{ marginTop: 12, padding: 16, display: "grid", justifyItems: "center", gap: 8 }}>
             <div style={{ width: 200, maxWidth: "100%" }} aria-label={`UPI QR code for ${shop.upi}`} role="img">
-              <Qr kind="pay" />
+              <Qr kind="pay" value={remote && order ? upiLink(shop, order) : undefined} />
             </div>
             <p className="muted" style={{ fontSize: 13, textAlign: "center" }}>
-              Demo QR: scanning it pays nobody.
+              {remote ? `Pays ${inr(amount)} to ${shop.upi}.` : "Demo QR: scanning it pays nobody."}
             </p>
           </div>
         </>

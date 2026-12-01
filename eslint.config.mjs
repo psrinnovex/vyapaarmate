@@ -5,6 +5,7 @@ const config = [
   {
     ignores: [
       ".next/**",
+      ".claude/**",
       ".vercel/**",
       "node_modules/**",
       "apps/mobile/**",

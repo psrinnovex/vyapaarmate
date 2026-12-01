@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { Fragment, useMemo, useState } from "react";
 import { SyncProvider, useClient, useWorld } from "@/features/sync/react";
 import { ownerKey } from "@/features/sync/runtime";
-import { DEMO_OWNER_SHOP } from "@/features/sync/seed";
+import { BUSINESS } from "@/features/sync/business";
 import type { Offer } from "@/features/sync/model";
 import { Icon, PhoneScreen, Switch, toast } from "@/ui/vm";
 import { CHECKS, inr } from "@/screens/join/parts/checks";
@@ -36,7 +36,7 @@ function OffersList() {
   const world = useWorld();
   const client = useClient();
   const local = offerStore.use();
-  const offers = Object.values(world.offers).filter((o) => o.shopId === DEMO_OWNER_SHOP);
+  const offers = Object.values(world.offers).filter((o) => o.shopId === BUSINESS);
   const toggle = (o: Offer, on: boolean) => {
     const res = client.mutate("offer.active", { offerId: o.id, active: on });
     if (res.ok) toast(`${o.code} ${on ? "is on" : "is off"}`, { tone: "ok", action: { label: "Undo", onClick: () => client.mutate("offer.active", { offerId: o.id, active: !on }) } });
@@ -132,14 +132,14 @@ function OfferEditorInner() {
   const sample = Math.max(min + 40, 240);
   const pays = rupee ? sample - disc : Math.round(sample * (1 - disc / 100));
   const when = vals.starts === vals.ends ? `on ${dateLabel(String(vals.starts))}` : `from ${dateLabel(String(vals.starts))} to ${dateLabel(String(vals.ends))}`;
-  const taken = (code: string) => Object.values(world.offers).some((o) => o.shopId === DEMO_OWNER_SHOP && o.code === code) || offerStore.get().rupeeOffers.some((o) => o.code === code);
+  const taken = (code: string) => Object.values(world.offers).some((o) => o.shopId === BUSINESS && o.code === code) || offerStore.get().rupeeOffers.some((o) => o.code === code);
 
   const save = () => {
     if (!form.validateAll()) return false;
     const code = String(vals.code).trim().toUpperCase();
     const title = rupee ? `₹${disc} off orders over ₹${min}` : `${disc}% off orders over ₹${min}`;
     if (rupee) offerStore.set((cur) => ({ rupeeOffers: [...cur.rupeeOffers, { code, title, rupees: disc, minOrder: min * 100, active: true, uses: 0 }] }));
-    else if (!client.mutate("offer.add", { shopId: DEMO_OWNER_SHOP, code, title, percent: disc, minOrder: Math.round(min * 100) }).ok) return false;
+    else if (!client.mutate("offer.add", { shopId: BUSINESS, code, title, percent: disc, minOrder: Math.round(min * 100) }).ok) return false;
     offerStore.set((cur) => ({ meta: { ...cur.meta, [code]: { starts: String(vals.starts), ends: String(vals.ends), perCustomer: Number(vals.per) } } }));
     toast(`${code} is on. Customers can use it at checkout.`, { tone: "ok" });
     router.push("/console/offers", { transitionTypes: ["nav-back"] });

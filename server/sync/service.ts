@@ -1,0 +1,385 @@
+import type { PoolClient } from "pg";
+import { applyChanges, emptyWorld, MutationError, runMutation, type Actor, type Change, type DayStat, type Mutation, type SyncEvent, type Table, type World } from "@/features/sync/model";
+import { pool, tx, type Db } from "@/server/db";
+import { parseMutation } from "./args";
+import { audienceOf, BUSINESS, isStaffOf, PUBLIC, shapeChange, shapeRow, type Grant } from "./visibility";
+import { loadFor, PLATFORM, targetShop, writeRows } from "./store";
+
+/**
+ * VyapaarSync on the server. Devices send changes (push), load what they may see (snapshot) and
+ * catch up per business (pull). Every change runs the same rules the device ran, against the
+ * rows in Postgres, with its business locked; it is written with its event in one transaction.
+ */
+
+export interface PushResult {
+  mutationId: string;
+  ok: boolean;
+  shopId?: string;
+  seq?: number;
+  error?: string;
+}
+
+export function actorFor(grant: Grant): Actor {
+  return {
+    role: grant.role === "staff" ? "owner" : grant.role,
+    shopId: grant.shopId,
+    device: grant.device,
+    // The verified phone; the rules check it only when someone orders or cancels as a customer.
+    phone: grant.phone
+  };
+}
+
+const BUSY = "Too many people are changing this business at once. Your change will be sent again.";
+
+/** Runs and records a list of changes in order; each is its own transaction. */
+export async function push(grant: Grant, inputs: unknown[]): Promise<PushResult[]> {
+  const results: PushResult[] = [];
+  for (const input of inputs.slice(0, 50)) {
+    const parsed = parseMutation(input);
+    if (!parsed.ok) {
+      results.push({ mutationId: parsed.id, ok: false, error: parsed.error });
+      continue;
+    }
+    results.push(await pushOne(grant, parsed.mutation));
+  }
+  return results;
+}
+
+async function recorded(db: Db, grant: Grant, id: string): Promise<PushResult | null> {
+  const { rows } = await db.query("SELECT shop_id, device, account_id, ok, seq, error FROM vm.mutation WHERE id = $1", [id]);
+  const row = rows[0];
+  if (!row) return null;
+  if (row.device !== grant.device || (row.account_id ?? null) !== grant.accountId) return { mutationId: id, ok: false, error: "This change id was already used." };
+  const result: PushResult = { mutationId: id, ok: row.ok };
+  if (row.shop_id) result.shopId = row.shop_id;
+  if (row.seq !== null) result.seq = Number(row.seq);
+  if (row.error) result.error = row.error;
+  return result;
+}
+
+async function record(db: PoolClient, grant: Grant, mutation: Mutation, result: PushResult) {
+  await db.query("INSERT INTO vm.mutation (id, shop_id, account_id, device, name, ok, seq, error) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)", [
+    mutation.id,
+    result.shopId ?? null,
+    grant.accountId,
+    grant.device,
+    mutation.name,
+    result.ok,
+    result.seq ?? null,
+    result.error ?? null
+  ]);
+}
+
+const uid = () => crypto.randomUUID().replace(/-/g, "").slice(0, 20);
+
+export async function pushOne(grant: Grant, mutation: Mutation): Promise<PushResult> {
+  const earlier = await recorded(pool(), grant, mutation.id);
+  if (earlier) return earlier;
+  const shopId = await targetShop(pool(), mutation);
+  if (!shopId) return { mutationId: mutation.id, ok: false, error: "This no longer exists. Pull down to refresh." };
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      return await tx(async (db) => {
+        // Lock the business: changes to one business run one after another.
+        await db.query("INSERT INTO vm.shop_head (shop_id) VALUES ($1) ON CONFLICT DO NOTHING", [shopId]);
+        const head = await db.query("SELECT seq FROM vm.shop_head WHERE shop_id = $1 FOR UPDATE", [shopId]);
+        const again = await recorded(db, grant, mutation.id);
+        if (again) return again;
+
+        const now = Date.now();
+        const before = await loadFor(db, mutation, shopId, now);
+        let draft;
+        try {
+          draft = runMutation(before, mutation, actorFor(grant), now);
+        } catch (error) {
+          if (!(error instanceof MutationError)) throw error;
+          const result: PushResult = { mutationId: mutation.id, ok: false, shopId, error: error.message };
+          await record(db, grant, mutation, result);
+          return result;
+        }
+        const eventShop = draft.shopId || PLATFORM;
+        if (eventShop !== shopId) throw new Error(`${mutation.name} produced an event for ${eventShop}, expected ${shopId}.`);
+
+        const after = applyChanges(before, draft.changes);
+        await writeRows(db, after, draft.changes, shopId);
+        const seq = Number(head.rows[0].seq) + 1;
+        const audience = draft.changes.map((change) => audienceOf(change, before, after));
+        await db.query(
+          "INSERT INTO vm.event (shop_id, seq, id, kind, summary, changes, audience, at, by_device, mutation_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+          [shopId, seq, uid(), draft.kind, draft.summary, JSON.stringify(draft.changes), JSON.stringify(audience), now, grant.device, mutation.id]
+        );
+        await db.query("UPDATE vm.shop_head SET seq = $2 WHERE shop_id = $1", [shopId, seq]);
+        await queueFollowUps(db, draft.changes, after, shopId);
+        if (mutation.name === "shop.register" && grant.accountId) {
+          // The person who registered runs it; their sessions now act for it.
+          await db.query("UPDATE vm.account SET role = 'owner', shop_id = $2 WHERE id = $1 AND role IN ('owner', 'customer') AND shop_id IS NULL", [grant.accountId, shopId]);
+        }
+        await db.query("SELECT pg_notify('vm_event', $1)", [`${shopId}:${seq}`]);
+        const result: PushResult = { mutationId: mutation.id, ok: true, shopId, seq };
+        await record(db, grant, mutation, result);
+        return result;
+      });
+    } catch (error) {
+      const code = (error as { code?: string }).code;
+      // 23505: a duplicate id from a concurrent retry; 40001/40P01: retry the transaction.
+      if (code === "23505") {
+        const earlier2 = await recorded(pool(), grant, mutation.id);
+        if (earlier2) return earlier2;
+        return { mutationId: mutation.id, ok: false, error: "That name or link is already taken. Change it and try again." };
+      }
+      if (code === "40001" || code === "40P01" || code === "57014") {
+        if (attempt < 2) continue;
+        return { mutationId: mutation.id, ok: false, error: BUSY };
+      }
+      throw error;
+    }
+  }
+  return { mutationId: mutation.id, ok: false, error: BUSY };
+}
+
+/** Messages to send and other work, saved with the change so none is lost. */
+async function queueFollowUps(db: PoolClient, changes: Change[], after: World, shopId: string) {
+  for (const change of changes) {
+    if (change.table === "messages" && change.op === "put") {
+      const message = after.messages[change.id];
+      if (message?.status === "QUEUED") {
+        await db.query("INSERT INTO vm.job (kind, shop_id, payload, dedupe) VALUES ('message.send', $1, $2, $3) ON CONFLICT (dedupe) DO NOTHING", [
+          shopId,
+          JSON.stringify({ messageId: message.id }),
+          `message.send:${message.id}`
+        ]);
+      }
+    }
+  }
+}
+
+// ---------- Reading ----------
+
+export interface Scope {
+  /** Businesses to load and follow: everyone gets the public menu, staff and admins everything. "*" (admins): all. */
+  shops?: string[];
+  /** Businesses by their link name (/s/<slug>). */
+  slugs?: string[];
+  /** Every approved business (the customer app's home and search). */
+  directory?: boolean;
+  /** The signed-in customer's own orders, across businesses, and those businesses' menus. */
+  mine?: boolean;
+  /** Tracking links (public order tokens) held by this viewer. */
+  tokens?: string[];
+}
+
+export interface SnapshotResult {
+  world: World;
+  heads: Record<string, number>;
+  /** Order ids the tracking links opened, so later pulls include them. */
+  orderIds: string[];
+}
+
+type RowRecord = { tbl: Table; id: string; shop_id: string; data: Record<string, unknown> };
+
+const RECENT_DAYS = 14;
+const MAX_ROWS = 20_000;
+
+async function orderIdsForTokens(db: Db, tokens: string[]) {
+  if (!tokens.length) return [];
+  const { rows } = await db.query("SELECT id, shop_id FROM vm.row WHERE tbl = 'orders' AND data->>'publicToken' = ANY($1::text[])", [tokens.slice(0, 20)]);
+  return rows as { id: string; shop_id: string }[];
+}
+
+/** Everything a viewer may see for the given scope, with each business's position in its log. */
+export async function snapshot(grant: Grant, scope: Scope): Promise<SnapshotResult> {
+  return tx(async (db) => {
+    const world = emptyWorld();
+    const heads: Record<string, number> = {};
+    const follow = new Set<string>();
+    const tracked = await orderIdsForTokens(db, scope.tokens ?? []);
+    const orderIds = new Set([...(grant.orderIds ?? []), ...tracked.map((t) => t.id)]);
+    const viewer: Grant = { ...grant, orderIds };
+    const since = Date.now() - RECENT_DAYS * 86_400_000;
+    const collected: RowRecord[] = [];
+    const take = async (sql: string, values: unknown[]) => {
+      const { rows } = await db.query(sql, values);
+      collected.push(...(rows as RowRecord[]));
+    };
+
+    let shops = [...new Set(scope.shops ?? [])];
+    if (scope.slugs?.length) {
+      const { rows } = await db.query("SELECT id FROM vm.row WHERE tbl = 'shops' AND data->>'slug' = ANY($1::text[])", [scope.slugs.slice(0, 20)]);
+      shops = [...new Set([...shops, ...rows.map((r) => r.id as string)])];
+    }
+    if (grant.role === "admin" && shops.includes("*")) {
+      const { rows } = await db.query("SELECT shop_id FROM vm.shop_head");
+      shops = rows.map((r) => r.shop_id as string);
+    }
+    for (const shopId of shops.slice(0, grant.role === "admin" ? 5_000 : 20)) {
+      if (isStaffOf(grant, shopId)) {
+        follow.add(shopId);
+        await take(
+          `SELECT tbl, id, shop_id, data FROM vm.row WHERE shop_id = $1 AND (
+             tbl IN ('shops', 'categories', 'items', 'offers', 'customers', 'tickets')
+             OR (tbl = 'orders' AND ((data->>'createdAt')::bigint >= $2 OR data->>'status' NOT IN ('DELIVERED', 'CANCELLED')))
+             OR (tbl IN ('payments', 'messages') AND (data->>'at')::bigint >= $2))`,
+          [shopId, since]
+        );
+      } else {
+        follow.add(shopId);
+        await take("SELECT tbl, id, shop_id, data FROM vm.row WHERE shop_id = $1 AND tbl IN ('shops', 'categories', 'items', 'offers')", [shopId]);
+      }
+    }
+    if (scope.directory) {
+      await take("SELECT tbl, id, shop_id, data FROM vm.row WHERE tbl = 'shops' AND data->>'status' = 'APPROVED'", []);
+    }
+    const mineShops = new Set<string>();
+    if (scope.mine && grant.phone) {
+      const before = collected.length;
+      await take("SELECT tbl, id, shop_id, data FROM vm.row WHERE tbl IN ('orders', 'customers') AND data->>'phone' = $1", [grant.phone]);
+      const mine = collected.slice(before);
+      const orders = mine.filter((r) => r.tbl === "orders").map((r) => r.id);
+      const customers = mine.filter((r) => r.tbl === "customers").map((r) => r.id);
+      await take("SELECT tbl, id, shop_id, data FROM vm.row WHERE tbl = 'payments' AND data->>'orderId' = ANY($1::text[])", [orders]);
+      await take("SELECT tbl, id, shop_id, data FROM vm.row WHERE tbl = 'messages' AND data->>'customerId' = ANY($1::text[]) AND (data->>'at')::bigint >= $2", [customers, since]);
+      for (const row of mine) mineShops.add(row.shop_id);
+    }
+    if (tracked.length) {
+      const ids = tracked.map((t) => t.id);
+      await take("SELECT tbl, id, shop_id, data FROM vm.row WHERE tbl = 'orders' AND id = ANY($1::text[])", [ids]);
+      await take("SELECT tbl, id, shop_id, data FROM vm.row WHERE tbl IN ('payments', 'messages') AND data->>'orderId' = ANY($1::text[])", [ids]);
+      for (const t of tracked) mineShops.add(t.shop_id);
+    }
+    // Businesses of the viewer's own orders: their menu (for reordering) and their log.
+    for (const shopId of mineShops) {
+      if (follow.has(shopId)) continue;
+      follow.add(shopId);
+      await take("SELECT tbl, id, shop_id, data FROM vm.row WHERE shop_id = $1 AND tbl IN ('shops', 'categories', 'items', 'offers')", [shopId]);
+    }
+    if (collected.length > MAX_ROWS) throw new Error(`Snapshot too large (${collected.length} rows).`);
+
+    const index = new Map(collected.map((row) => [`${row.tbl}/${row.id}`, row.data]));
+    for (const row of collected) {
+      const shaped = shapeRow(viewer, row.tbl, row.shop_id, row.data, rowAudience(row, index));
+      if (shaped) (world[row.tbl] as Record<string, unknown>)[row.id] = shaped;
+    }
+    if (follow.size) {
+      const { rows } = await db.query("SELECT shop_id, seq FROM vm.shop_head WHERE shop_id = ANY($1::text[])", [[...follow]]);
+      for (const id of follow) heads[id] = 0;
+      for (const row of rows) heads[row.shop_id] = Number(row.seq);
+    }
+    const staffShops = [...follow].filter((id) => isStaffOf(grant, id));
+    if (staffShops.length) {
+      const { rows } = await db.query("SELECT data FROM vm.day_stat WHERE shop_id = ANY($1::text[]) ORDER BY day", [staffShops]);
+      world.history = rows.map((r) => r.data as DayStat);
+    }
+    return { world, heads, orderIds: [...orderIds] };
+  }, "REPEATABLE READ");
+}
+
+/** Who may see a stored row; payments and messages are matched to their order and customer among the rows read with them. */
+function rowAudience(row: RowRecord, index: Map<string, Record<string, unknown>>): string {
+  switch (row.tbl) {
+    case "shops":
+    case "categories":
+    case "items":
+    case "offers":
+      return PUBLIC;
+    case "orders":
+      return `p:${row.data.phone}|o:${row.id}`;
+    case "customers":
+      return `p:${row.data.phone}`;
+    case "payments": {
+      const order = index.get(`orders/${row.data.orderId}`);
+      return order ? `p:${order.phone}|o:${order.id}` : BUSINESS;
+    }
+    case "messages": {
+      const customer = index.get(`customers/${row.data.customerId}`);
+      const order = row.data.orderId ? `o:${row.data.orderId}` : "";
+      if (customer) return order ? `p:${customer.phone}|${order}` : `p:${customer.phone}`;
+      return order || BUSINESS;
+    }
+    default:
+      return BUSINESS;
+  }
+}
+
+export interface PullResult {
+  /** Per business: the events this viewer may see after the cursor, and where the log now ends. */
+  shops: Record<string, { events: SyncEvent[]; head: number; reset?: boolean; more?: boolean }>;
+}
+
+const PULL_LIMIT = 300;
+
+/** Catches a viewer up on the businesses they follow. Events they may not see are skipped. */
+export async function pull(grant: Grant, cursors: Record<string, number>): Promise<PullResult> {
+  const ids = Object.keys(cursors).slice(0, grant.role === "admin" ? 5_000 : 40);
+  const result: PullResult = { shops: {} };
+  if (!ids.length) return result;
+  const db = pool();
+  const { rows: headRows } = await db.query("SELECT shop_id, seq, floor FROM vm.shop_head WHERE shop_id = ANY($1::text[])", [ids]);
+  const heads = new Map(headRows.map((r) => [r.shop_id as string, { seq: Number(r.seq), floor: Number(r.floor) }]));
+  const behind: { id: string; after: number }[] = [];
+  for (const id of ids) {
+    const after = Math.max(0, Math.floor(Number(cursors[id]) || 0));
+    const head = heads.get(id) ?? { seq: 0, floor: 0 };
+    if (after > head.seq || after < head.floor) result.shops[id] = { events: [], head: head.seq, reset: true };
+    else if (after === head.seq) result.shops[id] = { events: [], head: head.seq };
+    else behind.push({ id, after });
+  }
+  if (behind.length) {
+    const { rows } = await db.query(
+      `SELECT e.shop_id, e.seq, e.id, e.kind, e.summary, e.changes, e.audience, e.at, e.by_device, e.mutation_id
+       FROM unnest($1::text[], $2::bigint[]) AS c(shop_id, after)
+       CROSS JOIN LATERAL (
+         SELECT * FROM vm.event e WHERE e.shop_id = c.shop_id AND e.seq > c.after ORDER BY e.seq LIMIT ${PULL_LIMIT}
+       ) e`,
+      [behind.map((b) => b.id), behind.map((b) => b.after)]
+    );
+    const byShop = new Map<string, typeof rows>();
+    for (const row of rows) byShop.set(row.shop_id, [...(byShop.get(row.shop_id) ?? []), row]);
+    for (const { id, after } of behind) {
+      const list = byShop.get(id) ?? [];
+      const head = heads.get(id)!.seq;
+      if (!list.length || Number(list[0].seq) !== after + 1) {
+        result.shops[id] = { events: [], head, reset: true };
+        continue;
+      }
+      const last = Number(list[list.length - 1].seq);
+      const events: SyncEvent[] = [];
+      for (const row of list) {
+        const event = shapeEvent(grant, row);
+        if (event) events.push(event);
+      }
+      result.shops[id] = { events, head: last, more: last < head };
+    }
+  }
+  return result;
+}
+
+type EventRow = { shop_id: string; seq: string | number; id: string; kind: string; summary: string; changes: Change[]; audience: string[]; at: string | number; by_device: string; mutation_id: string | null };
+
+/** One event as a viewer receives it, or null when nothing in it is theirs and they did not make it. */
+export function shapeEvent(grant: Grant, row: EventRow): SyncEvent | null {
+  const staff = isStaffOf(grant, row.shop_id);
+  const changes: Change[] = [];
+  let personal = staff;
+  row.changes.forEach((change, index) => {
+    const audience = row.audience[index] ?? BUSINESS;
+    const shaped = shapeChange(grant, row.shop_id, change, audience);
+    if (!shaped) return;
+    changes.push(shaped);
+    if (audience !== PUBLIC) personal = true;
+  });
+  const own = row.by_device === grant.device;
+  if (!staff && !own && !changes.length) return null;
+  personal ||= own;
+  return {
+    shopId: row.shop_id,
+    seq: Number(row.seq),
+    id: row.id,
+    kind: row.kind,
+    summary: personal ? row.summary : "",
+    changes,
+    at: Number(row.at),
+    by: staff ? row.by_device : own ? row.by_device : "",
+    mutationId: own || staff ? row.mutation_id : null
+  };
+}

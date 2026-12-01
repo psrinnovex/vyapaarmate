@@ -6,6 +6,8 @@ import { Act, Icon, Otp, PhoneScreen, toast } from "@/ui/vm";
 import { cleanMobile } from "./checks";
 import { Field, FieldError, FormProvider, TickField } from "./form";
 import { BackLink, joinStore, StepBar, useJoinForm, useStepNav } from "./join";
+import { confirmCode, confirmEmailCode, requestCode, requestEmailCode } from "@/features/sync/account";
+import { syncMode } from "@/features/sync/runtime";
 
 const DEMO_PHONE_CODE = "481920";
 const DEMO_EMAIL_CODE = "370415";
@@ -19,9 +21,27 @@ export const fmtMobile = (v: string) => {
 export function AccountStep() {
   const { form } = useJoinForm();
   const go = useStepNav();
+  const [busy, setBusy] = useState(false);
   const submit = () => {
-    if (!form.validateAll()) return;
-    toast(`Codes sent to ${fmtMobile(joinStore.get().phone)} and your email`, { tone: "ok" });
+    if (!form.validateAll() || busy) return;
+    const d = joinStore.get();
+    if (syncMode() === "remote") {
+      if (d.phoneOk && d.phoneOtp) return go("/join/verify");
+      setBusy(true);
+      requestCode(cleanMobile(d.phone), "join")
+        .then((sent) => {
+          setBusy(false);
+          joinStore.set({ phoneOtp: sent, phoneOk: false, emailOk: false, emailOtp: null });
+          toast(`Code sent to ${fmtMobile(d.phone)}`, { tone: "ok" });
+          go("/join/verify");
+        })
+        .catch((error: Error) => {
+          setBusy(false);
+          toast(error.message, { tone: "bad", ms: 6000 });
+        });
+      return;
+    }
+    toast(`Codes sent to ${fmtMobile(d.phone)} and your email`, { tone: "ok" });
     go("/join/verify");
   };
   return (
@@ -31,7 +51,7 @@ export function AccountStep() {
         pad="52px 20px 0"
         bottom={
           <div style={{ display: "grid", gap: "8px" }}>
-            <button type="button" className="btn signal lg" data-submit onClick={submit}>
+            <button type="button" className={`btn signal lg${busy ? " busy" : ""}`} aria-busy={busy} data-submit onClick={submit}>
               Send code and continue
             </button>
             <Link className="btn ghost" href="/console/sign-in" transitionTypes={["nav-forward"]}>
@@ -99,7 +119,42 @@ export function AccountStep() {
   );
 }
 
-function CodeBox({ label, sentTo, code, ok, onOk, error, setError, boxRef }: { label: string; sentTo: string; code: string; ok: boolean; onOk: () => void; error: string | null; setError: (e: string | null) => void; boxRef: React.RefObject<HTMLDivElement | null> }) {
+function CodeBox({
+  label,
+  sentTo,
+  code,
+  ok,
+  onOk,
+  error,
+  setError,
+  boxRef,
+  check,
+  waiting
+}: {
+  label: string;
+  sentTo: string;
+  code: string;
+  ok: boolean;
+  onOk: () => void;
+  error: string | null;
+  setError: (e: string | null) => void;
+  boxRef: React.RefObject<HTMLDivElement | null>;
+  /** Real sign-in: asks the server; resolves to an error message or null. */
+  check?: (typed: string) => Promise<string | null>;
+  /** Shown instead of the boxes while this code can't be sent yet. */
+  waiting?: string;
+}) {
+  const [round, setRound] = useState(0);
+  if (waiting && !ok) {
+    return (
+      <div ref={boxRef}>
+        <p style={{ fontWeight: "700", marginTop: "18px" }}>{label}</p>
+        <p className="muted" style={{ fontSize: "14px", marginTop: "6px" }}>
+          {waiting}
+        </p>
+      </div>
+    );
+  }
   return (
     <div ref={boxRef}>
       <p style={{ fontWeight: "700", marginTop: "18px", display: "flex", flexWrap: "wrap", gap: "6px", alignItems: "center" }}>
@@ -112,7 +167,7 @@ function CodeBox({ label, sentTo, code, ok, onOk, error, setError, boxRef }: { l
         )}
       </p>
       <Otp
-        key={ok ? "ok" : "open"}
+        key={ok ? "ok" : `open-${round}`}
         length={6}
         defaultValue={ok ? code : ""}
         height={56}
@@ -123,6 +178,18 @@ function CodeBox({ label, sentTo, code, ok, onOk, error, setError, boxRef }: { l
         onChange={(typed) => {
           // Checked on every change, so pasting a new code over a wrong one is checked too.
           if (typed.length < 6) return error && setError(null);
+          if (check) {
+            void check(typed).then((problem) => {
+              if (!problem) {
+                setError(null);
+                onOk();
+              } else {
+                setError(problem);
+                setRound((r) => r + 1);
+              }
+            });
+            return;
+          }
           if (typed === code) {
             setError(null);
             onOk();
@@ -143,6 +210,43 @@ export function VerifyStep() {
   const [left, setLeft] = useState(45);
   const phoneBox = useRef<HTMLDivElement>(null);
   const emailBox = useRef<HTMLDivElement>(null);
+  const remote = syncMode() === "remote";
+  const sendEmailCode = () =>
+    requestEmailCode(joinStore.get().email.trim().toLowerCase())
+      .then((sent) => joinStore.set({ emailOtp: sent }))
+      .catch((error: Error) => setEmailErr(error.message));
+  /** The phone code signs the owner in (a new account on first use), then the email code is sent. */
+  const checkPhone = async (typed: string) => {
+    const d = joinStore.get();
+    if (!d.phoneOtp) return "Ask for a new code: go back and press Send code.";
+    try {
+      await confirmCode({ otpId: d.phoneOtp.otpId, phone: cleanMobile(d.phone), code: typed, purpose: "join", name: d.owner.trim() });
+      void sendEmailCode();
+      return null;
+    } catch (error) {
+      return (error as Error).message;
+    }
+  };
+  const checkEmail = async (typed: string) => {
+    const d = joinStore.get();
+    if (!d.emailOtp) return "The email code is still on its way.";
+    try {
+      await confirmEmailCode(d.emailOtp.otpId, d.email.trim().toLowerCase(), typed);
+      return null;
+    } catch (error) {
+      return (error as Error).message;
+    }
+  };
+  const resend = async () => {
+    const d = joinStore.get();
+    try {
+      if (!d.phoneOk) joinStore.set({ phoneOtp: await requestCode(cleanMobile(d.phone), "join") });
+      if (d.phoneOk && !d.emailOk) await sendEmailCode();
+      toast("New code sent", { tone: "ok" });
+    } catch (error) {
+      toast((error as Error).message, { tone: "bad", ms: 5000 });
+    }
+  };
   useEffect(() => {
     if (left <= 0) return;
     const t = window.setTimeout(() => setLeft((s) => s - 1), 1000);
@@ -180,8 +284,29 @@ export function VerifyStep() {
       <h1 className="d" style={{ fontSize: "32px", marginTop: "14px" }}>
         Check your phone and email
       </h1>
-      <CodeBox label="6-digit code sent by SMS" sentTo={fmtMobile(data.phone)} code={DEMO_PHONE_CODE} ok={data.phoneOk} onOk={() => joinStore.set({ phoneOk: true })} error={phoneErr} setError={setPhoneErr} boxRef={phoneBox} />
-      <CodeBox label="6-digit code sent by email" sentTo={data.email} code={DEMO_EMAIL_CODE} ok={data.emailOk} onOk={() => joinStore.set({ emailOk: true })} error={emailErr} setError={setEmailErr} boxRef={emailBox} />
+      <CodeBox
+        label="6-digit code sent by SMS"
+        sentTo={fmtMobile(data.phone)}
+        code={remote ? "" : DEMO_PHONE_CODE}
+        ok={data.phoneOk}
+        onOk={() => joinStore.set({ phoneOk: true })}
+        error={phoneErr}
+        setError={setPhoneErr}
+        boxRef={phoneBox}
+        check={remote ? checkPhone : undefined}
+      />
+      <CodeBox
+        label="6-digit code sent by email"
+        sentTo={data.email}
+        code={remote ? "" : DEMO_EMAIL_CODE}
+        ok={data.emailOk}
+        onOk={() => joinStore.set({ emailOk: true })}
+        error={emailErr}
+        setError={setEmailErr}
+        boxRef={emailBox}
+        check={remote ? checkEmail : undefined}
+        waiting={remote && !data.emailOtp ? (data.phoneOk ? `Sending a code to ${data.email}…` : "We email you a code once your phone number is checked.") : undefined}
+      />
       <p className="muted" style={{ fontSize: "14px", marginTop: "10px" }} aria-live="polite">
         Didn&apos;t get it? Check spam, or{" "}
         {left > 0 ? (
@@ -193,6 +318,7 @@ export function VerifyStep() {
             style={{ fontWeight: "600" }}
             onClick={() => {
               setLeft(45);
+              if (remote) return void resend();
               toast("New codes sent", { tone: "ok" });
             }}
           >
@@ -204,7 +330,9 @@ export function VerifyStep() {
         You can stop any time; we save what you&apos;ve filled.
         <br />
         <span className="muted">
-          Demo: the codes are {DEMO_PHONE_CODE} (SMS) and {DEMO_EMAIL_CODE} (email).
+          {remote
+            ? [data.phoneOtp?.devCode && !data.phoneOk ? `Testing: SMS code ${data.phoneOtp.devCode}.` : "", data.emailOtp?.devCode && !data.emailOk ? `Email code ${data.emailOtp.devCode}.` : ""].filter(Boolean).join(" ")
+            : `Demo: the codes are ${DEMO_PHONE_CODE} (SMS) and ${DEMO_EMAIL_CODE} (email).`}
         </span>
       </div>
     </PhoneScreen>

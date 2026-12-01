@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { SyncProvider, useClient, useNow, useWorld } from "@/features/sync/react";
 import { ownerKey } from "@/features/sync/runtime";
-import { DEMO_OWNER_SHOP } from "@/features/sync/seed";
+import { BUSINESS } from "@/features/sync/business";
 import type { Customer } from "@/features/sync/model";
 import { Act, ConsoleMain, CountUp, Icon, Sheet, toast } from "@/ui/vm";
 import { inr } from "@/screens/join/parts/checks";
@@ -39,7 +39,7 @@ export const campaignStore = createStore<{ list: Campaign[] }>("vm.campaigns.v1"
 
 const DAY = 86_400_000;
 export function audiences(customers: Customer[], now: number) {
-  const mine = customers.filter((c) => c.shopId === DEMO_OWNER_SHOP);
+  const mine = customers.filter((c) => c.shopId === BUSINESS);
   const ok = mine.filter((c) => c.offers);
   return {
     total: mine.length,
@@ -241,7 +241,7 @@ function CampaignEditorInner() {
   const finish = (sendNow: boolean) => {
     setBusy(true);
     let sent = 0;
-    if (sendNow) for (const c of group) if (client.mutate("message.remind", { shopId: DEMO_OWNER_SHOP, customerId: c.id, text: String(vals.words) }).ok) sent++;
+    if (sendNow) for (const c of group) if (client.mutate("message.remind", { shopId: BUSINESS, customerId: c.id, text: String(vals.words) }).ok) sent++;
     const t = String(vals.time).split(":").map(Number);
     const label = sendNow ? "Now" : `${new Date(`${vals.day}T12:00:00`).getDate()} ${new Date(`${vals.day}T12:00:00`).toLocaleString("en-IN", { month: "short" })}, ${((t[0] + 11) % 12) + 1}:${String(t[1]).padStart(2, "0")} ${t[0] < 12 ? "am" : "pm"}`;
     const row: Campaign = {

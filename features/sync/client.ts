@@ -65,8 +65,14 @@ export const serverSnapshot: Snapshot = {
   recent: []
 };
 
+/** Keeps a device's unsent changes across reloads (localStorage on the web, AsyncStorage in the apps). */
+export interface QueueStore {
+  load(): Mutation[] | Promise<Mutation[]>;
+  save(pending: Mutation[]): void;
+}
+
 export class SyncClient {
-  readonly actor: Actor;
+  actor: Actor;
   private link: HubLink;
   private confirmed: World = emptyWorld();
   private cursor = 0;
@@ -80,17 +86,35 @@ export class SyncClient {
   private listeners = new Set<() => void>();
   private eventListeners = new Set<(event: SyncEvent, own: boolean) => void>();
   private snap: Snapshot;
+  private store: QueueStore | null;
+  private saved: Mutation[] = [];
 
-  constructor(options: { link: HubLink; actor: Actor; latency?: () => number }) {
+  constructor(options: { link: HubLink; actor: Actor; latency?: () => number; store?: QueueStore }) {
     this.link = options.link;
     this.actor = options.actor;
     this.latency = options.latency ?? (() => 70 + Math.random() * 140);
+    this.store = options.store ?? null;
     this.snap = { ...serverSnapshot, device: options.actor.device };
   }
 
   start() {
     if (this.started) return;
     this.started = true;
+    if (this.store) {
+      void Promise.resolve(this.store.load())
+        .catch(() => [] as Mutation[])
+        .then((queued) => {
+          const known = new Set(this.pending.map((m) => m.id));
+          this.pending = [...queued.filter((m) => !known.has(m.id)), ...this.pending];
+          this.saved = this.pending;
+          this.connect();
+        });
+      return;
+    }
+    this.connect();
+  }
+
+  private connect() {
     this.link.subscribe(
       (events) => {
         const delay = this.latency();
@@ -104,7 +128,8 @@ export class SyncClient {
   private async reload() {
     this.update({ status: this.online ? "connecting" : "offline" });
     try {
-      const { world, seq } = await this.link.hello();
+      const { world, seq, actor } = await this.link.hello();
+      if (actor) this.actor = actor;
       this.confirmed = world;
       this.cursor = seq;
       this.sent.clear();
@@ -256,6 +281,8 @@ export class SyncClient {
       this.confirmed = applyChanges(this.confirmed, event.changes);
       this.cursor = event.seq;
       changed = true;
+      // Rows loaded on the way (another shop opened) are not news: no flash, no alerts.
+      if (event.kind === "sync.follow") continue;
       const own = event.mutationId !== null && mine.has(event.mutationId);
       if (event.mutationId) this.sent.set(event.mutationId, event.seq);
       if (!own) for (const change of event.changes) flashes[change.id] = now;
@@ -278,6 +305,10 @@ export class SyncClient {
       }
     }
     this.snap = { ...this.snap, ...patch, world, pending: this.pending, cursor: this.cursor };
+    if (this.store && this.saved !== this.pending) {
+      this.saved = this.pending;
+      this.store.save(this.pending);
+    }
     for (const listener of this.listeners) listener();
   }
 

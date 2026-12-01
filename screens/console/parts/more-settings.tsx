@@ -4,7 +4,7 @@ import "@/screens/join/parts/forms.css";
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { SyncProvider, useWorld } from "@/features/sync/react";
 import { ownerKey } from "@/features/sync/runtime";
-import { DEMO_OWNER_SHOP } from "@/features/sync/seed";
+import { BUSINESS } from "@/features/sync/business";
 import { Act, Icon, Sheet, toast } from "@/ui/vm";
 import { Field, FieldError, FormProvider, SelectField, useLocalForm } from "@/screens/join/parts/form";
 import { csv, download } from "@/screens/join/parts/pdf";
@@ -282,7 +282,7 @@ export function AddPrinter() {
 
 function StoppedInner() {
   const world = useWorld();
-  const people = Object.values(world.customers).filter((c) => c.shopId === DEMO_OWNER_SHOP && !c.offers);
+  const people = Object.values(world.customers).filter((c) => c.shopId === BUSINESS && !c.offers);
   return people.length ? (
     <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
       {people.map((c) => (
@@ -323,7 +323,7 @@ export function StoppedOffers() {
 
 function StoppedCount({ onOpen }: { onOpen: () => void }) {
   const world = useWorld();
-  const n = Object.values(world.customers).filter((c) => c.shopId === DEMO_OWNER_SHOP && !c.offers).length;
+  const n = Object.values(world.customers).filter((c) => c.shopId === BUSINESS && !c.offers).length;
   return (
     <div style={{ display: "flex", gap: "12px", alignItems: "center", padding: "12px 0" }}>
       <span style={{ flex: "1", fontSize: "16px", lineHeight: "1.35" }}>
@@ -343,7 +343,7 @@ function StoppedCount({ onOpen }: { onOpen: () => void }) {
 function ExportInner({ kind, label }: { kind: "all" | "accountant"; label: string }) {
   const world = useWorld();
   const run = () => {
-    const orders = Object.values(world.orders).filter((o) => o.shopId === DEMO_OWNER_SHOP);
+    const orders = Object.values(world.orders).filter((o) => o.shopId === BUSINESS);
     const rows: (string | number)[][] =
       kind === "all"
         ? [["Order", "Customer", "Phone", "Status", "Paid", "Method", "Total (₹)", "Placed"], ...orders.map((o) => [o.token, o.customer, o.phone, o.status, o.pay, o.method, o.total / 100, new Date(o.createdAt).toISOString()])]

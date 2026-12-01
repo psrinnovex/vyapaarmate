@@ -37,11 +37,10 @@ export function Hero() {
   useEffect(() => {
     if (!inView) return;
     if (reduce) {
-      setPhase(5);
-      return;
+      const done = setTimeout(() => setPhase(5), 0);
+      return () => clearTimeout(done);
     }
-    setPhase(0);
-    const timers = TIMELINE.map((at, index) => setTimeout(() => setPhase(index + 1), at));
+    const timers = [setTimeout(() => setPhase(0), 0), ...TIMELINE.map((at, index) => setTimeout(() => setPhase(index + 1), at))];
     return () => timers.forEach(clearTimeout);
   }, [inView, run, reduce]);
 
@@ -49,8 +48,11 @@ export function Hero() {
     if (phase !== 3) return;
     const from = START_MONEY + served;
     const controls = animate(from, from + total, { duration: reduce ? 0 : 0.9, ease: [0.2, 0.8, 0.2, 1], onUpdate: (v) => setMoney(Math.round(v)) });
-    setServed((s) => s + total);
-    return () => controls.stop();
+    const count = setTimeout(() => setServed((s) => s + total), 0);
+    return () => {
+      controls.stop();
+      clearTimeout(count);
+    };
   }, [phase]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const lines = [

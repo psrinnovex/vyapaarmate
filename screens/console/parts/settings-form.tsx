@@ -5,7 +5,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { createPortal } from "react-dom";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { ownerKey } from "@/features/sync/runtime";
-import { DEMO_OWNER_SHOP } from "@/features/sync/seed";
+import { BUSINESS } from "@/features/sync/business";
 import type { EditableShopField, Shop } from "@/features/sync/model";
 import { toast } from "@/ui/vm";
 import { FormProvider, LeaveGuard, useFormController, type FormValues } from "@/screens/join/parts/form";
@@ -33,11 +33,11 @@ function pushToShop(kind: string | undefined, values: Record<string, unknown>) {
   const map = kind ? SYNC[kind] : undefined;
   if (!map) return;
   const { open, ...patch } = map(values);
-  void withShop(ownerKey(), DEMO_OWNER_SHOP, (client) => {
+  void withShop(ownerKey(), BUSINESS, (client) => {
     let ok = true;
-    if (Object.keys(patch).length) ok = client.mutate("shop.update", { shopId: DEMO_OWNER_SHOP, patch }).ok;
-    const shop = client.getSnapshot().world.shops[DEMO_OWNER_SHOP];
-    if (open !== undefined && shop && shop.open !== open) ok = client.mutate("shop.open", { shopId: DEMO_OWNER_SHOP, open }).ok && ok;
+    if (Object.keys(patch).length) ok = client.mutate("shop.update", { shopId: BUSINESS, patch }).ok;
+    const shop = client.getSnapshot().world.shops[BUSINESS];
+    if (open !== undefined && shop && shop.open !== open) ok = client.mutate("shop.open", { shopId: BUSINESS, open }).ok && ok;
     return ok;
   });
 }

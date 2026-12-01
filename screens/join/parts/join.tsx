@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, type ReactNode } from "react";
-import { deviceClient } from "@/features/sync/runtime";
+import { deviceClient, syncMode } from "@/features/sync/runtime";
+import { becomeOwnerOf } from "@/features/sync/account";
 import type { RegisterShopArgs, ShopKind } from "@/features/sync/model";
 import { Icon } from "@/ui/vm";
 import { cleanMobile } from "./checks";
@@ -94,9 +95,12 @@ export interface JoinData {
   ready: Record<string, boolean>;
   menuText: string;
   menuAdded: number;
+  /** Real sign-in: the codes the server sent (and, in development, what they are). */
+  phoneOtp?: { otpId: string; devCode?: string } | null;
+  emailOtp?: { otpId: string; devCode?: string } | null;
 }
 
-export const JOIN_DEFAULTS: JoinData = {
+const DEMO_JOIN: JoinData = {
   owner: "Venkata Ramana",
   phone: "90000 00101",
   email: "ramana@example.com",
@@ -153,6 +157,34 @@ export const JOIN_DEFAULTS: JoinData = {
   menuText: "Idli 2 pcs 40\nMasala dosa 80\nGhee podi dosa 90\nPesarattu 70\nFilter coffee 25",
   menuAdded: 0
 };
+
+/** The demo starts filled in with Sri Sai Tiffins; a real registration starts empty. */
+export const JOIN_DEFAULTS: JoinData =
+  syncMode() === "remote"
+    ? {
+        ...DEMO_JOIN,
+        owner: "",
+        phone: "",
+        email: "",
+        adult: false,
+        shopName: "",
+        shopLocal: "",
+        address: "",
+        pincode: "",
+        hours: "",
+        pan: "",
+        gstin: "",
+        fssai: "",
+        fssaiTo: "",
+        upi: "",
+        docs: { pan: null, bank: null, fssai: null, gst: null, clinic: null },
+        billingAddress: "",
+        agreeSeller: false,
+        agreeData: false,
+        ready: { menu: false, hours: false, upi: false, whatsapp: false, qr: false, staff: false, test: false },
+        menuText: ""
+      }
+    : DEMO_JOIN;
 
 export const joinStore = createStore<JoinData>("vm.join.v1", JOIN_DEFAULTS);
 
@@ -300,6 +332,7 @@ export function registerShop(d: JoinData): { ok: true; shopId: string } | { ok: 
 export function withShop(device: string, shopId: string, act: (client: ReturnType<typeof deviceClient>) => boolean) {
   const client = deviceClient(device);
   client.start();
+  if (syncMode() === "remote") return withOwnShop(client, shopId, act);
   return new Promise<boolean>((resolve) => {
     let done = false;
     const attempt = () => {
@@ -321,8 +354,36 @@ export function withShop(device: string, shopId: string, act: (client: ReturnTyp
   });
 }
 
+/**
+ * Real data: the signed-in person acts on their own business. Just after registering, the server
+ * makes them its owner; this waits for that, reloads as the owner, then acts (gives up after 15 s).
+ */
+async function withOwnShop(client: ReturnType<typeof deviceClient>, shopId: string, act: (client: ReturnType<typeof deviceClient>) => boolean) {
+  if (client.actor.shopId !== shopId && client.actor.role !== "admin" && !(await becomeOwnerOf(shopId))) return false;
+  return new Promise<boolean>((resolve) => {
+    let done = false;
+    const attempt = () => {
+      const snap = client.getSnapshot();
+      if (done || !snap.ready || !snap.world.shops[shopId] || (client.actor.shopId !== shopId && client.actor.role !== "admin")) return;
+      done = true;
+      stop();
+      resolve(act(client));
+    };
+    const stop = client.subscribe(attempt);
+    attempt();
+    window.setTimeout(() => {
+      if (!done) {
+        done = true;
+        stop();
+        resolve(false);
+      }
+    }, 15_000);
+  });
+}
+
 /** Plays the VyapaarMate team for the demo: approves the shop or sends it back with a note. */
 export function teamReview(shopId: string, decision: "APPROVED" | "REJECTED", note?: string) {
+  if (syncMode() === "remote") return Promise.resolve(false);
   return withShop("admin:web", shopId, (client) => client.getSnapshot().world.shops[shopId].status === decision || client.mutate("shop.review", { shopId, decision, note }).ok);
 }
 

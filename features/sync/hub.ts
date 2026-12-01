@@ -26,7 +26,8 @@ export interface PushResult {
 }
 
 export interface HubLink {
-  hello(): Promise<{ world: World; seq: number }>;
+  /** The world and its position; a link that knows who is signed in also says who acts on this device. */
+  hello(): Promise<{ world: World; seq: number; actor?: Actor }>;
   /** Events after `after`, or null when the log no longer reaches back that far. */
   pull(after: number): Promise<SyncEvent[] | null>;
   push(actor: Actor, mutations: Mutation[]): Promise<PushResult[]>;
@@ -161,7 +162,7 @@ export class DemoHub {
       for (const order of Object.values(this.world.orders)) {
         if (order.pay === "PENDING" && order.method === "UPI" && order.status !== "CANCELLED" && now - order.createdAt > 7_000 && now - order.createdAt < 30 * 60_000) {
           const age = now - order.createdAt;
-          if (age > 7_000 + (order.token % 5) * 2_500) tryPush(system("customer"), "payment.record", { orderId: order.id, method: "UPI" });
+          if (age > 7_000 + (order.token % 5) * 2_500) tryPush(system("system"), "payment.record", { orderId: order.id, method: "UPI" });
         }
       }
     }, 1_500, 2_500);

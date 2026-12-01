@@ -1,0 +1,233 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { cleanPhone, phonePattern } from "@/features/sync/model";
+import { query } from "@/server/db";
+import { body, clientIp, HttpError, json } from "@/server/http";
+import { sendEmail } from "@/server/notify/senders";
+import { checkAttempts, clearAttempts, failAttempt } from "./limits";
+import { startCode, startEmailCode, verifyCode } from "./otp";
+import { checkPassword, hashPassword, passwordProblem } from "./passwords";
+import { cleanDevice, clearSessionCookie, createSession, DEVICE_HEADER, endSession, publicAccount, readSession, setSessionCookie, type Account } from "./session";
+import { checkTotp } from "./totp";
+import { newId, newToken, pepper, sha256 } from "./tokens";
+
+/**
+ * Sign-in for the three apps.
+ * - Customers: phone and a code (or, for older accounts, email and password).
+ * - Businesses: phone and password, or phone and a code.
+ * - Admins: work email and password, then an authenticator code (or a recovery code).
+ */
+
+const ACCOUNT_COLUMNS = "id, phone, email, name, role, shop_id, totp_secret, password_hash, disabled_at";
+
+const phone = z
+  .string()
+  .transform((v) => cleanPhone(v))
+  .refine((v) => phonePattern.test(v), "Enter a 10-digit Indian mobile number.");
+const kind = z.enum(["web", "app"]).default("web");
+const purpose = z.enum(["customer", "business", "join"]);
+
+async function accountByPhone(value: string) {
+  const [account] = await query<Account>(`SELECT ${ACCOUNT_COLUMNS} FROM vm.account WHERE phone = $1`, [value]);
+  return account ?? null;
+}
+
+function deviceOf(request: Request) {
+  return cleanDevice(request.headers.get(DEVICE_HEADER)) ?? newId("dev").replace("_", "");
+}
+
+/** Answers with the signed-in account; web gets a cookie, the apps get the token in the body. */
+async function signedIn(request: Request, account: Account, sessionKind: "web" | "app", twoStepOk = true) {
+  if (account.disabled_at) throw new HttpError(403, "This account is switched off. Contact VyapaarMate support.");
+  const device = deviceOf(request);
+  const { token, maxAge } = await createSession(account, device, sessionKind, twoStepOk);
+  const next = account.role === "admin" && !twoStepOk ? "two-step" : null;
+  const response = json({ account: publicAccount(account), device, next, ...(sessionKind === "app" ? { token } : {}) });
+  return sessionKind === "web" ? setSessionCookie(response as NextResponse, token, maxAge) : response;
+}
+
+// ---------- Codes ----------
+
+export async function requestCode(request: Request) {
+  const input = await body(request, z.object({ phone, purpose }));
+  if (input.purpose === "business") {
+    const account = await accountByPhone(input.phone);
+    if (!account || (account.role !== "owner" && account.role !== "staff")) {
+      throw new HttpError(404, "No business uses this number. Check it, or register your business first.");
+    }
+  }
+  const result = await startCode(input.phone, input.purpose, clientIp(request));
+  return json(result);
+}
+
+export async function confirmCode(request: Request) {
+  const input = await body(
+    request,
+    z.object({
+      otpId: z.string().max(40),
+      phone,
+      code: z.string().max(10),
+      purpose,
+      kind,
+      name: z.string().trim().max(80).optional(),
+      email: z.string().trim().toLowerCase().email().max(120).optional().or(z.literal(""))
+    })
+  );
+  await verifyCode(input.otpId, input.phone, input.code, input.purpose);
+  let account = await accountByPhone(input.phone);
+  if (!account && input.purpose === "customer") {
+    // Someone signed in with an email adds their phone: it joins their account.
+    const current = await readSession(request);
+    if (current && !current.account.phone && current.account.role !== "admin") {
+      await query("UPDATE vm.account SET phone = $2 WHERE id = $1", [current.account.id, input.phone]);
+      account = await accountByPhone(input.phone);
+    }
+  }
+  if (input.purpose === "business") {
+    if (!account || (account.role !== "owner" && account.role !== "staff")) throw new HttpError(404, "No business uses this number.");
+  } else if (input.purpose === "join" && account && account.shop_id) {
+    throw new HttpError(409, "This number already runs a business on VyapaarMate. Sign in to the console instead.");
+  } else if (!account) {
+    const id = newId("a");
+    const email = input.email || null;
+    if (email) {
+      const [taken] = await query("SELECT 1 FROM vm.account WHERE email = $1", [email]);
+      if (taken) throw new HttpError(409, "That email is on another account. Sign in with it, or leave it out.");
+    }
+    await query("INSERT INTO vm.account (id, phone, email, name, role) VALUES ($1, $2, $3, $4, 'customer')", [id, input.phone, email, input.name ?? ""]);
+    account = (await accountByPhone(input.phone))!;
+  } else if (input.name && !account.name) {
+    await query("UPDATE vm.account SET name = $2 WHERE id = $1", [account.id, input.name]);
+    account = { ...account, name: input.name };
+  }
+  if (account.role === "admin") throw new HttpError(403, "Admins sign in with their work email.");
+  return signedIn(request, account, input.kind);
+}
+
+// ---------- Email codes (checking an address on a signed-in account) ----------
+
+export async function requestEmailCode(request: Request) {
+  const input = await body(request, z.object({ email: z.string().trim().toLowerCase().email().max(120) }));
+  const session = await readSession(request);
+  if (!session) throw new HttpError(401, "Sign in to continue.");
+  const [taken] = await query<{ id: string }>("SELECT id FROM vm.account WHERE email = $1", [input.email]);
+  if (taken && taken.id !== session.account.id) throw new HttpError(409, "That email is on another account. Use a different one.");
+  return json(await startEmailCode(input.email, `email:${session.account.id}`, clientIp(request)));
+}
+
+export async function confirmEmailCode(request: Request) {
+  const input = await body(request, z.object({ otpId: z.string().max(40), email: z.string().trim().toLowerCase().email().max(120), code: z.string().max(10) }));
+  const session = await readSession(request);
+  if (!session) throw new HttpError(401, "Sign in to continue.");
+  await verifyCode(input.otpId, input.email, input.code, `email:${session.account.id}`);
+  try {
+    await query("UPDATE vm.account SET email = $2 WHERE id = $1", [session.account.id, input.email]);
+  } catch (error) {
+    if ((error as { code?: string }).code === "23505") throw new HttpError(409, "That email is on another account. Use a different one.");
+    throw error;
+  }
+  return json({ account: publicAccount({ ...session.account, email: input.email }) });
+}
+
+// ---------- Passwords ----------
+
+export async function passwordSignIn(request: Request) {
+  const input = await body(request, z.object({ login: z.string().trim().max(120), password: z.string().max(200), kind, app: z.enum(["customer", "business", "admin"]) }));
+  const login = input.login.includes("@") ? input.login.toLowerCase() : cleanPhone(input.login);
+  const ip = clientIp(request);
+  await checkAttempts(`login:${login}`, 8, 15);
+  await checkAttempts(`ip:${ip}`, 40, 15);
+  const [account] = await query<Account>(`SELECT ${ACCOUNT_COLUMNS} FROM vm.account WHERE ${login.includes("@") ? "email" : "phone"} = $1`, [login]);
+  const fits = account && (input.app === "admin" ? account.role === "admin" : input.app === "business" ? account.role === "owner" || account.role === "staff" : account.role !== "admin");
+  const ok = await checkPassword(input.password, fits ? account.password_hash : null);
+  if (!ok || !account) {
+    await failAttempt(`login:${login}`, `ip:${ip}`);
+    throw new HttpError(401, input.app === "admin" ? "That email and password don't match." : "That number or email and password don't match.");
+  }
+  await clearAttempts(`login:${login}`);
+  if (account.role === "admin" && input.kind === "app") throw new HttpError(403, "Admins sign in on the web.");
+  return signedIn(request, account, input.kind, account.role !== "admin");
+}
+
+export async function twoStep(request: Request) {
+  const input = await body(request, z.object({ code: z.string().max(20), recovery: z.boolean().default(false) }));
+  const session = await readSession(request);
+  if (!session || session.account.role !== "admin") throw new HttpError(401, "Sign in with your email and password first.");
+  if (session.twoStepOk) return json({ account: publicAccount(session.account), next: null });
+  await checkAttempts(`two-step:${session.account.id}`, 6, 15);
+  let ok = false;
+  let left: number | null = null;
+  if (input.recovery) {
+    const hash = sha256(`${input.code.trim().toUpperCase()}:${pepper()}`);
+    const [used] = await query("UPDATE vm.recovery_code SET used_at = now() WHERE account_id = $1 AND code_hash = $2 AND used_at IS NULL RETURNING 1", [session.account.id, hash]);
+    ok = Boolean(used);
+    if (ok) left = (await query<{ n: number }>("SELECT count(*)::int AS n FROM vm.recovery_code WHERE account_id = $1 AND used_at IS NULL", [session.account.id]))[0].n;
+  } else {
+    ok = Boolean(session.account.totp_secret) && checkTotp(session.account.totp_secret!, input.code);
+  }
+  if (!ok) {
+    await failAttempt(`two-step:${session.account.id}`);
+    throw new HttpError(401, input.recovery ? "That recovery code is not right, or was already used." : "That code is not right. Check the time on your phone and try the newest code.");
+  }
+  await clearAttempts(`two-step:${session.account.id}`);
+  await query("UPDATE vm.session SET two_step_ok = true WHERE token_hash = $1", [session.tokenHash]);
+  return json({ account: publicAccount(session.account), next: null, recoveryCodesLeft: left });
+}
+
+export async function me(request: Request) {
+  const session = await readSession(request);
+  if (!session) return json({ account: null });
+  return json({ account: publicAccount(session.account), next: session.account.role === "admin" && !session.twoStepOk ? "two-step" : null, device: session.device });
+}
+
+export async function signOut(request: Request) {
+  const session = await readSession(request);
+  if (session) await endSession(session);
+  return clearSessionCookie(json({ ok: true }) as NextResponse);
+}
+
+// ---------- Forgotten passwords ----------
+
+export async function requestReset(request: Request) {
+  const input = await body(request, z.object({ email: z.string().trim().toLowerCase().email().max(120) }));
+  await checkAttempts(`reset:${clientIp(request)}`, 10, 60);
+  await failAttempt(`reset:${clientIp(request)}`);
+  const [account] = await query<Account>(`SELECT ${ACCOUNT_COLUMNS} FROM vm.account WHERE email = $1 AND disabled_at IS NULL`, [input.email]);
+  if (account) {
+    const token = newToken();
+    await query("INSERT INTO vm.reset_token (token_hash, account_id, expires_at) VALUES ($1, $2, now() + interval '30 minutes')", [sha256(token), account.id]);
+    const base = process.env.NEXT_PUBLIC_APP_URL || new URL(request.url).origin;
+    const link = `${base}/reset-password/new?token=${token}&email=${encodeURIComponent(input.email)}`;
+    await sendEmail(input.email, "Reset your VyapaarMate password", `Open this link within 30 minutes to choose a new password:\n\n${link}\n\nIf you didn't ask for this, ignore this email.`);
+  }
+  // Same answer either way, so the form can't be used to find out who has an account.
+  return json({ ok: true });
+}
+
+export async function resetPassword(request: Request) {
+  const input = await body(request, z.object({ token: z.string().max(100), password: z.string().max(200) }));
+  const problem = passwordProblem(input.password);
+  if (problem) throw new HttpError(400, problem);
+  const [row] = await query<{ account_id: string }>(
+    "UPDATE vm.reset_token SET used_at = now() WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now() RETURNING account_id",
+    [sha256(input.token)]
+  );
+  if (!row) throw new HttpError(400, "This link has expired or was already used. Ask for a new one.");
+  await query("UPDATE vm.account SET password_hash = $2 WHERE id = $1", [row.account_id, await hashPassword(input.password)]);
+  // Every other device signs in again with the new password; this one is signed in (admins still do the two-step check).
+  await query("DELETE FROM vm.session WHERE account_id = $1", [row.account_id]);
+  const [account] = await query<Account>(`SELECT ${ACCOUNT_COLUMNS} FROM vm.account WHERE id = $1`, [row.account_id]);
+  return signedIn(request, account, "web", account.role !== "admin");
+}
+
+export async function setPassword(request: Request) {
+  const input = await body(request, z.object({ password: z.string().max(200), current: z.string().max(200).optional() }));
+  const session = await readSession(request);
+  if (!session || (session.account.role === "admin" && !session.twoStepOk)) throw new HttpError(401, "Sign in to continue.");
+  if (session.account.password_hash && !(await checkPassword(input.current ?? "", session.account.password_hash))) throw new HttpError(400, "Your current password is not right.");
+  const problem = passwordProblem(input.password);
+  if (problem) throw new HttpError(400, problem);
+  await query("UPDATE vm.account SET password_hash = $2 WHERE id = $1", [session.account.id, await hashPassword(input.password)]);
+  await query("DELETE FROM vm.session WHERE account_id = $1 AND token_hash <> $2", [session.account.id, session.tokenHash]);
+  return json({ ok: true });
+}

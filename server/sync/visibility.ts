@@ -1,0 +1,100 @@
+import type { Change, Table, World } from "@/features/sync/model";
+
+/**
+ * Who may see what. A business's own people and VyapaarMate admins see everything of that
+ * business. Anyone else sees the public menu (shop, sections, items, offers) plus their own
+ * orders, payments, messages and customer record, found by the phone they verified or by an
+ * order's tracking link.
+ */
+
+export interface Grant {
+  accountId: string | null;
+  role: "customer" | "owner" | "staff" | "admin";
+  /** The business an owner or staff member works for. */
+  shopId: string | null;
+  /** Verified phone (customers). */
+  phone: string | null;
+  device: string;
+  /** Orders this viewer holds a tracking link for. */
+  orderIds?: ReadonlySet<string>;
+}
+
+export const PUBLIC = "*";
+export const BUSINESS = "";
+
+/** Shop fields only the business and admins see. */
+const PRIVATE_SHOP_FIELDS = ["reviewNote", "plan"] as const;
+
+export function isStaffOf(grant: Grant, shopId: string) {
+  return grant.role === "admin" || ((grant.role === "owner" || grant.role === "staff") && grant.shopId === shopId);
+}
+
+/** The audience of one change, worked out when it is written (`after` is the world with it applied). */
+export function audienceOf(change: Change, before: World, after: World): string {
+  const row = (table: Table) => ((after[table] as Record<string, unknown>)[change.id] ?? (before[table] as Record<string, unknown>)[change.id]) as Record<string, unknown> | undefined;
+  switch (change.table) {
+    case "shops":
+    case "categories":
+    case "items":
+    case "offers":
+      return PUBLIC;
+    case "orders": {
+      const order = row("orders");
+      return order ? `p:${order.phone}|o:${order.id}` : BUSINESS;
+    }
+    case "payments": {
+      const payment = row("payments");
+      const order = payment ? ((after.orders[String(payment.orderId)] ?? before.orders[String(payment.orderId)]) as unknown as Record<string, unknown> | undefined) : undefined;
+      return order ? `p:${order.phone}|o:${order.id}` : BUSINESS;
+    }
+    case "customers": {
+      const customer = row("customers");
+      return customer ? `p:${customer.phone}` : BUSINESS;
+    }
+    case "messages": {
+      const message = row("messages");
+      const customer = message ? ((after.customers[String(message.customerId)] ?? before.customers[String(message.customerId)]) as unknown as Record<string, unknown> | undefined) : undefined;
+      const order = message?.orderId ? `|o:${message.orderId}` : "";
+      return customer ? `p:${customer.phone}${order}` : BUSINESS;
+    }
+    default:
+      return BUSINESS;
+  }
+}
+
+export function canSee(grant: Grant, audience: string) {
+  if (audience === PUBLIC) return true;
+  if (!audience) return false;
+  for (const part of audience.split("|")) {
+    if (grant.phone && part === `p:${grant.phone}`) return true;
+    if (grant.orderIds && part.startsWith("o:") && grant.orderIds.has(part.slice(2))) return true;
+  }
+  return false;
+}
+
+/** Removes the business-only fields from a shop row or patch. */
+export function publicShop<T extends Record<string, unknown>>(row: T): T {
+  const copy = { ...row };
+  for (const key of PRIVATE_SHOP_FIELDS) delete copy[key];
+  return copy;
+}
+
+/** What one viewer receives of a change, or null when it is not theirs to see. */
+export function shapeChange(grant: Grant, shopId: string, change: Change, audience: string): Change | null {
+  if (isStaffOf(grant, shopId)) return change;
+  if (!canSee(grant, audience)) return null;
+  if (change.table !== "shops") return change;
+  if (change.op === "put") return { ...change, row: publicShop(change.row as Record<string, unknown>) };
+  if (change.op === "patch") {
+    const patch = publicShop(change.patch);
+    return Object.keys(patch).length ? { ...change, patch } : null;
+  }
+  return change;
+}
+
+/** A row as one viewer may read it, or null. */
+export function shapeRow(grant: Grant, table: Table, shopId: string, row: Record<string, unknown>, audience: string): Record<string, unknown> | null {
+  if (isStaffOf(grant, shopId)) return row;
+  if (!canSee(grant, audience)) return null;
+  return table === "shops" ? publicShop(row) : row;
+}

@@ -3,17 +3,28 @@
 import { notFound } from "next/navigation";
 import { useEffect, useMemo, useRef } from "react";
 import { useClient, useSnapshot } from "@/features/sync/react";
-import { deviceClient, ownerKey } from "@/features/sync/runtime";
+import { deviceClient, ownerKey, syncMode } from "@/features/sync/runtime";
 import type { SyncClient } from "@/features/sync/client";
-import { cleanPhone, type Order, type PayMethod, type Shop, type World } from "@/features/sync/model";
+import type { Scope } from "@/features/sync/remote";
+import { useAccount, useFollow } from "@/features/sync/account";
+import { cleanPhone, emptyWorld, type Order, type PayMethod, type Shop, type World } from "@/features/sync/model";
 import { toast } from "@/ui/vm";
 import { orderByKey, seedCatalog, shopBySlug } from "./data";
 import { clearCart, getShopState, setCheckout, setProfile, useShopState, type Cart } from "./store";
 
-/** The live world once the sync engine has loaded; until then the seed's shops and menus. */
-export function useCatalog(): { ready: boolean; world: World } {
+const EMPTY = emptyWorld();
+
+/**
+ * The live world once the sync engine has loaded; until then the seed's shops and menus (demo)
+ * or nothing (real data). With real data, `scope` says what this screen needs loaded.
+ */
+export function useCatalog(scope?: Scope): { ready: boolean; world: World } {
   const snap = useSnapshot();
-  return snap.ready ? { ready: true, world: snap.world } : { ready: false, world: seedCatalog() };
+  // By default: every shop's card, the customer's orders, and the menu of the shop in the cart.
+  const cartShop = useShopState().cart.shopId;
+  const followed = useFollow(scope ?? { directory: true, mine: true, shops: cartShop ? [cartShop] : [] });
+  if (snap.ready && followed) return { ready: true, world: snap.world };
+  return { ready: false, world: syncMode() === "remote" ? EMPTY : seedCatalog() };
 }
 
 /** Calls notFound() once the data has loaded and the thing is still missing. */
@@ -23,7 +34,7 @@ export function useFound<T>(ready: boolean, value: T | null | undefined): T | nu
 }
 
 export function useShop(slug: string) {
-  const { ready, world } = useCatalog();
+  const { ready, world } = useCatalog({ slugs: [slug], mine: true });
   const shop = useFound(ready, shopBySlug(world, slug));
   return { ready, world, shop };
 }
@@ -31,12 +42,15 @@ export function useShop(slug: string) {
 export function useOrder(key: string) {
   const snap = useSnapshot();
   const local = useShopState();
-  const order = snap.ready ? orderByKey(snap.world, key) : null;
+  // A tracking link (public token) opens its order for anyone holding it; ids need the owner signed in.
+  const followed = useFollow(key.startsWith("o_") ? { mine: true } : { mine: true, tokens: [key] });
+  const ready = snap.ready && followed;
+  const order = ready ? orderByKey(snap.world, key) : null;
   // A just-placed order the shop refused disappears; its page explains instead of a 404.
-  const refused = snap.ready && local.loaded && !order && local.checkout.last?.key === key;
-  if (snap.ready && local.loaded && !order && !refused) notFound();
+  const refused = ready && local.loaded && !order && local.checkout.last?.key === key;
+  if (ready && local.loaded && !order && !refused) notFound();
   const shop = order ? snap.world.shops[order.shopId] ?? null : null;
-  return { ready: snap.ready && local.loaded, world: snap.world, order, shop, refused, status: snap.status };
+  return { ready: ready && local.loaded, world: snap.world, order, shop, refused, status: snap.status };
 }
 
 /** The phone this browser is known by: proven with a code, or typed at checkout. */
@@ -48,6 +62,7 @@ export function myPhone() {
 /** Orders and bookings that belong to this customer, newest first. */
 export function useMine() {
   const snap = useSnapshot();
+  const followed = useFollow({ mine: true });
   const { profile, loaded } = useShopState();
   const phone = profile.signedIn ? profile.verified || profile.phone : "";
   const mine = profile.mine;
@@ -57,7 +72,26 @@ export function useMine() {
       .filter((o) => ids.has(o.id) || (phone && o.phone === phone))
       .sort((a, b) => b.createdAt - a.createdAt);
   }, [snap.world.orders, mine, phone]);
-  return { ready: snap.ready && loaded, world: snap.world, orders };
+  return { ready: snap.ready && loaded && followed, world: snap.world, orders };
+}
+
+/**
+ * Keeps this browser's customer profile in step with the server's sign-in (real data only):
+ * signed out elsewhere means signed out here; a verified phone is remembered.
+ */
+export function CustomerAccountSync() {
+  const { loaded, account } = useAccount();
+  const remote = syncMode() === "remote";
+  const state = useShopState();
+  useEffect(() => {
+    if (!remote || !loaded || !state.loaded) return;
+    const p = state.profile;
+    if (!account && p.signedIn) setProfile({ signedIn: false });
+    if (account && (!p.signedIn || (account.phone && p.verified !== account.phone))) {
+      setProfile((old) => ({ signedIn: true, name: old.name || account.name, phone: account.phone ?? old.phone, verified: account.phone ?? old.verified, email: account.email ?? old.email }));
+    }
+  }, [remote, loaded, account, state.loaded, state.profile]);
+  return null;
 }
 
 /** Shows the sync engine's refusals ("Masala dosa just sold out") as toasts. */
@@ -100,6 +134,8 @@ function shopDevice(shopId: string): Promise<SyncClient> {
 export async function cancelByCustomer(order: Order, reason: string, booking = false) {
   // Orders: only until the shop accepts. Bookings: also once confirmed (the page checks the two-hour rule).
   if (order.status !== "NEW" && !(booking && order.status === "ACCEPTED")) return { ok: false as const, error: "The shop has already accepted this order. Call them to change it." };
+  // With real sign-in the customer cancels as themselves; the server checks it is their order.
+  if (syncMode() === "remote") return deviceClient("customer").mutate("order.cancel", { orderId: order.id, reason });
   const client = await shopDevice(order.shopId);
   return client.mutate("order.status", { orderId: order.id, status: "CANCELLED", reason: `Cancelled by customer: ${reason}` });
 }
@@ -125,7 +161,7 @@ export function placeOrder(client: SyncClient, shop: Shop, cart: Cart, method: P
   const id = `o_${result.id}`;
   const order = client.getSnapshot().world.orders[id];
   const key = order?.publicToken ?? id;
-  if (paid) client.mutate("payment.record", { orderId: id, method: "UPI" });
+  if (paid) void recordAtShop(shop.id, id);
   setProfile((p) => ({ mine: [...p.mine.filter((m) => m !== id), id].slice(-60) }));
   setCheckout({ last: { key, shopId: shop.id, lines: cart.lines } });
   const replaces = cart.replaces ? client.getSnapshot().world.orders[cart.replaces] : null;
@@ -140,9 +176,33 @@ export function doneHref(shop: Shop, key: string, queue: boolean) {
   return `/o/${key}/placed`;
 }
 
-/** Records the simulated UPI payment for an order already at the shop. */
+/**
+ * Demo only: the simulated UPI payment arrives at the shop, which records it (customers can't mark
+ * their own orders paid). Waits for the order to reach the shop's device first.
+ */
+async function recordAtShop(shopId: string, orderId: string) {
+  const shop = await shopDevice(shopId);
+  const has = () => Boolean(shop.getSnapshot().world.orders[orderId]);
+  if (!has()) {
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(() => (off(), resolve()), 10_000);
+      const off = shop.subscribe(() => {
+        if (!has()) return;
+        clearTimeout(timer);
+        off();
+        resolve();
+      });
+    });
+  }
+  const order = shop.getSnapshot().world.orders[orderId];
+  if (order && order.pay === "PENDING") return shop.mutate("payment.record", { orderId, method: "UPI" });
+  return { ok: false as const, error: "That order is not waiting for payment." };
+}
+
+/** Pays an order already at the shop: in the demo the simulated payment arrives; with real money the shop confirms it. */
 export function payHeld(client: SyncClient, orderId: string) {
-  const result = client.mutate("payment.record", { orderId, method: "UPI" });
-  if (result.ok) setCheckout({ held: null, failedAt: null });
-  return result;
+  void client;
+  if (syncMode() !== "remote") void recordAtShop(client.getSnapshot().world.orders[orderId]?.shopId ?? "", orderId);
+  setCheckout({ held: null, failedAt: null });
+  return { ok: true as const, id: orderId };
 }

@@ -1,0 +1,126 @@
+import { z } from "zod";
+import type { Mutation, MutationName } from "@/features/sync/model";
+
+/**
+ * The shape of every change a device may send. The shared rules (features/sync/model.ts) decide
+ * whether a change is allowed; this only makes sure the server never runs them on malformed input.
+ */
+
+const id = z.string().min(1).max(80);
+const text = (max: number) => z.string().max(max);
+const paise = z.number().int().min(0).max(10_000_000_00);
+const phone = z.string().max(20);
+const imageId = z.string().max(80).nullable();
+
+const shopPatch = z
+  .object({
+    name: text(80),
+    local: text(80),
+    tagline: text(140),
+    area: text(80),
+    city: text(60),
+    phone,
+    upi: text(260),
+    hours: text(80),
+    legalName: text(120),
+    address: text(300),
+    gstin: text(15),
+    fssai: text(14),
+    prepMinutes: z.number().int().min(0).max(600),
+    delivery: z.boolean(),
+    deliveryFee: paise,
+    plan: z.enum(["STARTER", "PRO"]),
+    logo: imageId,
+    cover: imageId,
+    photos: z.array(z.string().max(80)).max(8)
+  })
+  .partial()
+  .strict();
+
+export const argSchemas: { [N in MutationName]: z.ZodType } = {
+  "order.place": z
+    .object({
+      shopId: id,
+      customer: z.object({ name: text(80), phone, updates: z.boolean(), offers: z.boolean() }).strict(),
+      type: z.enum(["PICKUP", "DELIVERY", "DINE_IN", "SERVICE_AT_LOCATION"]),
+      lines: z.array(z.object({ itemId: id, qty: z.number().int().min(1).max(50) }).strict()).min(1).max(60),
+      note: text(240).optional(),
+      slot: z.number().int().positive().nullable().optional(),
+      offerCode: text(24).optional(),
+      method: z.enum(["UPI", "CASH"])
+    })
+    .strict(),
+  "order.status": z.object({ orderId: id, status: z.enum(["NEW", "ACCEPTED", "PREPARING", "READY", "DELIVERED", "CANCELLED"]), reason: text(200).optional() }).strict(),
+  "order.cancel": z.object({ orderId: id, reason: text(200) }).strict(),
+  "payment.record": z.object({ orderId: id, method: z.enum(["UPI", "CASH"]), ref: text(60).optional() }).strict(),
+  "item.available": z.object({ itemId: id, available: z.boolean() }).strict(),
+  "item.price": z.object({ itemId: id, price: paise }).strict(),
+  "item.stock": z.object({ itemId: id, stock: z.number().int().min(0).max(100_000).nullable() }).strict(),
+  "item.add": z
+    .object({
+      shopId: id,
+      categoryId: id,
+      name: text(80),
+      price: paise,
+      food: z.enum(["VEG", "NON_VEG", "EGG"]).optional(),
+      minutes: z.number().int().min(0).max(600).optional(),
+      photo: imageId.optional(),
+      description: text(300).optional()
+    })
+    .strict(),
+  "item.update": z
+    .object({
+      itemId: id,
+      patch: z
+        .object({ name: text(80), categoryId: id, food: z.enum(["VEG", "NON_VEG", "EGG"]), minutes: z.number().int().min(0).max(600), photo: imageId, description: text(300) })
+        .partial()
+        .strict()
+    })
+    .strict(),
+  "item.remove": z.object({ itemId: id }).strict(),
+  "shop.open": z.object({ shopId: id, open: z.boolean() }).strict(),
+  "shop.update": z.object({ shopId: id, patch: shopPatch }).strict(),
+  "shop.register": z
+    .object({
+      name: text(80),
+      local: text(80),
+      script: z.enum(["te", "kn", "hi"]),
+      kind: z.enum(["tiffin", "kitchen", "bakery", "kirana", "salon", "clinic"]),
+      area: text(80),
+      city: text(60),
+      state: text(60),
+      phone,
+      owner: text(80),
+      legalName: text(120),
+      address: text(300),
+      gstin: text(15),
+      fssai: text(14),
+      upi: text(260),
+      plan: z.enum(["STARTER", "PRO"])
+    })
+    .strict(),
+  "shop.review": z.object({ shopId: id, decision: z.enum(["APPROVED", "REJECTED"]), note: text(300).optional() }).strict(),
+  "offer.active": z.object({ offerId: id, active: z.boolean() }).strict(),
+  "offer.add": z.object({ shopId: id, code: text(24), title: text(80), percent: z.number().int().min(1).max(90), minOrder: paise }).strict(),
+  "message.remind": z.object({ shopId: id, customerId: id, text: text(500) }).strict(),
+  "ticket.status": z.object({ ticketId: id, status: z.enum(["OPEN", "WAITING", "RESOLVED"]) }).strict()
+};
+
+export const mutationSchema = z.object({
+  // Row ids are built from this, so it must be plain and long enough not to collide.
+  id: z.string().regex(/^[A-Za-z0-9]{12,40}$/, "Change ids are 12 to 40 letters or digits."),
+  name: z.enum(Object.keys(argSchemas) as [MutationName, ...MutationName[]]),
+  args: z.unknown(),
+  at: z.number()
+});
+
+export type ParsedMutation = { ok: true; mutation: Mutation } | { ok: false; id: string; error: string };
+
+export function parseMutation(input: unknown): ParsedMutation {
+  const head = mutationSchema.safeParse(input);
+  const rawId = typeof (input as { id?: unknown })?.id === "string" ? String((input as { id: string }).id).slice(0, 40) : "";
+  if (!head.success) return { ok: false, id: rawId, error: "This change could not be read. Update the app and try again." };
+  const args = argSchemas[head.data.name].safeParse(head.data.args);
+  if (!args.success) return { ok: false, id: head.data.id, error: "This change could not be read. Update the app and try again." };
+  return { ok: true, mutation: { id: head.data.id, name: head.data.name, args: args.data, at: head.data.at } as Mutation };
+}

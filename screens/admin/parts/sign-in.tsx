@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Icon, Inp, Otp, Tick, toast } from "@/ui/vm";
+import { passwordSignIn, requestReset, twoStep } from "@/features/sync/account";
+import { syncMode } from "@/features/sync/runtime";
 import { ME_EMAIL } from "./data";
 import { audit, update, useAdmin } from "./store";
 
@@ -31,6 +33,17 @@ export function SignInForm() {
     if (next.password) return passRef.current?.focus();
     setBusy(true);
     update((s) => ({ ...s, session: { ...s.session, email: email.trim().toLowerCase() } }));
+    if (syncMode() === "remote") {
+      const back = new URLSearchParams(window.location.search).get("next");
+      passwordSignIn(email.trim().toLowerCase(), password, "admin")
+        .then(() => router.push(`/admin/sign-in/code${back ? `?next=${encodeURIComponent(back)}` : ""}`, { transitionTypes: ["nav-forward"] }))
+        .catch((error: Error) => {
+          setBusy(false);
+          setErrors({ password: error.message });
+          passRef.current?.focus();
+        });
+      return;
+    }
     window.setTimeout(() => router.push("/admin/sign-in/code", { transitionTypes: ["nav-forward"] }), 450);
   };
 
@@ -131,6 +144,22 @@ export function TwoStepForm() {
     }
     setError("");
     setBusy(true);
+    if (syncMode() === "remote") {
+      const back = new URLSearchParams(window.location.search).get("next");
+      twoStep(value)
+        .then(() => {
+          update((s) => ({ ...s, session: { ...s.session, trusted: trust, signedInAt: Date.now() } }));
+          audit("Signed in", "Two-step: authenticator", "sign-in");
+          toast("Signed in. Two-step is on.", { tone: "ok" });
+          router.push(back?.startsWith("/admin") ? back : "/admin", { transitionTypes: ["nav-forward"] });
+        })
+        .catch((error: Error) => {
+          setBusy(false);
+          setError(error.message);
+          box.current?.querySelector<HTMLInputElement>(".otp-cell")?.focus();
+        });
+      return;
+    }
     update((s) => ({ ...s, session: { ...s.session, trusted: trust, signedInAt: Date.now() } }));
     audit("Signed in", "Two-step: authenticator", "sign-in");
     window.setTimeout(() => {
@@ -203,6 +232,21 @@ export function LostAccess() {
       field.current?.focus();
       return;
     }
+    if (syncMode() === "remote") {
+      twoStep(clean, true)
+        .then((data) => {
+          const left = data.recoveryCodesLeft ?? 0;
+          update((s) => ({ ...s, session: { ...s.session, recoveryLeft: left, signedInAt: Date.now() } }));
+          audit("Signed in", `Recovery code, ${left} left`, "sign-in");
+          toast(`Signed in with a recovery code. ${left} left; make new ones in Settings soon.`, { tone: "ok", ms: 4200 });
+          router.push("/admin", { transitionTypes: ["nav-forward"] });
+        })
+        .catch((error: Error) => {
+          setError(error.message);
+          field.current?.focus();
+        });
+      return;
+    }
     const leftOver = Math.max(0, admin.session.recoveryLeft - 1);
     update((s) => ({ ...s, session: { ...s.session, recoveryLeft: leftOver, signedInAt: Date.now() } }));
     audit("Signed in", `Recovery code, ${leftOver} left`, "sign-in");
@@ -220,6 +264,7 @@ export function LostAccess() {
         onClick={() => {
           setSentAt(Date.now());
           setWait(30);
+          if (syncMode() === "remote") void requestReset(email).catch(() => undefined);
           toast(`Reset link sent to ${email}. It works for 30 minutes.`, { tone: "ok" });
         }}
       >

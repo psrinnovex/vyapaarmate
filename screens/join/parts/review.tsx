@@ -8,6 +8,8 @@ import { Act, Icon, PhoneScreen, toast } from "@/ui/vm";
 import { istDate, istTime } from "./checks";
 import { FieldError, FormProvider, TickField } from "./form";
 import { isFoodKind, joinStore, JOIN_DEFAULTS, legalNameOf, registerShop, slugOf, teamReview, TitleHead, upiNameOf, useJoinForm, useStepNav, type JoinData } from "./join";
+import { syncMode } from "@/features/sync/runtime";
+import { becomeOwnerOf } from "@/features/sync/account";
 
 const DEMO_NOTE = "The FSSAI photo is blurry, and the legal name must match the PAN.";
 
@@ -31,6 +33,7 @@ export function AgreementsStep() {
       shopId = result.shopId;
     }
     joinStore.set({ shopId, submittedAt: Date.now(), review: "waiting", reviewNote: "" });
+    if (syncMode() === "remote") void becomeOwnerOf(shopId);
     window.setTimeout(() => go("/join/waiting"), 350);
   };
   const card = (name: string, title: string, sub: string, href: string) => (
@@ -217,7 +220,7 @@ function WaitingInner() {
           </Link>
         </div>
       )}
-      {!approved && !changes && (
+      {!approved && !changes && syncMode() !== "remote" && (
         <p className="muted" style={{ fontSize: "13px", marginTop: "14px" }}>
           Demo: the team can review this in the team console, Approvals. Or play the team here:{" "}
           <Act style={{ fontWeight: 600 }} onClick={() => !asking && void demo("approve")} aria-busy={asking === "approve"}>

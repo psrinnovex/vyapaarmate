@@ -14,6 +14,8 @@ import { Arrive, Choices, FieldError, Skeleton } from "./kit";
 import { DockPortal } from "./checkout";
 import { ShopBoard } from "./shop-page";
 import { sendCode, setProfile, startCart, useShopState } from "./store";
+import { signOut, useFollow } from "@/features/sync/account";
+import { syncMode } from "@/features/sync/runtime";
 
 const rowStyle = { display: "flex", gap: 12, alignItems: "center", padding: "12px 0", borderBottom: "1px solid #dfe3dc", textDecoration: "none", color: "inherit" } as const;
 
@@ -256,6 +258,7 @@ function shopLine(world: World, shop: Shop, now: number) {
 
 export function SavedShops() {
   const snap = useSnapshot();
+  useFollow({ directory: true });
   const { profile, loaded } = useShopState();
   const now = useNow(60_000);
   if (!snap.ready || !loaded) return <Loading />;
@@ -423,6 +426,7 @@ export function SignOutRow() {
       style={{ ...rowStyle, width: "100%" }}
       onClick={() => {
         setProfile({ signedIn: false });
+        if (syncMode() === "remote") void signOut();
         toast("Signed out on this phone", { tone: "ok" });
         router.push("/signin", { transitionTypes: ["nav-forward"] });
       }}
@@ -719,6 +723,7 @@ export function Settings() {
                 style={{ fontWeight: 600, color: "#c21f1f" }}
                 onClick={() => {
                   setProfile({ signedIn: false });
+                  if (syncMode() === "remote") void signOut();
                   toast("Signed out on this phone", { tone: "ok" });
                   router.push("/signin", { transitionTypes: ["nav-forward"] });
                 }}
