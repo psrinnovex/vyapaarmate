@@ -8,6 +8,7 @@
       "node": "22.22.0",
       "distribution": "internal",
       "env": {
+        "APP_VARIANT": "customer",
         "EXPO_PUBLIC_API_URL": "https://www.vyapaarmate.com"
       }
     },
@@ -21,6 +22,7 @@
       "node": "22.22.0",
       "distribution": "internal",
       "env": {
+        "APP_VARIANT": "customer",
         "EXPO_PUBLIC_API_URL": "https://www.vyapaarmate.com"
       },
       "android": {
@@ -31,12 +33,37 @@
       "node": "22.22.0",
       "distribution": "store",
       "env": {
+        "APP_VARIANT": "customer",
         "EXPO_PUBLIC_API_URL": "https://www.vyapaarmate.com"
+      }
+    },
+    "development-business": {
+      "extends": "development",
+      "env": {
+        "APP_VARIANT": "business"
+      }
+    },
+    "preview-business": {
+      "extends": "preview",
+      "env": {
+        "APP_VARIANT": "business"
+      }
+    },
+    "production-business": {
+      "extends": "production",
+      "env": {
+        "APP_VARIANT": "business"
       }
     }
   },
   "submit": {
     "production": {
+      "android": {
+        "track": "internal",
+        "releaseStatus": "draft"
+      }
+    },
+    "production-business": {
       "android": {
         "track": "internal",
         "releaseStatus": "draft"

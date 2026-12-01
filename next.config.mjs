@@ -109,6 +109,11 @@ const nextConfig = {
       {
         source: "/(.*)",
         headers: securityHeaders
+      },
+      {
+        // Uploaded photos are public and may show in the phone apps' web preview and in emails.
+        source: "/api/v2/media/file/:path*",
+        headers: [{ key: "Cross-Origin-Resource-Policy", value: "cross-origin" }]
       }
     ];
   }

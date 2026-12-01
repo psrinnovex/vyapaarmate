@@ -1,50 +1,59 @@
-import { useEffect, useState } from "react";
-import { AppState, useColorScheme } from "react-native";
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
+import { useEffect } from "react";
+import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
-import { StatusBar } from "expo-status-bar";
-import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useFonts } from "expo-font";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { AuthProvider, useAuth } from "@/auth/provider";
+import { FONTS, Toaster, color } from "@/ui";
+import { SyncRoot, VARIANT, registerPushToken, useAccount, useNotificationTaps } from "@/sync";
+import { Splash } from "@/screens/splash";
 
 void SplashScreen.preventAutoHideAsync();
+SplashScreen.setOptions({ duration: 200, fade: true });
 
-function Navigation() {
-  const auth = useAuth();
-  const colorScheme = useColorScheme();
-
+/**
+ * The root: fonts (the native splash stays up until they load), gestures, the keyboard, safe
+ * areas, the sync device (its splash shows until it starts), toasts, and one stack per app.
+ */
+export default function RootLayout() {
+  const [loaded, error] = useFonts(FONTS);
+  const ready = loaded || Boolean(error);
   useEffect(() => {
-    if (auth.status !== "loading") void SplashScreen.hideAsync();
-  }, [auth.status]);
-
+    if (ready) void SplashScreen.hideAsync();
+  }, [ready]);
+  if (!ready) return null;
   return (
-    <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
-      <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />
-      <Stack screenOptions={{ headerShown: false, animation: "fade" }} />
-    </ThemeProvider>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: color.paper }}>
+      <SafeAreaProvider>
+        <KeyboardProvider>
+          <SyncRoot fallback={<Splash />}>
+            <Navigation />
+          </SyncRoot>
+          <Toaster />
+        </KeyboardProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }
 
-export default function RootLayout() {
-  const [queryClient] = useState(() => new QueryClient({
-    defaultOptions: {
-      queries: { retry: 1, staleTime: 20_000, gcTime: 5 * 60_000 },
-      mutations: { retry: false },
-    },
-  }));
-
+function Navigation() {
+  const { loaded, account } = useAccount();
+  useNotificationTaps(loaded);
   useEffect(() => {
-    const subscription = AppState.addEventListener("change", (state) => focusManager.setFocused(state === "active"));
-    return () => subscription.remove();
-  }, []);
-
+    if (account) void registerPushToken();
+  }, [account]);
   return (
-    <SafeAreaProvider>
-      <QueryClientProvider client={queryClient}>
-        <AuthProvider>
-          <Navigation />
-        </AuthProvider>
-      </QueryClientProvider>
-    </SafeAreaProvider>
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.paper } }}>
+      <Stack.Screen name="index" options={{ animation: "fade" }} />
+      {/* Each store app only reaches its own screens. */}
+      <Stack.Protected guard={VARIANT === "customer"}>
+        <Stack.Screen name="(customer)" options={{ animation: "fade" }} />
+      </Stack.Protected>
+      <Stack.Protected guard={VARIANT === "business"}>
+        <Stack.Screen name="(business)" options={{ animation: "fade" }} />
+      </Stack.Protected>
+      <Stack.Screen name="+not-found" />
+    </Stack>
   );
 }

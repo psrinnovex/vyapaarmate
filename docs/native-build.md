@@ -67,10 +67,29 @@ privacy settings.
 
 ```bash
 cd apps/mobile
-EXPO_PUBLIC_SYNC_MODE=demo APP_VARIANT=customer npx expo start --web --port 8081   # or business on 8082
-# real data: the web server from docs/backend-v2.md, then
+npm install                      # once
+# Demo data, no server (customer on 8081, business on 8082):
+EXPO_PUBLIC_SYNC_MODE=demo APP_VARIANT=customer npx expo start --web --port 8081
+EXPO_PUBLIC_SYNC_MODE=demo APP_VARIANT=business npx expo start --web --port 8082
+# Real data: the API from docs/backend-v2.md on :3100 (it must trust the Expo web origins,
+# TRUSTED_ORIGINS=http://localhost:8081,http://localhost:8082), then
 EXPO_PUBLIC_API_URL=http://localhost:3100 APP_VARIANT=business npx expo start --web --port 8082
+# Business sign-in: 9000000101 (Sri Sai Tiffins); the code shows on screen ("Testing: your code is ...").
 ```
 
+Check a screen at phone size and compare it with its board:
+
+```bash
+python3 scripts/web-shot.py http://localhost:8081/home /tmp/CA06.png
+python3 /home/claude/designs/preview.py --shots CA06-home   # -> /home/claude/designs/shots/CA06-home.png
+```
+
+The routes on web drop the group names: `/(customer)/(tabs)/home` is `/home`. Each variant has its
+own Metro cache; after changing `app.config.ts` or `metro.config.js`, start with `-c`.
+
+Checks: `npx tsc --noEmit`, `npx expo lint`, `npx jest`, and `npx expo export -p ios -p android`
+(the store bundles; `APP_VARIANT=business` for the business app). Fonts are made by
+`python3 scripts/build-fonts.py`, icons by `node scripts/gen-icons.mjs`.
+
 Expo web is for checking layouts and flows here; the store apps are the iOS and Android builds
-(`eas build --profile preview`, or `npx expo export -p ios -p android` to check the bundle).
+(`eas build --profile preview` or `preview-business`).

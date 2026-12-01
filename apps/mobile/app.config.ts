@@ -1,18 +1,30 @@
 import type { ConfigContext, ExpoConfig } from "expo/config";
 
-const identity = "com.pshrinnovex.vyapaarmate";
+/**
+ * One project, two store apps. APP_VARIANT=customer (default) builds "VyapaarMate";
+ * APP_VARIANT=business builds "VyapaarMate Business". Web is only for checking screens here.
+ */
+type Variant = "customer" | "business";
+const variant: Variant = process.env.APP_VARIANT === "business" ? "business" : "customer";
+
+const APPS = {
+  customer: { name: "VyapaarMate", identity: "com.pshrinnovex.vyapaarmate" },
+  business: { name: "VyapaarMate Business", identity: "com.pshrinnovex.vyapaarmate.business" },
+} as const;
+
+const { name, identity } = APPS[variant];
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
-  name: "VyapaarMate",
+  name,
   slug: "vyapaarmate",
   scheme: identity,
   owner: "pshr_innovex_org",
   version: "1.0.0",
   orientation: "default",
-  platforms: ["ios", "android"],
+  platforms: ["ios", "android", "web"],
   icon: "./assets/brand/icon.png",
-  userInterfaceStyle: "automatic",
+  userInterfaceStyle: "light",
   runtimeVersion: "1.0.0",
   ios: {
     bundleIdentifier: identity,
@@ -71,6 +83,20 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
           NSPrivacyCollectedDataTypeTracking: false,
           NSPrivacyCollectedDataTypePurposes: ["NSPrivacyCollectedDataTypePurposeAppFunctionality"],
         },
+        // The app's own random device id and its push token (src/sync/storage.ts, src/sync/push.ts).
+        {
+          NSPrivacyCollectedDataType: "NSPrivacyCollectedDataTypeDeviceID",
+          NSPrivacyCollectedDataTypeLinked: true,
+          NSPrivacyCollectedDataTypeTracking: false,
+          NSPrivacyCollectedDataTypePurposes: ["NSPrivacyCollectedDataTypePurposeAppFunctionality"],
+        },
+        // Shop, item and profile photos people choose to upload (src/sync/upload.ts).
+        {
+          NSPrivacyCollectedDataType: "NSPrivacyCollectedDataTypePhotosorVideos",
+          NSPrivacyCollectedDataTypeLinked: true,
+          NSPrivacyCollectedDataTypeTracking: false,
+          NSPrivacyCollectedDataTypePurposes: ["NSPrivacyCollectedDataTypePurposeAppFunctionality"],
+        },
       ],
     },
   },
@@ -90,9 +116,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       foregroundImage: "./assets/brand/adaptive-foreground.png",
       monochromeImage: "./assets/brand/adaptive-monochrome.png",
     },
+    // CAMERA (QR scanning, photos) and VIBRATE (haptics) are used now; everything else stays blocked.
+    // Photos come through the system photo picker, which needs no storage permission.
     blockedPermissions: [
       "android.permission.ACCESS_ADSERVICES_AD_ID",
-      "android.permission.CAMERA",
       "android.permission.READ_CONTACTS",
       "android.permission.READ_EXTERNAL_STORAGE",
       "android.permission.READ_MEDIA_AUDIO",
@@ -102,9 +129,13 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       "android.permission.SYSTEM_ALERT_WINDOW",
       "android.permission.USE_BIOMETRIC",
       "android.permission.USE_FINGERPRINT",
-      "android.permission.VIBRATE",
       "android.permission.WRITE_EXTERNAL_STORAGE",
     ],
+  },
+  web: {
+    bundler: "metro",
+    output: "single",
+    favicon: "./assets/images/favicon.png",
   },
   plugins: [
     "expo-router",
@@ -112,10 +143,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       "expo-splash-screen",
       {
-        backgroundColor: "#10261C",
-        image: "./assets/brand/splash.png",
-        imageWidth: 180,
-        dark: { backgroundColor: "#07150F", image: "./assets/brand/splash.png" },
+        backgroundColor: "#000000",
+        image: "./assets/brand/mark-on-dark.png",
+        imageWidth: 96,
+        dark: { backgroundColor: "#000000", image: "./assets/brand/mark-on-dark.png" },
       },
     ],
     ["expo-secure-store", { faceIDPermission: false }],
@@ -130,6 +161,26 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       },
     ],
     [
+      "expo-camera",
+      {
+        cameraPermission:
+          variant === "business"
+            ? "VyapaarMate Business uses the camera to scan QR codes and to take photos of your shop and items."
+            : "VyapaarMate uses the camera to scan a shop's QR code.",
+        microphonePermission: false,
+        recordAudioAndroid: false,
+      },
+    ],
+    [
+      "expo-image-picker",
+      {
+        photosPermission: "VyapaarMate opens your photos only when you choose one to upload.",
+        cameraPermission: "VyapaarMate uses the camera when you take a photo to upload.",
+        microphonePermission: false,
+      },
+    ],
+    ["expo-notifications", { color: "#06702A", defaultChannel: "orders" }],
+    [
       "expo-build-properties",
       {
         ios: {
@@ -138,13 +189,14 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         },
       },
     ],
-    "./plugins/with-strict-mobile-callback",
+    ["./plugins/with-strict-mobile-callback", { scheme: identity }],
   ],
   experiments: { typedRoutes: true, reactCompiler: true },
   extra: {
     eas: {
       projectId: "a61afeb8-4746-4441-8b97-e09044fcaef0",
     },
-    apiUrl: process.env.EXPO_PUBLIC_API_URL ?? "https://www.vyapaarmate.com",
+    variant,
+    apiUrl: process.env.EXPO_PUBLIC_API_URL ?? "https://vyapaarmate.in",
   },
 });

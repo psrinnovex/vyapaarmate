@@ -205,7 +205,7 @@ export async function requestReset(request: Request) {
 }
 
 export async function resetPassword(request: Request) {
-  const input = await body(request, z.object({ token: z.string().max(100), password: z.string().max(200) }));
+  const input = await body(request, z.object({ token: z.string().max(100), password: z.string().max(200), kind }));
   const problem = passwordProblem(input.password);
   if (problem) throw new HttpError(400, problem);
   const [row] = await query<{ account_id: string }>(
@@ -217,7 +217,8 @@ export async function resetPassword(request: Request) {
   // Every other device signs in again with the new password; this one is signed in (admins still do the two-step check).
   await query("DELETE FROM vm.session WHERE account_id = $1", [row.account_id]);
   const [account] = await query<Account>(`SELECT ${ACCOUNT_COLUMNS} FROM vm.account WHERE id = $1`, [row.account_id]);
-  return signedIn(request, account, "web", account.role !== "admin");
+  if (account.role === "admin" && input.kind === "app") throw new HttpError(403, "Admins sign in on the web.");
+  return signedIn(request, account, input.kind, account.role !== "admin");
 }
 
 export async function setPassword(request: Request) {

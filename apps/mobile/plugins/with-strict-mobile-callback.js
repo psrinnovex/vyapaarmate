@@ -1,7 +1,9 @@
 const { withAndroidManifest, withInfoPlist } = require("expo/config-plugins");
 
-const callbackScheme = "com.pshrinnovex.vyapaarmate";
+const defaultScheme = "com.pshrinnovex.vyapaarmate";
 const callbackHost = "oauth2redirect";
+// Each app variant passes its own scheme (app.config.ts), so the two apps never claim each other's links.
+let callbackScheme = defaultScheme;
 
 function isCallbackFilter(filter) {
   const data = filter.data ?? [];
@@ -20,7 +22,8 @@ function isExactCallbackFilter(filter) {
   );
 }
 
-module.exports = function withStrictMobileCallback(config) {
+module.exports = function withStrictMobileCallback(config, options = {}) {
+  callbackScheme = options.scheme ?? defaultScheme;
   const withStrictAndroidCallback = withAndroidManifest(config, (nextConfig) => {
     const application = nextConfig.modResults.manifest.application?.[0];
     const mainActivity = application?.activity?.find(

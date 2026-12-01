@@ -1,0 +1,36 @@
+// The app runtime: one sync device, sign-in, uploads, push. Details: src/sync/README.md.
+// Screens read and change data through the shared engine's hooks, re-exported here.
+export { useSnapshot, useClient, useWorld, useSyncEvents, useNow } from "@shared/sync/react";
+export { API_URL, SYNC_MODE, VARIANT, MEDIA_BASE, type Variant } from "./config";
+export { SyncRoot } from "./provider";
+export { follow, restartSync, refresh, scopeFor, authHeaders, startRuntime, remoteLink } from "./runtime";
+export {
+  useAccount,
+  useFollow,
+  currentAccount,
+  refreshAccount,
+  requestCode,
+  confirmCode,
+  passwordSignIn,
+  signOut,
+  requestEmailCode,
+  confirmEmailCode,
+  requestReset,
+  resetPassword,
+  deleteAccount,
+  becomeOwnerOf,
+  signedInPhone,
+  isBusiness,
+  useBusinessId,
+  useClock,
+  api,
+  ApiError,
+  DEMO_CUSTOMER,
+  DEMO_OWNER,
+  type Account,
+  type Scope,
+  type CodePurpose,
+} from "./account";
+export { pickPhoto, pickDocument, shrinkPhoto, uploadMedia, sendMedia, usePhotoUpload, UploadError, type Picked, type Purpose, type PhotoUploadState, type Uploaded } from "./upload";
+export { askForNotifications, registerPushToken, notificationsAllowed, notificationHref, useNotificationTaps } from "./push";
+export { prefs } from "./storage";

@@ -1,0 +1,192 @@
+import { useEffect, useMemo, useState } from "react";
+import { Pressable, ScrollView, View } from "react-native";
+import { router } from "expo-router";
+import { inr } from "@shared/sync/format";
+import type { Order, Shop, World } from "@shared/sync/model";
+import { Arrive, Button, Card, Clay, color, Flash, Headline, Icon, LiveDot, Night, Num, Panel, Screen, ShopBoard, Skeleton, Text, type ClayName } from "@/ui";
+import { prefs, refresh, useAccount, useFollow, useClock, useSnapshot } from "@/sync";
+import { routes } from "@/routes";
+import { greeting, isActive, linesText, liveWords, ordersOf } from "@/screens/customer/words";
+
+const NEEDS: { label: string; clay: ClayName; kind: string }[] = [
+  { label: "Tiffins", clay: "steaming_bowl", kind: "tiffin" },
+  { label: "Bakery", clay: "shortcake", kind: "bakery" },
+  { label: "Kirana", clay: "shopping_cart", kind: "kirana" },
+  { label: "Salons", clay: "barber_pole", kind: "salon" },
+  { label: "Clinics", clay: "stethoscope", kind: "clinic" },
+  { label: "Tea", clay: "hot_beverage", kind: "tea" },
+];
+
+/**
+ * CA06 Home (customer): greeting and area, search, the live order card, what you need, your
+ * regular shops (signboards) and order again. Real data: the shops directory and this customer's
+ * orders, live.
+ */
+export default function Home() {
+  const { account } = useAccount();
+  const snap = useSnapshot();
+  const followed = useFollow({ directory: true, mine: true });
+  const ready = snap.ready && followed;
+  const now = useClock(30_000);
+  const [area, setArea] = useState<string | null>(null);
+  useEffect(() => {
+    void prefs.get("area").then(setArea);
+  }, []);
+
+  const data = useMemo(() => homeData(snap.world, account?.phone ?? null), [snap.world, account?.phone]);
+  const first = account?.name?.split(" ")[0];
+  const place = area ?? (data.latestShop ? `${data.latestShop.area}, ${data.latestShop.city}` : null);
+
+  return (
+    <Screen pad={[52, 18, 0]} onRefresh={refresh}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+        <View style={{ flex: 1 }}>
+          <Headline size={28} numberOfLines={2}>
+            {greeting(now)}
+            {first ? `, ${first}` : ""}
+          </Headline>
+          <Pressable onPress={() => router.push(routes.customer.location)} accessibilityRole="button" accessibilityLabel={place ? `Area: ${place}. Change it` : "Choose your area"} style={{ flexDirection: "row", gap: 4, alignItems: "center", marginTop: 4 }}>
+            <Icon name="pin" size={16} color={color.smoke} />
+            <Text size={14} muted numberOfLines={1}>
+              {place ?? "Choose your area"}
+            </Text>
+          </Pressable>
+        </View>
+        <Pressable
+          onPress={() => router.push(routes.customer.notifications)}
+          accessibilityRole="button"
+          accessibilityLabel={data.live ? "Notifications, new" : "Notifications"}
+          style={({ pressed }) => ({ width: 48, height: 48, borderRadius: 12, backgroundColor: color.counter, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}
+        >
+          <Clay name="bell" size={32} />
+          {data.live && <View style={{ position: "absolute", right: 8, top: 8, width: 9, height: 9, borderRadius: 5, backgroundColor: color.alert, borderWidth: 2, borderColor: color.counter }} />}
+        </Pressable>
+      </View>
+
+      <Pressable
+        onPress={() => router.push(routes.customer.search())}
+        accessibilityRole="search"
+        accessibilityLabel="Search shops or dishes"
+        style={{ marginTop: 14, height: 48, borderRadius: 6, backgroundColor: color.counter, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14 }}
+      >
+        <Icon name="search" size={20} color={color.smoke} />
+        <Text muted>Search shops or dishes</Text>
+      </Pressable>
+
+      {data.live && data.liveShop && <LiveOrder order={data.live} shop={data.liveShop} />}
+
+      <Headline size={20} style={{ marginTop: 20 }}>
+        What do you need?
+      </Headline>
+      <View style={{ gap: 8, marginTop: 10 }}>
+        {[NEEDS.slice(0, 3), NEEDS.slice(3)].map((row, r) => (
+          <View key={r} style={{ flexDirection: "row", gap: 8 }}>
+            {row.map((need) => (
+              <Panel key={need.kind} onPress={() => router.push(routes.customer.search(need.kind))} accessibilityLabel={need.label} style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, paddingTop: 10, paddingHorizontal: 8, paddingBottom: 8 }}>
+                <Clay name={need.clay} size={38} />
+                <Text size={14} weight={600} numberOfLines={1} style={{ flexShrink: 1 }}>
+                  {need.label}
+                </Text>
+              </Panel>
+            ))}
+          </View>
+        ))}
+      </View>
+
+      <Headline size={20} style={{ marginTop: 20 }}>
+        Your regular shops
+      </Headline>
+      {ready ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginTop: 10, marginHorizontal: -18 }} contentContainerStyle={{ gap: 10, paddingHorizontal: 18 }}>
+          {data.regular.map((shop) => (
+            <Pressable key={shop.id} onPress={() => router.push(routes.customer.shop(shop.slug))} accessibilityRole="button" accessibilityLabel={shop.name} style={({ pressed }) => ({ transform: [{ scale: pressed ? 0.97 : 1 }] })}>
+              <ShopBoard shop={shop} size={14} localSize={15} />
+            </Pressable>
+          ))}
+        </ScrollView>
+      ) : (
+        <View style={{ flexDirection: "row", gap: 10, marginTop: 10 }}>
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} w={110} h={52} r={10} />
+          ))}
+        </View>
+      )}
+
+      {data.again && data.againShop && (
+        <>
+          <Headline size={20} style={{ marginTop: 20 }}>
+            Order again
+          </Headline>
+          <Card style={{ marginTop: 10, paddingVertical: 10, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", gap: 12 }}>
+            <Clay name="curry_rice" size={44} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text size={15} weight={600} lh={1.5} numberOfLines={1}>
+                {data.againShop.name}
+              </Text>
+              <Text size={13} muted lh={1.5} numberOfLines={2}>
+                {linesText(data.again.lines)},{" "}
+                <Num size={15} color={color.ink}>
+                  {inr(data.again.total)}
+                </Num>
+              </Text>
+            </View>
+            <Button tone="out" size="sm" onPress={() => router.push(routes.customer.cart(data.again!.id))}>
+              Reorder
+            </Button>
+          </Card>
+        </>
+      )}
+    </Screen>
+  );
+}
+
+function homeData(world: World, phone: string | null) {
+  const mine = ordersOf(world, phone);
+  const live = mine.find(isActive) ?? null;
+  const again = mine.find((o) => o.status === "DELIVERED") ?? null;
+  const counts = new Map<string, number>();
+  for (const o of mine) counts.set(o.shopId, (counts.get(o.shopId) ?? 0) + 1);
+  const listed = Object.values(world.shops).filter((s) => s.status === "APPROVED");
+  const regular = [...listed].sort((a, b) => (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0) || a.createdAt - b.createdAt).slice(0, 8);
+  return {
+    live,
+    liveShop: live ? (world.shops[live.shopId] ?? null) : null,
+    again,
+    againShop: again ? (world.shops[again.shopId] ?? null) : null,
+    latestShop: mine[0] ? (world.shops[mine[0].shopId] ?? null) : null,
+    regular,
+  };
+}
+
+/** The night card for the order in progress: its state words in green, the token, and a live dot. */
+function LiveOrder({ order, shop }: { order: Order; shop: Shop }) {
+  const words = liveWords(shop, order);
+  return (
+    <Arrive style={{ marginTop: 14 }}>
+      <Night onPress={() => router.push(routes.customer.track(order.publicToken))} accessibilityLabel={`${shop.name}, token ${order.token}: ${words.big}. ${words.line}`} style={{ flexDirection: "row", gap: 12, alignItems: "center", paddingVertical: 12, paddingHorizontal: 14 }}>
+        <Clay name="bellhop_bell" size={52} />
+        <Flash id={order.id} style={{ flex: 1 }}>
+          <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
+            <LiveDot />
+            <Text size={13} muted numberOfLines={1}>
+              {shop.name}
+            </Text>
+          </View>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", marginTop: 2, gap: 8 }}>
+            <Headline size={22} color={color.signal} style={{ flexShrink: 1 }} numberOfLines={1}>
+              {words.big}
+            </Headline>
+            <Num size={22} lh={1.5}>
+              #{order.token}
+            </Num>
+          </View>
+          {words.line ? (
+            <Text size={13} lh={1.5} style={{ marginTop: 2 }} numberOfLines={1}>
+              {words.line}
+            </Text>
+          ) : null}
+        </Flash>
+      </Night>
+    </Arrive>
+  );
+}
