@@ -48,6 +48,8 @@ export async function targetShop(db: Db, mutation: Mutation): Promise<string | n
       return `s_${mutation.id}`;
     case "order.status":
     case "order.cancel":
+    case "order.rate":
+    case "ticket.open":
     case "payment.record":
       return (await rowById(db, "orders", String(args.orderId)))?.shop_id ?? null;
     case "item.available":
@@ -99,6 +101,8 @@ export async function loadFor(db: Db, mutation: Mutation, shopId: string, now: n
     }
     case "order.status":
     case "order.cancel":
+    case "order.rate":
+    case "ticket.open":
     case "payment.record":
       await shop();
       await order(String(args.orderId));

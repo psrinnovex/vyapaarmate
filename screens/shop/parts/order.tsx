@@ -14,6 +14,7 @@ import { Choices, LiveBadge, Skeleton } from "./kit";
 import { DockPortal } from "./checkout";
 import { ShopBoard } from "./shop-page";
 import { setCheckout, setProfile, startCart, ticketId, useShopState } from "./store";
+import { deviceClient, syncMode } from "@/features/sync/runtime";
 
 const back = { width: 44, height: 44, display: "flex", alignItems: "center", justifyContent: "center", marginLeft: -10, color: "inherit" } as const;
 const SPRING = { type: "spring" as const, stiffness: 380, damping: 32 };
@@ -845,6 +846,11 @@ export function ReportProblem({ orderKey: key }: { orderKey: string }) {
       (document.querySelector('[role="radiogroup"] [role="radio"]') as HTMLElement | null)?.focus();
       return;
     }
+    if (syncMode() === "remote") {
+      // The shop and VyapaarMate support see it; it shows in Help with its status.
+      const r = deviceClient("customer").mutate("ticket.open", { orderId: order.id, subject: reason, detail: detail.trim() });
+      if (!r.ok) return setError(r.error);
+    }
     const id = ticketId();
     setProfile((p) => ({ tickets: [{ id, subject: reason, shop: shop.name, detail: `Order #${order.token}. ${detail.trim()}`.trim(), at: Date.now() }, ...p.tickets] }));
     toast(`Report sent. Your ticket is ${id}.`, { tone: "ok", ms: 4500 });
@@ -991,8 +997,12 @@ export function Rate({ orderKey: key }: { orderKey: string }) {
               starRefs.current[1]?.focus();
               return;
             }
+            if (syncMode() === "remote") {
+              const r = deviceClient("customer").mutate("order.rate", { orderId: order.id, stars: s, tags: t, note: n.trim() });
+              if (!r.ok) return toast(r.error, { tone: "bad" });
+            }
             setProfile((p) => ({ ratings: { ...p.ratings, [order.id]: { stars: s, tags: t, note: n.trim(), at: Date.now() } } }));
-            toast(`Thanks. ${shop.name} will see your ${s}-star rating when ratings launch.`, { tone: "ok", ms: 4500 });
+            toast(syncMode() === "remote" ? `Thanks. ${shop.name} sees your ${s}-star rating.` : `Thanks. ${shop.name} will see your ${s}-star rating when ratings launch.`, { tone: "ok", ms: 4500 });
             router.push("/me/orders", { transitionTypes: ["nav-back"] });
           }}
         >

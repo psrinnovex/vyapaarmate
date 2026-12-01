@@ -170,6 +170,34 @@ describe("VyapaarSync server", { skip: !enabled && "set VM_DATABASE_URL to a loc
     assert.equal(review.ok, true, review.error);
   });
 
+  test("customers rate finished orders and report problems; only they and the shop see them", async () => {
+    const order = m("order.place", { shopId: "s_sai", customer: { name: "Ramesh Kumar", phone: "9000001001", updates: false, offers: false }, type: "PICKUP", lines: [{ itemId: "i_s_sai_0_0", qty: 1 }], method: "CASH" });
+    const [placed] = await push(ramesh, [order]);
+    assert.equal(placed.ok, true, placed.error);
+    const orderId = `o_${order.id}`;
+    const [early] = await push(ramesh, [m("order.rate", { orderId, stars: 5, tags: [], note: "" })]);
+    assert.equal(early.ok, false, "not before it is done");
+    for (const status of ["ACCEPTED", "READY", "DELIVERED"]) {
+      const [step] = await push(owner, [m("order.status", { orderId, status })]);
+      assert.equal(step.ok, true, step.error);
+    }
+    const [nosy] = await push(stranger, [m("order.rate", { orderId, stars: 1, tags: [], note: "bad" })]);
+    assert.equal(nosy.ok, false);
+    const [rated] = await push(ramesh, [m("order.rate", { orderId, stars: 4, tags: ["Tasty"], note: "Crisp dosa" })]);
+    assert.equal(rated.ok, true, rated.error);
+    const [report] = await push(ramesh, [m("ticket.open", { orderId, subject: "Charged twice", detail: "UPI shows two payments" })]);
+    assert.equal(report.ok, true, report.error);
+
+    const shopView = await snapshot(owner, { shops: ["s_sai"] });
+    assert.equal(shopView.world.orders[orderId].rating?.stars, 4);
+    const ticket = Object.values(shopView.world.tickets).find((t) => t.orderId === orderId);
+    assert.ok(ticket && ticket.priority === "HIGH");
+    const mine = await snapshot(ramesh, { mine: true });
+    assert.ok(Object.values(mine.world.tickets).some((t) => t.orderId === orderId), "the customer sees their ticket");
+    const other = await snapshot(stranger, { shops: ["s_sai"], mine: true });
+    assert.equal(Object.values(other.world.tickets).length, 0);
+  });
+
   test("registering a business makes the person its owner", async () => {
     await pool().query("INSERT INTO vm.account (id, phone, name, role) VALUES ('a_new', '9876500001', 'Anil', 'customer') ON CONFLICT DO NOTHING");
     const grant: Grant = { accountId: "a_new", role: "customer", shopId: null, phone: "9876500001", device: "anil-phone" };

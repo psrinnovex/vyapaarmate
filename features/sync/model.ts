@@ -124,6 +124,8 @@ export interface Order {
   slot: number | null;
   steps: Step[];
   cancelReason: string;
+  /** The customer's rating once the order is done (shops see it; clinics are never rated). */
+  rating?: { stars: number; tags: string[]; note: string; at: number } | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -171,6 +173,10 @@ export interface Ticket {
   priority: "LOW" | "MEDIUM" | "HIGH";
   status: "OPEN" | "WAITING" | "RESOLVED";
   at: number;
+  /** A customer's report about an order: who sent it (to show them their tickets) and what happened. */
+  phone?: string | null;
+  orderId?: string | null;
+  detail?: string;
 }
 
 /** Earlier days, for reports. `hours` counts orders by hour of day (IST). */
@@ -352,6 +358,8 @@ export interface MutationArgs {
   "offer.add": { shopId: string; code: string; title: string; percent: number; minOrder: Paise };
   "message.remind": { shopId: string; customerId: string; text: string };
   "ticket.status": { ticketId: string; status: Ticket["status"] };
+  "ticket.open": { orderId: string; subject: string; detail: string };
+  "order.rate": { orderId: string; stars: number; tags: string[]; note: string };
 }
 
 export type MutationName = keyof MutationArgs;
@@ -901,6 +909,42 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
       summary: `Reminder sent to ${customer.name}`,
       changes: [messagePut(ctx, shop.id, customer, null, "reminder", `${shop.name}: ${text}`, "remind")]
     };
+  },
+
+  "ticket.open"(ctx, args) {
+    const order = ctx.world.orders[args.orderId] ?? fail("This order no longer exists.");
+    const shop = requireShop(ctx, order.shopId);
+    if (!actsAsCustomer(ctx, shop.id)) fail("Reports come from the customer.");
+    if (ctx.actor.phone !== undefined && ctx.actor.phone !== order.phone) fail("Only the person who placed this order can report it.");
+    const subject = String(args.subject ?? "").trim().slice(0, 80);
+    if (!subject) fail("Choose what went wrong.");
+    const serious = /money|charged|paid|refund|unsafe|sick/i.test(subject);
+    const ticket: Ticket = {
+      id: ctx.newId("tk"),
+      shopId: shop.id,
+      from: order.customer,
+      subject,
+      priority: serious ? "HIGH" : "MEDIUM",
+      status: "OPEN",
+      at: ctx.now,
+      phone: order.phone,
+      orderId: order.id,
+      detail: String(args.detail ?? "").trim().slice(0, 600)
+    };
+    return { shopId: shop.id, kind: "ticket.opened", summary: `Problem reported on #${order.token}: ${subject}`, changes: [{ table: "tickets", op: "put", id: ticket.id, row: ticket }] };
+  },
+
+  "order.rate"(ctx, args) {
+    const order = ctx.world.orders[args.orderId] ?? fail("This order no longer exists.");
+    const shop = requireShop(ctx, order.shopId);
+    if (!actsAsCustomer(ctx, shop.id)) fail("Ratings come from the customer.");
+    if (ctx.actor.phone !== undefined && ctx.actor.phone !== order.phone) fail("Only the person who placed this order can rate it.");
+    if (shop.kind === "clinic") fail("Clinics are never rated.");
+    if (order.status !== "DELIVERED") fail("You can rate the order once it is done.");
+    const stars = Math.round(Number(args.stars));
+    if (!(stars >= 1 && stars <= 5)) fail("Tap a star first.");
+    const rating = { stars, tags: (Array.isArray(args.tags) ? args.tags : []).map((t) => String(t).slice(0, 40)).slice(0, 8), note: String(args.note ?? "").trim().slice(0, 400), at: ctx.now };
+    return { shopId: shop.id, kind: "order.rated", summary: `#${order.token} rated ${stars} of 5`, changes: [{ table: "orders", op: "patch", id: order.id, patch: { rating } }] };
   },
 
   "ticket.status"(ctx, args) {

@@ -51,6 +51,10 @@ export function audienceOf(change: Change, before: World, after: World): string 
       const customer = row("customers");
       return customer ? `p:${customer.phone}` : BUSINESS;
     }
+    case "tickets": {
+      const ticket = row("tickets");
+      return ticket?.phone ? `p:${ticket.phone}${ticket.orderId ? `|o:${ticket.orderId}` : ""}` : BUSINESS;
+    }
     case "messages": {
       const message = row("messages");
       const customer = message ? ((after.customers[String(message.customerId)] ?? before.customers[String(message.customerId)]) as unknown as Record<string, unknown> | undefined) : undefined;

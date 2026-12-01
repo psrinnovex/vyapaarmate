@@ -316,6 +316,7 @@ export async function snapshot(grant: Grant, scope: Scope): Promise<SnapshotResu
       const customers = mine.filter((r) => r.tbl === "customers").map((r) => r.id);
       await take("SELECT tbl, id, shop_id, data FROM vm.row WHERE tbl = 'payments' AND data->>'orderId' = ANY($1::text[])", [orders]);
       await take("SELECT tbl, id, shop_id, data FROM vm.row WHERE tbl = 'messages' AND data->>'customerId' = ANY($1::text[]) AND (data->>'at')::bigint >= $2", [customers, since]);
+      await take("SELECT tbl, id, shop_id, data FROM vm.row WHERE tbl = 'tickets' AND data->>'phone' = $1", [grant.phone]);
       for (const row of mine) mineShops.add(row.shop_id);
     }
     if (tracked.length) {
@@ -367,6 +368,8 @@ function rowAudience(row: RowRecord, index: Map<string, Record<string, unknown>>
       const order = index.get(`orders/${row.data.orderId}`);
       return order ? `p:${order.phone}|o:${order.id}` : BUSINESS;
     }
+    case "tickets":
+      return row.data.phone ? `p:${row.data.phone}${row.data.orderId ? `|o:${row.data.orderId}` : ""}` : BUSINESS;
     case "messages": {
       const customer = index.get(`customers/${row.data.customerId}`);
       const order = row.data.orderId ? `o:${row.data.orderId}` : "";

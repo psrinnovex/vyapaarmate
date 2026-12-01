@@ -103,7 +103,9 @@ export const argSchemas: { [N in MutationName]: z.ZodType } = {
   "offer.active": z.object({ offerId: id, active: z.boolean() }).strict(),
   "offer.add": z.object({ shopId: id, code: text(24), title: text(80), percent: z.number().int().min(1).max(90), minOrder: paise }).strict(),
   "message.remind": z.object({ shopId: id, customerId: id, text: text(500) }).strict(),
-  "ticket.status": z.object({ ticketId: id, status: z.enum(["OPEN", "WAITING", "RESOLVED"]) }).strict()
+  "ticket.status": z.object({ ticketId: id, status: z.enum(["OPEN", "WAITING", "RESOLVED"]) }).strict(),
+  "ticket.open": z.object({ orderId: id, subject: text(80), detail: text(600) }).strict(),
+  "order.rate": z.object({ orderId: id, stars: z.number().int().min(1).max(5), tags: z.array(text(40)).max(8), note: text(400) }).strict()
 };
 
 export const mutationSchema = z.object({
