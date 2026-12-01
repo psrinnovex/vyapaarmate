@@ -3,7 +3,7 @@ import { homePathForRole } from "@/lib/auth-portal";
 import { cookieName, verifySessionToken } from "@/lib/session";
 
 const unsafeMethods = new Set(["POST", "PUT", "PATCH", "DELETE"]);
-const externalCallbackPrefixes = ["/api/webhooks/", "/api/jobs/"];
+const externalCallbackPrefixes = ["/api/webhooks/", "/api/jobs/", "/api/v2/webhooks/", "/api/v2/jobs/"];
 
 function redirectToLogin(request: NextRequest, clearSession = false) {
   const loginUrl = new URL("/login", request.url);
@@ -83,6 +83,24 @@ function isPathWithin(pathname: string, prefix: string) {
   return pathname === prefix || pathname.startsWith(`${prefix}/`);
 }
 
+/**
+ * The v2 API answers other origins only when they are listed in TRUSTED_ORIGINS (for example the
+ * phone apps' Expo web preview in development). The phone apps themselves send no Origin.
+ */
+function corsHeaders(request: NextRequest): Record<string, string> | null {
+  const origin = request.headers.get("origin");
+  if (!origin || !request.nextUrl.pathname.startsWith("/api/v2/") || origin === request.nextUrl.origin) return null;
+  if (!(process.env.TRUSTED_ORIGINS ?? "").split(",").some((o) => o.trim().replace(/\/$/, "") === origin)) return null;
+  return {
+    "Access-Control-Allow-Origin": origin,
+    "Access-Control-Allow-Credentials": "true",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization, x-vm-device",
+    "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+    "Access-Control-Max-Age": "600",
+    Vary: "Origin"
+  };
+}
+
 function protectUnsafeApiRequest(request: NextRequest) {
   const { pathname } = request.nextUrl;
   if (!pathname.startsWith("/api/")) return null;
@@ -124,15 +142,22 @@ export async function proxy(request: NextRequest) {
   const isSupportPath = isPathWithin(pathname, "/support");
   const isUserPath = isPathWithin(pathname, "/user");
   // In the demo build every console page shows seeded demo data, so pages are open; API routes keep
-  // their checks. Set NEXT_PUBLIC_DEMO_MODE=false once real sign-in is wired to the new screens.
+  // their checks. With real data (NEXT_PUBLIC_SYNC_MODE=remote) the v2 areas check sign-in
+  // themselves (RequireSignIn) and every API call checks the session, so the older checks below
+  // apply only to the older app's pages.
   const demoPages = process.env.NEXT_PUBLIC_DEMO_MODE !== "false";
-  const isProtectedPage = !demoPages && (isDashboardPath || isAdminPath || isSupportPath || isUserPath);
+  const v2 = process.env.NEXT_PUBLIC_SYNC_MODE === "remote";
+  const isProtectedPage = !demoPages && (isDashboardPath || (isAdminPath && !v2) || isSupportPath || isUserPath);
 
+  const cors = corsHeaders(request);
+  if (cors && request.method === "OPTIONS") return new NextResponse(null, { status: 204, headers: cors });
   const unsafeApiResponse = protectUnsafeApiRequest(request);
   if (unsafeApiResponse) return unsafeApiResponse;
 
   if (!isProtectedPage) {
-    return NextResponse.next();
+    const response = NextResponse.next();
+    for (const [key, value] of Object.entries(cors ?? {})) response.headers.set(key, value);
+    return response;
   }
 
   if (!token) {
