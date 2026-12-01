@@ -118,7 +118,7 @@ export async function pushOne(grant: Grant, mutation: Mutation): Promise<PushRes
           [shopId, seq, uid(), draft.kind, draft.summary, JSON.stringify(draft.changes), JSON.stringify(audience), now, grant.device, mutation.id]
         );
         await db.query("UPDATE vm.shop_head SET seq = $2 WHERE shop_id = $1", [shopId, seq]);
-        await queueFollowUps(db, draft.changes, after, shopId);
+        await queueFollowUps(db, draft, before, after, shopId);
         if (mutation.name === "shop.register" && grant.accountId) {
           // The person who registered runs it; their sessions now act for it.
           await db.query("UPDATE vm.account SET role = 'owner', shop_id = $2 WHERE id = $1 AND role IN ('owner', 'customer') AND shop_id IS NULL", [grant.accountId, shopId]);
@@ -159,20 +159,76 @@ function photoProblem(grant: Grant, mutation: Mutation, shopId: string) {
   return named.length ? checkRefs(grant, shopId, named) : null;
 }
 
-/** Messages to send and other work, saved with the change so none is lost. */
-async function queueFollowUps(db: PoolClient, changes: Change[], after: World, shopId: string) {
-  for (const change of changes) {
-    if (change.table === "messages" && change.op === "put") {
-      const message = after.messages[change.id];
-      if (message?.status === "QUEUED") {
-        await db.query("INSERT INTO vm.job (kind, shop_id, payload, dedupe) VALUES ('message.send', $1, $2, $3) ON CONFLICT (dedupe) DO NOTHING", [
-          shopId,
-          JSON.stringify({ messageId: message.id }),
-          `message.send:${message.id}`
-        ]);
-      }
+const CUSTOMER_WORDS: Record<string, string> = {
+  "order.accepted": "was accepted",
+  "order.preparing": "is being prepared",
+  "order.ready": "is ready",
+  "order.delivered": "is done. Thank you!",
+  "order.cancelled": "was cancelled"
+};
+
+/**
+ * Work that follows a change (WhatsApp messages, push notifications), saved in the same
+ * transaction so none is lost; the job runner sends it (server/jobs).
+ */
+async function queueFollowUps(db: PoolClient, draft: { kind: string; summary: string; changes: Change[] }, before: World, after: World, shopId: string) {
+  const job = (kind: string, payload: unknown, dedupe: string) =>
+    db.query("INSERT INTO vm.job (kind, shop_id, payload, dedupe) VALUES ($1, $2, $3, $4) ON CONFLICT (dedupe) DO NOTHING", [kind, shopId, JSON.stringify(payload), dedupe]);
+  for (const change of draft.changes) {
+    if (change.table === "messages" && change.op === "put" && after.messages[change.id]?.status === "QUEUED") {
+      await job("message.send", { messageId: change.id }, `message.send:${change.id}`);
     }
   }
+  const orderChange = draft.changes.find((c) => c.table === "orders");
+  const order = orderChange ? (after.orders[orderChange.id] ?? before.orders[orderChange.id]) : undefined;
+  const shop = after.shops[shopId] ?? before.shops[shopId];
+  if (!order || !shop) return;
+  const amount = `₹${(order.total / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+  if (draft.kind === "order.placed") {
+    await job("push.send", { to: { shopStaff: shopId }, title: `New order #${order.token}`, body: `${order.customer}, ${amount}`, data: { kind: "order", orderId: order.id } }, `push:placed:${order.id}`);
+  } else if (draft.kind === "order.cancelled" && draft.summary.includes("by the customer")) {
+    await job("push.send", { to: { shopStaff: shopId }, title: `#${order.token} cancelled`, body: `${order.customer} cancelled their order.`, data: { kind: "order", orderId: order.id } }, `push:cancelled:${order.id}`);
+  } else if (CUSTOMER_WORDS[draft.kind]) {
+    await job("push.send", { to: { phone: order.phone }, title: shop.name, body: `Your order #${order.token} ${CUSTOMER_WORDS[draft.kind]}`, data: { kind: "order", key: order.publicToken } }, `push:${draft.kind}:${order.id}`);
+  } else if (draft.kind === "payment.received") {
+    await job("push.send", { to: { phone: order.phone }, title: shop.name, body: `${amount} received for order #${order.token}`, data: { kind: "order", key: order.publicToken } }, `push:paid:${order.id}`);
+  }
+}
+
+/**
+ * A change made by the server itself (a message delivered, a bank confirmation): written to the
+ * rows and logged as an event like any other, so every device sees it live.
+ */
+export async function commitSystem(shopId: string, kind: string, summary: string, changes: Change[], by = "server") {
+  return tx(async (db) => {
+    await db.query("INSERT INTO vm.shop_head (shop_id) VALUES ($1) ON CONFLICT DO NOTHING", [shopId]);
+    const head = await db.query("SELECT seq FROM vm.shop_head WHERE shop_id = $1 FOR UPDATE", [shopId]);
+    const before = emptyWorld();
+    const load = async (table: string, id: unknown) => {
+      if (typeof id !== "string") return;
+      const { rows } = await db.query("SELECT tbl, id, shop_id, data FROM vm.row WHERE tbl = $1 AND id = $2", [table, id]);
+      for (const row of rows) (before[row.tbl as Table] as Record<string, unknown>)[row.id] = row.data;
+    };
+    for (const change of changes) {
+      await load(change.table, change.id);
+      const row = (before[change.table] as unknown as Record<string, Record<string, unknown>>)[change.id];
+      if (row?.customerId) await load("customers", row.customerId);
+      if (row?.orderId) await load("orders", row.orderId);
+    }
+    // Patches to rows that are gone are dropped.
+    const live = changes.filter((c) => c.op !== "patch" || (before[c.table] as Record<string, unknown>)[c.id]);
+    if (!live.length) return null;
+    const after = applyChanges(before, live);
+    await writeRows(db, after, live, shopId);
+    const seq = Number(head.rows[0].seq) + 1;
+    await db.query(
+      "INSERT INTO vm.event (shop_id, seq, id, kind, summary, changes, audience, at, by_device, mutation_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULL)",
+      [shopId, seq, uid(), kind, summary, JSON.stringify(live), JSON.stringify(live.map((c) => audienceOf(c, before, after))), Date.now(), by]
+    );
+    await db.query("UPDATE vm.shop_head SET seq = $2 WHERE shop_id = $1", [shopId, seq]);
+    await db.query("SELECT pg_notify('vm_event', $1)", [`${shopId}:${seq}`]);
+    return seq;
+  });
 }
 
 // ---------- Reading ----------

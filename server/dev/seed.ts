@@ -31,7 +31,7 @@ export async function seedLocal(url: string, options: { adminPassword?: string; 
   await client.connect();
   try {
     await client.query("BEGIN");
-    await client.query("TRUNCATE vm.row, vm.event, vm.shop_head, vm.mutation, vm.day_stat, vm.session, vm.otp, vm.job, vm.account, vm.attempt, vm.reset_token, vm.recovery_code, vm.media CASCADE");
+    await client.query("TRUNCATE vm.row, vm.event, vm.shop_head, vm.mutation, vm.day_stat, vm.session, vm.otp, vm.job, vm.account, vm.attempt, vm.reset_token, vm.recovery_code, vm.media, vm.push_token, vm.webhook CASCADE");
     for (const table of TABLES) {
       const rows = Object.values(world[table] as unknown as Record<string, Record<string, unknown>>);
       if (!rows.length) continue;

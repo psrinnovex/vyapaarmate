@@ -31,6 +31,24 @@ Storage, AWS S3, R2, MinIO) with `VM_S3_ENDPOINT`, `VM_S3_REGION`, `VM_S3_ACCESS
 public bucket's URL or a CDN in front of it). The private bucket needs CORS allowing `PUT` from the
 app's origins.
 
+## Background work
+
+Work that follows a change is saved in the same transaction as a job (`vm.job`), so nothing is
+lost if a server stops; workers claim jobs with `FOR UPDATE SKIP LOCKED`, retry with backoff (30 s
+doubling to an hour, 8 tries) and record what failed.
+
+| Job | Does |
+| --- | --- |
+| `message.send` | Sends a WhatsApp update to the customer; the message's status changes live on the business's screens (sent, or not sent after the last try). |
+| `push.send` | Phone notifications through Expo's push service: new orders and customer cancellations to the business's phones, order progress and payments to the customer's. Dead tokens are removed. |
+| `webhook.cashfree` | A paid plan from a signed Cashfree callback (stored once in `vm.webhook`); the plan changes only for a full payment in rupees. |
+| `retention` | Daily: prunes log entries older than 30 days (devices further behind reload), old change ids, sessions, codes, and failed uploads. |
+
+Jobs run right after the change that queued them (`after()` in the push route), from the daily
+scheduler (`/api/v2/jobs/run`, needs `CRON_SECRET`; on a Vercel plan with minute crons, run it
+every minute for faster retries), or continuously with `npx tsx scripts/jobs/worker.ts` when
+self-hosting. Phones register for notifications at `POST /api/v2/devices/push`.
+
 Changes to one business run one at a time (its `vm.shop_head` row is locked), so tokens and the
 log never collide; different businesses run in parallel. A retried change id gets the stored
 answer, never a second run.
@@ -55,6 +73,7 @@ are printed by the server and shown on screen as "Testing: your code is ...".
 node --import tsx --test features/sync/sync.test.ts            # the shared rules
 node --import tsx --test server/sync/service.test.ts           # the server against local Postgres
 node --import tsx --test server/media/*.test.ts                # uploads, S3 signing
+node --import tsx --test server/jobs/jobs.test.ts              # messages, notifications, retries, clean-up
 npx tsx scripts/qa/v2-api-smoke.ts                             # the API as the apps call it
 python3 scripts/qa/remote_flow.py                              # two people in two browsers
 ```
@@ -70,3 +89,6 @@ python3 scripts/qa/remote_flow.py                              # two people in t
 | `VM_EMAIL_DRIVER` | `log` or `resend` (with `RESEND_API_KEY`, `VM_EMAIL_FROM`). |
 | `VM_MSG_DRIVER` | `log` or `whatsapp` (with `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`). |
 | `NEXT_PUBLIC_SYNC_MODE` | `remote` for real data; anything else keeps the in-browser demo. |
+| `VM_PUSH_DRIVER` | `log` or `expo` (optional `EXPO_ACCESS_TOKEN`). |
+| `CRON_SECRET` | Lets the scheduler call `/api/v2/jobs/run`. |
+| `CASHFREE_SECRET_KEY` | Checks Cashfree callback signatures (`/api/v2/webhooks/cashfree`). |
