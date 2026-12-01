@@ -30,6 +30,7 @@ import {
   useWide
 } from "./live";
 import { useNewOrderAlert } from "./new-order";
+import { syncMode } from "@/features/sync/runtime";
 
 const SPRING = { type: "spring" as const, stiffness: 380, damping: 32 };
 const byOld = (a: Order, b: Order) => a.createdAt - b.createdAt;
@@ -282,10 +283,10 @@ function CounterSale({ world }: { world: World }) {
           Scan to pay {inr(total)}
         </p>
         <p className="muted" style={{ fontSize: 14, marginTop: 4 }}>
-          {shop?.upi}. Demo QR: no money moves.
+          {shop?.upi}.{syncMode() === "remote" ? " The customer scans it with any UPI app." : " Demo QR: no money moves."}
         </p>
         <div style={{ width: 220, height: 220, margin: "16px auto", padding: 10, border: "1px solid #dfe3dc", borderRadius: 14 }}>
-          <Qr kind="pay" />
+          <Qr kind="pay" value={syncMode() === "remote" && shop?.upi ? `upi://pay?${new URLSearchParams({ pa: shop.upi, pn: shop.name, am: (total / 100).toFixed(2), cu: "INR", tn: `Counter sale at ${shop.name}` }).toString()}` : undefined} />
         </div>
         <div style={{ display: "grid", gap: 8 }}>
           <button type="button" className="btn signal lg" data-autofocus onClick={() => sell("UPI")}>

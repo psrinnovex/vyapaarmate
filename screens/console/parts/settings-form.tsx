@@ -49,7 +49,8 @@ function pushToShop(kind: string | undefined, values: Record<string, unknown>) {
 
 /** With real data, a board starts from the business as it is now, not the design's sample answers. */
 const FROM_SHOP: Record<string, (shop: Shop) => Record<string, unknown>> = {
-  profile: (shop) => ({ name: shop.name, local: shop.local, address: shop.address, photoFront: shop.cover ?? "", photoExtra: shop.photos?.[0] ?? "" })
+  profile: (shop) => ({ name: shop.name, local: shop.local, address: shop.address, photoFront: shop.cover ?? "", photoExtra: shop.photos?.[0] ?? "" }),
+  ordering: (shop) => ({ ready: String(shop.prepMinutes), pause: !shop.open })
 };
 
 function useLiveShop(): Shop | null {

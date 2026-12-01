@@ -1,5 +1,6 @@
 import { ConsoleMain } from "@/ui/vm";
 import { HealthMini, LiveDate, NeedsYou, OverviewKpis, PlanBars } from "./parts/overview";
+import { syncMode } from "@/features/sync/runtime";
 
 /** A02 Overview */
 export default function ScreenA02Overview() {
@@ -27,9 +28,11 @@ export default function ScreenA02Overview() {
           <HealthMini />
         </section>
       </div>
-      <p className="muted" style={{ fontSize: "13px", marginTop: "18px" }}>
-        Demo data: sample shops and simulated payments. Every number here comes from the live demo and updates as it changes.
-      </p>
+      {syncMode() !== "remote" && (
+        <p className="muted" style={{ fontSize: "13px", marginTop: "18px" }}>
+          Demo data: sample shops and simulated payments. Every number here comes from the live demo and updates as it changes.
+        </p>
+      )}
     </ConsoleMain>
   );
 }

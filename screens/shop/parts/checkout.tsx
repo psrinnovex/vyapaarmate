@@ -728,9 +728,11 @@ export function PayScreen({ orderParam }: { orderParam?: string }) {
           <b>Where your money goes:</b> straight to the shop&apos;s bank account through UPI. VyapaarMate never holds it.
         </p>
         <p style={{ marginTop: 8 }}>The shop confirms your payment when it arrives. If it fails, your bank returns the money, usually within a day.</p>
-        <p style={{ marginTop: 8 }} className="muted">
-          Demo: payments are simulated. No UPI app opens and no money moves.
-        </p>
+        {syncMode() !== "remote" && (
+          <p style={{ marginTop: 8 }} className="muted">
+            Demo: payments are simulated. No UPI app opens and no money moves.
+          </p>
+        )}
       </div>
     </>
   );
@@ -761,7 +763,8 @@ export function WaitingScreen({ orderParam, via }: { orderParam?: string; via?: 
       done.current = true;
       const r = payHeld(client, held.id);
       if (r.ok) {
-        toast(`${inr(held.total)} paid to ${shop.name}`, { tone: "ok" });
+        // Real money: the shop's confirmation (not this tap) marks it paid; the order page shows when.
+        toast(syncMode() === "remote" ? `Thanks. ${shop.name} confirms your ${inr(held.total)} when it reaches them.` : `${inr(held.total)} paid to ${shop.name}`, { tone: "ok", ms: syncMode() === "remote" ? 4500 : undefined });
         router.replace(doneHref(shop, orderKey(held), !held.slot && isService(shop.kind)), { transitionTypes: ["nav-forward"] });
       }
       return;
@@ -904,18 +907,29 @@ export function WaitingScreen({ orderParam, via }: { orderParam?: string; via?: 
           </span>
         </p>
       </div>
-      <p className="muted" style={{ fontSize: 13, marginTop: 14, textAlign: "center" }}>
-        Demo: this payment confirms by itself in a few seconds.{" "}
-        <Act style={{ fontWeight: 600, color: "#000" }} onClick={fail}>
-          Show a failed payment
-        </Act>
-      </p>
+      {!remote && (
+        <p className="muted" style={{ fontSize: 13, marginTop: 14, textAlign: "center" }}>
+          Demo: this payment confirms by itself in a few seconds.{" "}
+          <Act style={{ fontWeight: 600, color: "#000" }} onClick={fail}>
+            Show a failed payment
+          </Act>
+        </p>
+      )}
       <DockPortal>
         <div style={{ display: "grid", gap: 8 }}>
           <button type="button" className="btn signal lg" style={{ width: "100%" }} onClick={succeed}>
             I&apos;ve paid
           </button>
-          <button type="button" className="btn out lg" style={{ width: "100%" }} onClick={() => toast("Demo: no UPI app opens here. The payment confirms by itself.", { tone: "info" })}>
+          <button
+            type="button"
+            className="btn out lg"
+            style={{ width: "100%" }}
+            onClick={() => {
+              if (!remote) return toast("Demo: no UPI app opens here. The payment confirms by itself.", { tone: "info" });
+              if (order && /Android|iPhone|iPad/i.test(navigator.userAgent)) window.location.href = upiLink(shop, order);
+              else toast("Open your UPI app on your phone and scan the QR code, or pay to the UPI ID shown.", { tone: "info", ms: 5000 });
+            }}
+          >
             Open UPI app again
           </button>
           <button type="button" className="btn ghost sm" style={{ width: "100%" }} onClick={payLater}>
