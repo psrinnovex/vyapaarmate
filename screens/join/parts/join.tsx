@@ -31,6 +31,8 @@ export interface DocFile {
   thumb?: string;
   at: number;
   demo?: boolean;
+  /** Real registration: the uploaded document ("m_<id>.doc"). */
+  ref?: string;
 }
 
 export interface Payment {

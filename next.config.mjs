@@ -1,4 +1,13 @@
 const isProduction = process.env.NODE_ENV === "production";
+// Uploaded photos are served from storage (NEXT_PUBLIC_MEDIA_BASE) and uploaded straight to it (VM_S3_ENDPOINT).
+const originOf = (value) => {
+  try {
+    return value ? new URL(value).origin : "";
+  } catch {
+    return "";
+  }
+};
+const mediaOrigins = [...new Set([originOf(process.env.NEXT_PUBLIC_MEDIA_BASE), originOf(process.env.VM_S3_ENDPOINT)].filter(Boolean))].join(" ");
 const contentSecurityPolicy = [
   "default-src 'self'",
   "base-uri 'self'",
@@ -7,9 +16,9 @@ const contentSecurityPolicy = [
   `script-src 'self' ${isProduction ? "" : "'unsafe-eval'"} 'unsafe-inline' https://sdk.cashfree.com https://maps.googleapis.com https://maps.gstatic.com https://www.googletagmanager.com https://www.google-analytics.com https://va.vercel-scripts.com https://translate.google.com https://translate.googleapis.com https://translate-pa.googleapis.com`,
   "style-src 'self' 'unsafe-inline' https://translate.googleapis.com https://www.gstatic.com",
   "font-src 'self' data:",
-  "img-src 'self' data: blob: https://images.unsplash.com https://plus.unsplash.com https://*.cashfree.com https://maps.googleapis.com https://maps.gstatic.com https://*.googleapis.com https://*.gstatic.com https://www.googletagmanager.com https://www.google-analytics.com https://translate.google.com https://translate.googleapis.com https://www.google.com",
+  `img-src 'self' data: blob: ${mediaOrigins} https://images.unsplash.com https://plus.unsplash.com https://*.cashfree.com https://maps.googleapis.com https://maps.gstatic.com https://*.googleapis.com https://*.gstatic.com https://www.googletagmanager.com https://www.google-analytics.com https://translate.google.com https://translate.googleapis.com https://www.google.com`,
   "media-src 'self'",
-  "connect-src 'self' https://*.cashfree.com https://maps.googleapis.com https://*.googleapis.com https://www.googletagmanager.com https://www.google-analytics.com https://analytics.google.com https://region1.google-analytics.com https://vitals.vercel-insights.com https://translate.google.com https://translate.googleapis.com https://translate-pa.googleapis.com",
+  `connect-src 'self' ${mediaOrigins} https://*.cashfree.com https://maps.googleapis.com https://*.googleapis.com https://www.googletagmanager.com https://www.google-analytics.com https://analytics.google.com https://region1.google-analytics.com https://vitals.vercel-insights.com https://translate.google.com https://translate.googleapis.com https://translate-pa.googleapis.com`,
   "frame-src https://*.cashfree.com https://www.googletagmanager.com",
   "frame-ancestors 'none'",
   "worker-src 'self' blob:",

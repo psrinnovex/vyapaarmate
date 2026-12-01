@@ -11,6 +11,27 @@ import { DAY, KIND_LABEL } from "./data";
 import { Chip, ChoiceSheet, Num, Row, Rows, useRowNav, waited } from "./kit";
 import { checksFor, missing, useDirectory, useReady } from "./live";
 import { audit, update, useAdmin } from "./store";
+import { api } from "@/features/sync/account";
+import { documentUrl } from "@/features/media/upload";
+import { syncMode } from "@/features/sync/runtime";
+
+const DOC_NAMES: Record<string, string> = { pan: "PAN card", bank: "Bank proof", fssai: "FSSAI certificate", gst: "GST certificate", clinic: "Clinic registration", renewal: "Renewed certificate" };
+
+/** Real data: the documents the business uploaded (private), opened through five-minute links. */
+function useShopDocuments(shopId: string) {
+  const [docs, setDocs] = useState<{ id: string; label: string | null; pdf: boolean }[] | null>(null);
+  useEffect(() => {
+    if (syncMode() !== "remote") return;
+    let live = true;
+    api<{ documents: { id: string; label: string | null; pdf: boolean }[] }>(`/api/v2/shops/${shopId}/documents`)
+      .then((data) => live && setDocs(data.documents))
+      .catch(() => live && setDocs([]));
+    return () => {
+      live = false;
+    };
+  }, [shopId]);
+  return docs;
+}
 
 const SHORT: Record<string, string> = { FSSAI: "FSSAI expiry date", Doctors: "Doctors' registrations", Menu: "Menu items", Owner: "Phone check", "UPI ID": "UPI name check" };
 
@@ -150,6 +171,19 @@ function ReviewFor({ shop }: { shop: Shop }) {
   const [error, setError] = useState("");
   const [doc, setDoc] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const remote = syncMode() === "remote";
+  const realDocs = useShopDocuments(shop.id);
+  const [viewer, setViewer] = useState<{ title: string; url: string; pdf: boolean } | null>(null);
+  const openReal = async (id: string, title: string) => {
+    try {
+      const link = await documentUrl(id);
+      audit("Viewed document", `${shop.name}: ${title}`, "document");
+      if (link.pdf) window.open(link.url, "_blank", "noopener");
+      else setViewer({ title, url: link.url, pdf: false });
+    } catch (error) {
+      toast((error as Error).message, { tone: "bad" });
+    }
+  };
   const noteRef = useRef<HTMLTextAreaElement>(null);
   const founding = shop.plan === "PRO";
   const decided = shop.status === "APPROVED";
@@ -217,8 +251,24 @@ function ReviewFor({ shop }: { shop: Shop }) {
         <aside style={{ flex: "1 1 300px", display: "grid", gap: "12px", alignContent: "start" }}>
           <div className="card" style={{ padding: "14px" }}>
             <p style={{ fontWeight: "700" }}>Documents</p>
+            {remote && realDocs !== null && !realDocs.length && (
+              <p className="muted" style={{ fontSize: 14, marginTop: 8 }}>
+                No documents uploaded yet.
+              </p>
+            )}
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", marginTop: "10px" }}>
-              {docs.map((d) => (
+              {remote &&
+                (realDocs ?? []).map((d) => {
+                  const title = DOC_NAMES[d.label ?? ""] ?? "Document";
+                  return (
+                    <button key={d.id} type="button" className="panel adm-tile" title={`Open ${title}`} onClick={() => void openReal(d.id, title)} style={{ height: "96px", display: "flex", alignItems: "center", justifyContent: "center", flexDirection: "column", fontSize: "13px", gap: 4 }}>
+                      <Icon name="doc" size={24} />
+                      {title}
+                      {d.pdf ? " (PDF)" : ""}
+                    </button>
+                  );
+                })}
+              {!remote && docs.map((d) => (
                 <button
                   key={d}
                   type="button"
@@ -267,6 +317,16 @@ function ReviewFor({ shop }: { shop: Shop }) {
           </p>
         </aside>
       </div>
+      <Sheet open={!!viewer} onClose={() => setViewer(null)} label={viewer?.title ?? "Document"} dialog>
+        {viewer && (
+          <>
+            <p className="d" style={{ fontSize: 24 }}>{viewer.title}</p>
+            <p className="muted" style={{ fontSize: 14, marginTop: 4 }}>{shop.name}. This link works for five minutes and the view is in the audit log.</p>
+            <img src={viewer.url} alt={`${viewer.title} of ${shop.name}`} style={{ display: "block", width: "100%", marginTop: 14, borderRadius: 10, background: "#f2f4f0" }} />
+            <button type="button" className="btn out" style={{ width: "100%", marginTop: 16 }} onClick={() => setViewer(null)}>Close</button>
+          </>
+        )}
+      </Sheet>
       <Sheet open={!!doc} onClose={() => setDoc(null)} label={doc ?? "Document"} dialog>
         {doc && (
           <>

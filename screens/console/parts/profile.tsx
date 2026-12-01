@@ -1,7 +1,9 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Act, Icon, Sheet, toast } from "@/ui/vm";
+import { Act, Icon, Photo, Sheet, toast, UploadVeil, usePhotoUpload } from "@/ui/vm";
+import { syncMode } from "@/features/sync/runtime";
+import { BUSINESS } from "@/features/sync/business";
 import { CHECKS } from "@/screens/join/parts/checks";
 import { Field, FormProvider, useLocalForm } from "@/screens/join/parts/form";
 import { useBoard } from "./settings-form";
@@ -32,22 +34,33 @@ export function PhotoTiles() {
   const [slot, setSlot] = useState<"front" | "extra">("front");
   const front = board.get("photoFront") as string | undefined;
   const extra = board.get("photoExtra") as string | undefined;
+  const remote = syncMode() === "remote";
+  const frontUpload = usePhotoUpload("shop-cover", BUSINESS);
+  const extraUpload = usePhotoUpload("shop-photo", BUSINESS);
+  const uploads = { front: frontUpload, extra: extraUpload };
   const pick = (s: "front" | "extra") => {
     setSlot(s);
     input.current?.click();
   };
-  const tileFor = (s: "front" | "extra", src: string | undefined, icon: "image" | "plus", label: string) => (
-    <button type="button" className="panel" style={tile} onClick={() => pick(s)} aria-label={src ? `Change ${label.toLowerCase()} photo` : label}>
-      {src ? (
-        <img src={src} alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
-      ) : (
-        <>
-          <Icon name={icon} size={20} />
-          {label}
-        </>
-      )}
-    </button>
-  );
+  const tileFor = (s: "front" | "extra", src: string | undefined, icon: "image" | "plus", label: string) => {
+    const up = uploads[s];
+    const busy = up.state.status === "uploading" || up.state.status === "failed";
+    return (
+      <button type="button" className="panel" style={tile} onClick={() => pick(s)} aria-label={src ? `Change ${label.toLowerCase()} photo` : label}>
+        {busy ? (
+          <img src={up.state.preview ?? ""} alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
+        ) : src ? (
+          <Photo value={src} alt="" sizes="200px" style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }} />
+        ) : (
+          <>
+            <Icon name={icon} size={20} />
+            {label}
+          </>
+        )}
+        <UploadVeil state={up.state} onRetry={() => void up.retry().then((ref) => ref && board.set(s === "front" ? "photoFront" : "photoExtra", ref))} />
+      </button>
+    );
+  };
   return (
     <div style={{ display: "flex", gap: "10px", marginTop: "6px" }}>
       {tileFor("front", front, "image", "Front of shop")}
@@ -64,7 +77,12 @@ export function PhotoTiles() {
           event.target.value = "";
           if (!file) return;
           if (!file.type.startsWith("image/")) return toast("Choose a photo (JPG or PNG).", { tone: "bad" });
-          if (file.size > 8 * 1024 * 1024) return toast("Choose a photo up to 8 MB.", { tone: "bad" });
+          if (file.size > 15 * 1024 * 1024) return toast("Choose a photo up to 15 MB.", { tone: "bad" });
+          if (remote) {
+            const ref = await uploads[slot].upload(file);
+            if (ref) board.set(slot === "front" ? "photoFront" : "photoExtra", ref);
+            return;
+          }
           board.set(slot === "front" ? "photoFront" : "photoExtra", await shrink(file));
         }}
       />

@@ -5,3 +5,5 @@ export { Act, Inp, Switch, Tick, Otp, Seg, ChipFilter, CountUp, Reveal } from ".
 export { KeyboardManager, useShortcuts } from "./keyboard";
 export { Sheet, SheetScreen, Toaster, toast, ShortcutHelp } from "./overlays";
 export { PageTransition, PhoneScreen, ConsoleMain, SitePage, Screen, Responsive, CustomerTabs } from "./screens";
+export { Photo } from "./photo";
+export { usePhotoUpload, UploadVeil } from "./upload";

@@ -14,6 +14,23 @@ the browser; with `NEXT_PUBLIC_SYNC_MODE=remote` it talks to this server.
 | Sign-in | `server/auth/*`, `app/api/v2/auth/*` | Customers: phone code, or email and password. Businesses: phone code or email and password. Admins: email, password and an authenticator code (or a recovery code). Sessions are random tokens; only their SHA-256 is stored. Web uses an httpOnly cookie, the apps a bearer token. |
 | Client link | `features/sync/remote.ts` | Gives the SyncClient one local sequence over many businesses' logs, follows more as screens need them, reconnects, and keeps unsent changes in storage. |
 
+## Photos and documents
+
+| Step | Where |
+| --- | --- |
+| The device shrinks the photo (upright, at most 2048 px, WebP or JPEG) | `features/media/upload.ts` |
+| It asks for a slot (`POST /api/v2/media`), uploads straight to storage with progress and retries, then calls `POST /api/v2/media/<id>/done` | same |
+| The server checks the bytes (JPG, PNG, WebP; PDF for documents), makes WebP copies at 160/320/640/1280 px plus a 16 px blur, removes all metadata (location, camera), records the average colour and deletes the original | `server/media/service.ts` |
+| Rows store `m_<id>.<w>x<h>.<colour>`; `<Photo>` lays it out at that shape, paints the colour and blur, and lets the browser pick a size | `features/media/ref.ts`, `ui/vm/photo.tsx` |
+| A change naming a photo is refused unless it is a finished upload of the same business | `checkRefs` |
+| Business documents (PAN, bank proof, licences) stay private; the business and admins open them through five-minute links | `/api/v2/media/<id>/url`, `/api/v2/shops/<id>/documents` |
+
+Storage: `VM_STORAGE_DRIVER=local` (files under `.data/media`, served by the app) or `s3` (Supabase
+Storage, AWS S3, R2, MinIO) with `VM_S3_ENDPOINT`, `VM_S3_REGION`, `VM_S3_ACCESS_KEY`,
+`VM_S3_SECRET_KEY`, `VM_S3_PUBLIC_BUCKET`, `VM_S3_PRIVATE_BUCKET` and `NEXT_PUBLIC_MEDIA_BASE` (the
+public bucket's URL or a CDN in front of it). The private bucket needs CORS allowing `PUT` from the
+app's origins.
+
 Changes to one business run one at a time (its `vm.shop_head` row is locked), so tokens and the
 log never collide; different businesses run in parallel. A retried change id gets the stored
 answer, never a second run.
@@ -37,6 +54,7 @@ are printed by the server and shown on screen as "Testing: your code is ...".
 ```bash
 node --import tsx --test features/sync/sync.test.ts            # the shared rules
 node --import tsx --test server/sync/service.test.ts           # the server against local Postgres
+node --import tsx --test server/media/*.test.ts                # uploads, S3 signing
 npx tsx scripts/qa/v2-api-smoke.ts                             # the API as the apps call it
 python3 scripts/qa/remote_flow.py                              # two people in two browsers
 ```

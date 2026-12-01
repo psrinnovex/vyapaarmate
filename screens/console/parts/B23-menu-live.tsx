@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useRef, useState, type KeyboardEvent } from "react";
-import { Icon, Inp, Switch, toast } from "@/ui/vm";
+import { Icon, Inp, Photo, Switch, toast } from "@/ui/vm";
 import { inr } from "@/features/sync/format";
 import type { Item } from "@/features/sync/model";
 import { OwnerSync, Wash, intoList, slug, useMutate, useRowNav, useShopData, useSlash } from "./shop-ops";
@@ -114,6 +114,7 @@ function Menu() {
                           style={{ ...row, borderBottom: index === items.length - 1 ? 0 : row.borderBottom, overflow: "hidden" }}
                         >
                           <FoodMark food={item.food} />
+                          {item.photo && <Photo value={item.photo} alt="" ratio="1 / 1" sizes="44px" style={{ width: 44, height: 44, borderRadius: 10, flexShrink: 0, opacity: out ? 0.5 : 1 }} />}
                           <div style={{ flex: "1", minWidth: 0 }}>
                             <p style={{ fontWeight: "600", color: out ? "#5b6259" : undefined }}>{item.name}</p>
                             <p style={{ fontSize: "14px" }}>

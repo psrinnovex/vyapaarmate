@@ -2,6 +2,7 @@ import type { PoolClient } from "pg";
 import { applyChanges, emptyWorld, MutationError, runMutation, type Actor, type Change, type DayStat, type Mutation, type SyncEvent, type Table, type World } from "@/features/sync/model";
 import { pool, tx, type Db } from "@/server/db";
 import { parseMutation } from "./args";
+import { checkRefs } from "@/server/media/service";
 import { audienceOf, BUSINESS, isStaffOf, PUBLIC, shapeChange, shapeRow, type Grant } from "./visibility";
 import { loadFor, PLATFORM, targetShop, writeRows } from "./store";
 
@@ -89,6 +90,13 @@ export async function pushOne(grant: Grant, mutation: Mutation): Promise<PushRes
 
         const now = Date.now();
         const before = await loadFor(db, mutation, shopId, now);
+        const photos = photoProblem(grant, mutation, shopId);
+        const problem = photos ? await photos : null;
+        if (problem) {
+          const result: PushResult = { mutationId: mutation.id, ok: false, shopId, error: problem };
+          await record(db, grant, mutation, result);
+          return result;
+        }
         let draft;
         try {
           draft = runMutation(before, mutation, actorFor(grant), now);
@@ -114,6 +122,8 @@ export async function pushOne(grant: Grant, mutation: Mutation): Promise<PushRes
         if (mutation.name === "shop.register" && grant.accountId) {
           // The person who registered runs it; their sessions now act for it.
           await db.query("UPDATE vm.account SET role = 'owner', shop_id = $2 WHERE id = $1 AND role IN ('owner', 'customer') AND shop_id IS NULL", [grant.accountId, shopId]);
+          // Documents uploaded while registering now belong to the business, for the reviewers.
+          await db.query("UPDATE vm.media SET shop_id = $2 WHERE account_id = $1 AND shop_id IS NULL AND purpose = 'document'", [grant.accountId, shopId]);
         }
         await db.query("SELECT pg_notify('vm_event', $1)", [`${shopId}:${seq}`]);
         const result: PushResult = { mutationId: mutation.id, ok: true, shopId, seq };
@@ -136,6 +146,17 @@ export async function pushOne(grant: Grant, mutation: Mutation): Promise<PushRes
     }
   }
   return { mutationId: mutation.id, ok: false, error: BUSY };
+}
+
+/** Photos a change points at must be finished uploads of this business (see server/media). */
+function photoProblem(grant: Grant, mutation: Mutation, shopId: string) {
+  const args = mutation.args as unknown as { photo?: unknown; patch?: Record<string, unknown> };
+  const values: unknown[] = [];
+  if (mutation.name === "item.add") values.push(args.photo);
+  if (mutation.name === "item.update") values.push(args.patch?.photo);
+  if (mutation.name === "shop.update") values.push(args.patch?.logo, args.patch?.cover, args.patch?.photos);
+  const named = values.flat().filter((v) => typeof v === "string" && v);
+  return named.length ? checkRefs(grant, shopId, named) : null;
 }
 
 /** Messages to send and other work, saved with the change so none is lost. */

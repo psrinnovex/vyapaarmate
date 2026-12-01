@@ -13,3 +13,6 @@ prisma/dev.db
 .vercel
 .env*
 !.env.example
+
+# Local uploaded images (development storage driver)
+.data

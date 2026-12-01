@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Flash, useNow } from "@/features/sync/react";
 import { inr, plural } from "@/features/sync/format";
 import type { Item, Shop } from "@/features/sync/model";
-import { Act, Icon, Inp, Sheet, toast, useShortcuts } from "@/ui/vm";
+import { Act, Icon, Inp, Photo, Sheet, toast, useShortcuts } from "@/ui/vm";
 import { categoriesOf, itemSlug, itemsOf, itemByKey, openLine, quote, typesChip } from "./data";
 import { useCatalog, useFound, useShop } from "./hooks";
 import { Skeleton, Stepper } from "./kit";
@@ -188,7 +188,8 @@ export function ShopMenu({ slug }: { slug: string }) {
             </button>
           </span>
         </div>
-        <ShopBoard shop={shop} style={{ marginTop: 6 }} />
+        {shop.cover && <Photo value={shop.cover} alt={`${shop.name}, from outside`} ratio="16 / 9" sizes="(max-width: 480px) 100vw, 440px" priority style={{ borderRadius: 16, marginTop: 6 }} />}
+        <ShopBoard shop={shop} style={{ marginTop: shop.cover ? 12 : 6 }} />
         <p style={{ fontSize: 15, marginTop: 12 }}>
           {shop.tagline ? `${shop.tagline}. ` : ""}
           {shop.area}, {shop.city}.
@@ -307,6 +308,7 @@ export function ShopMenu({ slug }: { slug: string }) {
                         </p>
                       )}
                     </div>
+                    {item.photo && <Photo value={item.photo} alt="" ratio="1 / 1" sizes="64px" style={{ width: 64, height: 64, borderRadius: 12, flexShrink: 0, opacity: out ? 0.5 : 1 }} />}
                     {out ? (
                       <span style={{ fontSize: 14, fontWeight: 600, color: "#c21f1f" }}>Sold out</span>
                     ) : qty > 0 ? (
@@ -424,6 +426,7 @@ export function ItemSheet({ slug, itemKey }: { slug: string; itemKey: string }) 
   const category = world.categories[item.categoryId];
   return (
     <>
+      {item.photo && <Photo value={item.photo} alt={item.name} ratio="4 / 3" sizes="(max-width: 480px) 100vw, 440px" priority style={{ borderRadius: 16, marginTop: 4, marginBottom: 12 }} />}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginTop: 4 }}>
         <div>
           {food && (
@@ -445,6 +448,7 @@ export function ItemSheet({ slug, itemKey }: { slug: string; itemKey: string }) 
           <Icon name="close" />
         </Link>
       </div>
+      {item.description && <p style={{ fontSize: 15, marginTop: 8 }}>{item.description}</p>}
       <p style={{ fontSize: 15, marginTop: 8 }}>
         {category ? `${category.name} at ${shop.name}.` : shop.name}
         {item.stock !== null && !out ? ` ${item.stock} left today.` : ""}

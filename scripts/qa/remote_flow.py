@@ -109,6 +109,24 @@ with sync_playwright() as p:
         cust.wait_for_selector("text=/accepted|preparing|Accepted|Preparing/", timeout=60_000)
         shot(cust, "6-customer-tracking")
 
+    def business_adds_item_photo():
+        biz.goto(B + "/console/menu", wait_until="networkidle")
+        biz.get_by_text("Masala dosa").first.click()
+        biz.wait_for_url("**/console/menu/item/**", timeout=60_000)
+        photo = os.environ.get("PHOTO", "/tmp/qa/plate.jpg")
+        biz.locator("input[type=file]").first.set_input_files(photo)
+        biz.wait_for_function("() => !document.querySelector('[role=status]') || !/%|Finishing/.test(document.querySelector('[role=status]').textContent)", timeout=60_000)
+        biz.wait_for_timeout(1500)
+        shot(biz, "8-item-photo-uploaded")
+        biz.get_by_role("button", name="Save").first.click()
+        biz.wait_for_url(re.compile(r".*/console/menu$"), timeout=60_000)
+
+    def customer_sees_item_photo():
+        cust.goto(B + "/s/sri-sai-tiffins", wait_until="networkidle")
+        cust.wait_for_selector("img[srcset*='/i/m_']", timeout=60_000)
+        cust.wait_for_timeout(1200)
+        shot(cust, "9-customer-sees-photo")
+
     def admin_signs_in():
         password = os.environ.get("ADMIN_PASSWORD")
         secret = os.environ.get("ADMIN_TOTP")
@@ -136,6 +154,8 @@ with sync_playwright() as p:
         ("customer's screen moves on by itself", customer_moves_on),
         ("business accepts the order", business_accepts),
         ("customer sees it accepted", customer_sees_accepted),
+        ("business adds a photo to an item", business_adds_item_photo),
+        ("customer sees the photo on the menu", customer_sees_item_photo),
         ("admin signs in with password and authenticator", admin_signs_in),
     ]:
         try:

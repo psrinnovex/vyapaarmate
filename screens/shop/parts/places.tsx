@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Flash, useNow, useSnapshot } from "@/features/sync/react";
 import { inr, plural, time } from "@/features/sync/format";
 import { isService, type Shop, type ShopKind } from "@/features/sync/model";
-import { ChipFilter, Icon, Inp, Sheet, Switch, toast } from "@/ui/vm";
+import { ChipFilter, Icon, Inp, Photo, Sheet, Switch, toast } from "@/ui/vm";
 import { aheadOf, clock, isActive, itemByKey, itemsOf, kindWord, openLine, orderKey, parseHours, queueOf, stepWord } from "./data";
 import { cancelByCustomer, useCatalog, useMine, useShop } from "./hooks";
 import { Arrive, Choices, Skeleton } from "./kit";
@@ -122,6 +122,7 @@ export function FindShops() {
                       </span>
                     </Flash>
                   </span>
+                  {shop.cover && <Photo value={shop.cover} alt="" ratio="1 / 1" sizes="64px" style={{ width: 64, height: 64, borderRadius: 12, flexShrink: 0 }} />}
                 </Link>
               </Arrive>
             );

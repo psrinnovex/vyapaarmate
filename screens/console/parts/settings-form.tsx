@@ -3,8 +3,10 @@
 import "@/screens/join/parts/forms.css";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { createPortal } from "react-dom";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
-import { ownerKey } from "@/features/sync/runtime";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { deviceClient, ownerKey, syncMode } from "@/features/sync/runtime";
+import { serverSnapshot } from "@/features/sync/client";
+import { parseRef } from "@/features/media/ref";
 import { BUSINESS } from "@/features/sync/business";
 import type { EditableShopField, Shop } from "@/features/sync/model";
 import { toast } from "@/ui/vm";
@@ -21,7 +23,10 @@ const SYNC: Record<string, (v: Record<string, unknown>) => Partial<Pick<Shop, Ed
   profile: (v) => ({
     ...(v.name !== undefined ? { name: String(v.name) } : {}),
     ...(v.local !== undefined ? { local: String(v.local) } : {}),
-    ...(v.address !== undefined ? { address: String(v.address) } : {})
+    ...(v.address !== undefined ? { address: String(v.address) } : {}),
+    // Uploaded photos (references) go on the shop; the demo's on-device pictures stay here.
+    ...(v.photoFront !== undefined && (v.photoFront === "" || parseRef(String(v.photoFront))) ? { cover: v.photoFront ? String(v.photoFront) : null } : {}),
+    ...(v.photoExtra !== undefined && (v.photoExtra === "" || parseRef(String(v.photoExtra))) ? { photos: v.photoExtra ? [String(v.photoExtra)] : [] } : {})
   }),
   ordering: (v) => ({
     ...(v.ready !== undefined ? { prepMinutes: parseInt(String(v.ready), 10) } : {}),
@@ -40,6 +45,20 @@ function pushToShop(kind: string | undefined, values: Record<string, unknown>) {
     if (open !== undefined && shop && shop.open !== open) ok = client.mutate("shop.open", { shopId: BUSINESS, open }).ok && ok;
     return ok;
   });
+}
+
+/** With real data, a board starts from the business as it is now, not the design's sample answers. */
+const FROM_SHOP: Record<string, (shop: Shop) => Record<string, unknown>> = {
+  profile: (shop) => ({ name: shop.name, local: shop.local, address: shop.address, photoFront: shop.cover ?? "", photoExtra: shop.photos?.[0] ?? "" })
+};
+
+function useLiveShop(): Shop | null {
+  const client = useMemo(() => deviceClient(ownerKey()), []);
+  useEffect(() => {
+    if (syncMode() === "remote") client.start();
+  }, [client]);
+  const snap = useSyncExternalStore(client.subscribe, client.getSnapshot, () => serverSnapshot);
+  return syncMode() === "remote" ? (snap.world.shops[BUSINESS] ?? null) : null;
 }
 
 interface Board {
@@ -73,7 +92,9 @@ export function useBoard() {
  */
 export function FormBoard({ id, sync, bar = true, children, style }: { id: string; sync?: string; bar?: boolean; children: ReactNode; style?: CSSProperties }) {
   const all = settingsStore.use();
-  const saved = useMemo(() => all[id] ?? {}, [all, id]);
+  const live = useLiveShop();
+  const fromShop = useMemo(() => (live && sync && FROM_SHOP[sync] ? FROM_SHOP[sync](live) : null), [live, sync]);
+  const saved = useMemo(() => ({ ...(all[id] ?? {}), ...(fromShop ?? {}) }), [all, id, fromShop]);
   const editsRef = useRef<Record<string, unknown>>({});
   const [edits, setEdits] = useState<Record<string, unknown>>({});
   const defaults = defaultsFor(id);

@@ -4,6 +4,8 @@ import { useRef, useState } from "react";
 import { Icon, PhoneScreen, Sheet, toast } from "@/ui/vm";
 import { FieldError } from "./form";
 import { isFoodKind, joinStore, TitleHead, useStepNav, type DocFile, type JoinData } from "./join";
+import { uploadMedia } from "@/features/media/upload";
+import { syncMode } from "@/features/sync/runtime";
 
 const MAX = 5 * 1024 * 1024;
 /** Pictures and PDFs picked this visit, for the full-size preview. */
@@ -97,11 +99,22 @@ export function DocumentsStep() {
     setErrors((e) => ({ ...e, [key]: bad }));
     if (bad) return;
     setBusy(key);
+    // Real registration: the document goes to private storage now; reviewers open it from there.
+    let ref: string | undefined;
+    if (syncMode() === "remote") {
+      try {
+        ref = (await uploadMedia(file, { purpose: "document", label: key })).ref;
+      } catch (error) {
+        setBusy(null);
+        setErrors((e) => ({ ...e, [key]: (error as Error).message }));
+        return;
+      }
+    }
     const thumb = await thumbOf(file);
     const old = liveUrls.get(key);
     if (old) URL.revokeObjectURL(old);
     liveUrls.set(key, URL.createObjectURL(file));
-    const doc: DocFile = { name: file.name, size: file.size, type: file.type, thumb, at: Date.now() };
+    const doc: DocFile = { name: file.name, size: file.size, type: file.type, thumb, at: Date.now(), ref };
     joinStore.set((cur) => ({ docs: { ...cur.docs, [key]: doc } }));
     setBusy(null);
     toast(`${file.name} added`, { tone: "ok" });

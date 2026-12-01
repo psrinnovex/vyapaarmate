@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { Fragment, useRef, useState, type ChangeEvent, type ReactNode } from "react";
-import { Act, Icon, Inp, Seg, toast } from "@/ui/vm";
+import { Act, Icon, Inp, Photo, Seg, toast, UploadVeil, usePhotoUpload } from "@/ui/vm";
+import { syncMode } from "@/features/sync/runtime";
 import { useClient } from "@/features/sync/react";
 import { inr } from "@/features/sync/format";
 import { isFood, type FoodType, type Item } from "@/features/sync/model";
@@ -97,7 +98,10 @@ function Editor({ item, extra, data }: { item: Item | null; extra: ItemExtra; da
   const [gst, setGst] = useState(`${extra.gstPercent ?? data.shop.gstBps / 100}%`);
   const [hsn, setHsn] = useState(extra.hsn ?? (food ? "996331" : ""));
   const [options, setOptions] = useState(extra.options ?? []);
-  const [photo, setPhoto] = useState(extra.photo ?? "");
+  // Real data: the photo is an uploaded reference on the item itself; the demo keeps a picture on this device.
+  const remote = syncMode() === "remote";
+  const [photo, setPhoto] = useState((remote ? item?.photo : extra.photo) ?? "");
+  const photoUpload = usePhotoUpload("item", SHOP_ID);
   const [touched, setTouched] = useState<Partial<Record<Field, boolean>>>({});
   const [submitted, setSubmitted] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -134,6 +138,11 @@ function Editor({ item, extra, data }: { item: Item | null; extra: ItemExtra; da
     if (!file) return;
     if (!file.type.startsWith("image/")) return toast("Choose a photo (JPG, PNG or WebP).", { tone: "bad" });
     if (file.size > 15 * 1024 * 1024) return toast("That photo is over 15 MB. Choose a smaller one.", { tone: "bad" });
+    if (remote) {
+      const ref = await photoUpload.upload(file);
+      if (ref) setPhoto(ref);
+      return;
+    }
     try {
       const bitmap = await createImageBitmap(file);
       const scale = Math.min(1, 480 / Math.max(bitmap.width, bitmap.height));
@@ -155,11 +164,12 @@ function Editor({ item, extra, data }: { item: Item | null; extra: ItemExtra; da
       document.getElementById(`field-${first}`)?.focus();
       return;
     }
-    const nextExtra: ItemExtra = { local: localName.trim(), food: food ? FOODS[foodIndex] : undefined, gstPercent: gstNum, hsn: hsn.trim(), options, photo: photo || undefined };
+    if (photoUpload.state.status === "uploading") return toast("Wait a moment: the photo is still uploading.", { tone: "info" });
+    const nextExtra: ItemExtra = { local: localName.trim(), food: food ? FOODS[foodIndex] : undefined, gstPercent: gstNum, hsn: hsn.trim(), options, photo: remote ? undefined : photo || undefined };
     if (!item) {
       const categoryId = syncedSections[section]?.id;
       if (!categoryId) return toast("Add a section first, from Sections.", { tone: "bad" });
-      const added = client.mutate("item.add", { shopId: SHOP_ID, categoryId, name: cleanName, price: paise as number, food: food ? FOODS[foodIndex] : undefined });
+      const added = client.mutate("item.add", { shopId: SHOP_ID, categoryId, name: cleanName, price: paise as number, food: food ? FOODS[foodIndex] : undefined, ...(remote && photo ? { photo } : {}) });
       if (!added.ok) return toast(added.error, { tone: "bad" });
       const id = `i_${added.id}`;
       if (stockNum !== null) client.mutate("item.stock", { itemId: id, stock: stockNum });
@@ -172,6 +182,14 @@ function Editor({ item, extra, data }: { item: Item | null; extra: ItemExtra; da
     const synced = data.world.items[item.id];
     if (paise !== synced.price && !client.mutate("item.price", { itemId: item.id, price: paise as number }).ok) return toast("The price was not saved. Try again.", { tone: "bad" });
     if (stockNum !== synced.stock) client.mutate("item.stock", { itemId: item.id, stock: stockNum });
+    if (remote) {
+      // Name, mark and photo live on the item for everyone (the demo keeps them on this device).
+      const patch: Record<string, unknown> = {};
+      if (cleanName !== synced.name) patch.name = cleanName;
+      if (food && FOODS[foodIndex] !== synced.food) patch.food = FOODS[foodIndex];
+      if ((photo || null) !== (synced.photo ?? null)) patch.photo = photo || null;
+      if (Object.keys(patch).length && !client.mutate("item.update", { itemId: item.id, patch }).ok) return toast("The changes were not saved. Try again.", { tone: "bad" });
+    }
     setLocal((s) => ({ items: { ...s.items, [item.id]: { ...nextExtra, name: cleanName !== synced.name ? cleanName : undefined } } }));
     toast(`${cleanName} saved`, {
       tone: "ok",
@@ -205,20 +223,26 @@ function Editor({ item, extra, data }: { item: Item | null; extra: ItemExtra; da
             aria-label={photo ? "Change photo" : "Add a photo"}
             style={{ width: "92px", height: "92px", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "4px", fontSize: "12px", fontWeight: "600", border: 0, overflow: "hidden", padding: 0, cursor: "pointer" }}
           >
-            {photo ? (
-              <img src={photo} alt={`${cleanName || "Item"} photo`} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+            {photoUpload.state.status === "uploading" || photoUpload.state.status === "failed" ? (
+              <img src={photoUpload.state.preview ?? ""} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+            ) : photo ? (
+              <Photo value={photo} alt={`${cleanName || "Item"} photo`} sizes="92px" ratio="1 / 1" style={{ width: "100%", height: "100%" }} />
             ) : (
               <>
                 <Icon name="image" size={24} />
                 Photo
               </>
             )}
+            <UploadVeil state={photoUpload.state} onRetry={() => void photoUpload.retry().then((ref) => ref && setPhoto(ref))} />
           </button>
           {photo && (
             <button
               type="button"
               aria-label="Remove photo"
-              onClick={() => setPhoto("")}
+              onClick={() => {
+                photoUpload.reset();
+                setPhoto("");
+              }}
               style={{ position: "absolute", top: 4, right: 4, width: 26, height: 26, borderRadius: 13, background: "rgba(0,0,0,.7)", color: "#fff", border: 0, display: "flex", alignItems: "center", justifyContent: "center" }}
             >
               <Icon name="close" size={14} />
