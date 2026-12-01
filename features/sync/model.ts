@@ -1,0 +1,827 @@
+/**
+ * VyapaarSync data model: the rows every screen shows, the change events that move them, and the
+ * mutators that turn a user's action into events. The same mutator code runs twice: on the device
+ * (optimistic, so a tap answers instantly) and on the server (authoritative, in order). Row ids
+ * are derived from the mutation id, so the optimistic row and the confirmed row are the same row.
+ *
+ * Money is integer paise. Times are epoch milliseconds, shown in Asia/Kolkata.
+ */
+
+export type Paise = number;
+export type ShopKind = "tiffin" | "kitchen" | "bakery" | "kirana" | "salon" | "clinic";
+export type ShopStatus = "APPROVED" | "PENDING" | "REJECTED";
+export type Plan = "STARTER" | "PRO";
+export type OrderStatus = "NEW" | "ACCEPTED" | "PREPARING" | "READY" | "DELIVERED" | "CANCELLED";
+export type PaymentStatus = "PENDING" | "COMPLETED" | "FAILED" | "REFUNDED";
+export type OrderType = "PICKUP" | "DELIVERY" | "DINE_IN" | "SERVICE_AT_LOCATION";
+export type PayMethod = "UPI" | "CASH";
+export type FoodType = "VEG" | "NON_VEG" | "EGG";
+export type MessageStatus = "QUEUED" | "SENT" | "DELIVERED" | "FAILED";
+export type Role = "owner" | "customer" | "admin" | "system";
+
+export interface Shop {
+  id: string;
+  slug: string;
+  name: string;
+  local: string;
+  script: "te" | "kn" | "hi";
+  kind: ShopKind;
+  tagline: string;
+  area: string;
+  city: string;
+  state: string;
+  phone: string;
+  upi: string;
+  hours: string;
+  open: boolean;
+  status: ShopStatus;
+  plan: Plan;
+  owner: string;
+  legalName: string;
+  address: string;
+  gstin: string;
+  fssai: string;
+  gstBps: number;
+  prepMinutes: number;
+  delivery: boolean;
+  deliveryFee: Paise;
+  createdAt: number;
+  reviewNote: string;
+}
+
+export interface Category {
+  id: string;
+  shopId: string;
+  name: string;
+  sort: number;
+}
+
+export interface Item {
+  id: string;
+  shopId: string;
+  categoryId: string;
+  name: string;
+  price: Paise;
+  food?: FoodType;
+  minutes?: number;
+  available: boolean;
+  stock: number | null;
+  sold: number;
+}
+
+export interface Customer {
+  id: string;
+  shopId: string;
+  name: string;
+  phone: string;
+  updates: boolean;
+  offers: boolean;
+  orders: number;
+  spent: Paise;
+  firstAt: number;
+  lastAt: number;
+}
+
+export interface Line {
+  itemId: string;
+  name: string;
+  qty: number;
+  price: Paise;
+}
+
+export interface Step {
+  status: OrderStatus;
+  at: number;
+}
+
+export interface Order {
+  id: string;
+  shopId: string;
+  token: number;
+  publicToken: string;
+  customerId: string;
+  customer: string;
+  phone: string;
+  type: OrderType;
+  lines: Line[];
+  subtotal: Paise;
+  discount: Paise;
+  gst: Paise;
+  deliveryFee: Paise;
+  total: Paise;
+  offerCode: string;
+  status: OrderStatus;
+  pay: PaymentStatus;
+  method: PayMethod;
+  note: string;
+  slot: number | null;
+  steps: Step[];
+  cancelReason: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface Payment {
+  id: string;
+  shopId: string;
+  orderId: string;
+  token: number;
+  amount: Paise;
+  method: PayMethod;
+  status: PaymentStatus;
+  ref: string;
+  payer: string;
+  at: number;
+}
+
+export interface Message {
+  id: string;
+  shopId: string;
+  customerId: string;
+  orderId: string | null;
+  kind: "update" | "reminder" | "offer";
+  text: string;
+  status: MessageStatus;
+  at: number;
+}
+
+export interface Offer {
+  id: string;
+  shopId: string;
+  code: string;
+  title: string;
+  percent: number;
+  minOrder: Paise;
+  active: boolean;
+  uses: number;
+}
+
+export interface Ticket {
+  id: string;
+  shopId: string | null;
+  from: string;
+  subject: string;
+  priority: "LOW" | "MEDIUM" | "HIGH";
+  status: "OPEN" | "WAITING" | "RESOLVED";
+  at: number;
+}
+
+/** Earlier days, for reports. `hours` counts orders by hour of day (IST). */
+export interface DayStat {
+  shopId: string;
+  day: string;
+  orders: number;
+  sales: Paise;
+  topItem: string;
+  soldOutAt: string | null;
+  hours: number[];
+}
+
+export interface World {
+  shops: Record<string, Shop>;
+  categories: Record<string, Category>;
+  items: Record<string, Item>;
+  customers: Record<string, Customer>;
+  orders: Record<string, Order>;
+  payments: Record<string, Payment>;
+  messages: Record<string, Message>;
+  offers: Record<string, Offer>;
+  tickets: Record<string, Ticket>;
+  history: DayStat[];
+}
+
+export type Table = Exclude<keyof World, "history">;
+
+export type Change =
+  | { table: Table; op: "put"; id: string; row: unknown }
+  | { table: Table; op: "patch"; id: string; patch: Record<string, unknown> }
+  | { table: Table; op: "del"; id: string };
+
+/** One entry of the per-business event log (the server's outbox). */
+export interface SyncEvent {
+  seq: number;
+  id: string;
+  shopId: string;
+  kind: string;
+  summary: string;
+  changes: Change[];
+  at: number;
+  by: string;
+  mutationId: string | null;
+}
+
+export type EventDraft = Omit<SyncEvent, "seq" | "id" | "at" | "by" | "mutationId">;
+
+export const emptyWorld = (): World => ({
+  shops: {},
+  categories: {},
+  items: {},
+  customers: {},
+  orders: {},
+  payments: {},
+  messages: {},
+  offers: {},
+  tickets: {},
+  history: []
+});
+
+/** Applies changes immutably: only the tables and rows that changed get new objects. */
+export function applyChanges(world: World, changes: Change[]): World {
+  if (!changes.length) return world;
+  const next: World = { ...world };
+  const touched = new Set<Table>();
+  for (const change of changes) {
+    if (!touched.has(change.table)) {
+      (next as unknown as Record<Table, Record<string, unknown>>)[change.table] = { ...world[change.table] };
+      touched.add(change.table);
+    }
+    const table = (next as unknown as Record<Table, Record<string, unknown>>)[change.table];
+    if (change.op === "put") table[change.id] = change.row;
+    else if (change.op === "del") delete table[change.id];
+    else if (table[change.id]) table[change.id] = { ...(table[change.id] as object), ...change.patch };
+  }
+  return next;
+}
+
+export function applyEvent(world: World, event: Pick<SyncEvent, "changes">) {
+  return applyChanges(world, event.changes);
+}
+
+// ---------- Rules shared by device and server ----------
+
+const nextStatus: Record<OrderStatus, OrderStatus[]> = {
+  NEW: ["ACCEPTED", "CANCELLED"],
+  ACCEPTED: ["PREPARING", "READY", "DELIVERED", "CANCELLED"],
+  PREPARING: ["READY", "DELIVERED", "CANCELLED"],
+  READY: ["DELIVERED", "CANCELLED"],
+  DELIVERED: [],
+  CANCELLED: []
+};
+
+export function canMove(from: OrderStatus, to: OrderStatus) {
+  return nextStatus[from].includes(to);
+}
+
+export const isService = (kind: ShopKind) => kind === "salon" || kind === "clinic";
+export const isFood = (kind: ShopKind) => kind === "tiffin" || kind === "kitchen" || kind === "bakery";
+
+export const IST_OFFSET_MS = 330 * 60 * 1000;
+
+/** Calendar day in India for a timestamp, as YYYY-MM-DD. */
+export function istDay(at: number) {
+  return new Date(at + IST_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+export function istHour(at: number) {
+  return new Date(at + IST_OFFSET_MS).getUTCHours();
+}
+
+export const phonePattern = /^[6-9]\d{9}$/;
+export const upiPattern = /^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z]{2,64}$/;
+export const fssaiPattern = /^\d{14}$/;
+
+export function cleanPhone(value: string) {
+  const digits = value.replace(/\D/g, "");
+  return digits.length === 12 && digits.startsWith("91") ? digits.slice(2) : digits;
+}
+
+export class MutationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "MutationError";
+  }
+}
+
+const fail = (message: string): never => {
+  throw new MutationError(message);
+};
+
+export interface Actor {
+  role: Role;
+  /** Shop the owner manages; customers and admins have none. */
+  shopId: string | null;
+  device: string;
+}
+
+export interface MutatorContext {
+  world: World;
+  now: number;
+  actor: Actor;
+  /** Stable id for a row this mutation creates: the same on the device and on the server. */
+  newId: (prefix: string, part?: string) => string;
+}
+
+// ---------- Mutations ----------
+
+export interface PlaceOrderArgs {
+  shopId: string;
+  customer: { name: string; phone: string; updates: boolean; offers: boolean };
+  type: OrderType;
+  lines: { itemId: string; qty: number }[];
+  note?: string;
+  slot?: number | null;
+  offerCode?: string;
+  method: PayMethod;
+}
+
+export interface MutationArgs {
+  "order.place": PlaceOrderArgs;
+  "order.status": { orderId: string; status: OrderStatus; reason?: string };
+  "payment.record": { orderId: string; method: PayMethod; ref?: string };
+  "item.available": { itemId: string; available: boolean };
+  "item.price": { itemId: string; price: Paise };
+  "item.stock": { itemId: string; stock: number | null };
+  "item.add": { shopId: string; categoryId: string; name: string; price: Paise; food?: FoodType; minutes?: number };
+  "shop.open": { shopId: string; open: boolean };
+  "shop.update": { shopId: string; patch: Partial<Pick<Shop, EditableShopField>> };
+  "shop.register": RegisterShopArgs;
+  "shop.review": { shopId: string; decision: "APPROVED" | "REJECTED"; note?: string };
+  "offer.active": { offerId: string; active: boolean };
+  "offer.add": { shopId: string; code: string; title: string; percent: number; minOrder: Paise };
+  "message.remind": { shopId: string; customerId: string; text: string };
+  "ticket.status": { ticketId: string; status: Ticket["status"] };
+}
+
+export type MutationName = keyof MutationArgs;
+
+export interface Mutation<N extends MutationName = MutationName> {
+  id: string;
+  name: N;
+  args: MutationArgs[N];
+  at: number;
+}
+
+export type EditableShopField =
+  | "name"
+  | "local"
+  | "tagline"
+  | "area"
+  | "city"
+  | "phone"
+  | "upi"
+  | "hours"
+  | "legalName"
+  | "address"
+  | "gstin"
+  | "fssai"
+  | "prepMinutes"
+  | "delivery"
+  | "deliveryFee"
+  | "plan";
+
+export interface RegisterShopArgs {
+  name: string;
+  local: string;
+  script: Shop["script"];
+  kind: ShopKind;
+  area: string;
+  city: string;
+  state: string;
+  phone: string;
+  owner: string;
+  legalName: string;
+  address: string;
+  gstin: string;
+  fssai: string;
+  upi: string;
+  plan: Plan;
+}
+
+type Mutator<N extends MutationName> = (ctx: MutatorContext, args: MutationArgs[N]) => EventDraft;
+
+function requireShop(ctx: MutatorContext, shopId: string) {
+  return ctx.world.shops[shopId] ?? fail("This shop no longer exists.");
+}
+
+function requireOwner(ctx: MutatorContext, shopId: string) {
+  if (ctx.actor.role === "admin" || ctx.actor.role === "system") return;
+  if (ctx.actor.role !== "owner" || ctx.actor.shopId !== shopId) fail("Only this shop's owner can do that.");
+}
+
+export function rupees(paise: Paise) {
+  return paise / 100;
+}
+
+function inr(paise: Paise) {
+  return `₹${new Intl.NumberFormat("en-IN", { maximumFractionDigits: paise % 100 ? 2 : 0, minimumFractionDigits: paise % 100 ? 2 : 0 }).format(paise / 100)}`;
+}
+
+function todaysNextToken(world: World, shopId: string, now: number) {
+  const day = istDay(now);
+  let max = 100;
+  for (const order of Object.values(world.orders)) {
+    if (order.shopId === shopId && istDay(order.createdAt) === day && order.token > max) max = order.token;
+  }
+  return max + 1;
+}
+
+export function statusWord(kind: ShopKind, status: OrderStatus, type: OrderType = "PICKUP") {
+  if (isService(kind)) {
+    return { NEW: "Requested", ACCEPTED: "Confirmed", PREPARING: "In progress", READY: "Ready", DELIVERED: "Done", CANCELLED: "Cancelled" }[status];
+  }
+  if (status === "PREPARING") return kind === "kirana" ? "Packing" : "Preparing";
+  if (status === "READY") return kind === "kirana" ? "Packed" : "Ready";
+  if (status === "DELIVERED") return type === "DELIVERY" ? "Delivered" : type === "DINE_IN" ? "Served" : "Picked up";
+  return { NEW: "New", ACCEPTED: "Accepted", CANCELLED: "Cancelled" }[status as "NEW" | "ACCEPTED" | "CANCELLED"];
+}
+
+/** The one next step an owner most likely wants, with the button's words. */
+export function nextAction(kind: ShopKind, order: Pick<Order, "status" | "type">): { to: OrderStatus; label: string } | null {
+  const service = isService(kind);
+  switch (order.status) {
+    case "NEW":
+      return { to: "ACCEPTED", label: service ? "Confirm booking" : "Accept order" };
+    case "ACCEPTED":
+      return { to: "PREPARING", label: service ? "Start service" : kind === "kirana" ? "Start packing" : "Start preparing" };
+    case "PREPARING":
+      return service ? { to: "DELIVERED", label: "Mark done" } : { to: "READY", label: kind === "kirana" ? "Mark packed" : "Mark ready" };
+    case "READY":
+      return { to: "DELIVERED", label: order.type === "DELIVERY" ? "Mark delivered" : order.type === "DINE_IN" ? "Mark served" : "Mark picked up" };
+    default:
+      return null;
+  }
+}
+
+function updateText(shop: Shop, order: Order, status: OrderStatus, reason?: string) {
+  const service = isService(shop.kind);
+  switch (status) {
+    case "ACCEPTED":
+      return service
+        ? `${shop.name}: your booking #${order.token} is confirmed${order.slot ? ` for ${timeIST(order.slot)}` : ""}.`
+        : `${shop.name}: we got order #${order.token}. It will be ready in about ${shop.prepMinutes} minutes.`;
+    case "READY":
+      return order.type === "DELIVERY"
+        ? `${shop.name}: order #${order.token} is on its way.`
+        : `${shop.name}: order #${order.token} is ready for pickup.`;
+    case "DELIVERED":
+      return `${shop.name}: thank you! Order #${order.token} is complete.`;
+    case "CANCELLED":
+      return `${shop.name}: order #${order.token} was cancelled${reason ? ` (${reason})` : ""}. Any UPI payment will be refunded.`;
+    default:
+      return null;
+  }
+}
+
+export function timeIST(at: number) {
+  return new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true }).format(at);
+}
+
+function messagePut(ctx: MutatorContext, shopId: string, customer: Customer, orderId: string | null, kind: Message["kind"], text: string, part: string): Change {
+  const message: Message = { id: ctx.newId("m", part), shopId, customerId: customer.id, orderId, kind, text, status: "QUEUED", at: ctx.now };
+  return { table: "messages", op: "put", id: message.id, row: message };
+}
+
+export const mutators: { [N in MutationName]: Mutator<N> } = {
+  "order.place"(ctx, args) {
+    const shop = requireShop(ctx, args.shopId);
+    if (ctx.actor.role !== "customer" && ctx.actor.role !== "system") requireOwner(ctx, shop.id);
+    if (shop.status !== "APPROVED") fail(`${shop.name} is not taking orders yet.`);
+    if (!shop.open) fail(`${shop.name} is closed right now. Try again when it opens (${shop.hours}).`);
+    const name = args.customer.name.trim();
+    const phone = cleanPhone(args.customer.phone);
+    if (name.length < 2) fail("Add your name so the shop knows whose order it is.");
+    if (!phonePattern.test(phone)) fail("Enter a 10-digit Indian mobile number.");
+    if (!args.lines.length) fail("Your cart is empty.");
+    if (args.type === "DELIVERY" && !shop.delivery) fail(`${shop.name} does not deliver. Choose pickup.`);
+
+    const changes: Change[] = [];
+    const lines: Line[] = [];
+    for (const line of args.lines) {
+      const item = ctx.world.items[line.itemId];
+      if (!item || item.shopId !== shop.id) fail("Something in your cart is no longer on the menu.");
+      const it = item as Item;
+      const qty = Math.floor(line.qty);
+      if (qty < 1 || qty > 50) fail(`Choose between 1 and 50 of ${it.name}.`);
+      if (!it.available) fail(`${it.name} just sold out. Remove it to continue.`);
+      if (it.stock !== null && it.stock < qty) fail(`Only ${it.stock} ${it.name} left. Change the quantity to continue.`);
+      lines.push({ itemId: it.id, name: it.name, qty, price: it.price });
+      const stock = it.stock === null ? null : it.stock - qty;
+      changes.push({ table: "items", op: "patch", id: it.id, patch: { stock, sold: it.sold + qty, available: stock === null ? it.available : stock > 0 } });
+    }
+
+    const subtotal = lines.reduce((sum, line) => sum + line.price * line.qty, 0);
+    let discount = 0;
+    let offerCode = "";
+    if (args.offerCode) {
+      const code = args.offerCode.trim().toUpperCase();
+      const offer = Object.values(ctx.world.offers).find((o) => o.shopId === shop.id && o.code === code && o.active);
+      if (!offer) fail(`The code ${code} is not active at ${shop.name}.`);
+      const o = offer as Offer;
+      if (subtotal < o.minOrder) fail(`${o.code} works on orders of ${inr(o.minOrder)} or more.`);
+      discount = Math.round((subtotal * o.percent) / 100 / 100) * 100;
+      offerCode = o.code;
+      changes.push({ table: "offers", op: "patch", id: o.id, patch: { uses: o.uses + 1 } });
+    }
+    const deliveryFee = args.type === "DELIVERY" ? shop.deliveryFee : 0;
+    const taxable = subtotal - discount;
+    const gst = Math.round((taxable * shop.gstBps) / 10000);
+    const total = taxable + gst + deliveryFee;
+
+    const existing = Object.values(ctx.world.customers).find((c) => c.shopId === shop.id && c.phone === phone);
+    const customer: Customer = existing
+      ? { ...existing, name, updates: args.customer.updates, offers: args.customer.offers, orders: existing.orders + 1, lastAt: ctx.now }
+      : { id: ctx.newId("c"), shopId: shop.id, name, phone, updates: args.customer.updates, offers: args.customer.offers, orders: 1, spent: 0, firstAt: ctx.now, lastAt: ctx.now };
+    changes.push({ table: "customers", op: "put", id: customer.id, row: customer });
+
+    const token = todaysNextToken(ctx.world, shop.id, ctx.now);
+    const order: Order = {
+      id: ctx.newId("o"),
+      shopId: shop.id,
+      token,
+      publicToken: ctx.newId("t").replace(/[^a-z0-9]/gi, "").slice(-12).toLowerCase(),
+      customerId: customer.id,
+      customer: name,
+      phone,
+      type: args.type,
+      lines,
+      subtotal,
+      discount,
+      gst,
+      deliveryFee,
+      total,
+      offerCode,
+      status: "NEW",
+      pay: "PENDING",
+      method: args.method,
+      note: (args.note ?? "").trim().slice(0, 240),
+      slot: args.slot ?? null,
+      steps: [{ status: "NEW", at: ctx.now }],
+      cancelReason: "",
+      createdAt: ctx.now,
+      updatedAt: ctx.now
+    };
+    changes.push({ table: "orders", op: "put", id: order.id, row: order });
+    const what = isService(shop.kind) ? "booking" : "order";
+    return { shopId: shop.id, kind: "order.placed", summary: `New ${what} #${token} from ${name}, ${inr(total)}`, changes };
+  },
+
+  "order.status"(ctx, args) {
+    const order = ctx.world.orders[args.orderId] ?? fail("This order no longer exists.");
+    const shop = requireShop(ctx, order.shopId);
+    requireOwner(ctx, shop.id);
+    if (order.status === args.status) fail(`Order #${order.token} is already ${statusWord(shop.kind, args.status, order.type).toLowerCase()}.`);
+    if (!canMove(order.status, args.status)) {
+      fail(`Order #${order.token} is ${statusWord(shop.kind, order.status, order.type).toLowerCase()}, so it can't be marked ${statusWord(shop.kind, args.status, order.type).toLowerCase()}.`);
+    }
+    if (args.status === "CANCELLED" && !(args.reason ?? "").trim()) fail("Add a reason so the customer knows why.");
+    const changes: Change[] = [
+      {
+        table: "orders",
+        op: "patch",
+        id: order.id,
+        patch: {
+          status: args.status,
+          updatedAt: ctx.now,
+          steps: [...order.steps, { status: args.status, at: ctx.now }],
+          cancelReason: args.status === "CANCELLED" ? (args.reason ?? "").trim() : order.cancelReason,
+          pay: args.status === "CANCELLED" && order.pay === "COMPLETED" ? "REFUNDED" : order.pay
+        }
+      }
+    ];
+    if (args.status === "CANCELLED") {
+      for (const line of order.lines) {
+        const item = ctx.world.items[line.itemId];
+        if (item && item.stock !== null) changes.push({ table: "items", op: "patch", id: item.id, patch: { stock: item.stock + line.qty, available: true, sold: Math.max(0, item.sold - line.qty) } });
+      }
+      const paid = Object.values(ctx.world.payments).find((p) => p.orderId === order.id && p.status === "COMPLETED");
+      if (paid) changes.push({ table: "payments", op: "patch", id: paid.id, patch: { status: "REFUNDED" } });
+    }
+    if (args.status === "DELIVERED") {
+      const customer = ctx.world.customers[order.customerId];
+      if (customer) changes.push({ table: "customers", op: "patch", id: customer.id, patch: { spent: customer.spent + order.total, lastAt: ctx.now } });
+    }
+    const customer = ctx.world.customers[order.customerId];
+    const text = updateText(shop, order, args.status, args.reason);
+    if (customer?.updates && text) changes.push(messagePut(ctx, shop.id, customer, order.id, "update", text, args.status.toLowerCase()));
+    const word = statusWord(shop.kind, args.status, order.type);
+    return { shopId: shop.id, kind: `order.${args.status.toLowerCase()}`, summary: `#${order.token} ${word.toLowerCase()}`, changes };
+  },
+
+  "payment.record"(ctx, args) {
+    const order = ctx.world.orders[args.orderId] ?? fail("This order no longer exists.");
+    const shop = requireShop(ctx, order.shopId);
+    if (args.method === "CASH") requireOwner(ctx, shop.id);
+    else if (ctx.actor.role === "owner") requireOwner(ctx, shop.id);
+    if (order.pay === "COMPLETED") fail(`Order #${order.token} is already paid.`);
+    if (order.status === "CANCELLED") fail(`Order #${order.token} was cancelled, so it can't be paid.`);
+    const payment: Payment = {
+      id: ctx.newId("p"),
+      shopId: shop.id,
+      orderId: order.id,
+      token: order.token,
+      amount: order.total,
+      method: args.method,
+      status: "COMPLETED",
+      ref: args.ref ?? (args.method === "UPI" ? `DEMO${String(ctx.now).slice(-8)}` : "Cash at counter"),
+      payer: order.customer,
+      at: ctx.now
+    };
+    const changes: Change[] = [
+      { table: "payments", op: "put", id: payment.id, row: payment },
+      { table: "orders", op: "patch", id: order.id, patch: { pay: "COMPLETED", method: args.method, updatedAt: ctx.now } }
+    ];
+    const customer = ctx.world.customers[order.customerId];
+    if (customer?.updates) changes.push(messagePut(ctx, shop.id, customer, order.id, "update", `${shop.name}: ${inr(order.total)} received for order #${order.token}. Thank you.`, "paid"));
+    return { shopId: shop.id, kind: "payment.received", summary: `${inr(order.total)} received by ${args.method === "UPI" ? "UPI" : "cash"} for #${order.token}`, changes };
+  },
+
+  "item.available"(ctx, args) {
+    const item = ctx.world.items[args.itemId] ?? fail("This item no longer exists.");
+    requireOwner(ctx, item.shopId);
+    const stock = args.available && item.stock === 0 ? null : item.stock;
+    return {
+      shopId: item.shopId,
+      kind: "item.availability",
+      summary: `${item.name} ${args.available ? "back in stock" : "marked sold out"}`,
+      changes: [{ table: "items", op: "patch", id: item.id, patch: { available: args.available, stock } }]
+    };
+  },
+
+  "item.price"(ctx, args) {
+    const item = ctx.world.items[args.itemId] ?? fail("This item no longer exists.");
+    requireOwner(ctx, item.shopId);
+    if (!Number.isInteger(args.price) || args.price < 100 || args.price > 10_000_000) fail("Enter a price between ₹1 and ₹1,00,000.");
+    return {
+      shopId: item.shopId,
+      kind: "item.price",
+      summary: `${item.name} now ${inr(args.price)}`,
+      changes: [{ table: "items", op: "patch", id: item.id, patch: { price: args.price } }]
+    };
+  },
+
+  "item.stock"(ctx, args) {
+    const item = ctx.world.items[args.itemId] ?? fail("This item no longer exists.");
+    requireOwner(ctx, item.shopId);
+    if (args.stock !== null && (!Number.isInteger(args.stock) || args.stock < 0 || args.stock > 9999)) fail("Stock must be a whole number up to 9,999.");
+    return {
+      shopId: item.shopId,
+      kind: "item.stock",
+      summary: args.stock === null ? `${item.name} stock not tracked` : `${item.name} stock set to ${args.stock}`,
+      changes: [{ table: "items", op: "patch", id: item.id, patch: { stock: args.stock, available: args.stock === null ? item.available : args.stock > 0 } }]
+    };
+  },
+
+  "item.add"(ctx, args) {
+    const shop = requireShop(ctx, args.shopId);
+    requireOwner(ctx, shop.id);
+    const name = args.name.trim();
+    if (name.length < 2) fail("Give the item a name.");
+    if (!ctx.world.categories[args.categoryId] || ctx.world.categories[args.categoryId].shopId !== shop.id) fail("Choose a section for this item.");
+    if (!Number.isInteger(args.price) || args.price < 100) fail("Enter a price of ₹1 or more.");
+    const duplicate = Object.values(ctx.world.items).some((i) => i.shopId === shop.id && i.name.toLowerCase() === name.toLowerCase());
+    if (duplicate) fail(`${name} is already on your list.`);
+    const item: Item = { id: ctx.newId("i"), shopId: shop.id, categoryId: args.categoryId, name, price: args.price, available: true, stock: null, sold: 0 };
+    if (args.food) item.food = args.food;
+    if (args.minutes) item.minutes = args.minutes;
+    return { shopId: shop.id, kind: "item.added", summary: `${name} added at ${inr(args.price)}`, changes: [{ table: "items", op: "put", id: item.id, row: item }] };
+  },
+
+  "shop.open"(ctx, args) {
+    const shop = requireShop(ctx, args.shopId);
+    requireOwner(ctx, shop.id);
+    return {
+      shopId: shop.id,
+      kind: "shop.open",
+      summary: args.open ? `${shop.name} is open for orders` : `${shop.name} paused new orders`,
+      changes: [{ table: "shops", op: "patch", id: shop.id, patch: { open: args.open } }]
+    };
+  },
+
+  "shop.update"(ctx, args) {
+    const shop = requireShop(ctx, args.shopId);
+    requireOwner(ctx, shop.id);
+    const patch = { ...args.patch };
+    if (patch.name !== undefined && patch.name.trim().length < 2) fail("Shop name is too short.");
+    if (patch.phone !== undefined && !phonePattern.test(cleanPhone(patch.phone))) fail("Enter a 10-digit Indian mobile number.");
+    if (patch.upi !== undefined && !upiPattern.test(patch.upi.trim())) fail("Enter a UPI ID like yourshop@okaxis.");
+    if (patch.fssai && !fssaiPattern.test(patch.fssai.trim())) fail("An FSSAI licence number has 14 digits.");
+    if (isFood(shop.kind) && patch.fssai !== undefined && !patch.fssai.trim()) fail("Food businesses must show their FSSAI licence number.");
+    if (patch.prepMinutes !== undefined && (patch.prepMinutes < 5 || patch.prepMinutes > 180)) fail("Preparation time must be between 5 and 180 minutes.");
+    return { shopId: shop.id, kind: "shop.updated", summary: `${shop.name} details updated`, changes: [{ table: "shops", op: "patch", id: shop.id, patch: patch as Record<string, unknown> }] };
+  },
+
+  "shop.register"(ctx, args) {
+    const name = args.name.trim();
+    if (name.length < 2) fail("Add your shop's name.");
+    if (args.owner.trim().length < 2) fail("Add the owner's name.");
+    if (!phonePattern.test(cleanPhone(args.phone))) fail("Enter a 10-digit Indian mobile number.");
+    if (!upiPattern.test(args.upi.trim())) fail("Enter a UPI ID like yourshop@okaxis.");
+    if (args.legalName.trim().length < 2) fail("Add the legal name on your bank account or GST.");
+    if (args.address.trim().length < 10) fail("Add the full shop address customers can visit.");
+    if (isFood(args.kind) && !fssaiPattern.test(args.fssai.trim())) fail("Food businesses need a 14-digit FSSAI licence or registration number.");
+    const slugBase = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+    const taken = Object.values(ctx.world.shops).some((s) => s.slug === slugBase);
+    const shop: Shop = {
+      id: ctx.newId("s"),
+      slug: taken ? `${slugBase}-${ctx.newId("x").slice(-4).toLowerCase()}` : slugBase,
+      name,
+      local: args.local.trim(),
+      script: args.script,
+      kind: args.kind,
+      tagline: "",
+      area: args.area.trim(),
+      city: args.city.trim(),
+      state: args.state.trim(),
+      phone: cleanPhone(args.phone),
+      upi: args.upi.trim(),
+      hours: "8:00 am to 9:00 pm",
+      open: false,
+      status: "PENDING",
+      plan: args.plan,
+      owner: args.owner.trim(),
+      legalName: args.legalName.trim(),
+      address: args.address.trim(),
+      gstin: args.gstin.trim().toUpperCase(),
+      fssai: args.fssai.trim(),
+      gstBps: args.gstin.trim() ? 500 : 0,
+      prepMinutes: 20,
+      delivery: false,
+      deliveryFee: 0,
+      createdAt: ctx.now,
+      reviewNote: ""
+    };
+    const first: Category = { id: ctx.newId("k"), shopId: shop.id, name: isService(args.kind) ? "Services" : "Menu", sort: 1 };
+    return {
+      shopId: shop.id,
+      kind: "shop.registered",
+      summary: `${name} (${args.city.trim()}) asked to join`,
+      changes: [
+        { table: "shops", op: "put", id: shop.id, row: shop },
+        { table: "categories", op: "put", id: first.id, row: first }
+      ]
+    };
+  },
+
+  "shop.review"(ctx, args) {
+    if (ctx.actor.role !== "admin" && ctx.actor.role !== "system") fail("Only the VyapaarMate team can review shops.");
+    const shop = requireShop(ctx, args.shopId);
+    if (shop.status === args.decision) fail(`${shop.name} is already ${args.decision === "APPROVED" ? "approved" : "rejected"}.`);
+    if (args.decision === "REJECTED" && !(args.note ?? "").trim()) fail("Say what the shop needs to fix.");
+    return {
+      shopId: shop.id,
+      kind: `shop.${args.decision.toLowerCase()}`,
+      summary: args.decision === "APPROVED" ? `${shop.name} approved and listed` : `${shop.name} sent back: ${(args.note ?? "").trim()}`,
+      changes: [{ table: "shops", op: "patch", id: shop.id, patch: { status: args.decision, reviewNote: (args.note ?? "").trim(), open: args.decision === "APPROVED" } }]
+    };
+  },
+
+  "offer.active"(ctx, args) {
+    const offer = ctx.world.offers[args.offerId] ?? fail("This offer no longer exists.");
+    requireOwner(ctx, offer.shopId);
+    return {
+      shopId: offer.shopId,
+      kind: "offer.active",
+      summary: `${offer.code} ${args.active ? "switched on" : "switched off"}`,
+      changes: [{ table: "offers", op: "patch", id: offer.id, patch: { active: args.active } }]
+    };
+  },
+
+  "offer.add"(ctx, args) {
+    const shop = requireShop(ctx, args.shopId);
+    requireOwner(ctx, shop.id);
+    const code = args.code.trim().toUpperCase();
+    if (!/^[A-Z0-9]{4,12}$/.test(code)) fail("Use 4 to 12 letters or numbers for the code.");
+    if (args.percent < 1 || args.percent > 50) fail("Choose a discount between 1% and 50%.");
+    if (Object.values(ctx.world.offers).some((o) => o.shopId === shop.id && o.code === code)) fail(`${code} already exists.`);
+    const offer: Offer = { id: ctx.newId("f"), shopId: shop.id, code, title: args.title.trim() || `${args.percent}% off`, percent: args.percent, minOrder: args.minOrder, active: true, uses: 0 };
+    return { shopId: shop.id, kind: "offer.added", summary: `${code} created`, changes: [{ table: "offers", op: "put", id: offer.id, row: offer }] };
+  },
+
+  "message.remind"(ctx, args) {
+    const shop = requireShop(ctx, args.shopId);
+    requireOwner(ctx, shop.id);
+    const customer = ctx.world.customers[args.customerId] ?? fail("This customer no longer exists.");
+    if (!customer.offers) fail(`${customer.name} has not agreed to get offers on WhatsApp, so the reminder was not sent.`);
+    const text = args.text.trim();
+    if (text.length < 8) fail("Write a short message first.");
+    return {
+      shopId: shop.id,
+      kind: "message.reminder",
+      summary: `Reminder sent to ${customer.name}`,
+      changes: [messagePut(ctx, shop.id, customer, null, "reminder", `${shop.name}: ${text}`, "remind")]
+    };
+  },
+
+  "ticket.status"(ctx, args) {
+    if (ctx.actor.role !== "admin" && ctx.actor.role !== "system") fail("Only the VyapaarMate team can update tickets.");
+    const ticket = ctx.world.tickets[args.ticketId] ?? fail("This ticket no longer exists.");
+    return {
+      shopId: ticket.shopId ?? "platform",
+      kind: "ticket.status",
+      summary: `Ticket "${ticket.subject}" marked ${args.status.toLowerCase()}`,
+      changes: [{ table: "tickets", op: "patch", id: ticket.id, patch: { status: args.status } }]
+    };
+  }
+};
+
+/** Runs a mutation against a world. Throws MutationError when the rules say no. */
+export function runMutation(world: World, mutation: Mutation, actor: Actor, now: number): EventDraft {
+  const ctx: MutatorContext = {
+    world,
+    now,
+    actor,
+    newId: (prefix, part) => `${prefix}_${mutation.id}${part ? `_${part}` : ""}`
+  };
+  const mutator = mutators[mutation.name] as Mutator<MutationName>;
+  return mutator(ctx, mutation.args);
+}

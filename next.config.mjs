@@ -58,6 +58,18 @@ const nextConfig = {
   },
   async redirects() {
     return [
+      // Addresses from the earlier app, kept working after the rebuild.
+      { source: "/login", destination: "/console/sign-in", permanent: false },
+      { source: "/register", destination: "/join", permanent: false },
+      { source: "/dashboard/:path*", destination: "/console", permanent: false },
+      { source: "/user/:path*", destination: "/me", permanent: false },
+      { source: "/support/:path*", destination: "/admin/support", permanent: false },
+      { source: "/businesses", destination: "/shops", permanent: false },
+      { source: "/b/:slug", destination: "/s/:slug", permanent: false },
+      { source: "/forgot-password", destination: "/reset-password", permanent: false },
+      { source: "/account-deletion", destination: "/delete-account", permanent: false },
+      { source: "/technology-innovation", destination: "/technology", permanent: false },
+      { source: "/features", destination: "/", permanent: false },
       {
         source: "/:path*",
         has: [{ type: "host", value: "vypaarmate.com" }],

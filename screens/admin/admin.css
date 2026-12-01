@@ -1,0 +1,22 @@
+/* Team console (screens/admin): interaction styles on top of the boards. */
+.console-main.admin tr[data-active] > td { background: #f2f4f0; }
+.console-main.admin tr[data-active] > td:first-child { box-shadow: inset 3px 0 0 #000; }
+.console-main.admin tbody tr { transition: background-color var(--t2) var(--ease); }
+.console-main.admin [data-row] { scroll-margin: 80px; }
+.console-main.admin div[data-active] > a,
+.console-main.admin a[data-active] { box-shadow: inset 3px 0 0 #000; background: #f2f4f0; }
+.adm-sort { background: none; border: 0; padding: 0; font: inherit; color: inherit; display: inline-flex; gap: 4px; align-items: center; cursor: pointer; }
+.adm-sort[aria-pressed="true"] { color: #000; }
+.adm-row-link { cursor: pointer; }
+.adm-tile { border: 0; cursor: pointer; transition: transform var(--t1) var(--ease), box-shadow var(--t2) var(--ease); }
+.adm-tile:hover { box-shadow: inset 0 0 0 2px #000; }
+.adm-tile:active { transform: scale(.98); }
+.adm-bar { transition: width var(--t4) var(--ease); }
+.adm-thread { overflow-wrap: anywhere; }
+.adm-line { transition: d var(--t3) var(--ease); }
+.adm-pw { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; margin-right: -6px; border: 0; background: none; color: #5b6259; border-radius: 6px; }
+.adm-pw:hover { color: #000; }
+@media (max-width: 899px) {
+  .console-main.admin h1.d { font-size: clamp(26px, 7vw, 32px) !important; }
+  .adm-split { border-right: 0 !important; border-bottom: 1px solid #dfe3dc; }
+}

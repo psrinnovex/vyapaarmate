@@ -8,6 +8,7 @@ const config = [
       ".vercel/**",
       "node_modules/**",
       "apps/mobile/**",
+      "legacy/**",
       ".npm-cache/**",
       "coverage/**",
       "dist/**",
@@ -16,7 +17,12 @@ const config = [
     ]
   },
   ...nextVitals,
-  ...nextTypescript
+  ...nextTypescript,
+  {
+    // Screens are drawn from the approved designs, which use plain <img> for logos and 3D icons.
+    files: ["screens/**/*.tsx", "ui/vm/**/*.tsx", "features/shell/**/*.tsx"],
+    rules: { "@next/next/no-img-element": "off" }
+  }
 ];
 
 export default config;

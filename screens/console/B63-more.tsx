@@ -1,0 +1,165 @@
+import Link from "next/link";
+import { Icon, PhoneScreen } from "@/ui/vm";
+import { SignOut } from "./parts/B63-more-live";
+import "./shop-ops.css";
+
+/** B63 More (new) */
+export default function ScreenB63More() {
+  return (
+    <PhoneScreen area="console" pad="52px 18px 0">
+      <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+        <div className="board">
+          <span className="loc" style={{ fontSize: "14px" }}>
+            శ్రీ సాయి టిఫిన్స్
+          </span>
+          <span className="en" style={{ fontSize: "13px" }}>
+            Sri Sai Tiffins
+          </span>
+        </div>
+        <span style={{ flex: "1" }}></span>
+        <Link className="btn out sm" href="/console" transitionTypes={["nav-forward"]}>
+          Switch shop
+        </Link>
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "8px", marginTop: "16px" }}>
+        <Link
+          className="panel"
+          style={{ padding: "12px", display: "grid", gap: "6px", textDecoration: "none", fontSize: "14px", fontWeight: "600" }}
+          href="/console/bookings"
+          transitionTypes={["nav-forward"]}
+        >
+          <Icon name="calendar" size={22} />
+          Bookings
+        </Link>
+        <Link
+          className="panel"
+          style={{ padding: "12px", display: "grid", gap: "6px", textDecoration: "none", fontSize: "14px", fontWeight: "600" }}
+          href="/console/customers"
+          transitionTypes={["nav-forward"]}
+        >
+          <Icon name="users" size={22} />
+          Customers
+        </Link>
+        <Link
+          className="panel"
+          style={{ padding: "12px", display: "grid", gap: "6px", textDecoration: "none", fontSize: "14px", fontWeight: "600" }}
+          href="/console/offers"
+          transitionTypes={["nav-forward"]}
+        >
+          <Icon name="tag" size={22} />
+          Offers
+        </Link>
+        <Link
+          className="panel"
+          style={{ padding: "12px", display: "grid", gap: "6px", textDecoration: "none", fontSize: "14px", fontWeight: "600" }}
+          href="/console/settings/whatsapp"
+          transitionTypes={["nav-forward"]}
+        >
+          <Icon name="chat" size={22} />
+          WhatsApp
+        </Link>
+        <Link
+          className="panel"
+          style={{ padding: "12px", display: "grid", gap: "6px", textDecoration: "none", fontSize: "14px", fontWeight: "600" }}
+          href="/console/reports"
+          transitionTypes={["nav-forward"]}
+        >
+          <Icon name="chart" size={22} />
+          Reports
+        </Link>
+        <Link
+          className="panel"
+          style={{ padding: "12px", display: "grid", gap: "6px", textDecoration: "none", fontSize: "14px", fontWeight: "600" }}
+          href="/console/qr"
+          transitionTypes={["nav-forward"]}
+        >
+          <Icon name="qr" size={22} />
+          QR and share
+        </Link>
+        <Link
+          className="panel"
+          style={{ padding: "12px", display: "grid", gap: "6px", textDecoration: "none", fontSize: "14px", fontWeight: "600" }}
+          href="/console/mitra"
+          transitionTypes={["nav-forward"]}
+        >
+          <Icon name="star" size={22} />
+          Mitra
+        </Link>
+        <Link
+          className="panel"
+          style={{ padding: "12px", display: "grid", gap: "6px", textDecoration: "none", fontSize: "14px", fontWeight: "600" }}
+          href="/console/notifications"
+          transitionTypes={["nav-forward"]}
+        >
+          <Icon name="bell" size={22} />
+          Alerts
+        </Link>
+        <Link
+          className="panel"
+          style={{ padding: "12px", display: "grid", gap: "6px", textDecoration: "none", fontSize: "14px", fontWeight: "600" }}
+          href="/console/bills"
+          transitionTypes={["nav-forward"]}
+        >
+          <Icon name="doc" size={22} />
+          Bills
+        </Link>
+      </div>
+      <p style={{ fontWeight: "700", marginTop: "18px" }}>Settings</p>
+      <div style={{ marginTop: "6px" }}>
+        <Link
+          style={{ display: "flex", gap: "12px", alignItems: "center", padding: "12px 0", borderBottom: "1px solid #dfe3dc", textDecoration: "none", color: "inherit" }}
+          href="/console/settings"
+          transitionTypes={["nav-forward"]}
+        >
+          <span style={{ flex: "1", fontSize: "16px", lineHeight: "1.35" }}>Shop profile and hours</span>
+        </Link>
+        <Link
+          style={{ display: "flex", gap: "12px", alignItems: "center", padding: "12px 0", borderBottom: "1px solid #dfe3dc", textDecoration: "none", color: "inherit" }}
+          href="/console/settings/ordering"
+          transitionTypes={["nav-forward"]}
+        >
+          <span style={{ flex: "1", fontSize: "16px", lineHeight: "1.35" }}>Ordering rules</span>
+        </Link>
+        <Link
+          style={{ display: "flex", gap: "12px", alignItems: "center", padding: "12px 0", borderBottom: "1px solid #dfe3dc", textDecoration: "none", color: "inherit" }}
+          href="/console/settings/bank"
+          transitionTypes={["nav-forward"]}
+        >
+          <span style={{ flex: "1", fontSize: "16px", lineHeight: "1.35" }}>Getting paid</span>
+        </Link>
+        <Link
+          style={{ display: "flex", gap: "12px", alignItems: "center", padding: "12px 0", borderBottom: "1px solid #dfe3dc", textDecoration: "none", color: "inherit" }}
+          href="/console/staff"
+          transitionTypes={["nav-forward"]}
+        >
+          <span style={{ flex: "1", fontSize: "16px", lineHeight: "1.35" }}>Staff and roles</span>
+        </Link>
+        <Link
+          style={{ display: "flex", gap: "12px", alignItems: "center", padding: "12px 0", borderBottom: "1px solid #dfe3dc", textDecoration: "none", color: "inherit" }}
+          href="/console/settings/plan"
+          transitionTypes={["nav-forward"]}
+        >
+          <span style={{ flex: "1", fontSize: "16px", lineHeight: "1.35" }}>
+            Plan and billing
+            <br />
+            <span className="muted" style={{ fontSize: "14px" }}>
+              Pro, free till 26 May
+            </span>
+          </span>
+        </Link>
+        <Link
+          style={{ display: "flex", gap: "12px", alignItems: "center", padding: "12px 0", textDecoration: "none", color: "inherit" }}
+          href="/console/help"
+          transitionTypes={["nav-forward"]}
+        >
+          <span style={{ flex: "1", fontSize: "16px", lineHeight: "1.35" }}>Help</span>
+        </Link>
+      </div>
+      <p style={{ fontSize: "15px", marginTop: "12px" }}>
+        <SignOut />
+      </p>
+    </PhoneScreen>
+  );
+}
+
+export const title = "More";

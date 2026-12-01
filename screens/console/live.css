@@ -1,0 +1,70 @@
+/* The live side of the business console: counter, orders, kitchen, bookings, clinic queue.
+   Imported by those routes' page files. Layout adaptations only; the boards set the look. */
+
+/* Keyboard highlight on lists (j/k or arrows). */
+.live-hl { outline: 3px solid #0b5cad; outline-offset: 2px; }
+tr.live-hl { outline-offset: -3px; }
+.night .live-hl, .vm.night .live-hl { outline-color: #1ec926; }
+
+/* Cards and rows that can be opened by a click. */
+.live-open { cursor: pointer; }
+tr.live-open:hover td { background: rgba(242, 244, 240, .7); }
+
+/* The new-order alert: the B15 night board inside the kit's sheet. */
+.sheet-panel:has(.alert-night) { background: #000; color: #fff; }
+.sheet-panel:has(.alert-night) .sheet-grip { background: #262d25; }
+.alert-ring { position: relative; }
+.alert-ring::before, .alert-ring::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid rgba(30, 201, 38, .55); animation: live-ring 1.6s var(--ease) infinite; }
+.alert-ring::after { animation-delay: .8s; }
+@keyframes live-ring { 0% { transform: scale(1); opacity: .9; } 100% { transform: scale(1.9); opacity: 0; } }
+.alert-bell { animation: live-shake 1.6s var(--ease) infinite; transform-origin: 50% 10%; }
+@keyframes live-shake { 0%, 60%, 100% { transform: rotate(0); } 10% { transform: rotate(-14deg); } 20% { transform: rotate(12deg); } 30% { transform: rotate(-8deg); } 40% { transform: rotate(5deg); } }
+
+/* Drag and drop on the counter columns. */
+.live-col[data-drop="yes"] { background: #e7f8e5; border-radius: 14px; box-shadow: 0 0 0 2px #06702a inset; }
+.live-col[data-drop="no"] { opacity: .6; }
+[draggable="true"] { cursor: grab; }
+[draggable="true"]:active { cursor: grabbing; }
+
+/* Chips used as filters with a native select inside (past orders). */
+.live-pick { position: relative; cursor: pointer; }
+.live-pick select { appearance: none; -webkit-appearance: none; border: 0; background: transparent; font: inherit; color: inherit; padding: 0 16px 0 0; cursor: pointer; outline: 0; }
+.live-pick::after { content: ""; position: absolute; right: 10px; top: 50%; width: 6px; height: 6px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translateY(-70%) rotate(45deg); pointer-events: none; }
+.live-pick:focus-within { outline: 3px solid #06702a; outline-offset: 2px; }
+
+/* Wide boards on narrow screens: scroll sideways instead of squeezing. */
+.live-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+
+/* Counter: three columns beside the counter-sale panel; stacks under 1180px. */
+.live-counter-cols { flex: 999 1 560px; min-width: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; }
+
+/* Kitchen and waiting-room screens fill whatever screen they are on. */
+.kds { min-height: 100dvh; }
+.kds-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-top: 18px; }
+@media (max-width: 1100px) { .kds-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 599px) {
+  .kds { padding: 16px !important; }
+  .kds-grid { grid-template-columns: minmax(0, 1fr); }
+}
+.tv { min-height: 100dvh; }
+.tv-now { font-size: clamp(140px, 23vw, 300px); }
+@media (max-width: 899px) {
+  .tv { padding: 20px !important; }
+  .tv-stage { flex-direction: column; gap: 20px !important; margin-top: 20px !important; }
+  .tv-board .loc, .tv-board .en { font-size: 18px !important; }
+  .tv-head { flex-wrap: wrap; }
+  .tv-head p { font-size: 18px !important; }
+  .tv-next { font-size: 64px !important; }
+}
+
+/* Booking calendar: hours down the side, one column per person. */
+.cal-wrap { overflow: auto; max-height: 640px; border-top: 1px solid #dfe3dc; margin-top: 20px; }
+.cal-grid { display: grid; grid-template-columns: 72px repeat(var(--cols), minmax(170px, 1fr)); min-width: calc(72px + var(--cols) * 170px); }
+.cal-head { position: sticky; top: 0; z-index: 3; background: #fff; border-bottom: 1px solid #dfe3dc; }
+.cal-block { position: absolute; left: 6px; right: 6px; border-radius: 10px; padding: 8px 10px; overflow: hidden; text-decoration: none; color: inherit; display: block; line-height: 1.35; }
+.cal-block:hover { box-shadow: 0 1px 0 rgba(0,0,0,.05), 0 18px 40px -22px rgba(0,0,0,.35); }
+
+@media (max-width: 899px) {
+  .live-stack { flex-direction: column; align-items: stretch !important; }
+  .live-full { width: 100% !important; }
+}

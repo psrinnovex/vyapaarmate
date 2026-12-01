@@ -1,0 +1,45 @@
+"use client";
+
+import { createStore } from "./store";
+
+/** The demo shop's plan, shared by Plan and billing, Change plan, Cancel and the payment screens. */
+export interface PlanState {
+  current: "pro-founding" | "pro" | "growth" | "free";
+  cycle: "month" | "year";
+  /** Founding 100: Pro is free until this day. */
+  freeUntil: string;
+  /** What happens when the free period or the paid month ends. */
+  after: "keep" | "free";
+  paidAt: number | null;
+  nextCharge: number | null;
+}
+
+export const planStore = createStore<PlanState>("vm.plan.v1", {
+  current: "pro-founding",
+  cycle: "month",
+  freeUntil: "26 May 2027",
+  after: "keep",
+  paidAt: null,
+  nextCharge: null
+});
+
+export const PLAN_NAMES: Record<PlanState["current"], string> = { "pro-founding": "Pro", pro: "Pro", growth: "Growth", free: "Free" };
+
+/** Monthly price before GST, in paise; yearly is ten months (two free). */
+export const PLAN_PRICE = { growth: 19_900, pro: 29_900 } as const;
+
+export function priceFor(plan: "growth" | "pro", cycle: number) {
+  const base = PLAN_PRICE[plan] * (cycle === 1 ? 10 : 1);
+  const gst = Math.round(base * 0.18);
+  return { base, gst, total: base + gst };
+}
+
+const longDate = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "long" });
+export const dayMonth = (at: number) => longDate.format(at);
+
+export function addPeriod(at: number, cycle: "month" | "year") {
+  const d = new Date(at);
+  if (cycle === "year") d.setFullYear(d.getFullYear() + 1);
+  else d.setMonth(d.getMonth() + 1);
+  return d.getTime();
+}

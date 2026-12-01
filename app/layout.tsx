@@ -1,41 +1,58 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
-import { Suspense } from "react";
 import { MarketingTags } from "@/components/marketing/marketing-tags";
 import { RouteAwareSpeedInsights } from "@/components/marketing/route-aware-speed-insights";
-import { LazySiteChatbot } from "@/components/support/lazy-site-chatbot";
-import { SupportAgentAlerts } from "@/components/support/support-agent-alerts";
-import { AppInstall } from "@/components/pwa/app-install";
-import { DemoRibbon } from "@/components/demo/demo-ribbon";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { createMetadata, getSearchVerification } from "@/lib/seo";
 import { launchSingleCityRestricted } from "@/lib/launch-policy";
 import { company, getSiteOrigin, siteConfig } from "@/lib/site";
+import { KeyboardManager, Toaster } from "@/ui/vm";
 import "./globals.css";
+import "./vm.css";
 
-// VyapaarMate type system (both SIL OFL, bundled locally so pages never wait on a font CDN):
-// Inter for everything you read, Poppins by the Indian Type Foundry for headlines and prices.
-const inter = localFont({
-  src: [
-    { path: "./fonts/Inter-Regular.woff", weight: "400", style: "normal" },
-    { path: "./fonts/Inter-Medium.woff", weight: "500", style: "normal" },
-    { path: "./fonts/Inter-SemiBold.woff", weight: "600", style: "normal" },
-    { path: "./fonts/Inter-Bold.woff", weight: "700", style: "normal" }
-  ],
-  variable: "--font-inter-local",
+// Type (all SIL OFL, bundled locally): Anek by Ek Type for headlines, numbers and bilingual
+// signboards; Instrument Sans for reading text. Indian-script files are small signboard subsets
+// and only download when those characters appear.
+const anek = localFont({
+  src: [{ path: "./fonts/AnekLatin-var.woff", weight: "100 800", style: "normal" }],
+  variable: "--font-anek",
   display: "swap",
+  declarations: [{ prop: "font-stretch", value: "75% 125%" }],
   adjustFontFallback: "Arial"
 });
 
-const poppins = localFont({
-  src: [
-    { path: "./fonts/Poppins-Medium.woff", weight: "500", style: "normal" },
-    { path: "./fonts/Poppins-Bold.woff", weight: "700", style: "normal" }
-  ],
-  variable: "--font-poppins-local",
+const instrument = localFont({
+  src: [{ path: "./fonts/InstrumentSans-var.woff", weight: "400 700", style: "normal" }],
+  variable: "--font-instrument",
   display: "swap",
+  declarations: [{ prop: "font-stretch", value: "75% 100%" }],
   adjustFontFallback: "Arial"
 });
+
+const anekTelugu = localFont({
+  src: [{ path: "./fonts/AnekTelugu-sign.woff", weight: "700", style: "normal" }],
+  variable: "--font-anek-telugu",
+  display: "swap",
+  preload: false,
+  declarations: [{ prop: "unicode-range", value: "U+0C00-0C7F" }]
+});
+
+const anekKannada = localFont({
+  src: [{ path: "./fonts/AnekKannada-sign.woff", weight: "700", style: "normal" }],
+  variable: "--font-anek-kannada",
+  display: "swap",
+  preload: false,
+  declarations: [{ prop: "unicode-range", value: "U+0C80-0CFF" }]
+});
+
+const anekDevanagari = localFont({
+  src: [{ path: "./fonts/AnekDevanagari-sign.woff", weight: "700", style: "normal" }],
+  variable: "--font-anek-devanagari",
+  display: "swap",
+  preload: false,
+  declarations: [{ prop: "unicode-range", value: "U+0900-097F" }]
+});
+
+const fontVariables = [anek, instrument, anekTelugu, anekKannada, anekDevanagari].map((font) => font.variable).join(" ");
 
 export const metadata: Metadata = {
   ...createMetadata({ path: null }),
@@ -77,25 +94,21 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: siteConfig.themeColor,
+  // The page stays put when the phone keyboard opens; KeyboardManager lifts docks and sheets above it.
+  interactiveWidget: "resizes-visual",
+  themeColor: "#ffffff",
   colorScheme: "light"
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang={siteConfig.language} className={`${inter.variable} ${poppins.variable} scroll-smooth font-sans`} data-scroll-behavior="smooth">
+    <html lang={siteConfig.language} className={fontVariables}>
       <body>
-        <TooltipProvider>
-          <MarketingTags />
-          <SupportAgentAlerts />
-          {children}
-          <Suspense fallback={null}>
-            <AppInstall />
-          </Suspense>
-          <LazySiteChatbot />
-          <DemoRibbon />
-          <RouteAwareSpeedInsights />
-        </TooltipProvider>
+        <MarketingTags />
+        {children}
+        <Toaster />
+        <KeyboardManager />
+        <RouteAwareSpeedInsights />
       </body>
     </html>
   );

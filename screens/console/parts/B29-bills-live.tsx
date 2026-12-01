@@ -1,0 +1,324 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { Icon, Sheet, toast } from "@/ui/vm";
+import { date, inr, phone } from "@/features/sync/format";
+import { IST_OFFSET_MS, type Order, type Shop } from "@/features/sync/model";
+import { OwnerSync, downloadCsv, useRowNav, useShopData } from "./shop-ops";
+
+export function BillsLive() {
+  return (
+    <OwnerSync>
+      <Bills />
+    </OwnerSync>
+  );
+}
+
+interface Bill {
+  no: string;
+  at: number;
+  type: "Tax invoice" | "Credit note";
+  customer: string;
+  amount: number;
+  order: Order;
+}
+
+const monthName = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", month: "long", year: "numeric" });
+const shortDay = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
+const monthKey = (at: number) => new Date(at + IST_OFFSET_MS).toISOString().slice(0, 7);
+const TYPES = ["All types", "Tax invoices", "Credit notes"] as const;
+
+function series(shop: Shop, now: number) {
+  const d = new Date(now + IST_OFFSET_MS);
+  const y = d.getUTCMonth() >= 3 ? d.getUTCFullYear() : d.getUTCFullYear() - 1;
+  const initials = shop.name
+    .split(/\s+/)
+    .map((w) => w[0])
+    .join("")
+    .toUpperCase();
+  return `${initials}/${String(y).slice(2)}-${String(y + 1).slice(2)}/`;
+}
+
+function Row({ k, v }: { k: string; v: string }) {
+  return (
+    <p style={{ display: "flex", justifyContent: "space-between", gap: "12px", padding: "5px 0" }}>
+      <span className="muted">{k}</span>
+      <span style={{ textAlign: "right" }}>{v}</span>
+    </p>
+  );
+}
+
+function Bills() {
+  const data = useShopData();
+  const nav = useRowNav();
+  const [month, setMonth] = useState(0);
+  const [type, setType] = useState(0);
+  const [picker, setPicker] = useState<"month" | "type" | null>(null);
+  const [open, setOpen] = useState<Bill | null>(null);
+
+  const months = useMemo(() => {
+    if (!data.now) return [];
+    const d = new Date(data.now + IST_OFFSET_MS);
+    return [0, 1, 2].map((back) => {
+      const at = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - back, 15) - IST_OFFSET_MS;
+      return { key: monthKey(at), label: monthName.format(at), short: new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", month: "long" }).format(at) };
+    });
+  }, [data.now]);
+
+  const prefix = data.ready ? series(data.shop, data.now) : "";
+  const all = useMemo<Bill[]>(() => {
+    if (!data.ready) return [];
+    const paid = data.orders.filter((o) => o.pay === "COMPLETED" || o.pay === "REFUNDED").sort((a, b) => a.createdAt - b.createdAt);
+    const paidAt = (o: Order) => data.payments.find((p) => p.orderId === o.id)?.at ?? o.updatedAt;
+    const bills: Bill[] = paid.map((o, i) => ({ no: `${prefix}${1826 + i}`, at: paidAt(o), type: "Tax invoice", customer: o.customer, amount: o.total, order: o }));
+    paid
+      .filter((o) => o.pay === "REFUNDED")
+      .forEach((o, j) => bills.push({ no: `${prefix}CN-${13 + j}`, at: o.updatedAt, type: "Credit note", customer: o.customer, amount: -o.total, order: o }));
+    return bills.sort((a, b) => b.at - a.at);
+  }, [data, prefix]);
+
+  const shown = all.filter((b) => months[month] && monthKey(b.at) === months[month].key && (type === 0 || (type === 1 ? b.type === "Tax invoice" : b.type === "Credit note")));
+  const invoices = shown.filter((b) => b.type === "Tax invoice");
+  const taxable = invoices.reduce((s, b) => s + b.order.subtotal - b.order.discount, 0);
+  const gst = invoices.reduce((s, b) => s + b.order.gst, 0);
+  const cgst = Math.round(gst / 2);
+  const credits = shown.filter((b) => b.type === "Credit note").reduce((s, b) => s - b.amount, 0);
+  const taxCount = all.filter((b) => b.type === "Tax invoice").length;
+  const cnCount = all.length - taxCount;
+  const rate = data.ready ? data.shop.gstBps / 100 : 0;
+
+  const exportAll = () => {
+    if (!shown.length) return toast("No bills to download for this filter.", { tone: "info" });
+    downloadCsv(`bills-${months[month]?.key ?? "month"}.csv`, [
+      ["Number", "Date", "Type", "Customer", "Amount (₹)", "Taxable (₹)", "GST (₹)"],
+      ...shown.map((b) => [b.no, date(b.at), b.type, b.customer, (b.amount / 100).toFixed(2), ((b.order.subtotal - b.order.discount) / 100).toFixed(2), (b.order.gst / 100).toFixed(2)])
+    ]);
+    toast("Demo: a ZIP of PDFs comes with live invoices. Downloaded the list as a spreadsheet (CSV).", { tone: "info", ms: 5000 });
+  };
+
+  return (
+    <div className="ops">
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", alignItems: "center" }}>
+        <h1 className="d" style={{ fontSize: "32px", flex: "1" }}>
+          Bills and invoices
+        </h1>
+        <button className="btn out sm" type="button" onClick={exportAll}>
+          <Icon name="download" size={18} />
+          Download all (ZIP)
+        </button>
+      </div>
+      <div role="toolbar" aria-label="Filter" style={{ display: "flex", gap: "8px", marginTop: "12px", flexWrap: "wrap" }}>
+        <button type="button" className="chip ink" aria-haspopup="dialog" onClick={() => setPicker("month")}>
+          {months[month]?.label ?? "This month"}
+        </button>
+        <button type="button" className={`chip${type ? " ink" : ""}`} aria-haspopup="dialog" onClick={() => setPicker("type")}>
+          {TYPES[type]}
+        </button>
+      </div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "20px", marginTop: "20px" }}>
+        <section style={{ flex: "1 1 320px", minWidth: "0" }}>
+          <div style={{ overflowX: "auto", marginTop: "0px" }}>
+            <table className="tbl" style={{ minWidth: "620px" }}>
+              <thead>
+                <tr>
+                  <th>Number</th>
+                  <th>Date</th>
+                  <th>Type</th>
+                  <th>Customer</th>
+                  <th style={{ textAlign: "right" }}>Amount</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody onKeyDown={nav}>
+                {shown.map((b, i) => (
+                  <tr key={b.no} data-row="" tabIndex={i === 0 ? 0 : -1} onClick={() => setOpen(b)} aria-label={`${b.type} ${b.no}, ${b.customer}, ${inr(b.amount)}. Enter to open.`}>
+                    <td>
+                      <span className="num" style={{ fontSize: "16px" }}>
+                        {b.no}
+                      </span>
+                    </td>
+                    <td>{shortDay.format(b.at)}</td>
+                    <td>{b.type}</td>
+                    <td>{b.customer}</td>
+                    <td style={{ textAlign: "right" }}>
+                      <span className="num" style={{ fontSize: "16px" }}>
+                        {b.amount < 0 ? `₹-${(-b.amount / 100).toFixed(2)}` : `₹${(b.amount / 100).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                      </span>
+                    </td>
+                    <td>
+                      <button
+                        className="btn ghost sm"
+                        type="button"
+                        tabIndex={-1}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setOpen(b);
+                        }}
+                      >
+                        PDF
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+                {data.ready && !shown.length && (
+                  <tr>
+                    <td colSpan={6} className="muted">
+                      No bills in {months[month]?.label} for this filter. The demo shop started this month.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+        <section style={{ flex: "1 1 320px", minWidth: "0" }}>
+          <div className="panel" style={{ padding: "18px" }}>
+            <p className="d" style={{ fontSize: "22px" }}>
+              GST summary, {months[month]?.short ?? ""}
+            </p>
+            <div style={{ marginTop: "10px", fontSize: "15px" }}>
+              <Row k="Your GST type" v={rate ? `Regular, restaurant ${rate}%` : "Not registered"} />
+              <Row k="Taxable value" v={inr(taxable)} />
+              <Row k={`CGST ${rate / 2}%`} v={inr(cgst)} />
+              <Row k={`SGST ${rate / 2}%`} v={inr(gst - cgst)} />
+              <Row k="Credit notes" v={inr(credits)} />
+            </div>
+            <p className="muted" style={{ fontSize: "13px", marginTop: "8px" }}>
+              For your GSTR-1 and GSTR-3B. Give this to your accountant; we don&apos;t file returns.
+            </p>
+          </div>
+          <div className="card" style={{ padding: "18px", marginTop: "12px" }}>
+            <p className="d" style={{ fontSize: "20px" }}>
+              Numbering
+            </p>
+            <div style={{ marginTop: "8px", fontSize: "15px" }}>
+              <Row k="Series" v={prefix} />
+              <Row k="Next number" v={String(1826 + taxCount)} />
+              <Row k="Credit notes" v={`${prefix}CN-${cnCount ? `${13 + cnCount}` : ""}`} />
+            </div>
+          </div>
+        </section>
+      </div>
+      <Sheet open={picker !== null} onClose={() => setPicker(null)} label={picker === "month" ? "Choose month" : "Choose type"} dialog>
+        <p className="d" style={{ fontSize: 24 }}>
+          {picker === "month" ? "Month" : "Type"}
+        </p>
+        <div role="radiogroup" style={{ display: "grid", gap: 4, marginTop: 10 }}>
+          {(picker === "month" ? months.map((m) => m.label) : [...TYPES]).map((label, i) => {
+            const on = picker === "month" ? i === month : i === type;
+            return (
+              <button
+                key={label}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                className={on ? "slip" : "card"}
+                style={{ padding: "12px 14px", textAlign: "left", font: "inherit", fontWeight: on ? 700 : 500 }}
+                onClick={() => {
+                  if (picker === "month") setMonth(i);
+                  else setType(i);
+                  setPicker(null);
+                }}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      </Sheet>
+      <Sheet open={!!open} onClose={() => setOpen(null)} label={open ? `${open.type} ${open.no}` : "Invoice"} dialog>
+        {open && data.ready && <Invoice bill={open} shop={data.shop} />}
+      </Sheet>
+    </div>
+  );
+}
+
+function Invoice({ bill, shop }: { bill: Bill; shop: Shop }) {
+  const o = bill.order;
+  const credit = bill.type === "Credit note";
+  const cgst = Math.round(o.gst / 2);
+  const sign = credit ? "−" : "";
+  return (
+    <div>
+      <div className="ops-invoice">
+        <p className="d" style={{ fontSize: 24 }}>
+          {credit ? "Credit note" : "Tax invoice"}
+        </p>
+        <p className="num" style={{ fontSize: 18 }}>
+          {bill.no}
+        </p>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 16, justifyContent: "space-between", marginTop: 10 }}>
+          <div style={{ minWidth: 0 }}>
+            <b>{shop.legalName}</b>
+            <br />
+            {shop.address}
+            <br />
+            GSTIN {shop.gstin || "not registered"}
+            {shop.fssai ? (
+              <>
+                <br />
+                FSSAI {shop.fssai}
+              </>
+            ) : null}
+          </div>
+          <div style={{ textAlign: "right" }}>
+            Date {date(bill.at)}
+            <br />
+            Order #{o.token}
+            <br />
+            {o.customer}
+            <br />
+            {phone(o.phone)}
+          </div>
+        </div>
+        <div style={{ overflowX: "auto", marginTop: 12 }}>
+          <table style={{ minWidth: 420 }}>
+            <thead>
+              <tr>
+                <th>Item</th>
+                <th>SAC</th>
+                <th className="r">Qty</th>
+                <th className="r">Rate</th>
+                <th className="r">Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {o.lines.map((l) => (
+                <tr key={l.itemId}>
+                  <td>{l.name}</td>
+                  <td>996331</td>
+                  <td className="r">{l.qty}</td>
+                  <td className="r">{inr(l.price)}</td>
+                  <td className="r">{inr(l.price * l.qty)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div style={{ marginLeft: "auto", maxWidth: 280, marginTop: 10 }}>
+          <Row k="Subtotal" v={`${sign}${inr(o.subtotal)}`} />
+          {o.discount > 0 && <Row k={`Discount ${o.offerCode}`} v={`−${inr(o.discount)}`} />}
+          <Row k={`CGST ${shop.gstBps / 200}%`} v={`${sign}${inr(cgst)}`} />
+          <Row k={`SGST ${shop.gstBps / 200}%`} v={`${sign}${inr(o.gst - cgst)}`} />
+          {o.deliveryFee > 0 && <Row k="Delivery" v={`${sign}${inr(o.deliveryFee)}`} />}
+          <p style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", borderTop: "2px solid #000", fontWeight: 700 }}>
+            <span>{credit ? "Refunded" : "Total"}</span>
+            <span className="num" style={{ fontSize: 20 }}>
+              {sign}
+              {inr(o.total)}
+            </span>
+          </p>
+        </div>
+        <p className="muted" style={{ fontSize: 13, marginTop: 8 }}>
+          {credit ? `Against invoice for order #${o.token}. ${o.cancelReason ? `Reason: ${o.cancelReason}.` : ""}` : `Paid by ${o.method === "UPI" ? "UPI" : "cash"}.`} Demo invoice: not a real tax document.
+        </p>
+      </div>
+      <div className="ops-noprint" style={{ display: "flex", gap: 8, marginTop: 14 }}>
+        <button type="button" className="btn signal" style={{ flex: 1 }} onClick={() => window.print()}>
+          <Icon name="print" size={18} />
+          Print or save as PDF
+        </button>
+      </div>
+    </div>
+  );
+}

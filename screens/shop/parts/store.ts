@@ -1,0 +1,225 @@
+"use client";
+
+/**
+ * What this browser remembers for the customer: the cart, the checkout form, a code being
+ * verified, and the account (saved shops, consent switches, tickets, ratings). Kept in
+ * localStorage so it survives reloads and follows the customer between tabs. Orders themselves
+ * live in the sync engine, not here.
+ */
+import { useSyncExternalStore } from "react";
+import type { OrderType } from "@/features/sync/model";
+import type { CartLine } from "./data";
+
+export interface Cart {
+  shopId: string | null;
+  lines: CartLine[];
+  type: OrderType | null;
+  /** Pickup later today (epoch ms), or null for now. */
+  later: number | null;
+  offerCode: string;
+  /** Booking time for salons and clinics. */
+  slot: number | null;
+  /** Clinic walk-in queue instead of a time. */
+  queue: boolean;
+  /** Booking this one replaces (reschedule). */
+  replaces: string | null;
+}
+
+export interface Checkout {
+  name: string;
+  phone: string;
+  note: string;
+  /** Delivery address, only for delivery orders. */
+  address: string;
+  updates: boolean;
+  offers: boolean;
+  adult: boolean;
+  /** Order placed whose UPI payment did not go through; it waits at the counter. */
+  held: string | null;
+  failedAt: number | null;
+  /** The last order placed here, so its page can explain if the shop refused it. */
+  last: { key: string; shopId: string; lines: CartLine[] } | null;
+}
+
+export type Purpose = "checkout" | "signin" | "signup" | "delete";
+
+export interface Verify {
+  phone: string;
+  purpose: Purpose;
+  code: string;
+  sentAt: number;
+  name?: string;
+  email?: string;
+}
+
+export interface Ticket {
+  id: string;
+  subject: string;
+  shop: string;
+  detail: string;
+  at: number;
+}
+
+export interface Profile {
+  signedIn: boolean;
+  name: string;
+  phone: string;
+  email: string;
+  /** The number this browser proved with a code. */
+  verified: string;
+  saved: string[];
+  mine: string[];
+  consent: Record<string, { updates?: boolean; offers?: boolean }>;
+  consentLog: { shop: string; what: string; on: boolean; at: number }[];
+  settings: { updates: boolean; queue: boolean; reminders: boolean; language: string };
+  requests: { at: number }[];
+  tickets: Ticket[];
+  ratings: Record<string, { stars: number; tags: string[]; note: string; at: number }>;
+  lastShop: string | null;
+}
+
+export interface ShopState {
+  loaded: boolean;
+  cart: Cart;
+  checkout: Checkout;
+  verify: Verify | null;
+  profile: Profile;
+}
+
+export const emptyCart: Cart = { shopId: null, lines: [], type: null, later: null, offerCode: "", slot: null, queue: false, replaces: null };
+
+const emptyProfile: Profile = {
+  signedIn: false,
+  name: "",
+  phone: "",
+  email: "",
+  verified: "",
+  saved: [],
+  mine: [],
+  consent: {},
+  consentLog: [],
+  settings: { updates: true, queue: true, reminders: true, language: "English" },
+  requests: [],
+  tickets: [],
+  ratings: {},
+  lastShop: null
+};
+
+const initial: ShopState = {
+  loaded: false,
+  cart: emptyCart,
+  checkout: { name: "", phone: "", note: "", address: "", updates: true, offers: false, adult: false, held: null, failedAt: null, last: null },
+  verify: null,
+  profile: emptyProfile
+};
+
+const KEY = "vyapaarmate.customer.v1";
+let state: ShopState = initial;
+let started = false;
+const listeners = new Set<() => void>();
+
+function read(): ShopState {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return { ...initial, loaded: true };
+    const saved = JSON.parse(raw) as Partial<ShopState>;
+    return {
+      loaded: true,
+      cart: { ...initial.cart, ...saved.cart },
+      checkout: { ...initial.checkout, ...saved.checkout },
+      verify: saved.verify ?? null,
+      profile: { ...emptyProfile, ...saved.profile, settings: { ...emptyProfile.settings, ...saved.profile?.settings } }
+    };
+  } catch {
+    return { ...initial, loaded: true };
+  }
+}
+
+function start() {
+  if (started || typeof window === "undefined") return;
+  started = true;
+  state = read();
+  window.addEventListener("storage", (event) => {
+    if (event.key !== KEY) return;
+    state = read();
+    listeners.forEach((l) => l());
+  });
+}
+
+function subscribe(listener: () => void) {
+  start();
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+const getSnapshot = () => {
+  start();
+  return state;
+};
+const getServerSnapshot = () => initial;
+
+/** The customer's local state. `loaded` is false on the server and during hydration. */
+export function useShopState() {
+  return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+}
+
+export function getShopState() {
+  start();
+  return state;
+}
+
+/** Changes the local state and saves it. */
+export function update(fn: (s: ShopState) => Partial<Omit<ShopState, "loaded">>) {
+  start();
+  state = { ...state, ...fn(state) };
+  try {
+    const { loaded: _loaded, ...rest } = state;
+    void _loaded;
+    localStorage.setItem(KEY, JSON.stringify(rest));
+  } catch {
+    // Private mode or full storage: the state still holds for this visit.
+  }
+  listeners.forEach((l) => l());
+}
+
+export const setCart = (patch: Partial<Cart> | ((c: Cart) => Partial<Cart>)) =>
+  update((s) => ({ cart: { ...s.cart, ...(typeof patch === "function" ? patch(s.cart) : patch) } }));
+export const setCheckout = (patch: Partial<Checkout>) => update((s) => ({ checkout: { ...s.checkout, ...patch } }));
+export const setProfile = (patch: Partial<Profile> | ((p: Profile) => Partial<Profile>)) =>
+  update((s) => ({ profile: { ...s.profile, ...(typeof patch === "function" ? patch(s.profile) : patch) } }));
+
+/** Sets how many of an item are in the cart (0 removes it). Returns false if another shop's cart is in the way. */
+export function setQty(shopId: string, itemId: string, qty: number, note?: string): boolean {
+  const { cart } = getShopState();
+  if (cart.shopId && cart.shopId !== shopId && cart.lines.length) return false;
+  const lines = cart.shopId === shopId ? [...cart.lines] : [];
+  const i = lines.findIndex((l) => l.itemId === itemId);
+  const n = Math.max(0, Math.min(50, Math.round(qty)));
+  if (n === 0) {
+    if (i >= 0) lines.splice(i, 1);
+  } else if (i >= 0) lines[i] = { ...lines[i], qty: n, ...(note !== undefined ? { note } : null) };
+  else lines.push({ itemId, qty: n, ...(note ? { note } : null) });
+  setCart(cart.shopId === shopId ? { lines } : { ...emptyCart, shopId, lines });
+  return true;
+}
+
+export function startCart(shopId: string, lines: CartLine[] = [], extra: Partial<Cart> = {}) {
+  setCart({ ...emptyCart, shopId, lines, ...extra });
+}
+
+export function clearCart() {
+  setCart(emptyCart);
+}
+
+/** A demo one-time code. Real codes come by SMS; the demo shows it on screen. */
+export function sendCode(phone: string, purpose: Purpose, extra: Partial<Verify> = {}) {
+  const code = String(Math.floor(100000 + Math.random() * 900000));
+  update(() => ({ verify: { phone, purpose, code, sentAt: Date.now(), ...extra } }));
+  return code;
+}
+
+export function ticketId() {
+  return `T-${Math.floor(20000 + Math.random() * 79999)}`;
+}

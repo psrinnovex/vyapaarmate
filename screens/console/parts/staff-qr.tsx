@@ -1,0 +1,289 @@
+"use client";
+
+import "@/screens/join/parts/forms.css";
+import { useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { Act, Icon, Inp, Sheet, toast, useShortcuts } from "@/ui/vm";
+import { QR_SHOP } from "@/ui/vm/qr-data";
+import { cleanMobile } from "@/screens/join/parts/checks";
+import { Field, FormProvider, SelectField, useLocalForm } from "@/screens/join/parts/form";
+import { settingsStore } from "./settings-form";
+
+// ---------- B46 staff ----------
+
+interface Person {
+  id: string;
+  name: string;
+  contact: string;
+  role: string;
+  uses: string;
+  last: string;
+}
+
+const PEOPLE: Person[] = [
+  { id: "owner", name: "Venkata Ramana", contact: "+91 98490 12345", role: "Owner", uses: "Phone app, console", last: "Now" },
+  { id: "srinivas", name: "Srinivas", contact: "+91 99887 66554", role: "Manager", uses: "Phone app", last: "Today 9:02 am" },
+  { id: "lakshmi", name: "Lakshmi", contact: "PIN on counter screen", role: "Cashier", uses: "Counter screen", last: "Today 12:41 pm" },
+  { id: "ravi", name: "Ravi", contact: "+91 90000 11122", role: "Service staff", uses: "Phone app", last: "Yesterday" },
+  { id: "kitchen", name: "Kitchen tablet", contact: "Paired 2 Nov", role: "Kitchen", uses: "Wall tablet", last: "Now" }
+];
+const ROLES = ["Manager", "Cashier", "Receptionist", "Service staff", "Kitchen"];
+const USES: Record<string, string> = { Manager: "Phone app", Cashier: "Counter screen", Receptionist: "Counter screen", "Service staff": "Phone app", Kitchen: "Wall tablet" };
+
+function usePeople(): [Person[], (p: Person[]) => void] {
+  const all = settingsStore.use();
+  const list = ((all.actions as Record<string, unknown> | undefined)?.staff as Person[] | undefined) ?? PEOPLE;
+  return [list, (p) => settingsStore.set((cur) => ({ actions: { ...(cur.actions ?? {}), staff: p } }))];
+}
+
+/** B46: the people table. Invite adds a row; Edit changes the role or removes someone, with Undo. */
+export function StaffPeople() {
+  const [people, setPeople] = usePeople();
+  const [editing, setEditing] = useState<Person | "new" | null>(null);
+  const [hi, setHi] = useState(-1);
+  const rows = useRef<(HTMLTableRowElement | null)[]>([]);
+  const { form, reset } = useLocalForm({ name: "", phone: "", role: "Cashier" });
+  const open = (p: Person | "new") => {
+    reset(p === "new" ? { name: "", phone: "", role: "Cashier" } : { name: p.name, phone: p.contact.startsWith("+91") ? p.contact.slice(4) : "", role: p.role });
+    setEditing(p);
+  };
+  useShortcuts({ i: () => open("new") });
+  const save = () => {
+    if (!form.validateAll()) return;
+    const v = { name: String(form.values.get("name")).trim(), phone: cleanMobile(String(form.values.get("phone") ?? "")), role: String(form.values.get("role")) };
+    const before = people;
+    const contact = v.phone ? `+91 ${v.phone.slice(0, 5)} ${v.phone.slice(5)}` : "PIN on counter screen";
+    if (editing === "new") {
+      setPeople([...people, { id: `p${Date.now()}`, name: v.name, contact, role: v.role, uses: USES[v.role] ?? "Phone app", last: "Invited, not joined yet" }]);
+      toast(`Invite sent to ${v.name} on WhatsApp (demo)`, { tone: "ok", action: { label: "Undo", onClick: () => setPeople(before) } });
+    } else if (editing) {
+      setPeople(people.map((p) => (p.id === editing.id ? { ...p, name: v.name, role: editing.role === "Owner" ? "Owner" : v.role, uses: editing.role === "Owner" ? p.uses : USES[v.role] ?? p.uses, contact: v.phone ? contact : p.contact } : p)));
+      toast("Saved", { tone: "ok", action: { label: "Undo", onClick: () => setPeople(before) } });
+    }
+    setEditing(null);
+  };
+  const remove = (p: Person) => {
+    const before = people;
+    setPeople(people.filter((x) => x.id !== p.id));
+    setEditing(null);
+    toast(`${p.name} removed. Their phone is signed out.`, { tone: "ok", action: { label: "Undo", onClick: () => setPeople(before) } });
+  };
+  const onKey = (event: KeyboardEvent<HTMLTableSectionElement>) => {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    event.preventDefault();
+    const next = Math.max(0, Math.min(people.length - 1, hi + (event.key === "ArrowDown" ? 1 : -1)));
+    setHi(next);
+    rows.current[next]?.focus();
+  };
+  const isPhoneRole = (role: string) => role === "Manager" || role === "Service staff" || role === "Owner";
+  return (
+    <>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", alignItems: "center" }}>
+        <h1 className="d" style={{ fontSize: "32px", flex: "1" }}>
+          Staff and roles
+        </h1>
+        <button className="btn ink sm" type="button" onClick={() => open("new")} title="Invite (I)">
+          <Icon name="plus" size={18} />
+          Invite by phone number
+        </button>
+      </div>
+      <p className="muted" style={{ fontSize: "15px", marginTop: "4px" }}>
+        Owners and managers use the phone app. Cashiers and receptionists use a shared counter screen with their own PIN.
+      </p>
+      <div style={{ overflowX: "auto", marginTop: "14px" }}>
+        <table className="tbl" style={{ minWidth: "820px" }}>
+          <thead>
+            <tr>
+              <th>Person</th>
+              <th>Role</th>
+              <th>Uses</th>
+              <th>Last active</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody onKeyDown={onKey}>
+            {people.map((p, i) => (
+              <tr
+                key={p.id}
+                ref={(el) => {
+                  rows.current[i] = el;
+                }}
+                tabIndex={i === Math.max(hi, 0) ? 0 : -1}
+                className="arrive"
+                style={{ background: i === hi ? "#f2f4f0" : undefined, outline: "none" }}
+                onFocus={() => setHi(i)}
+                onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && open(p)}
+              >
+                <td>
+                  <b>{p.name}</b>
+                  <br />
+                  <span className="muted" style={{ fontSize: "13px" }}>
+                    {p.contact}
+                  </span>
+                </td>
+                <td>
+                  <span className={`chip${p.role === "Owner" ? " ink" : ""}`}>{p.role}</span>
+                </td>
+                <td>{p.uses}</td>
+                <td>{p.last}</td>
+                <td>
+                  <Act style={{ fontWeight: "600" }} onClick={() => open(p)} aria-label={`Edit ${p.name}`}>
+                    Edit
+                  </Act>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <Sheet open={!!editing} onClose={() => setEditing(null)} label={editing === "new" ? "Invite staff" : "Edit staff"} dialog>
+        <FormProvider form={form}>
+          <div data-form style={{ display: "grid", gap: "12px" }}>
+            <p className="d" style={{ fontSize: "24px" }}>
+              {editing === "new" ? "Invite by phone number" : editing ? `Edit ${editing.name}` : ""}
+            </p>
+            <Field name="name" label="Name" check="name" autoComplete="off" />
+            {editing !== "new" && editing?.role === "Owner" ? (
+              <p className="muted" style={{ fontSize: "14px" }}>
+                The owner&apos;s role and number change in Shop profile, with a code on the owner&apos;s phone.
+              </p>
+            ) : (
+              <>
+                <SelectField name="role" label="Role" defaultValue="Cashier" options={ROLES} hint="See what each role can do in the table below." />
+                <Field
+                  name="phone"
+                  label="Mobile number"
+                  check={(v) => {
+                    const role = String(form.values.get("role") ?? "Cashier");
+                    if (!v.trim()) return isPhoneRole(role) ? "Managers and service staff sign in with their phone number." : null;
+                    const d = cleanMobile(v);
+                    return d.length !== 10 || !/^[6-9]/.test(d) ? "Enter a 10-digit Indian mobile number." : null;
+                  }}
+                  type="tel"
+                  inputMode="tel"
+                  pre={<span className="muted" style={{ marginRight: "8px" }}>+91</span>}
+                  hint="Cashiers and receptionists can skip this: they get a PIN for the counter screen."
+                />
+              </>
+            )}
+            <button type="button" className="btn signal lg" data-submit onClick={save}>
+              {editing === "new" ? "Send invite" : "Save"}
+            </button>
+            {editing && editing !== "new" && editing.role !== "Owner" && (
+              <button type="button" className="btn out" style={{ color: "#c21f1f", borderColor: "#c21f1f" }} onClick={() => remove(editing)}>
+                Remove from shop
+              </button>
+            )}
+          </div>
+        </FormProvider>
+      </Sheet>
+    </>
+  );
+}
+
+// ---------- B47 QR kit ----------
+
+const LINK = "vyapaarmate.com/b/sri-sai-tiffins";
+
+/** Prints only the standee; the print window's "Save as PDF" makes the file. */
+export function PrintStandee({ className, style, children, what }: { className?: string; style?: CSSProperties; children: ReactNode; what: string }) {
+  return (
+    <button
+      type="button"
+      className={className}
+      style={style}
+      onClick={() => {
+        toast(`${what}: choose "Save as PDF" in the print window to keep a file.`, { tone: "info", ms: 4500 });
+        window.setTimeout(() => window.print(), 300);
+      }}
+    >
+      {children}
+    </button>
+  );
+}
+
+function loadSvg(svg: string) {
+  return new Promise<HTMLImageElement>((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg.replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" '))}`;
+  });
+}
+
+/** A 1080 x 1920 status picture: the signboard, today's specials and the QR, as PNG. */
+export function StatusImage() {
+  const [busy, setBusy] = useState(false);
+  const make = async () => {
+    setBusy(true);
+    try {
+      const c = document.createElement("canvas");
+      c.width = 1080;
+      c.height = 1920;
+      const g = c.getContext("2d");
+      if (!g) throw new Error("no canvas");
+      g.fillStyle = "#000";
+      g.fillRect(0, 0, 1080, 1920);
+      g.fillStyle = "#1ec926";
+      g.font = "700 64px 'Anek Telugu', sans-serif";
+      g.fillText("శ్రీ సాయి టిఫిన్స్", 90, 260);
+      g.fillStyle = "#fff";
+      g.font = "800 112px sans-serif";
+      g.fillText("Sri Sai Tiffins", 90, 400);
+      g.font = "600 52px sans-serif";
+      g.fillText("Today: masala dosa, pesarattu,", 90, 560);
+      g.fillText("filter coffee", 90, 630);
+      g.fillStyle = "#fff";
+      g.beginPath();
+      g.roundRect(240, 760, 600, 600, 40);
+      g.fill();
+      const qr = await loadSvg(QR_SHOP);
+      g.drawImage(qr, 270, 790, 540, 540);
+      g.fillStyle = "#a6ada3";
+      g.font = "500 44px sans-serif";
+      g.fillText("Scan or open", 90, 1520);
+      g.fillStyle = "#fff";
+      g.font = "700 52px sans-serif";
+      g.fillText(LINK, 90, 1600);
+      const blob = await new Promise<Blob | null>((r) => c.toBlob(r, "image/png"));
+      if (!blob) throw new Error("no image");
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "sri-sai-tiffins-status.png";
+      a.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+      toast("Status image saved. Post it from WhatsApp, Status.", { tone: "ok" });
+    } catch {
+      toast("Couldn't make the image in this browser. Try Chrome.", { tone: "bad" });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <button className={`btn out sm${busy ? " busy" : ""}`} type="button" onClick={() => void make()}>
+      Make image
+    </button>
+  );
+}
+
+export function CopyLink() {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(`https://${LINK}`);
+      setCopied(true);
+      toast("Link copied", { tone: "ok" });
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast(`Copy this: ${LINK}`, { tone: "info" });
+    }
+  };
+  return (
+    <>
+      <Inp value={LINK} readOnly type="text" style={{ flex: "1", minWidth: 0 }} aria-label="Your link" onFocus={(e) => e.currentTarget.select()} />
+      <button className="btn signal sm" type="button" onClick={() => void copy()} aria-live="polite">
+        {copied ? "Copied" : "Copy"}
+      </button>
+    </>
+  );
+}

@@ -1,0 +1,450 @@
+"use client";
+
+import "@/screens/join/parts/forms.css";
+import { useState, type CSSProperties, type ReactNode } from "react";
+import { SyncProvider, useWorld } from "@/features/sync/react";
+import { ownerKey } from "@/features/sync/runtime";
+import { DEMO_OWNER_SHOP } from "@/features/sync/seed";
+import { Act, Icon, Sheet, toast } from "@/ui/vm";
+import { Field, FieldError, FormProvider, SelectField, useLocalForm } from "@/screens/join/parts/form";
+import { csv, download } from "@/screens/join/parts/pdf";
+import { settingsStore, useBoard } from "./settings-form";
+
+const rowStyle: CSSProperties = { display: "flex", gap: "12px", alignItems: "center", padding: "12px 0", borderBottom: "1px solid #dfe3dc" };
+
+/** A designed link or button whose action is a short confirmation (demo-only actions say so). */
+export function ToastAct({ children, message, tone = "info", button, className, style }: { children: ReactNode; message: string; tone?: "ok" | "info"; button?: boolean; className?: string; style?: CSSProperties }) {
+  const fire = () => toast(message, { tone, ms: 4200 });
+  return button ? (
+    <button type="button" className={className} style={style} onClick={fire}>
+      {children}
+    </button>
+  ) : (
+    <Act className={className} style={style} onClick={fire}>
+      {children}
+    </Act>
+  );
+}
+
+/** Opens a sheet with designed content and an optional confirm button. */
+export function SheetAct({
+  children,
+  title,
+  body,
+  confirm,
+  done,
+  danger,
+  button,
+  className,
+  style
+}: {
+  children: ReactNode;
+  title: string;
+  body: ReactNode;
+  confirm?: string;
+  done?: string;
+  danger?: boolean;
+  button?: boolean;
+  className?: string;
+  style?: CSSProperties;
+}) {
+  const [open, setOpen] = useState(false);
+  const Trigger = button ? "button" : Act;
+  return (
+    <>
+      <Trigger type="button" className={className} style={style} onClick={() => setOpen(true)}>
+        {children}
+      </Trigger>
+      <Sheet open={open} onClose={() => setOpen(false)} label={title} dialog>
+        <p className="d" style={{ fontSize: "24px" }}>
+          {title}
+        </p>
+        <div style={{ marginTop: "10px", fontSize: "15px", lineHeight: "1.5" }}>{body}</div>
+        <div style={{ display: "grid", gap: "8px", marginTop: "18px" }}>
+          {confirm && (
+            <button
+              type="button"
+              className={`btn ${danger ? "danger" : "signal"} lg`}
+              onClick={() => {
+                setOpen(false);
+                if (done) toast(done, { tone: "ok" });
+              }}
+            >
+              {confirm}
+            </button>
+          )}
+          <button type="button" className={confirm ? "btn ghost" : "btn out"} onClick={() => setOpen(false)} data-autofocus={!confirm || undefined}>
+            {confirm ? "Cancel" : "Close"}
+          </button>
+        </div>
+      </Sheet>
+    </>
+  );
+}
+
+/** B49: plays the chosen ring through the speaker (Web Audio; no file needed). */
+export function PlayRing() {
+  const board = useBoard();
+  const play = () => {
+    const kind = (board.get("ring") as string | undefined) ?? "bell";
+    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const ctx = new Ctx();
+    const notes = kind === "bell" ? [880, 660, 880, 660] : [988, 1319];
+    notes.forEach((f, i) => {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = kind === "bell" ? "triangle" : "sine";
+      o.frequency.value = f;
+      const t = ctx.currentTime + i * (kind === "bell" ? 0.22 : 0.16);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(kind === "bell" ? 0.5 : 0.25, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+      o.connect(g).connect(ctx.destination);
+      o.start(t);
+      o.stop(t + 0.4);
+    });
+    window.setTimeout(() => void ctx.close(), 1600);
+    toast(kind === "bell" ? "Counter bell, loud" : "Short chime", { tone: "info" });
+  };
+  return (
+    <button className="btn out sm" style={{ marginTop: "10px" }} type="button" onClick={play}>
+      <Icon name="speaker" size={18} />
+      Play it
+    </button>
+  );
+}
+
+/** B49: the soundbox: language and a spoken test of "₹240 received". */
+export function SoundboxAct() {
+  const board = useBoard();
+  const [open, setOpen] = useState(false);
+  const lang = (board.get("soundLang") as string | undefined) ?? "Telugu";
+  const test = () => {
+    const text = lang === "Telugu" ? "రెండు వందల నలభై రూపాయలు అందాయి" : lang === "Hindi" ? "दो सौ चालीस रुपये मिले" : lang === "Kannada" ? "ಇನ್ನೂರ ನಲವತ್ತು ರೂಪಾಯಿ ಬಂದಿದೆ" : "Two hundred and forty rupees received";
+    if ("speechSynthesis" in window) {
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = { Telugu: "te-IN", Hindi: "hi-IN", Kannada: "kn-IN", English: "en-IN" }[lang] ?? "en-IN";
+      window.speechSynthesis.speak(u);
+    }
+    toast(`"₹240 received", in ${lang}`, { tone: "info" });
+  };
+  return (
+    <>
+      <Act style={{ fontWeight: "600" }} onClick={() => setOpen(true)}>
+        Open
+      </Act>
+      <Sheet open={open} onClose={() => setOpen(false)} label="Read payments aloud" dialog>
+        <div data-form style={{ display: "grid", gap: "12px" }}>
+          <p className="d" style={{ fontSize: "24px" }}>
+            Read payments aloud
+          </p>
+          <SelectField name="soundLang" label="Language" defaultValue="Telugu" options={["Telugu", "Hindi", "Kannada", "English"]} hint="Only Cashfree-confirmed payments are read out." />
+          <button type="button" className="btn out" onClick={test}>
+            <Icon name="speaker" size={18} />
+            Hear a test
+          </button>
+          <button type="button" className="btn signal lg" onClick={() => setOpen(false)}>
+            Done
+          </button>
+        </div>
+      </Sheet>
+    </>
+  );
+}
+
+interface Device {
+  id: string;
+  title: string;
+  sub: string;
+  action: "Sign out" | "Unpair" | null;
+  chip?: string;
+}
+
+const DEVICES: Device[] = [
+  { id: "phone", title: "Venkata's phone", sub: "Owner, Vijayawada, now", action: null, chip: "This one" },
+  { id: "counter", title: "Counter screen", sub: "Chrome on Windows, PIN lock", action: "Sign out" },
+  { id: "kitchen", title: "Kitchen tablet", sub: "Paired 2 Nov", action: "Unpair" },
+  { id: "srinivas", title: "Srinivas's phone", sub: "Manager, today 9:02 am", action: "Sign out" }
+];
+
+function useActions<T>(key: string, fallback: T): [T, (v: T) => void] {
+  const all = settingsStore.use();
+  const value = ((all.actions as Record<string, unknown> | undefined)?.[key] as T | undefined) ?? fallback;
+  return [value, (v: T) => settingsStore.set((cur) => ({ actions: { ...(cur.actions ?? {}), [key]: v } }))];
+}
+
+/** B48: signed-in devices; signing one out asks first and can be undone. */
+export function DeviceList() {
+  const [gone, setGone] = useActions<string[]>("devicesGone", []);
+  const [ask, setAsk] = useState<Device | null>(null);
+  const list = DEVICES.filter((d) => !gone.includes(d.id));
+  return (
+    <div style={{ marginTop: "6px" }}>
+      {list.map((d, i) => (
+        <div key={d.id} style={{ ...rowStyle, borderBottom: i < list.length - 1 ? rowStyle.borderBottom : undefined }}>
+          <span style={{ flex: "1", fontSize: "16px", lineHeight: "1.35" }}>
+            {d.title}
+            <br />
+            <span className="muted" style={{ fontSize: "14px" }}>
+              {d.sub}
+            </span>
+          </span>
+          {d.chip ? (
+            <span className="chip ok">{d.chip}</span>
+          ) : (
+            <Act style={{ fontWeight: "600", color: "#c21f1f" }} onClick={() => setAsk(d)}>
+              {d.action}
+            </Act>
+          )}
+        </div>
+      ))}
+      <Sheet open={!!ask} onClose={() => setAsk(null)} label={ask ? `${ask.action} ${ask.title}` : "Sign out"} dialog>
+        {ask && (
+          <>
+            <p className="d" style={{ fontSize: "24px" }}>
+              {ask.action} {ask.title}?
+            </p>
+            <p style={{ marginTop: "8px", fontSize: "15px" }}>{ask.action === "Unpair" ? "The tablet stops showing kitchen tickets until you pair it again with a new code." : "It goes back to the sign-in screen. Orders on it are safe; they stay on the counter."}</p>
+            <div style={{ display: "grid", gap: "8px", marginTop: "18px" }}>
+              <button
+                type="button"
+                className="btn danger lg"
+                onClick={() => {
+                  const before = gone;
+                  setGone([...gone, ask.id]);
+                  setAsk(null);
+                  toast(`${ask.title} ${ask.action === "Unpair" ? "unpaired" : "signed out"}`, { tone: "ok", action: { label: "Undo", onClick: () => setGone(before) } });
+                }}
+              >
+                {ask.action}
+              </button>
+              <button type="button" className="btn ghost" onClick={() => setAsk(null)}>
+                Keep it
+              </button>
+            </div>
+          </>
+        )}
+      </Sheet>
+    </div>
+  );
+}
+
+/** B48: pairing a Bluetooth printer (simulated search). */
+export function AddPrinter() {
+  const [open, setOpen] = useState(false);
+  const [stage, setStage] = useState<"search" | "found">("search");
+  const start = () => {
+    setStage("search");
+    setOpen(true);
+    window.setTimeout(() => setStage("found"), 1600);
+  };
+  return (
+    <>
+      <button className="btn out sm" type="button" onClick={start}>
+        Add printer
+      </button>
+      <Sheet open={open} onClose={() => setOpen(false)} label="Add a printer" dialog>
+        <p className="d" style={{ fontSize: "24px" }}>
+          Add a printer
+        </p>
+        {stage === "search" ? (
+          <p className="muted" style={{ marginTop: "12px", display: "flex", gap: "10px", alignItems: "center" }} aria-live="polite">
+            <span className="live" /> Looking for Bluetooth printers nearby. Turn the printer on.
+          </p>
+        ) : (
+          <button
+            type="button"
+            className="card row-btn arrive"
+            style={{ marginTop: "12px", padding: "12px 14px", display: "flex", gap: "12px", alignItems: "center" }}
+            onClick={() => {
+              setOpen(false);
+              toast("Printer paired. A test slip is printing (demo).", { tone: "ok" });
+            }}
+          >
+            <Icon name="bluetooth" size={22} />
+            <span style={{ flex: 1 }}>
+              <b>RPP02N 58 mm</b>
+              <br />
+              <span className="muted" style={{ fontSize: "14px" }}>
+                Demo printer, 2 m away
+              </span>
+            </span>
+            <span className="chip">Pair</span>
+          </button>
+        )}
+        <button type="button" className="btn ghost" style={{ width: "100%", marginTop: "12px" }} onClick={() => setOpen(false)}>
+          Cancel
+        </button>
+      </Sheet>
+    </>
+  );
+}
+
+function StoppedInner() {
+  const world = useWorld();
+  const people = Object.values(world.customers).filter((c) => c.shopId === DEMO_OWNER_SHOP && !c.offers);
+  return people.length ? (
+    <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
+      {people.map((c) => (
+        <li key={c.id} style={{ ...rowStyle }}>
+          <span style={{ flex: 1 }}>{c.name}</span>
+          <span className="muted" style={{ fontSize: "14px" }}>
+            {c.orders} orders
+          </span>
+        </li>
+      ))}
+    </ul>
+  ) : (
+    <p className="muted">Loading the demo customers…</p>
+  );
+}
+
+/** B45: the count and list of customers who said STOP to offers, from the demo data. */
+export function StoppedOffers() {
+  const [open, setOpen] = useState(false);
+  return (
+    <SyncProvider device={ownerKey()}>
+      <StoppedCount onOpen={() => setOpen(true)} />
+      <Sheet open={open} onClose={() => setOpen(false)} label="Stopped offers" dialog>
+        <p className="d" style={{ fontSize: "24px" }}>
+          Stopped offers
+        </p>
+        <p className="muted" style={{ fontSize: "14px", margin: "6px 0 8px" }}>
+          They still get order updates. Offers and campaigns never include them.
+        </p>
+        <StoppedInner />
+        <button type="button" className="btn out" style={{ width: "100%", marginTop: "14px" }} onClick={() => setOpen(false)}>
+          Close
+        </button>
+      </Sheet>
+    </SyncProvider>
+  );
+}
+
+function StoppedCount({ onOpen }: { onOpen: () => void }) {
+  const world = useWorld();
+  const n = Object.values(world.customers).filter((c) => c.shopId === DEMO_OWNER_SHOP && !c.offers).length;
+  return (
+    <div style={{ display: "flex", gap: "12px", alignItems: "center", padding: "12px 0" }}>
+      <span style={{ flex: "1", fontSize: "16px", lineHeight: "1.35" }}>
+        {n || 9} customers
+        <br />
+        <span className="muted" style={{ fontSize: "14px" }}>
+          They never get offers again from this shop
+        </span>
+      </span>
+      <Act style={{ fontWeight: "600" }} onClick={onOpen}>
+        See list
+      </Act>
+    </div>
+  );
+}
+
+function ExportInner({ kind, label }: { kind: "all" | "accountant"; label: string }) {
+  const world = useWorld();
+  const run = () => {
+    const orders = Object.values(world.orders).filter((o) => o.shopId === DEMO_OWNER_SHOP);
+    const rows: (string | number)[][] =
+      kind === "all"
+        ? [["Order", "Customer", "Phone", "Status", "Paid", "Method", "Total (₹)", "Placed"], ...orders.map((o) => [o.token, o.customer, o.phone, o.status, o.pay, o.method, o.total / 100, new Date(o.createdAt).toISOString()])]
+        : [["Bill", "Date", "Taxable (₹)", "CGST (₹)", "SGST (₹)", "Total (₹)"], ...orders.filter((o) => o.status !== "CANCELLED").map((o) => [o.token, new Date(o.createdAt).toISOString().slice(0, 10), (o.subtotal - o.discount) / 100, o.gst / 200, o.gst / 200, o.total / 100])];
+    download(csv(rows), kind === "all" ? "sri-sai-tiffins-orders.csv" : "sri-sai-tiffins-gst-summary.csv");
+    toast(`${label}: ${orders.length} orders exported`, { tone: "ok" });
+  };
+  return (
+    <Act style={{ fontWeight: "600" }} onClick={run}>
+      Export
+    </Act>
+  );
+}
+
+/** B51: exports built from the demo orders. */
+export function ExportAct({ kind, label }: { kind: "all" | "accountant"; label: string }) {
+  return (
+    <SyncProvider device={ownerKey()}>
+      <ExportInner kind={kind} label={label} />
+    </SyncProvider>
+  );
+}
+
+/** B51: deleting the shop asks for its name first. Demo: nothing is deleted. */
+export function DeleteShop({ children, style }: { children: ReactNode; style?: CSSProperties }) {
+  const [open, setOpen] = useState(false);
+  const { form, reset } = useLocalForm({ name: "" });
+  const [err, setErr] = useState<string | null>(null);
+  return (
+    <>
+      <button
+        type="button"
+        className="row-btn"
+        style={style}
+        onClick={() => {
+          reset({ name: "" });
+          setErr(null);
+          setOpen(true);
+        }}
+      >
+        {children}
+      </button>
+      <Sheet open={open} onClose={() => setOpen(false)} label="Delete this shop" dialog>
+        <FormProvider form={form}>
+          <div data-form style={{ display: "grid", gap: "12px" }}>
+            <p className="d" style={{ fontSize: "24px", color: "#c21f1f" }}>
+              Delete Sri Sai Tiffins?
+            </p>
+            <p style={{ fontSize: "15px" }}>Your link and QR stop working at once. Bills stay as long as tax law requires; everything else is deleted after 30 days.</p>
+            <Field name="name" label="Type the shop name to confirm" placeholder="Sri Sai Tiffins" check={(v) => (v.trim().toLowerCase() !== "sri sai tiffins" ? "Type Sri Sai Tiffins exactly." : null)} />
+            {err && <FieldError>{err}</FieldError>}
+            <button
+              type="button"
+              className="btn danger lg"
+              data-submit
+              onClick={() => {
+                if (!form.validateAll()) return;
+                setOpen(false);
+                toast("Demo: nothing was deleted. In the real app this starts the 30-day countdown.", { tone: "info", ms: 5000 });
+              }}
+            >
+              Delete this shop
+            </button>
+            <button type="button" className="btn ghost" onClick={() => setOpen(false)}>
+              Keep my shop
+            </button>
+          </div>
+        </FormProvider>
+      </Sheet>
+    </>
+  );
+}
+
+/** AI7: "Change" for the morning-plan time and the language and voice; saved with the page. */
+export function MitraPick({ name, label, options, defaultValue, title }: { name: string; label: string; options: string[]; defaultValue: string; title: string }) {
+  const board = useBoard();
+  const [open, setOpen] = useState(false);
+  const value = (board.get(name) as string | undefined) ?? defaultValue;
+  return (
+    <>
+      <span style={{ flex: "1", fontSize: "16px", lineHeight: "1.35" }}>
+        <b style={{ fontWeight: "600" }}>{label}</b>
+        <br />
+        <span className="muted" style={{ fontSize: "14px" }}>
+          {value}
+        </span>
+      </span>
+      <Act style={{ fontWeight: "600" }} onClick={() => setOpen(true)}>
+        Change
+      </Act>
+      <Sheet open={open} onClose={() => setOpen(false)} label={title} dialog>
+        <div data-form style={{ display: "grid", gap: "12px" }}>
+          <p className="d" style={{ fontSize: "24px" }}>
+            {title}
+          </p>
+          <SelectField name={name} label={label} defaultValue={defaultValue} options={options} />
+          <button type="button" className="btn signal lg" onClick={() => setOpen(false)}>
+            Done
+          </button>
+        </div>
+      </Sheet>
+    </>
+  );
+}

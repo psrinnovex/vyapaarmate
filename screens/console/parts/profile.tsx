@@ -1,0 +1,196 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { Act, Icon, Sheet, toast } from "@/ui/vm";
+import { CHECKS } from "@/screens/join/parts/checks";
+import { Field, FormProvider, useLocalForm } from "@/screens/join/parts/form";
+import { useBoard } from "./settings-form";
+
+const tile = { flex: "1", height: "90px", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px", fontSize: "13px", fontWeight: "600", border: 0, font: "inherit", color: "inherit", cursor: "pointer", overflow: "hidden", position: "relative" } as const;
+
+async function shrink(file: File) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const scale = Math.min(1, 480 / img.width);
+    const c = document.createElement("canvas");
+    c.width = Math.round(img.width * scale);
+    c.height = Math.round(img.height * scale);
+    c.getContext("2d")?.drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", 0.72);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/** Shop photos: tap a tile to pick a picture; it shows at once and saves with the page. */
+export function PhotoTiles() {
+  const board = useBoard();
+  const input = useRef<HTMLInputElement>(null);
+  const [slot, setSlot] = useState<"front" | "extra">("front");
+  const front = board.get("photoFront") as string | undefined;
+  const extra = board.get("photoExtra") as string | undefined;
+  const pick = (s: "front" | "extra") => {
+    setSlot(s);
+    input.current?.click();
+  };
+  const tileFor = (s: "front" | "extra", src: string | undefined, icon: "image" | "plus", label: string) => (
+    <button type="button" className="panel" style={tile} onClick={() => pick(s)} aria-label={src ? `Change ${label.toLowerCase()} photo` : label}>
+      {src ? (
+        <img src={src} alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
+      ) : (
+        <>
+          <Icon name={icon} size={20} />
+          {label}
+        </>
+      )}
+    </button>
+  );
+  return (
+    <div style={{ display: "flex", gap: "10px", marginTop: "6px" }}>
+      {tileFor("front", front, "image", "Front of shop")}
+      {tileFor("extra", extra, "plus", "Add photo")}
+      <input
+        ref={input}
+        type="file"
+        accept="image/*"
+        className="sr-only"
+        tabIndex={-1}
+        aria-hidden
+        onChange={async (event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (!file) return;
+          if (!file.type.startsWith("image/")) return toast("Choose a photo (JPG or PNG).", { tone: "bad" });
+          if (file.size > 8 * 1024 * 1024) return toast("Choose a photo up to 8 MB.", { tone: "bad" });
+          board.set(slot === "front" ? "photoFront" : "photoExtra", await shrink(file));
+        }}
+      />
+    </div>
+  );
+}
+
+export function MapAct() {
+  return (
+    <Act style={{ fontWeight: "600" }} onClick={() => toast("Dropping the map pin works in the phone app. Customers see the address as written.", { tone: "info", ms: 4500 })}>
+      Map
+    </Act>
+  );
+}
+
+/** Mon to Sat hours: shown from the page's answers, edited in a sheet, saved with the page. */
+export function HoursRow({ name, label, defaultValue, editable = true }: { name: string; label: string; defaultValue: string; editable?: boolean }) {
+  const board = useBoard();
+  const value = (board.get(name) as string | undefined) ?? defaultValue;
+  const [open, setOpen] = useState(false);
+  const [morning, evening] = value.split(", ");
+  const { form, reset } = useLocalForm({ morning: morning ?? "", evening: evening ?? "" });
+  const done = () => {
+    if (!form.validateAll()) return;
+    const m = String(form.values.get("morning") ?? "").trim();
+    const e = String(form.values.get("evening") ?? "").trim();
+    board.set(name, e ? `${m}, ${e}` : m);
+    setOpen(false);
+  };
+  return (
+    <>
+      <span style={{ flex: "1", fontSize: "16px", lineHeight: "1.35" }}>
+        {label}
+        <br />
+        <span className="muted" style={{ fontSize: "14px" }}>
+          {value}
+        </span>
+      </span>
+      {editable && (
+        <Act
+          style={{ fontWeight: "600" }}
+          onClick={() => {
+            reset({ morning: morning ?? "", evening: evening ?? "" });
+            setOpen(true);
+          }}
+        >
+          Edit
+        </Act>
+      )}
+      <Sheet open={open} onClose={() => setOpen(false)} label={`${label} hours`} dialog>
+        <FormProvider form={form}>
+          <div data-form style={{ display: "grid", gap: "12px" }}>
+            <p className="d" style={{ fontSize: "24px" }}>
+              {label}
+            </p>
+            <Field name="morning" label="Open" check={(v) => (v.trim().length < 3 ? "Write the hours, like 6:30 to 11:30 am." : null)} placeholder="6:30 to 11:30 am" />
+            <Field name="evening" label="Open again (optional)" placeholder="5:30 to 10 pm" />
+            <button type="button" className="btn signal lg" data-submit onClick={done}>
+              Done
+            </button>
+          </div>
+        </FormProvider>
+      </Sheet>
+    </>
+  );
+}
+
+const shortDate = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short" });
+
+/** Holidays: add a closed day; remove one by tapping it. */
+export function HolidaysRow() {
+  const board = useBoard();
+  const list = (board.get("holidays") as string[] | undefined) ?? ["2026-12-25"];
+  const [open, setOpen] = useState(false);
+  const { form, reset } = useLocalForm({ day: "" });
+  const add = () => {
+    if (!form.validateAll()) return;
+    const day = String(form.values.get("day"));
+    board.set("holidays", [...new Set([...list, day])].sort());
+    setOpen(false);
+  };
+  return (
+    <>
+      <span style={{ flex: "1", fontSize: "16px", lineHeight: "1.35" }}>
+        Holidays
+        <br />
+        <span className="muted" style={{ fontSize: "14px" }}>
+          {list.length ? (
+            <>
+              Closed{" "}
+              {list.map((d, i) => (
+                <span key={d}>
+                  {i > 0 && ", "}
+                  <Act style={{ color: "inherit" }} title="Remove this day" aria-label={`Remove ${shortDate.format(new Date(`${d}T12:00:00`))}`} onClick={() => board.set("holidays", list.filter((x) => x !== d))}>
+                    {shortDate.format(new Date(`${d}T12:00:00`))}
+                  </Act>
+                </span>
+              ))}
+            </>
+          ) : (
+            "None planned"
+          )}
+        </span>
+      </span>
+      <Act
+        style={{ fontWeight: "600" }}
+        onClick={() => {
+          reset({ day: "" });
+          setOpen(true);
+        }}
+      >
+        Add
+      </Act>
+      <Sheet open={open} onClose={() => setOpen(false)} label="Add a holiday" dialog>
+        <FormProvider form={form}>
+          <div data-form style={{ display: "grid", gap: "12px" }}>
+            <p className="d" style={{ fontSize: "24px" }}>
+              Add a holiday
+            </p>
+            <Field name="day" label="Closed on" type="date" check={(v) => (!v ? "Choose a day." : CHECKS.required(v))} hint="Customers can't order for that day; your page says Closed." />
+            <button type="button" className="btn signal lg" data-submit onClick={add}>
+              Add holiday
+            </button>
+          </div>
+        </FormProvider>
+      </Sheet>
+    </>
+  );
+}

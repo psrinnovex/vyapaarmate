@@ -1,0 +1,309 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Icon, Inp, Sheet, toast, useShortcuts } from "@/ui/vm";
+import { useClient, useNow, useSnapshot } from "@/features/sync/react";
+import { ago, phone as fmtPhone } from "@/features/sync/format";
+import type { Shop } from "@/features/sync/model";
+import { DAY, KIND_LABEL } from "./data";
+import { Chip, ChoiceSheet, Num, Row, Rows, useRowNav, waited } from "./kit";
+import { checksFor, missing, useDirectory, useReady } from "./live";
+import { audit, update, useAdmin } from "./store";
+
+const SHORT: Record<string, string> = { FSSAI: "FSSAI expiry date", Doctors: "Doctors' registrations", Menu: "Menu items", Owner: "Phone check", "UPI ID": "UPI name check" };
+
+export function ApprovalsBoard() {
+  const router = useRouter();
+  const world = useSnapshot().world;
+  const admin = useAdmin();
+  const dir = useDirectory();
+  const ready = useReady();
+  const now = useNow(30_000);
+  const [q, setQ] = useState("");
+  const [newest, setNewest] = useState(false);
+  const [city, setCity] = useState("all");
+  const [kind, setKind] = useState("all");
+  const [clinics, setClinics] = useState(false);
+  const [pick, setPick] = useState<"city" | "kind" | null>(null);
+
+  const queue = useMemo(() => {
+    const items = Object.values(world.items);
+    return dir
+      .filter((r) => r.shop.status === "PENDING" || r.shop.status === "REJECTED")
+      .map((r) => {
+        const checks = checksFor(r.shop, items.filter((i) => i.shopId === r.shop.id));
+        return { shop: r.shop, missing: missing(checks) };
+      });
+  }, [dir, world.items]);
+
+  const cities = [...new Set(queue.map((r) => r.shop.city))].sort();
+  const kinds = [...new Set(queue.map((r) => r.shop.kind))].sort();
+  const needle = q.trim().toLowerCase();
+  const digits = q.replace(/\D/g, "");
+  const rows = queue
+    .filter((r) => city === "all" || r.shop.city === city)
+    .filter((r) => kind === "all" || r.shop.kind === kind)
+    .filter((r) => !clinics || r.shop.kind === "clinic")
+    .filter((r) => !needle || [r.shop.name, r.shop.owner, r.shop.city, r.shop.area].some((t) => t.toLowerCase().includes(needle)) || (digits.length >= 3 && r.shop.phone.includes(digits)))
+    .sort((a, b) => (newest ? b.shop.createdAt - a.shop.createdAt : a.shop.createdAt - b.shop.createdAt));
+
+  const open = (i: number) => rows[i] && router.push(`/admin/approvals/${rows[i].shop.id}`, { transitionTypes: ["nav-forward"] });
+  const [active, setActive] = useRowNav(rows.length, open, !pick);
+
+  const waiting = queue.filter((r) => r.shop.status === "PENDING");
+  const oldest = waiting.reduce<Shop | null>((o, r) => (!o || r.shop.createdAt < o.createdAt ? r.shop : o), null);
+  const approvedWeek = admin.audit.filter((a) => a.did === "Approved shop" && now && now - a.at < 7 * DAY).length;
+
+  return (
+    <>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", alignItems: "center" }}>
+        <h1 className="d" style={{ fontSize: "32px", flex: "1" }}>
+          Approvals
+        </h1>
+        <Inp
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Shop, owner or phone"
+          type="search"
+          aria-label="Shop, owner or phone"
+          title="Search (/)"
+          style={{ width: "280px", maxWidth: "100%", gap: "8px", background: "#f2f4f0", borderColor: "#f2f4f0" }}
+          pre={<Icon name="search" size={18} />}
+        />
+      </div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", marginTop: "16px" }}>
+        <div className="panel" style={{ flex: "1 1 170px", padding: "14px" }}>
+          <p className="muted" style={{ fontSize: "13px" }}>Waiting</p>
+          <p style={{ fontSize: "32px", lineHeight: "1.1" }}><Num value={ready ? waiting.length : null} /></p>
+        </div>
+        <div className="panel" style={{ flex: "1 1 170px", padding: "14px" }}>
+          <p className="muted" style={{ fontSize: "13px" }}>Oldest</p>
+          <p className="num" style={{ fontSize: "32px", lineHeight: "1.1" }}>{!ready || !now ? "—" : oldest ? waited(now - oldest.createdAt) : "None"}</p>
+        </div>
+        <div className="panel" style={{ flex: "1 1 170px", padding: "14px" }}>
+          <p className="muted" style={{ fontSize: "13px" }}>Sent back, waiting on shop</p>
+          <p style={{ fontSize: "32px", lineHeight: "1.1" }}><Num value={ready ? queue.length - waiting.length : null} /></p>
+        </div>
+        <div className="panel" style={{ flex: "1 1 170px", padding: "14px" }}>
+          <p className="muted" style={{ fontSize: "13px" }}>Approved this week</p>
+          <p style={{ fontSize: "32px", lineHeight: "1.1" }}><Num value={ready && now ? approvedWeek : null} /></p>
+        </div>
+      </div>
+      <div role="toolbar" aria-label="Sort and filter" style={{ display: "flex", gap: "8px", marginTop: "12px", flexWrap: "wrap" }}>
+        <Chip on onClick={() => setNewest((v) => !v)} label={newest ? "Newest first. Switch to oldest first" : "Oldest first. Switch to newest first"}>
+          {newest ? "Newest first" : "Oldest first"}
+        </Chip>
+        <Chip on={city !== "all"} onClick={() => setPick("city")}>{city === "all" ? "All cities" : city}</Chip>
+        <Chip on={kind !== "all"} onClick={() => setPick("kind")}>{kind === "all" ? "All kinds" : KIND_LABEL[kind as Shop["kind"]]}</Chip>
+        <Chip on={clinics} onClick={() => setClinics((v) => !v)}>Clinics need a doctor check</Chip>
+      </div>
+      <div style={{ overflowX: "auto", marginTop: "14px" }}>
+        <table className="tbl" style={{ minWidth: "900px" }}>
+          <thead>
+            <tr><th>Shop</th><th>Waiting</th><th>What&apos;s missing</th><th>Status</th><th></th></tr>
+          </thead>
+          <tbody>
+            <Rows ready={ready}>
+              {rows.map((r, i) => {
+                const status = r.shop.status === "REJECTED" ? { text: "Sent back", tone: "bad" } : r.missing.length ? { text: `Missing ${r.missing.length}`, tone: "wait" } : { text: "Ready", tone: "ok" };
+                const what = r.shop.status === "REJECTED" ? r.shop.reviewNote || "Changes asked" : r.missing.length ? r.missing.map((m) => SHORT[m.name] ?? m.name).join(", ") : "Nothing";
+                return (
+                  <Row key={r.shop.id} sig={`${r.shop.status}|${what}`} active={i === active} index={i} onClick={() => setActive(i)}>
+                    <td><b>{r.shop.name}</b><br /><span className="muted" style={{ fontSize: "13px" }}>{KIND_LABEL[r.shop.kind]}, {r.shop.area}, {r.shop.city}</span></td>
+                    <td>{now ? waited(now - r.shop.createdAt) : ""}</td>
+                    <td style={{ maxWidth: 320 }}>{what}</td>
+                    <td><span className={`chip ${status.tone}`}>{status.text}</span></td>
+                    <td><Link className="btn out sm" href={`/admin/approvals/${r.shop.id}`} transitionTypes={["nav-forward"]}>Review</Link></td>
+                  </Row>
+                );
+              })}
+            </Rows>
+            {ready && !rows.length && (
+              <tr><td colSpan={5} className="muted">{queue.length ? "No shop matches these filters." : "Nobody is waiting. New shops appear here the moment they ask to join."}</td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+      <ChoiceSheet open={pick === "city"} onClose={() => setPick(null)} title="City" value={city} onPick={setCity} options={[{ value: "all", label: "All cities" }, ...cities.map((c) => ({ value: c, label: c }))]} />
+      <ChoiceSheet open={pick === "kind"} onClose={() => setPick(null)} title="Kind of shop" value={kind} onPick={setKind} options={[{ value: "all", label: "All kinds" }, ...kinds.map((k) => ({ value: k, label: KIND_LABEL[k] }))]} />
+    </>
+  );
+}
+
+const DOC_TEXT: Record<string, (shop: Shop) => [string, string][]> = {
+  "PAN card": (s) => [["Name", s.legalName], ["PAN", "XXXXX1234X (masked in the demo)"], ["Matches legal name", "Yes"]],
+  "FSSAI certificate": (s) => [["Registration", s.fssai], ["Business", s.legalName], ["Valid to", "Not readable on the upload"]]
+};
+
+function ReviewFor({ shop }: { shop: Shop }) {
+  const router = useRouter();
+  const client = useClient();
+  const world = useSnapshot().world;
+  const now = useNow(30_000);
+  const items = useMemo(() => Object.values(world.items).filter((i) => i.shopId === shop.id), [world.items, shop.id]);
+  const checks = checksFor(shop, items);
+  const docs = ["PAN card", ...(shop.fssai ? ["FSSAI certificate"] : [])];
+  const fssaiMissing = checks.some((c) => c.name === "FSSAI" && c.result.tone === "wait");
+  const [note, setNote] = useState(fssaiMissing ? "Please add the FSSAI registration's valid-to date shown on the certificate." : "");
+  const [error, setError] = useState("");
+  const [doc, setDoc] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const noteRef = useRef<HTMLTextAreaElement>(null);
+  const founding = shop.plan === "PRO";
+  const decided = shop.status === "APPROVED";
+
+  const decide = (decision: "APPROVED" | "REJECTED") => {
+    if (busy || decided) return;
+    if (decision === "REJECTED" && !note.trim()) {
+      setError("Write what the shop needs to fix. They see this note.");
+      noteRef.current?.focus();
+      return;
+    }
+    const res = client.mutate("shop.review", { shopId: shop.id, decision, note: decision === "REJECTED" ? note.trim() : "" });
+    if (!res.ok) {
+      toast(res.error, { tone: "bad" });
+      return;
+    }
+    setBusy(true);
+    if (decision === "APPROVED") {
+      update((s) => ({ ...s, approved: { ...s.approved, [shop.id]: Date.now() } }));
+      audit("Approved shop", shop.name, "approval");
+      toast(`${shop.name} approved and listed.${founding ? " Founding 100 period started." : ""}`, { tone: "ok" });
+    } else {
+      audit("Sent back shop", `${shop.name}: ${note.trim()}`, "approval");
+      toast(`${shop.name} sent back. The owner sees your note on their joining screen.`, { tone: "info" });
+    }
+    router.push("/admin/approvals", { transitionTypes: ["nav-back"] });
+  };
+
+  const decideRef = useRef(decide);
+  useEffect(() => {
+    decideRef.current = decide;
+  });
+  useShortcuts(useMemo(() => ({ a: () => decideRef.current("APPROVED") }), []), !doc);
+  const chip = shop.status === "PENDING" ? { text: "Waiting for review", tone: "new" } : shop.status === "REJECTED" ? { text: "Sent back", tone: "bad" } : { text: "Approved", tone: "ok" };
+  return (
+    <>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", alignItems: "center" }}>
+        <Link aria-label="Back" style={{ width: "44px", height: "44px", display: "flex", alignItems: "center", justifyContent: "center" }} href="/admin" transitionTypes={["nav-back"]}>
+          <Icon name="back" />
+        </Link>
+        <div className="board">
+          {shop.local && <span className="loc" style={{ fontSize: "16px" }}>{shop.local}</span>}
+          <span className="en" style={{ fontSize: "16px" }}>{shop.name}</span>
+        </div>
+        <p style={{ flex: "1 1 240px", fontSize: "14px" }} className="muted">
+          {KIND_LABEL[shop.kind]}, {shop.area}, {shop.city}. Sent {now ? ago(shop.createdAt, now) : "recently"}.{founding ? " Founding 100 applicant." : ""}
+        </p>
+        <span className={`chip ${chip.tone}`}>{chip.text}</span>
+      </div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "20px", marginTop: "18px" }}>
+        <section style={{ flex: "999 1 480px", minWidth: "0", overflowX: "auto" }}>
+          <table className="tbl" style={{ minWidth: 520 }}>
+            <thead><tr><th>Check</th><th>What they gave</th><th>Result</th></tr></thead>
+            <tbody>
+              {checks.map((c) => (
+                <tr key={c.name}>
+                  <td><b>{c.name}</b></td>
+                  <td>{c.name === "Owner" ? `${shop.owner}, ${fmtPhone(shop.phone)}, phone verified` : c.gave}</td>
+                  <td><span className={`chip ${c.result.tone}`}>{c.result.text}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+        <aside style={{ flex: "1 1 300px", display: "grid", gap: "12px", alignContent: "start" }}>
+          <div className="card" style={{ padding: "14px" }}>
+            <p style={{ fontWeight: "700" }}>Documents</p>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", marginTop: "10px" }}>
+              {docs.map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  className="panel adm-tile"
+                  title={`Open ${d}`}
+                  onClick={() => {
+                    setDoc(d);
+                    audit("Viewed document", `${shop.name}: ${d}`, "document");
+                  }}
+                  style={{ height: "96px", display: "flex", alignItems: "center", justifyContent: "center", flexDirection: "column", fontSize: "13px", gap: 4 }}
+                >
+                  <Icon name="doc" size={24} />
+                  {d}
+                </button>
+              ))}
+            </div>
+            <p className="hint" style={{ marginTop: "8px" }}>Opened in a viewer; every view is written to the audit log.</p>
+          </div>
+          <label className="lbl">
+            Note to the shop (needed to send back)
+            <Inp
+              ref={noteRef as React.Ref<HTMLInputElement>}
+              value={note}
+              onChange={(e) => {
+                setNote(e.target.value);
+                if (error) setError("");
+              }}
+              invalid={!!error}
+              multiline
+              style={{ height: "auto", minHeight: "72px", alignItems: "flex-start", padding: "10px 12px", fontSize: "14px" }}
+            />
+            {error && <p className="field-error" role="alert">{error}</p>}
+          </label>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+            <button type="button" className="btn out" disabled={decided || busy} onClick={() => decide("REJECTED")}>Send back</button>
+            <button type="button" className={`btn signal${busy ? " busy" : ""}`} disabled={decided} title="Approve (A)" onClick={() => decide("APPROVED")}>Approve</button>
+          </div>
+          <p className="hint">
+            {decided ? (
+              <>Approved and listed. To stop orders, suspend it from <Link href={`/admin/shops/${shop.slug}`} transitionTypes={["nav-forward"]}>the shop&apos;s page</Link>.</>
+            ) : founding ? (
+              "Approving lists the shop and starts its Founding 100 period."
+            ) : (
+              "Approving lists the shop on the directory at once."
+            )}
+          </p>
+        </aside>
+      </div>
+      <Sheet open={!!doc} onClose={() => setDoc(null)} label={doc ?? "Document"} dialog>
+        {doc && (
+          <>
+            <p className="d" style={{ fontSize: 24 }}>{doc}</p>
+            <p className="muted" style={{ fontSize: 14, marginTop: 4 }}>{shop.name}. Demo copy: the real file opens in the secure viewer.</p>
+            <div className="panel" style={{ marginTop: 14, padding: 18, display: "grid", gap: 6, fontSize: 15 }}>
+              <Icon name="doc" size={40} />
+              {DOC_TEXT[doc](shop).map(([k, v]) => (
+                <p key={k} style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span className="muted">{k}</span><span style={{ textAlign: "right" }}>{v}</span></p>
+              ))}
+            </div>
+            <button type="button" className="btn out" style={{ width: "100%", marginTop: 16 }} onClick={() => setDoc(null)}>Close</button>
+          </>
+        )}
+      </Sheet>
+    </>
+  );
+}
+
+/** A04: picks the shop from the address; the design's sample address opens the oldest waiting shop. */
+export function ReviewBoard({ id }: { id: string }) {
+  const world = useSnapshot().world;
+  const ready = useReady();
+  const shop =
+    world.shops[id] ??
+    Object.values(world.shops)
+      .filter((s) => s.status === "PENDING")
+      .sort((a, b) => a.createdAt - b.createdAt)[0] ??
+    null;
+  if (!ready) return <p className="muted" style={{ padding: "12px 0" }}>Loading the application…</p>;
+  if (!shop)
+    return (
+      <div style={{ padding: "12px 0" }}>
+        <h1 className="d" style={{ fontSize: 32 }}>Nothing to review</h1>
+        <p className="muted" style={{ marginTop: 8 }}>No shop is waiting for approval right now.</p>
+        <Link className="btn out sm" style={{ marginTop: 14 }} href="/admin/approvals" transitionTypes={["nav-back"]}>Back to approvals</Link>
+      </div>
+    );
+  return <ReviewFor key={shop.id} shop={shop} />;
+}

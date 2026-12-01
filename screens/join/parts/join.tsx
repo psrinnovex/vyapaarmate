@@ -1,0 +1,339 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useMemo, type ReactNode } from "react";
+import { deviceClient } from "@/features/sync/runtime";
+import type { RegisterShopArgs, ShopKind } from "@/features/sync/model";
+import { Icon } from "@/ui/vm";
+import { cleanMobile } from "./checks";
+import { useFormController, type FormValues } from "./form";
+import { createStore } from "./store";
+
+export type Kind = "tiffin" | "restaurant" | "bakery" | "kirana" | "salon" | "clinic" | "other";
+export const KINDS: { value: Kind; label: string }[] = [
+  { value: "tiffin", label: "Tiffin centre" },
+  { value: "restaurant", label: "Restaurant" },
+  { value: "bakery", label: "Bakery" },
+  { value: "kirana", label: "Kirana" },
+  { value: "salon", label: "Salon" },
+  { value: "clinic", label: "Clinic" },
+  { value: "other", label: "Other" }
+];
+export const isFoodKind = (k: string) => k === "tiffin" || k === "restaurant" || k === "bakery";
+
+export interface DocFile {
+  name: string;
+  size: number;
+  type: string;
+  /** A small picture of the page, kept so the preview survives a reload. */
+  thumb?: string;
+  at: number;
+  demo?: boolean;
+}
+
+export interface Payment {
+  plan: "growth" | "pro";
+  amount: number;
+  cycle: "month" | "year";
+  method: "autopay" | "once";
+  at: number;
+  ref: string;
+  invoice: string;
+}
+
+export interface JoinData {
+  owner: string;
+  phone: string;
+  email: string;
+  adult: boolean;
+  agree: boolean;
+  phoneOk: boolean;
+  emailOk: boolean;
+  shopName: string;
+  shopLocal: string;
+  kind: Kind;
+  address: string;
+  pincode: string;
+  hours: string;
+  legalName: string | null;
+  pan: string;
+  gst: "none" | "composition" | "regular";
+  gstin: string;
+  fssai: string;
+  fssaiTo: string;
+  clinicReg: string;
+  upi: string;
+  upiName: string;
+  cash: boolean;
+  cashfree: { holder: string; account: string; ifsc: string; bank: string } | null;
+  docs: Record<string, DocFile | null>;
+  plan: "pro" | "free" | "growth";
+  billingAddress: string;
+  billingGstin: string;
+  cycle: number;
+  payMethod: "autopay" | "once";
+  payFailNext: boolean;
+  payPlan: "growth" | "pro";
+  /** Set when the payment screens were opened from the console's plan pages. */
+  returnTo: string | null;
+  payment: Payment | null;
+  failReason: string;
+  agreeSeller: boolean;
+  agreeData: boolean;
+  agreePrivacy: boolean;
+  agreeTrue: boolean;
+  submittedAt: number | null;
+  shopId: string | null;
+  review: "none" | "waiting" | "changes" | "approved";
+  reviewAt: number | null;
+  reviewNote: string;
+  reviewSnap: { legalName: string; doc: number } | null;
+  /** The shop's status in the demo world the last time we looked, so a resend isn't undone. */
+  worldStatus: string | null;
+  ready: Record<string, boolean>;
+  menuText: string;
+  menuAdded: number;
+}
+
+export const JOIN_DEFAULTS: JoinData = {
+  owner: "Venkata Ramana",
+  phone: "90000 00101",
+  email: "ramana@example.com",
+  adult: true,
+  agree: false,
+  phoneOk: false,
+  emailOk: false,
+  shopName: "Sri Sai Tiffins",
+  shopLocal: "శ్రీ సాయి టిఫిన్స్",
+  kind: "tiffin",
+  address: "Shop 4, Benz Circle Road, Vijayawada",
+  pincode: "520010",
+  hours: "6:30 am to 10:30 pm, every day",
+  legalName: null,
+  pan: "ABCDE1234F",
+  gst: "regular",
+  gstin: "37ABCDE1234F1Z5",
+  fssai: "10019022000123",
+  fssaiTo: "Valid to 03/2028",
+  clinicReg: "",
+  upi: "srisaitiffins@demo",
+  upiName: "",
+  cash: true,
+  cashfree: null,
+  docs: {
+    pan: { name: "pan-card.jpg", size: 1_258_291, type: "image/jpeg", at: 0, demo: true },
+    bank: { name: "cancelled-cheque.jpg", size: 845_000, type: "image/jpeg", at: 0, demo: true },
+    fssai: null,
+    gst: null,
+    clinic: null
+  },
+  plan: "pro",
+  billingAddress: "12-3-45, Benz Circle, Vijayawada 520010",
+  billingGstin: "",
+  cycle: 0,
+  payMethod: "autopay",
+  payFailNext: false,
+  payPlan: "growth",
+  returnTo: null,
+  payment: null,
+  failReason: "",
+  agreeSeller: true,
+  agreeData: true,
+  agreePrivacy: false,
+  agreeTrue: false,
+  submittedAt: null,
+  shopId: null,
+  review: "none",
+  reviewAt: null,
+  reviewNote: "",
+  reviewSnap: null,
+  worldStatus: null,
+  ready: { menu: true, hours: true, upi: true, whatsapp: true, qr: false, staff: false, test: false },
+  menuText: "Idli 2 pcs 40\nMasala dosa 80\nGhee podi dosa 90\nPesarattu 70\nFilter coffee 25",
+  menuAdded: 0
+};
+
+export const joinStore = createStore<JoinData>("vm.join.v1", JOIN_DEFAULTS);
+
+export const legalNameOf = (d: JoinData) => d.legalName ?? `${d.shopName.trim() || "Your shop"} (Proprietor: ${d.owner.trim() || "you"})`;
+export const slugOf = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "") || "your-shop";
+export const upiNameOf = (d: JoinData) => (d.upiName || d.shopName).toUpperCase();
+
+/** The form adapter: every answer is saved as it is typed, so a reload or a back step keeps it. */
+export function useJoinForm() {
+  const data = joinStore.use();
+  const values: FormValues = useMemo(
+    () => ({
+      get: (name) => (joinStore.get() as unknown as Record<string, unknown>)[name] ?? undefined,
+      set: (name, value) => joinStore.set({ [name]: value } as Partial<JoinData>)
+    }),
+    []
+  );
+  // `get` reads the store directly; `data` re-renders the step when anything changes.
+  const form = useFormController(values);
+  return { data, form };
+}
+
+/** Where Continue goes: back to the fix list while the team has asked for changes. */
+export function useStepNav() {
+  const router = useRouter();
+  return (href: string, back = false) => {
+    const target = !back && joinStore.get().review === "changes" && href !== "/join/changes" ? "/join/changes" : href;
+    router.push(target, { transitionTypes: [back ? "nav-back" : "nav-forward"] });
+  };
+}
+
+// ---------- header pieces, as drawn on the boards ----------
+
+export function StepBar({ n, marginTop = "6px" }: { n: number; marginTop?: string }) {
+  return (
+    <div className="step-bar" role="progressbar" aria-label="Registration progress" aria-valuemin={1} aria-valuemax={8} aria-valuenow={n} style={{ display: "grid", gridTemplateColumns: "repeat(8, minmax(0, 1fr))", gap: "4px", marginTop }}>
+      {Array.from({ length: 8 }, (_, i) => (
+        <span key={i} className={i < n ? "on" : ""} />
+      ))}
+    </div>
+  );
+}
+
+export function BackLink({ href, size = 22 }: { href: string; size?: number }) {
+  return (
+    <Link
+      aria-label="Back"
+      style={{ width: "44px", height: "44px", display: "flex", alignItems: "center", justifyContent: "center", marginLeft: "-10px", color: "inherit" }}
+      href={href}
+      transitionTypes={["nav-back"]}
+    >
+      <Icon name="back" size={size} />
+    </Link>
+  );
+}
+
+/** Back arrow and a title on one line, the step count under it (B04 clinic to B09). */
+export function TitleHead({ back, title, step, suffix }: { back: string; title: string; step?: number; suffix?: string }) {
+  return (
+    <>
+      <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
+        <BackLink href={back} />
+        <h1 className="d" style={{ fontSize: "26px", flex: "1" }}>
+          {title}
+        </h1>
+      </div>
+      {step && (
+        <>
+          <p className="muted" style={{ fontSize: "14px", fontWeight: "600", marginTop: "2px" }}>
+            Step {step} of 8{suffix ? `, ${suffix}` : ""}
+          </p>
+          <StepBar n={step} />
+        </>
+      )}
+    </>
+  );
+}
+
+/** Back arrow with the step count beside it (B03, B04). */
+export function InlineHead({ back, step }: { back: string; step: number }) {
+  return (
+    <>
+      <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
+        <Link
+          aria-label="Back"
+          style={{ width: "44px", height: "44px", display: "flex", alignItems: "center", justifyContent: "center", marginLeft: "-10px", color: "inherit" }}
+          href={back}
+          transitionTypes={["nav-back"]}
+        >
+          <Icon name="back" />
+        </Link>
+        <p className="muted" style={{ fontSize: "14px", fontWeight: "600" }}>
+          Step {step} of 8
+        </p>
+      </div>
+      <StepBar n={step} marginTop="4px" />
+    </>
+  );
+}
+
+export function DemoNote({ children }: { children: ReactNode }) {
+  return (
+    <p className="muted" style={{ fontSize: "13px", textAlign: "center" }}>
+      {children}
+    </p>
+  );
+}
+
+// ---------- the demo world: registering the shop and the team's review ----------
+
+const KIND_MAP: Record<Kind, ShopKind> = { tiffin: "tiffin", restaurant: "kitchen", bakery: "bakery", kirana: "kirana", salon: "salon", clinic: "clinic", other: "kirana" };
+
+function scriptOf(text: string): RegisterShopArgs["script"] {
+  if (/[ಀ-೿]/.test(text)) return "kn";
+  if (/[ऀ-ॿ]/.test(text)) return "hi";
+  return "te";
+}
+
+/** Sends the answers to the demo server, where the team console sees them in Approvals. */
+export function registerShop(d: JoinData): { ok: true; shopId: string } | { ok: false; error: string } {
+  const client = deviceClient("join:web");
+  client.start();
+  const parts = d.address.split(",").map((p) => p.trim()).filter(Boolean);
+  const result = client.mutate("shop.register", {
+    name: d.shopName,
+    local: d.shopLocal,
+    script: scriptOf(d.shopLocal),
+    kind: KIND_MAP[d.kind],
+    area: parts.length > 1 ? parts[parts.length - 2] : parts[0] ?? "",
+    city: parts[parts.length - 1] ?? "",
+    state: d.gstin.startsWith("29") ? "Karnataka" : "Andhra Pradesh",
+    phone: cleanMobile(d.phone),
+    owner: d.owner,
+    legalName: legalNameOf(d),
+    address: `${d.address}, ${d.pincode}`,
+    gstin: d.gst === "none" || d.kind === "clinic" ? "" : d.gstin,
+    fssai: isFoodKind(d.kind) ? d.fssai.replace(/\D/g, "") : "",
+    upi: d.upi,
+    plan: d.plan === "free" ? "STARTER" : "PRO"
+  });
+  return result.ok ? { ok: true, shopId: `s_${result.id}` } : { ok: false, error: result.error };
+}
+
+/** Runs `act` with a device's sync client once that device can see the shop (or gives up after 4 s). */
+export function withShop(device: string, shopId: string, act: (client: ReturnType<typeof deviceClient>) => boolean) {
+  const client = deviceClient(device);
+  client.start();
+  return new Promise<boolean>((resolve) => {
+    let done = false;
+    const attempt = () => {
+      const snap = client.getSnapshot();
+      if (done || !snap.ready || !snap.world.shops[shopId]) return;
+      done = true;
+      stop();
+      resolve(act(client));
+    };
+    const stop = client.subscribe(attempt);
+    attempt();
+    window.setTimeout(() => {
+      if (!done) {
+        done = true;
+        stop();
+        resolve(false);
+      }
+    }, 4000);
+  });
+}
+
+/** Plays the VyapaarMate team for the demo: approves the shop or sends it back with a note. */
+export function teamReview(shopId: string, decision: "APPROVED" | "REJECTED", note?: string) {
+  return withShop("admin:web", shopId, (client) => client.getSnapshot().world.shops[shopId].status === decision || client.mutate("shop.review", { shopId, decision, note }).ok);
+}
+
+/** Adds the quick-menu items to the new shop's first section, as its owner. */
+export function addMenuItems(shopId: string, items: { name: string; price: number }[]) {
+  return withShop(`owner:${shopId}`, shopId, (client) => {
+    const world = client.getSnapshot().world;
+    const section = Object.values(world.categories).find((c) => c.shopId === shopId);
+    if (!section) return false;
+    let ok = true;
+    for (const it of items) ok = client.mutate("item.add", { shopId, categoryId: section.id, name: it.name, price: it.price, food: "VEG" }).ok && ok;
+    return ok;
+  });
+}

@@ -1,73 +1,49 @@
 import type { MetadataRoute } from "next";
-import { getPublicBusinessListings } from "@/lib/public-businesses";
 import { absoluteUrl, siteConfig } from "@/lib/site";
+import { ARTICLES } from "@/screens/site/parts/help-articles";
+import { KINDS } from "@/screens/site/parts/kinds";
 
-export const revalidate = 3600;
-const isProductionBuild = process.env.NEXT_PHASE === "phase-production-build";
+type Freq = NonNullable<MetadataRoute.Sitemap[number]["changeFrequency"]>;
 
-const staticRoutes = [
-  { path: "/", priority: 1, changeFrequency: "weekly" },
-  { path: "/features", priority: 0.9, changeFrequency: "monthly" },
-  { path: "/pricing", priority: 0.9, changeFrequency: "monthly" },
-  { path: "/install", priority: 0.8, changeFrequency: "monthly" },
-  { path: "/contact", priority: 0.7, changeFrequency: "monthly" },
-  { path: "/register", priority: 0.7, changeFrequency: "monthly" },
-  { path: "/privacy", priority: 0.3, changeFrequency: "yearly" },
-  { path: "/terms", priority: 0.3, changeFrequency: "yearly" }
-] as const;
+/** The public website (W01 to W28). Shop pages join this list once real shops are live. */
+const pages: [path: string, priority: number, changeFrequency: Freq][] = [
+  ["/", 1, "weekly"],
+  ["/pricing", 0.9, "monthly"],
+  ["/demo", 0.8, "monthly"],
+  ["/sync-lab", 0.6, "monthly"],
+  ["/ai", 0.7, "monthly"],
+  ["/install", 0.7, "monthly"],
+  ["/join", 0.8, "monthly"],
+  ["/shops", 0.7, "daily"],
+  ["/help", 0.7, "weekly"],
+  ["/contact", 0.6, "yearly"],
+  ["/about", 0.5, "yearly"],
+  ["/technology", 0.5, "yearly"],
+  ["/partners", 0.5, "yearly"],
+  ["/complaints", 0.4, "yearly"],
+  ["/delete-account", 0.4, "yearly"],
+  ["/accessibility", 0.3, "yearly"],
+  ["/privacy", 0.3, "yearly"],
+  ["/terms", 0.3, "yearly"],
+  ["/seller-agreement", 0.3, "yearly"],
+  ["/refunds", 0.3, "yearly"],
+  ["/cookies", 0.2, "yearly"],
+  ...KINDS.map((k): [string, number, Freq] => [`/for/${k.slug}`, 0.8, "monthly"]),
+  ...ARTICLES.map((a): [string, number, Freq] => [`/help/${a.slug}`, 0.5, "monthly"])
+];
 
-function sitemapImage(imageUrl: string | null | undefined) {
-  if (!imageUrl) return null;
-
-  try {
-    return new URL(imageUrl).toString();
-  } catch {
-    return absoluteUrl(imageUrl.startsWith("/") ? imageUrl : `/${imageUrl}`);
-  }
-}
-
-export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+export default function sitemap(): MetadataRoute.Sitemap {
   const lastModified = new Date();
-  const defaultImage = absoluteUrl("/opengraph-image");
-  const liveBusinesses = isProductionBuild ? [] : await getPublicBusinessListings();
-  const businessSlugs = new Set(liveBusinesses.map((business) => business.slug));
-  const businessImages = new Map(
-    liveBusinesses.map((business) => [business.slug, sitemapImage(business.logoUrl)])
-  );
-
-  return [
-    ...staticRoutes.map((route) => {
-      const url = absoluteUrl(route.path);
-      return {
-        url,
-        lastModified,
-        changeFrequency: route.changeFrequency,
-        priority: route.priority,
-        alternates: {
-          languages: {
-            [siteConfig.language]: url,
-            "x-default": url
-          }
-        },
-        images: [defaultImage]
-      };
-    }),
-    ...Array.from(businessSlugs).map((slug) => {
-      const url = absoluteUrl(`/b/${slug}`);
-      const image = businessImages.get(slug);
-      return {
-        url,
-        lastModified,
-        changeFrequency: "daily" as const,
-        priority: 0.7,
-        alternates: {
-          languages: {
-            [siteConfig.language]: url,
-            "x-default": url
-          }
-        },
-        images: image ? [image] : [defaultImage]
-      };
-    })
-  ];
+  const image = absoluteUrl("/opengraph-image");
+  return pages.map(([path, priority, changeFrequency]) => {
+    const url = absoluteUrl(path);
+    return {
+      url,
+      lastModified,
+      changeFrequency,
+      priority,
+      alternates: { languages: { [siteConfig.language]: url, "x-default": url } },
+      images: [image]
+    };
+  });
 }

@@ -2,10 +2,41 @@
 
 import Script from "next/script";
 import { usePathname } from "next/navigation";
+import { useSyncExternalStore } from "react";
 import { MarketingRuntime } from "@/components/marketing/marketing-runtime";
 
 function marketingSuppressed(pathname: string | null) {
-  return pathname === "/account-deletion" || pathname?.startsWith("/mobile/") === true;
+  // No analytics on account deletion, the consoles, or a customer's own pages.
+  return (
+    pathname === "/delete-account" ||
+    pathname?.startsWith("/console") === true ||
+    pathname?.startsWith("/admin") === true ||
+    pathname?.startsWith("/me") === true ||
+    pathname?.startsWith("/checkout") === true
+  );
+}
+
+/** Analytics run only after the visitor says yes on the cookie choice (W22), saved as "vm.consent". */
+function readConsent() {
+  try {
+    const raw = localStorage.getItem("vm.consent");
+    return raw ? JSON.parse(raw)?.analytics === true : false;
+  } catch {
+    return false;
+  }
+}
+
+function subscribeConsent(onChange: () => void) {
+  window.addEventListener("vm:consent", onChange);
+  window.addEventListener("storage", onChange);
+  return () => {
+    window.removeEventListener("vm:consent", onChange);
+    window.removeEventListener("storage", onChange);
+  };
+}
+
+function useAnalyticsConsent() {
+  return useSyncExternalStore(subscribeConsent, readConsent, () => false);
 }
 
 export function MarketingTagsClient({
@@ -16,9 +47,10 @@ export function MarketingTagsClient({
   gaMeasurementId: string;
 }) {
   const pathname = usePathname();
+  const consented = useAnalyticsConsent();
   const mode = gtmId ? "gtm" : gaMeasurementId ? "ga4" : "none";
 
-  if (marketingSuppressed(pathname)) return <MarketingRuntime mode="none" />;
+  if (!consented || marketingSuppressed(pathname)) return <MarketingRuntime mode="none" />;
 
   if (gtmId) {
     return (

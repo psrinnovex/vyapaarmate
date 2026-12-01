@@ -10,20 +10,20 @@ export const size = {
 };
 export const contentType = "image/png";
 
-// Marigold Bazaar palette (see the VyapaarMate design system).
-const ink = "#0b0d0b";
+// "Live Counter" palette (docs/design-system-v2.md): white counter, true-black type, the logo's green.
+const ink = "#000000";
 const green = "#1ec926";
-const greenDeep = "#0b7a10";
-const marigold = "#f2a20c";
-const marigoldSoft = "#fdebc4";
-const ivory = "#faf7f0";
-const sand = "#e6dfcf";
+const greenDeep = "#06702a";
+const marigold = "#1ec926";
+const marigoldSoft = "#e8f8e9";
+const ivory = "#ffffff";
+const sand = "#dfe3dc";
 
 export default async function OpenGraphImage() {
   const [logo, poppinsBold, interSemiBold] = await Promise.all([
     readFile(join(process.cwd(), "public/icons/icon-192.png")),
-    readFile(join(process.cwd(), "app/fonts/Poppins-Bold.woff")),
-    readFile(join(process.cwd(), "app/fonts/Inter-SemiBold.woff"))
+    readFile(join(process.cwd(), "app/fonts/og/AnekLatin-Bold.ttf")),
+    readFile(join(process.cwd(), "app/fonts/og/InstrumentSans-SemiBold.ttf"))
   ]);
   const chips = [launchOffer.publiclyAdvertised ? "80% launch discount" : "Monthly plans", "UPI QR", "WhatsApp updates", "Bookings", "CRM"];
 

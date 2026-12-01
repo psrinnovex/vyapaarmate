@@ -1,0 +1,165 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { Icon, Sheet } from "@/ui/vm";
+
+const NAV = [
+  { id: "day", label: "How it works" },
+  { id: "sync", label: "Live sync" },
+  { id: "shops", label: "Shops" },
+  { id: "pricing", label: "Pricing" },
+  { id: "questions", label: "Questions" }
+];
+
+/**
+ * The website header from the W01 design. Stays at the top; gets its hairline once the page
+ * scrolls, tucks away while reading down and comes back on the way up. On the home page the
+ * section you are reading is marked in the menu.
+ */
+export function SiteHeader() {
+  const path = usePathname();
+  const home = path === "/";
+  const [scrolled, setScrolled] = useState(false);
+  const [hidden, setHidden] = useState(false);
+  const [current, setCurrent] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const lastY = useRef(0);
+
+  useEffect(() => {
+    const onScroll = () => {
+      const y = window.scrollY;
+      setScrolled(y > 8);
+      const down = y > lastY.current + 4;
+      const up = y < lastY.current - 4;
+      if (down && y > 240) setHidden(true);
+      if (up || y < 120) setHidden(false);
+      lastY.current = y;
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  useEffect(() => {
+    if (!home) return;
+    const sections = NAV.map((n) => document.getElementById(n.id)).filter(Boolean) as HTMLElement[];
+    if (!sections.length) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        const visible = entries.filter((e) => e.isIntersecting).sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
+        if (visible) setCurrent(visible.target.id);
+      },
+      { rootMargin: "-30% 0px -55% 0px", threshold: [0, 0.25, 0.5] }
+    );
+    sections.forEach((s) => io.observe(s));
+    return () => io.disconnect();
+  }, [home]);
+
+  const href = (id: string) => (home ? `#${id}` : `/#${id}`);
+
+  return (
+    <header className="site-header vm" data-scrolled={scrolled} data-hidden={hidden && !open} style={{ viewTransitionName: "site-header" }}>
+      <a href="#main" className="s-skip">
+        Skip to content
+      </a>
+      <div style={{ maxWidth: 1240, margin: "0 auto", padding: "0 24px", height: 68, display: "flex", alignItems: "center", gap: 24 }} className="site-header-row">
+        <Link href="/" aria-label="VyapaarMate home" style={{ display: "flex", alignItems: "center", gap: 10, textDecoration: "none" }}>
+          <img src="/brand/mark-on-light.webp" alt="" style={{ width: 36, height: 36 }} />
+          <span className="d" style={{ fontSize: 22, fontStretch: "110%" }}>
+            VyapaarMate
+          </span>
+        </Link>
+        <nav aria-label="Main" className="site-nav-wide" style={{ marginLeft: "auto", display: "flex", gap: 4, fontSize: 15, fontWeight: 500 }}>
+          {NAV.map((n) => (
+            <a key={n.id} href={href(n.id)} aria-current={current === n.id ? "true" : undefined} style={{ padding: "8px 12px", textDecoration: "none" }}>
+              {n.label}
+            </a>
+          ))}
+        </nav>
+        <Link className="btn ghost sm site-nav-wide" href="/console/sign-in">
+          Sign in
+        </Link>
+        <Link className="btn signal sm site-demo" href="/demo">
+          Try the demo
+        </Link>
+        <button type="button" className="site-nav-narrow" aria-label="Open menu" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)} style={{ width: 44, height: 44, display: "none", alignItems: "center", justifyContent: "center", marginRight: -10, border: 0, background: "none", color: "inherit" }}>
+          <Icon name="menu" size={24} />
+        </button>
+      </div>
+      <Sheet open={open} onClose={() => setOpen(false)} label="Menu">
+        <nav aria-label="Main" style={{ display: "grid", gap: 2 }}>
+          {NAV.map((n) => (
+            <a key={n.id} href={href(n.id)} onClick={() => setOpen(false)} className="d" style={{ fontSize: 24, padding: "12px 4px", textDecoration: "none", borderBottom: "1px solid #dfe3dc" }}>
+              {n.label}
+            </a>
+          ))}
+          <Link href="/shops" onClick={() => setOpen(false)} className="d" style={{ fontSize: 24, padding: "12px 4px", textDecoration: "none" }}>
+            Find a shop
+          </Link>
+          <div style={{ display: "grid", gap: 8, marginTop: 16 }}>
+            <Link className="btn signal lg" href="/join" onClick={() => setOpen(false)}>
+              Register your shop
+            </Link>
+            <Link className="btn out lg" href="/console/sign-in" onClick={() => setOpen(false)}>
+              Sign in
+            </Link>
+          </div>
+        </nav>
+      </Sheet>
+      <style>{`
+        .site-header .s-skip { position: absolute; left: 16px; top: -60px; z-index: 50; padding: 10px 14px; border-radius: 8px; background: #000; color: #fff; font-weight: 600; text-decoration: none; }
+        .site-header .s-skip:focus { top: 12px; }
+        .site-header .s-skip:not(:focus) { clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; padding: 0; }
+        @media (max-width: 899px) {
+          .site-header .site-nav-wide { display: none !important; }
+          .site-header .site-nav-narrow { display: flex !important; }
+          .site-header-row { height: 60px !important; padding: 0 16px !important; gap: 8px !important; }
+          .site-header-row .site-demo { margin-left: auto; }
+        }
+      `}</style>
+    </header>
+  );
+}
+
+const FOOTER = [
+  { title: "Product", links: [["Live demo", "/demo"], ["Find a shop", "/shops"], ["Pricing", "/pricing"], ["Install the apps", "/install"]] },
+  { title: "Company", links: [["About", "/about"], ["Contact", "/contact"], ["Help", "/help"], ["Our technology", "/technology"], ["For partners", "/partners"], ["How our AI works", "/ai"]] },
+  { title: "Legal", links: [["Privacy", "/privacy"], ["Terms", "/terms"], ["Refunds", "/refunds"], ["Complaints", "/complaints"], ["Delete your account", "/delete-account"], ["Accessibility", "/accessibility"]] }
+];
+
+/** The website footer from the W01 design. */
+export function SiteFooter() {
+  return (
+    <footer className="vm" style={{ borderTop: "1px solid #dfe3dc" }}>
+      <div style={{ maxWidth: 1240, margin: "0 auto", padding: "56px 24px", display: "flex", flexWrap: "wrap", gap: 40, fontSize: 15 }}>
+        <div style={{ flex: "1 1 280px", display: "grid", gap: 12, alignContent: "start" }}>
+          <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <img src="/brand/mark-on-light.webp" alt="" style={{ width: 32, height: 32 }} />
+            <b className="d" style={{ fontSize: 20 }}>
+              VyapaarMate
+            </b>
+          </span>
+          <p className="muted">
+            PSHR INNOVEX PRIVATE LIMITED
+            <br />
+            [Registered address], CIN [number]
+            <br />
+            Grievance officer: [name, email]
+          </p>
+        </div>
+        {FOOTER.map((col) => (
+          <div key={col.title} style={{ flex: "1 1 160px", display: "grid", gap: 8, alignContent: "start" }}>
+            <b>{col.title}</b>
+            {col.links.map(([label, to]) => (
+              <Link key={to} href={to}>
+                {label}
+              </Link>
+            ))}
+          </div>
+        ))}
+      </div>
+    </footer>
+  );
+}

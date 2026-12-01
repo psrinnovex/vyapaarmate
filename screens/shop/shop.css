@@ -1,0 +1,42 @@
+/* Customer pages: area styles on top of app/vm.css. */
+
+.shop-skeleton { border-radius: 6px; background: linear-gradient(90deg, #f2f4f0 0%, #e7ebe4 50%, #f2f4f0 100%); background-size: 200% 100%; animation: shop-shimmer 1.2s linear infinite; }
+@keyframes shop-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+
+/* Plain buttons that look like the boards' text links and icon spots. */
+.shop-plain { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: inherit; }
+.shop-icon { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 8px; }
+.shop-link { font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+
+/* Section tabs on the shop page stay under the thumb while the menu scrolls. */
+.shop-tabs { position: sticky; top: 0; z-index: 10; background: #fff; overflow-x: auto; scrollbar-width: none; }
+.shop-tabs::-webkit-scrollbar { display: none; }
+.shop-tabs a { white-space: nowrap; transition: border-color var(--t2) var(--ease), color var(--t2) var(--ease); }
+
+/* Sold out rows and lines with problems. */
+.shop-row { transition: color var(--t3) var(--ease), background-color var(--t3) var(--ease); }
+.shop-row[data-out="true"] { color: #5b6259; }
+
+/* Time slots and day chips (C04). */
+.shop-slot { height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 8px; border: 1px solid #dfe3dc; font-size: 16px; background: #fff; color: #000; cursor: pointer; transition: background-color var(--t2) var(--ease), border-color var(--t2) var(--ease); }
+.shop-slot[aria-checked="true"] { border: 2px solid #000; background: #1ec926; }
+.shop-slot:disabled { background: #f2f4f0; color: #7c847a; text-decoration: line-through; border-color: #f2f4f0; cursor: default; }
+.shop-day { flex: 1; text-align: center; border: 1px solid #dfe3dc; border-radius: 10px; padding: 8px 0; font-size: 13px; background: #fff; color: #000; cursor: pointer; transition: background-color var(--t2) var(--ease), color var(--t2) var(--ease); }
+.shop-day[aria-checked="true"] { border: 2px solid #000; background: #000; color: #fff; }
+
+/* Stars and chips on the rating page. */
+.shop-star { background: none; border: 0; padding: 0; cursor: pointer; transition: transform var(--t1) var(--ease); }
+.shop-star:active { transform: scale(.92); }
+.shop-star img { transition: filter var(--t2) var(--ease), opacity var(--t2) var(--ease); }
+
+/* Order steps: the newest step pops its tick. */
+.shop-tick { animation: vm-pop var(--t3) var(--spring); }
+
+/* Receipts print on their own: everything else on the page is hidden. */
+@media print {
+  @page { margin: 12mm; }
+  body * { visibility: hidden; }
+  .shop-print, .shop-print * { visibility: visible; }
+  .shop-print { position: absolute; left: 0; top: 0; width: 100%; box-shadow: none !important; }
+  .shop-noprint { display: none !important; }
+}

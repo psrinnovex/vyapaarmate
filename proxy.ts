@@ -123,7 +123,10 @@ export async function proxy(request: NextRequest) {
   const isAdminPath = isPathWithin(pathname, "/admin");
   const isSupportPath = isPathWithin(pathname, "/support");
   const isUserPath = isPathWithin(pathname, "/user");
-  const isProtectedPage = isDashboardPath || isAdminPath || isSupportPath || isUserPath;
+  // In the demo build every console page shows seeded demo data, so pages are open; API routes keep
+  // their checks. Set NEXT_PUBLIC_DEMO_MODE=false once real sign-in is wired to the new screens.
+  const demoPages = process.env.NEXT_PUBLIC_DEMO_MODE !== "false";
+  const isProtectedPage = !demoPages && (isDashboardPath || isAdminPath || isSupportPath || isUserPath);
 
   const unsafeApiResponse = protectUnsafeApiRequest(request);
   if (unsafeApiResponse) return unsafeApiResponse;
