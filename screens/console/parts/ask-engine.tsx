@@ -62,7 +62,7 @@ export function useAsk() {
   const send = (text: string, spoken = false) => {
     const q = text.trim();
     if (!q) {
-      toast("Type a question first, or tap the microphone.", { tone: "info" });
+      toast("Type a question first, or tap the microphone", { tone: "info" });
       return;
     }
     if (streaming) return;

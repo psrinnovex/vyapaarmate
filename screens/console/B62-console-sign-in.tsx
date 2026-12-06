@@ -29,7 +29,7 @@ export default function ScreenB62ConsoleSignIn() {
             <SignInForm />
             <p style={{ fontSize: "15px", marginTop: "18px" }}>
               New shop?{" "}
-              <Link style={{ fontWeight: "700" }} href="/join" transitionTypes={["nav-forward"]}>
+              <Link style={{ fontWeight: "600" }} href="/join" transitionTypes={["nav-forward"]}>
                 Register
               </Link>
             </p>

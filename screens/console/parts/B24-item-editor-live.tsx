@@ -71,7 +71,7 @@ function ItemEditorPage() {
     return (
       <div className="ops">
         <Header title="Item not found" />
-        <p style={{ marginTop: 12 }}>This item is not on your menu any more.</p>
+        <p style={{ marginTop: 12 }}>This item is not on your menu any more</p>
         <Link className="btn out sm" style={{ marginTop: 14 }} href="/console/menu" transitionTypes={["nav-back"]}>
           Back to menu
         </Link>
@@ -136,7 +136,7 @@ function Editor({ item, extra, data }: { item: Item | null; extra: ItemExtra; da
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
-    if (!file.type.startsWith("image/")) return toast("Choose a photo (JPG, PNG or WebP).", { tone: "bad" });
+    if (!file.type.startsWith("image/")) return toast("Choose a photo (JPG, PNG or WebP)", { tone: "bad" });
     if (file.size > 15 * 1024 * 1024) return toast("That photo is over 15 MB. Choose a smaller one.", { tone: "bad" });
     if (remote) {
       const ref = await photoUpload.upload(file);
@@ -164,11 +164,11 @@ function Editor({ item, extra, data }: { item: Item | null; extra: ItemExtra; da
       document.getElementById(`field-${first}`)?.focus();
       return;
     }
-    if (photoUpload.state.status === "uploading") return toast("Wait a moment: the photo is still uploading.", { tone: "info" });
+    if (photoUpload.state.status === "uploading") return toast("Wait a moment: the photo is still uploading", { tone: "info" });
     const nextExtra: ItemExtra = { local: localName.trim(), food: food ? FOODS[foodIndex] : undefined, gstPercent: gstNum, hsn: hsn.trim(), options, photo: remote ? undefined : photo || undefined };
     if (!item) {
       const categoryId = syncedSections[section]?.id;
-      if (!categoryId) return toast("Add a section first, from Sections.", { tone: "bad" });
+      if (!categoryId) return toast("Add a section first, from Sections", { tone: "bad" });
       const added = client.mutate("item.add", { shopId: SHOP_ID, categoryId, name: cleanName, price: paise as number, food: food ? FOODS[foodIndex] : undefined, ...(remote && photo ? { photo } : {}) });
       if (!added.ok) return toast(added.error, { tone: "bad" });
       const id = `i_${added.id}`;
@@ -269,7 +269,7 @@ function Editor({ item, extra, data }: { item: Item | null; extra: ItemExtra; da
           onChange={setSection}
           label="Section"
           style={{ display: "flex", padding: "4px", background: "#f2f4f0", borderRadius: "10px", marginTop: "14px", fontSize: "15px" }}
-          onStyle={{ flex: "1", textAlign: "center", padding: "8px 12px", borderRadius: "7px", textDecoration: "none", fontWeight: "700", background: "#fff" }}
+          onStyle={{ flex: "1", textAlign: "center", padding: "8px 12px", borderRadius: "7px", textDecoration: "none", fontWeight: "600", background: "#fff" }}
           offStyle={{ flex: "1", textAlign: "center", padding: "8px 12px", borderRadius: "7px", textDecoration: "none", fontWeight: "600", color: "#5b6259" }}
           items={syncedSections.map((s) => (
             <Fragment key={s.id}>{s.name}</Fragment>
@@ -282,7 +282,7 @@ function Editor({ item, extra, data }: { item: Item | null; extra: ItemExtra; da
           onChange={setFoodIndex}
           label="Food type"
           style={{ display: "flex", padding: "4px", background: "#f2f4f0", borderRadius: "10px", marginTop: "14px", fontSize: "15px" }}
-          onStyle={{ flex: "1", textAlign: "center", padding: "8px 12px", borderRadius: "7px", textDecoration: "none", fontWeight: "700", background: "#fff" }}
+          onStyle={{ flex: "1", textAlign: "center", padding: "8px 12px", borderRadius: "7px", textDecoration: "none", fontWeight: "600", background: "#fff" }}
           offStyle={{ flex: "1", textAlign: "center", padding: "8px 12px", borderRadius: "7px", textDecoration: "none", fontWeight: "600", color: "#5b6259" }}
           items={[
             <Fragment key={0}>
@@ -319,7 +319,7 @@ function Editor({ item, extra, data }: { item: Item | null; extra: ItemExtra; da
           {err("hsn")}
         </label>
       </div>
-      <p style={{ fontWeight: "700", marginTop: "14px" }}>Options</p>
+      <p style={{ fontWeight: "600", marginTop: "14px" }}>Options</p>
       <div style={{ marginTop: "6px" }}>
         {options.map((o, i) => (
           <OptionRow key={`${o.name}-${i}`} last={i === options.length - 1 && !adding} name={o.name} price={o.price} onRemove={() => setOptions(options.filter((_, n) => n !== i))}>

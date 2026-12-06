@@ -41,7 +41,7 @@ function series(shop: Shop, now: number) {
 
 function Row({ k, v }: { k: string; v: string }) {
   return (
-    <p style={{ display: "flex", justifyContent: "space-between", gap: "12px", padding: "5px 0" }}>
+    <p style={{ display: "flex", justifyContent: "space-between", gap: "12px", padding: "4px 0" }}>
       <span className="muted">{k}</span>
       <span style={{ textAlign: "right" }}>{v}</span>
     </p>
@@ -88,7 +88,7 @@ function Bills() {
   const rate = data.ready ? data.shop.gstBps / 100 : 0;
 
   const exportAll = () => {
-    if (!shown.length) return toast("No bills to download for this filter.", { tone: "info" });
+    if (!shown.length) return toast("No bills to download for this filter", { tone: "info" });
     downloadCsv(`bills-${months[month]?.key ?? "month"}.csv`, [
       ["Number", "Date", "Type", "Customer", "Amount (₹)", "Taxable (₹)", "GST (₹)"],
       ...shown.map((b) => [b.no, date(b.at), b.type, b.customer, (b.amount / 100).toFixed(2), ((b.order.subtotal - b.order.discount) / 100).toFixed(2), (b.order.gst / 100).toFixed(2)])
@@ -301,7 +301,7 @@ function Invoice({ bill, shop }: { bill: Bill; shop: Shop }) {
           <Row k={`CGST ${shop.gstBps / 200}%`} v={`${sign}${inr(cgst)}`} />
           <Row k={`SGST ${shop.gstBps / 200}%`} v={`${sign}${inr(o.gst - cgst)}`} />
           {o.deliveryFee > 0 && <Row k="Delivery" v={`${sign}${inr(o.deliveryFee)}`} />}
-          <p style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", borderTop: "2px solid #000", fontWeight: 700 }}>
+          <p style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", borderTop: "2px solid #000", fontWeight: 600 }}>
             <span>{credit ? "Refunded" : "Total"}</span>
             <span className="num" style={{ fontSize: 20 }}>
               {sign}

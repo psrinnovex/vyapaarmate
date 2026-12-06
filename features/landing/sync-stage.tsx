@@ -105,7 +105,7 @@ function OwnerPhone() {
       <PhoneFrame tone="night" className="h-[560px] w-full max-w-[320px]" label="Owner's phone: menu and stock" time="1:05">
         <div className="absolute inset-0 flex flex-col px-4">
           <p className="pt-2 font-display text-[22px] font-bold [font-stretch:104%]">Menu and stock</p>
-          <p className="text-[13px] text-smoke">Switch an item off when it runs out.</p>
+          <p className="text-[13px] text-smoke">Switch an item off when it runs out</p>
           <ul className="mt-3 divide-y divide-rule">
             {items.map((item) => (
               <li key={item.id} className="flex items-center gap-2 py-2.5">
@@ -157,7 +157,7 @@ function CounterLaptop() {
             <p className="num text-[26px] leading-none">{waiting}</p>
           </div>
           <div className="px-4 py-4">
-            <p className="text-[13px] text-smoke">Click a row to change it from the counter instead.</p>
+            <p className="text-[13px] text-smoke">Click a row to change it from the counter instead</p>
             <table className="mt-2 w-full text-left text-[14px]">
               <thead>
                 <tr className="border-b border-rule text-[12px] text-smoke">
@@ -236,7 +236,7 @@ function EventTape() {
               initial={{ x: -40, opacity: 0 }}
               animate={{ x: 0, opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={{ type: "spring", stiffness: 380, damping: 32 }}
+              transition={{ type: "spring", stiffness: 380, damping: 39 }}
               className="w-[230px] shrink-0 rounded-[12px] bg-night-raised px-3.5 py-3"
             >
               <p className="num text-[20px] text-signal">#{event.seq}</p>
@@ -245,7 +245,7 @@ function EventTape() {
             </motion.li>
           ))}
         </AnimatePresence>
-        {!events.length && <li className="text-[14px] text-night-muted">Changes will appear here as they happen.</li>}
+        {!events.length && <li className="text-[14px] text-night-muted">Changes will appear here as they happen</li>}
       </ol>
     </div>
   );

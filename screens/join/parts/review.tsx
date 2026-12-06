@@ -213,8 +213,8 @@ function WaitingInner() {
       </ol>
       {!approved && (
         <div className="panel" style={{ padding: "14px 16px", marginTop: "22px" }}>
-          <p style={{ fontWeight: "700" }}>Meanwhile, set up your menu</p>
-          <p style={{ fontSize: "14px", marginTop: "4px" }}>Nothing is public until you are approved.</p>
+          <p style={{ fontWeight: "600" }}>Meanwhile, set up your menu</p>
+          <p style={{ fontSize: "14px", marginTop: "4px" }}>Nothing is public until you are approved</p>
           <Link className="btn ink sm" style={{ marginTop: "10px" }} href="/join/menu" transitionTypes={["nav-forward"]}>
             Add menu items
           </Link>

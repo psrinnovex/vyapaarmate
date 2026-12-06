@@ -124,14 +124,14 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
           <p className="muted" style={{ fontSize: 12 }}>
             Signed in
           </p>
-          <p style={{ fontWeight: 700 }}>Venkata Ramana, owner</p>
+          <p style={{ fontWeight: 600 }}>Venkata Ramana, owner</p>
         </div>
       </aside>
       <div className="console-top" style={{ viewTransitionName: "console-top" }}>
         <button type="button" aria-label="Open menu" onClick={() => setOpen(true)} style={{ width: 44, height: 44, display: "flex", alignItems: "center", justifyContent: "center" }}>
           <Icon name="menu" size={24} />
         </button>
-        <div className="board" style={{ padding: "5px 10px" }}>
+        <div className="board" style={{ padding: "4px 10px" }}>
           <span className="en" style={{ fontSize: 14 }}>
             Sri Sai Tiffins
           </span>
@@ -198,7 +198,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
         <SideLinks items={ADMIN_ITEMS} active={active} admin />
         <div style={{ marginTop: "auto", background: "#111611", borderRadius: 12, padding: 12, fontSize: 14, color: "#fff" }}>
           <p style={{ fontSize: 12, color: "#a6ada3" }}>Signed in, two-step on</p>
-          <p style={{ fontWeight: 700 }}>Admin, PSHR INNOVEX</p>
+          <p style={{ fontWeight: 600 }}>Admin, PSHR INNOVEX</p>
         </div>
       </aside>
       <div className="console-top" style={{ viewTransitionName: "console-top" }}>

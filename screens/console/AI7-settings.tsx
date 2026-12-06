@@ -31,7 +31,7 @@ export default function ScreenAi7Settings() {
         </p>
         <span className="chip ink">Owner only</span>
       </div>
-      <p style={{ fontWeight: "700", marginTop: "10px" }}>Morning plan</p>
+      <p style={{ fontWeight: "600", marginTop: "10px" }}>Morning plan</p>
       <div
         style={{
           display: "flex",
@@ -48,7 +48,7 @@ export default function ScreenAi7Settings() {
       <div style={{ display: "flex", gap: "12px", alignItems: "center", padding: "12px 0", textDecoration: "none", color: "inherit" }}>
         <MitraPick name="voice" label="Language and voice" title="Language and voice" defaultValue="Telugu, read aloud" options={["Telugu, read aloud", "Telugu, text only", "English, read aloud", "English, text only", "Hindi, read aloud", "Kannada, read aloud"]} />
       </div>
-      <p style={{ fontWeight: "700", marginTop: "14px" }}>Tips to show</p>
+      <p style={{ fontWeight: "600", marginTop: "14px" }}>Tips to show</p>
       <div
         style={{
           display: "flex",
@@ -103,7 +103,7 @@ export default function ScreenAi7Settings() {
         </span>
         <SwitchField name="regularsAndOffers" defaultOn label="Regulars and offers" />
       </div>
-      <p style={{ fontWeight: "700", marginTop: "14px" }}>Your data</p>
+      <p style={{ fontWeight: "600", marginTop: "14px" }}>Your data</p>
       <div
         style={{
           display: "flex",

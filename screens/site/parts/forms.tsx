@@ -419,9 +419,9 @@ export function DeleteAccount() {
             Delete the account for {pretty(f.values.phone)}?
           </p>
           <ul style={{ fontSize: 16, margin: "10px 0 0", paddingLeft: 20, display: "grid", gap: 4 }}>
-            <li>Your profile, saved shops and consent choices are deleted.</li>
-            <li>Shops stop sending you updates and offers.</li>
-            <li>Bills for past orders stay with the shops, without your login.</li>
+            <li>Your profile, saved shops and consent choices are deleted</li>
+            <li>Shops stop sending you updates and offers</li>
+            <li>Bills for past orders stay with the shops, without your login</li>
           </ul>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 16 }}>
             <button type="button" className={`btn danger lg${busy ? " busy" : ""}`} aria-busy={busy} onClick={confirm}>

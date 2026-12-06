@@ -8,14 +8,14 @@ import { Field, FieldError, FormProvider, RadioRows, useLocalForm } from "@/scre
 import { settingsStore } from "./settings-form";
 
 const DEMO_CODE = "481920";
-const row = { display: "flex", justifyContent: "space-between", gap: "12px", padding: "5px 0" } as const;
+const row = { display: "flex", justifyContent: "space-between", gap: "12px", padding: "4px 0" } as const;
 
 /** Owner-only changes ask for the code sent to the owner's phone (demo code shown). */
 function CodeCheck({ onDone, label }: { onDone: () => void; label: string }) {
   const [error, setError] = useState<string | null>(null);
   return (
     <>
-      <p style={{ fontWeight: 700, marginTop: "4px" }}>Code sent to +91 98490 12345</p>
+      <p style={{ fontWeight: 600, marginTop: "4px" }}>Code sent to +91 98490 12345</p>
       <Otp
         length={6}
         height={52}
@@ -121,7 +121,7 @@ export function UpiCard() {
                   autoCapitalize="none"
                   spellCheck={false}
                   placeholder="yourshop@okaxis"
-                  hint="We send ₹1 to it and check the name it comes back with."
+                  hint="We send ₹1 to it and check the name it comes back with"
                 />
                 <button type="button" className="btn signal lg" data-submit onClick={next}>
                   Send me the code

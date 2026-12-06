@@ -13,7 +13,7 @@ import { Count, Wash, firstName, paidToday, useShopData } from "./shop-ops";
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const segStyle = {
   style: { display: "flex", padding: "4px", background: "#f2f4f0", borderRadius: "10px", marginTop: "24px", fontSize: "15px" },
-  onStyle: { flex: "1", textAlign: "center", padding: "8px 12px", borderRadius: "7px", textDecoration: "none", fontWeight: "700", background: "#fff" },
+  onStyle: { flex: "1", textAlign: "center", padding: "8px 12px", borderRadius: "7px", textDecoration: "none", fontWeight: "600", background: "#fff" },
   offStyle: { flex: "1", textAlign: "center", padding: "8px 12px", borderRadius: "7px", textDecoration: "none", fontWeight: "600", color: "#5b6259" }
 } as const;
 
@@ -161,7 +161,7 @@ export function SignInForm() {
               This is my own computer
             </Tick>
             <Act
-              style={{ fontWeight: "700" }}
+              style={{ fontWeight: "600" }}
               onClick={() => {
                 if (emailErr) {
                   setTried(true);
@@ -224,7 +224,7 @@ export function SignInForm() {
               )}
               <p className="muted" style={{ fontSize: 13, marginTop: 8 }}>
                 {remote ? (otp?.devCode ? `Testing: your code is ${otp.devCode}. ` : "") : "Demo: any 6 digits work. "}
-                <Act onClick={() => (remote ? sendCode() : toast("A new code is on its way.", { tone: "info" }))} style={{ fontWeight: 600 }}>
+                <Act onClick={() => (remote ? sendCode() : toast("A new code is on its way", { tone: "info" }))} style={{ fontWeight: 600 }}>
                   Send again
                 </Act>
               </p>

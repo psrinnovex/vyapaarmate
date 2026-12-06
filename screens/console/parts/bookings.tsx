@@ -32,7 +32,7 @@ import {
 } from "./salon";
 
 const ROW = 64;
-const SPRING = { type: "spring" as const, stiffness: 380, damping: 32 };
+const SPRING = { type: "spring" as const, stiffness: 380, damping: 39 };
 
 function bookingState(o: Order, now: number) {
   if (o.status === "DELIVERED") return { word: "Done", cls: "chip ok" };
@@ -236,7 +236,7 @@ export function BookingsCalendar() {
           {["Day", "Week"].map((v, i) => {
             const on = (i === 1) === week;
             return (
-              <button key={v} type="button" role="radio" aria-checked={on} onClick={() => setWeek(i === 1)} style={on ? { padding: "8px 14px", borderRadius: "7px", background: "#fff", fontWeight: "700", border: 0, font: "inherit" } : { padding: "8px 14px", color: "#5b6259", fontWeight: "600", background: "transparent", border: 0, font: "inherit" }}>
+              <button key={v} type="button" role="radio" aria-checked={on} onClick={() => setWeek(i === 1)} style={on ? { padding: "8px 14px", borderRadius: "7px", background: "#fff", fontWeight: "600", border: 0, font: "inherit" } : { padding: "8px 14px", color: "#5b6259", fontWeight: "600", background: "transparent", border: 0, font: "inherit" }}>
                 {v}
               </button>
             );
@@ -260,7 +260,7 @@ export function BookingsCalendar() {
               const leave = onLeave(p, now);
               const n = today.filter((o) => staffFor(o, salon) === p.id).length;
               return (
-                <p key={p.id} style={{ padding: "10px 12px", fontWeight: "700", borderLeft: "1px solid #dfe3dc" }}>
+                <p key={p.id} style={{ padding: "10px 12px", fontWeight: "600", borderLeft: "1px solid #dfe3dc" }}>
                   <Link href={`/console/staff/hours?who=${p.id}`} style={{ color: "inherit", textDecoration: "none" }} title={`${p.name}'s hours`}>
                     {p.name}
                   </Link>{" "}
@@ -352,7 +352,7 @@ function WeekList({ world, salon, all, midnight, now }: { world: World; salon: S
         const list = all.filter((o) => (o.slot ?? o.createdAt) >= d && (o.slot ?? o.createdAt) < d + 86_400_000);
         return (
           <section key={d}>
-            <p style={{ fontWeight: 700, borderBottom: "1px solid #dfe3dc", paddingBottom: 6 }}>
+            <p style={{ fontWeight: 600, borderBottom: "1px solid #dfe3dc", paddingBottom: 6 }}>
               {weekday(d + 43_200_000)} {date(d + 43_200_000)}{" "}
               <span className="muted" style={{ fontWeight: 400, fontSize: 13 }}>
                 {list.length ? `${list.length} ${list.length === 1 ? "booking" : "bookings"}` : "No bookings yet"}
@@ -397,7 +397,7 @@ export function BookingBody() {
   const order = useBookingParam(world, now);
   const [note, setNote] = useState<string | null>(null);
   if (!ready) return <Connecting />;
-  if (!order) return <p style={{ padding: "20px 0" }}>This booking is not on this device.</p>;
+  if (!order) return <p style={{ padding: "20px 0" }}>This booking is not on this device</p>;
   const st = bookingState(order, now);
   const at = order.slot ?? order.createdAt;
   const end = at + serviceMinutes(world, order) * 60_000;
@@ -433,7 +433,7 @@ export function BookingBody() {
           ["Price", null],
           ["Booked", `${order.customer === "Walk-in" ? "At the desk" : "Online"}, ${date(order.createdAt).replace(/ \d{4}$/, "")}`]
         ].map(([k, v]) => (
-          <p key={k} style={{ display: "flex", justifyContent: "space-between", gap: "12px", padding: "5px 0" }}>
+          <p key={k} style={{ display: "flex", justifyContent: "space-between", gap: "12px", padding: "4px 0" }}>
             <span className="muted">{k}</span>
             <span style={{ textAlign: "right" }}>
               {k === "Price" ? (
@@ -558,7 +558,7 @@ function DayRow({ k, d, onChange, error }: { k: (typeof DAYS)[number]; d: DayHou
   const [open, setOpen] = useState(false);
   return (
     <div style={{ borderBottom: "1px solid #dfe3dc" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: "10px", padding: "9px 0", fontSize: "15px" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: "10px", padding: "8px 0", fontSize: "15px" }}>
         <b style={{ width: "42px" }}>{DAY_WORD[k]}</b>
         <button type="button" aria-expanded={open} disabled={!d.on} onClick={() => setOpen(!open)} className={d.on ? "" : "muted"} style={{ flex: "1", textAlign: "left", background: "none", border: 0, font: "inherit", color: "inherit", padding: 0, cursor: d.on ? "pointer" : "default" }} title={d.on ? `Change ${DAY_WORD[k]} hours` : undefined}>
           <FlashOnChange value={summary(d)}>{summary(d)}</FlashOnChange>
@@ -643,11 +643,11 @@ export function StaffHours() {
       <p className="muted" style={{ fontSize: "14px", marginTop: "2px" }}>
         {p.role} at {world.shops[SALON_SHOP]?.name ?? "Glow Salon"}
       </p>
-      <p style={{ fontWeight: "700", marginTop: "14px" }}>Every week</p>
+      <p style={{ fontWeight: "600", marginTop: "14px" }}>Every week</p>
       {DAYS.map((k) => (
         <DayRow key={`${p.id}-${k}`} k={k} d={p.week[k]} error={tried || p.week[k] !== saved.week[k] ? errors[k] : ""} onChange={(d) => edit({ ...p, week: { ...p.week, [k]: d } })} />
       ))}
-      <p style={{ fontWeight: "700", marginTop: "16px" }}>Time off</p>
+      <p style={{ fontWeight: "600", marginTop: "16px" }}>Time off</p>
       <div style={{ marginTop: "6px" }}>
         {p.off.map((o, i) => {
           const n = affected(o);
@@ -819,7 +819,7 @@ export function MyBookings() {
         </AnimatePresence>
       )}
       {ready && !mine.length && (
-        <p className="card" style={{ padding: "13px 15px", marginTop: 10 }}>
+        <p className="card" style={{ padding: "12px 16px", marginTop: 10 }}>
           No bookings with you today yet. New ones appear here as customers book.
         </p>
       )}

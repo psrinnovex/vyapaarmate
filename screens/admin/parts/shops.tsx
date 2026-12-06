@@ -100,7 +100,7 @@ export function ShopsBoard() {
             <Rows ready={ready}>
               {rows.map((r, i) => (
                 <Row key={r.shop.id} sig={`${r.state}|${r.lastOrderAt}|${r.billing.plan}`} active={i === active} index={i} onClick={() => setActive(i)}>
-                  <td><Link style={{ fontWeight: "700" }} href={`/admin/shops/${r.shop.slug}`} transitionTypes={["nav-forward"]}>{r.shop.name}</Link><br /><span className="muted" style={{ fontSize: "13px" }}>{r.shop.owner}</span></td>
+                  <td><Link style={{ fontWeight: "600" }} href={`/admin/shops/${r.shop.slug}`} transitionTypes={["nav-forward"]}>{r.shop.name}</Link><br /><span className="muted" style={{ fontSize: "13px" }}>{r.shop.owner}</span></td>
                   <td>{KIND_LABEL[r.shop.kind]}</td>
                   <td>{r.shop.city}</td>
                   <td>{PLAN_LABEL[r.billing.plan]}</td>
@@ -156,7 +156,7 @@ function ShopFor({ row }: { row: ShopRow }) {
     });
     addNote("Suspension lifted");
     audit("Lifted suspension", `Shop: ${shop.name}`, "shop");
-    toast(`${shop.name} can take orders again.`, { tone: "ok" });
+    toast(`${shop.name} can take orders again`, { tone: "ok" });
   };
   const saveNote = () => {
     const text = note.trim();

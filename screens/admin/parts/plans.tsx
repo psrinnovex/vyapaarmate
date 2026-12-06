@@ -27,7 +27,7 @@ export function PlansBoard() {
       ...paid.map((r, i) => [`PSHR/26-27/${String(41 + i).padStart(4, "0")}`, r.shop.legalName, r.shop.gstin || "Not given", r.billing.label, r.billing.amount, r.billing.state.text])
     ]);
     audit("Exported invoices", `${paid.length} invoices for the accountant`, "export");
-    toast(`${paid.length} invoices exported for the accountant.`, { tone: "ok" });
+    toast(`${paid.length} invoices exported for the accountant`, { tone: "ok" });
   };
 
   const kpi = (label: string, value: number | null, sub?: React.ReactNode, format?: (n: number) => string) => (
@@ -195,7 +195,7 @@ export function CouponsBoard() {
           {field("limit", "Limit", 14)}
         </section>
         <section style={{ flex: "1 1 360px", minWidth: "0" }}>
-          <div className="panel" style={{ padding: "14px 16px", marginTop: "24px", fontSize: "14px", lineHeight: "1.5" }}>Coupons never change the commission: it is 0% on every plan.</div>
+          <div className="panel" style={{ padding: "14px 16px", marginTop: "24px", fontSize: "14px", lineHeight: "1.5" }}>Coupons never change the commission: it is 0% on every plan</div>
         </section>
       </div>
       <Confirm

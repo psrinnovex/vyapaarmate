@@ -98,7 +98,7 @@ export function HelpLive() {
         pre={<Icon name="search" size={20} />}
       />
       <div ref={list} onKeyDown={nav}>
-        {guides.length > 0 && <p style={{ fontWeight: "700", marginTop: "16px" }}>Guides</p>}
+        {guides.length > 0 && <p style={{ fontWeight: "600", marginTop: "16px" }}>Guides</p>}
         <div style={{ marginTop: "6px" }}>
           {guides.map((g, i) => (
             <div key={g.title} data-row="" tabIndex={i === 0 ? 0 : -1} role="button" aria-haspopup="dialog" onClick={() => setGuide(g)} style={rowStyle(i === guides.length - 1)}>
@@ -112,7 +112,7 @@ export function HelpLive() {
             </div>
           ))}
         </div>
-        {tickets.length > 0 && <p style={{ fontWeight: "700", marginTop: "16px" }}>Your tickets</p>}
+        {tickets.length > 0 && <p style={{ fontWeight: "600", marginTop: "16px" }}>Your tickets</p>}
         <div style={{ marginTop: "6px" }}>
           {tickets.map((t, i) => (
             <div key={t.id} data-row="" tabIndex={-1} role="button" aria-haspopup="dialog" onClick={() => setTicket(t)} style={rowStyle(i === tickets.length - 1)}>

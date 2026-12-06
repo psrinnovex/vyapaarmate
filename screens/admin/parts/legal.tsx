@@ -143,7 +143,7 @@ export function ListingReportsBoard() {
   const restore = (r: ListingReport) => {
     setState(r, "kept");
     audit("Restored listing", `${r.where.split(",")[0]}: ${r.what}`, "listing");
-    toast(`${r.what} is visible to customers again.`, { tone: "ok" });
+    toast(`${r.what} is visible to customers again`, { tone: "ok" });
   };
   const keep = (r: ListingReport) => {
     setState(r, "kept");
@@ -300,7 +300,7 @@ export function DeletionsBoard() {
           </tbody>
         </table>
       </div>
-      <p className="hint" style={{ marginTop: 8 }}>Open a job to run it now, cancel it, or send the confirmation again.</p>
+      <p className="hint" style={{ marginTop: 8 }}>Open a job to run it now, cancel it, or send the confirmation again</p>
       <Sheet open={!!current} onClose={() => setOpen(null)} label="Deletion job" dialog>
         {current && (
           <>

@@ -487,7 +487,7 @@ export function seedWorld(now: number): World {
           kind: "update",
           text:
             status === "DELIVERED"
-              ? `${shop.name}: thank you! Order #${order.token} is complete.`
+              ? `${shop.name}: order #${order.token} is complete. Thank you.`
               : status === "CANCELLED"
                 ? `${shop.name}: order #${order.token} was cancelled (Customer changed plans). Any UPI payment will be refunded.`
                 : `${shop.name}: we got order #${order.token}. It will be ready in about ${shop.prepMinutes} minutes.`,

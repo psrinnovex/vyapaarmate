@@ -29,13 +29,13 @@ export default function ScreenB41ShopProfile() {
         <p className="d" style={{ fontSize: "26px", flex: "1" }}>
           Shop profile
         </p>
-        <SaveButton style={{ fontWeight: "700", color: "#06702a" }}>Save</SaveButton>
+        <SaveButton style={{ fontWeight: "600", color: "#06702a" }}>Save</SaveButton>
       </div>
       <PhotoTiles />
       <Field name="name" label="Shop name" check="name" defaultValue="Sri Sai Tiffins" type="text" autoComplete="organization" labelStyle={{ marginTop: "12px" }} style={{ height: "44px", gap: "8px" }} />
       <Field name="local" label="Name in your language" defaultValue="శ్రీ సాయి టిఫిన్స్" className="sign" labelStyle={{ marginTop: "10px" }} style={{ height: "44px", gap: "8px" }} />
       <Field name="address" label="Address" check="address" defaultValue="Shop 4, MG Road, Benz Circle, Vijayawada" type="text" autoComplete="street-address" labelStyle={{ marginTop: "10px" }} style={{ height: "44px", gap: "8px" }} post={<MapAct />} />
-      <p style={{ fontWeight: "700", marginTop: "14px" }}>Hours</p>
+      <p style={{ fontWeight: "600", marginTop: "14px" }}>Hours</p>
       <div style={{ marginTop: "6px" }}>
         <div
           style={{

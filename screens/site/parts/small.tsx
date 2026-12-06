@@ -54,7 +54,7 @@ export function Feedback() {
           </button>
         </>
       ) : answer === "yes" ? (
-        <b className="s-success">Thanks for telling us.</b>
+        <b className="s-success">Thanks for telling us</b>
       ) : (
         <span className="s-success" style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", flex: 1 }}>
           <b style={{ flex: "1 1 220px" }}>Sorry about that. A person can help.</b>

@@ -138,7 +138,7 @@ export function SoundboxAct() {
           <p className="d" style={{ fontSize: "24px" }}>
             Read payments aloud
           </p>
-          <SelectField name="soundLang" label="Language" defaultValue="Telugu" options={["Telugu", "Hindi", "Kannada", "English"]} hint="Only Cashfree-confirmed payments are read out." />
+          <SelectField name="soundLang" label="Language" defaultValue="Telugu" options={["Telugu", "Hindi", "Kannada", "English"]} hint="Only Cashfree-confirmed payments are read out" />
           <button type="button" className="btn out" onClick={test}>
             <Icon name="speaker" size={18} />
             Hear a test

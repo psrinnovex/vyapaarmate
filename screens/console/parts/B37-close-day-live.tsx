@@ -106,7 +106,7 @@ function CloseDay() {
             <Count value={data.ready ? s.orders : undefined} from={0} ms={900} format={(n) => String(Math.round(n))} className="num" style={{ display: "block", fontSize: "28px", lineHeight: "1.1", minHeight: 31 }} />
           </div>
         </div>
-        <p style={{ fontWeight: "700", marginTop: "16px" }}>1. Check UPI against your bank</p>
+        <p style={{ fontWeight: "600", marginTop: "16px" }}>1. Check UPI against your bank</p>
         <div className="card" style={{ padding: "12px 14px", marginTop: "6px", display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
           <span style={{ flex: "1 1 160px", fontSize: "14px" }}>
             Does your bank app show{" "}
@@ -147,7 +147,7 @@ function CloseDay() {
             {upiErr}
           </p>
         )}
-        <p style={{ fontWeight: "700", marginTop: "14px" }}>2. Count the cash</p>
+        <p style={{ fontWeight: "600", marginTop: "14px" }}>2. Count the cash</p>
         <label className="lbl" style={{ marginTop: "6px", fontWeight: "400" }}>
           Cash in the drawer
           <Inp
@@ -180,7 +180,7 @@ function CloseDay() {
             </span>
           )}
         </label>
-        <p style={{ fontWeight: "700", marginTop: "14px" }}>3. What happened today</p>
+        <p style={{ fontWeight: "600", marginTop: "14px" }}>3. What happened today</p>
         <div
           role="img"
           style={{ display: "flex", height: "64px", alignItems: "flex-end", gap: "3px", marginTop: "8px" }}
@@ -215,7 +215,7 @@ function CloseDay() {
           )}
         </p>
         <div className="slip" style={{ padding: "12px 14px", marginTop: "10px", marginBottom: 12 }}>
-          <p className="leaf" style={{ fontSize: "13px", fontWeight: "700" }}>
+          <p className="leaf" style={{ fontSize: "13px", fontWeight: "600" }}>
             Tip for tomorrow
           </p>
           <p style={{ fontSize: "14px", marginTop: "2px" }}>

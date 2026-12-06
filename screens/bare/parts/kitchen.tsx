@@ -8,7 +8,7 @@ import { time } from "@/features/sync/format";
 import type { Order } from "@/features/sync/model";
 import { chime, COUNTER_SHOP, Connecting, stepAt, typeWord, useClock, useKeys, useListKeys, useUnlockSound } from "@/screens/console/parts/live";
 
-const SPRING = { type: "spring" as const, stiffness: 380, damping: 32 };
+const SPRING = { type: "spring" as const, stiffness: 380, damping: 39 };
 
 function ageColour(minutes: number) {
   return minutes >= 10 ? "#c21f1f" : minutes >= 5 ? "#8a5a00" : "#06702a";
@@ -63,7 +63,7 @@ export function Kitchen() {
     r: () => {
       const t = hl ?? tickets[0];
       if (t) ready_(t);
-      else toast("No tickets to mark ready.", { tone: "info" });
+      else toast("No tickets to mark ready", { tone: "info" });
     }
   });
 
@@ -111,7 +111,7 @@ export function Kitchen() {
                       {m} min
                     </span>
                   </p>
-                  <p style={{ fontWeight: "700", marginTop: "4px" }}>
+                  <p style={{ fontWeight: "600", marginTop: "4px" }}>
                     {typeWord(o.type)}, {o.customer.split(" ")[0]}
                   </p>
                   <ul style={{ listStyle: "none", padding: "0", margin: "12px 0 0", fontSize: "22px", lineHeight: "1.4" }}>
@@ -121,7 +121,7 @@ export function Kitchen() {
                       </li>
                     ))}
                   </ul>
-                  {o.note && <p style={{ background: "#fff1d6", color: "#8a5a00", borderRadius: "8px", padding: "8px 10px", marginTop: "10px", fontWeight: "700" }}>{o.note}</p>}
+                  {o.note && <p style={{ background: "#fff1d6", color: "#8a5a00", borderRadius: "8px", padding: "8px 10px", marginTop: "10px", fontWeight: "600" }}>{o.note}</p>}
                   <button type="button" className="btn signal lg" style={{ width: "100%", marginTop: o.note ? "14px" : "18px" }} onClick={() => ready_(o)} title={`Mark #${o.token} ready (R)`}>
                     Ready
                   </button>
@@ -129,7 +129,7 @@ export function Kitchen() {
               );
             })}
             <motion.section key="next" layout={!reduce} style={{ border: "2px dashed #465045", borderRadius: "16px", padding: "16px", color: "#a6ada3" }}>
-              <p style={{ fontWeight: "700", color: "#fff" }}>Next in</p>
+              <p style={{ fontWeight: "600", color: "#fff" }}>Next in</p>
               <p style={{ fontSize: "18px", marginTop: "8px" }}>
                 {next.length
                   ? `${next

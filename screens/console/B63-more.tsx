@@ -104,7 +104,7 @@ export default function ScreenB63More() {
           Bills
         </Link>
       </div>
-      <p style={{ fontWeight: "700", marginTop: "18px" }}>Settings</p>
+      <p style={{ fontWeight: "600", marginTop: "18px" }}>Settings</p>
       <div style={{ marginTop: "6px" }}>
         <Link
           style={{ display: "flex", gap: "12px", alignItems: "center", padding: "12px 0", borderBottom: "1px solid #dfe3dc", textDecoration: "none", color: "inherit" }}

@@ -380,7 +380,7 @@ export function CartBar({ slug }: { slug: string }) {
   return (
     <AnimatePresence initial={false}>
       {q && q.count > 0 && (
-        <motion.div key="bar" initial={reduce ? false : { y: 90, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={reduce ? { opacity: 0 } : { y: 90, opacity: 0 }} transition={{ type: "spring", stiffness: 380, damping: 32 }}>
+        <motion.div key="bar" initial={reduce ? false : { y: 90, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={reduce ? { opacity: 0 } : { y: 90, opacity: 0 }} transition={{ type: "spring", stiffness: 380, damping: 39 }}>
           <Link className="btn signal lg" style={{ justifyContent: "space-between", width: "100%" }} href="/cart" transitionTypes={["nav-forward"]}>
             <span>
               {plural(q.count, "item")}, <span className="num">{inr(q.subtotal)}</span>

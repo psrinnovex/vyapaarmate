@@ -98,12 +98,12 @@ function useTicketActions() {
     resolve(t: TicketRow) {
       if (!setStatus(t, "RESOLVED")) return;
       audit("Resolved ticket", t.meta.ref, "ticket");
-      toast(`${t.meta.ref} resolved.`, { tone: "ok" });
+      toast(`${t.meta.ref} resolved`, { tone: "ok" });
     },
     reopen(t: TicketRow) {
       if (!setStatus(t, "OPEN")) return;
       audit("Reopened ticket", t.meta.ref, "ticket");
-      toast(`${t.meta.ref} is open again.`, { tone: "info" });
+      toast(`${t.meta.ref} is open again`, { tone: "info" });
     },
     assign(t: TicketRow, who: string | null) {
       update((s) => ({ ...s, tickets: { ...s.tickets, [t.id]: { ...s.tickets[t.id], assignee: who } } }));
@@ -140,7 +140,7 @@ function Bubble({ m, variant, order, t }: { m: Msg & { at: number }; variant: "i
     );
   return (
     <div className="adm-thread" style={{ maxWidth: "560px", margin: mine ? "10px 0 0 auto" : "10px 0 0 0", background: bg, borderRadius: "14px", padding: "12px 14px" }}>
-      <p style={{ fontSize: "13px", fontWeight: "700" }}>
+      <p style={{ fontSize: "13px", fontWeight: "600" }}>
         {m.kind === "note" ? `Internal note, ${m.who}` : m.who} <span className="muted" style={{ fontWeight: "400" }}>{time(m.at)}</span>
       </p>
       <p style={{ fontSize: "15px", marginTop: "4px", whiteSpace: "pre-wrap" }}>{m.text}</p>
@@ -236,7 +236,7 @@ function Composer({ t, initial, placeholder, label, variant }: { t: TicketRow; i
         {box}
       </label>
       {err}
-      <p className="hint" style={{ marginTop: 6 }}>Enter sends, Shift+Enter starts a new line.</p>
+      <p className="hint" style={{ marginTop: 6 }}>Enter sends, Shift+Enter starts a new line</p>
       <div style={{ display: "flex", gap: "10px", marginTop: "10px", flexWrap: "wrap" }}>
         <button className="btn signal sm" type="button" onClick={() => send("resolve")}>Send and resolve</button>
         <button className="btn out sm" type="button" title="Send (Enter)" onClick={() => send("reply")}>Send</button>

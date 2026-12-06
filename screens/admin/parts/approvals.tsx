@@ -250,7 +250,7 @@ function ReviewFor({ shop }: { shop: Shop }) {
         </section>
         <aside style={{ flex: "1 1 300px", display: "grid", gap: "12px", alignContent: "start" }}>
           <div className="card" style={{ padding: "14px" }}>
-            <p style={{ fontWeight: "700" }}>Documents</p>
+            <p style={{ fontWeight: "600" }}>Documents</p>
             {remote && realDocs !== null && !realDocs.length && (
               <p className="muted" style={{ fontSize: 14, marginTop: 8 }}>
                 No documents uploaded yet.
@@ -285,7 +285,7 @@ function ReviewFor({ shop }: { shop: Shop }) {
                 </button>
               ))}
             </div>
-            <p className="hint" style={{ marginTop: "8px" }}>Opened in a viewer; every view is written to the audit log.</p>
+            <p className="hint" style={{ marginTop: "8px" }}>Opened in a viewer; every view is written to the audit log</p>
           </div>
           <label className="lbl">
             Note to the shop (needed to send back)
@@ -361,7 +361,7 @@ export function ReviewBoard({ id }: { id: string }) {
     return (
       <div style={{ padding: "12px 0" }}>
         <h1 className="d" style={{ fontSize: 32 }}>Nothing to review</h1>
-        <p className="muted" style={{ marginTop: 8 }}>No shop is waiting for approval right now.</p>
+        <p className="muted" style={{ marginTop: 8 }}>No shop is waiting for approval right now</p>
         <Link className="btn out sm" style={{ marginTop: 14 }} href="/admin/approvals" transitionTypes={["nav-back"]}>Back to approvals</Link>
       </div>
     );

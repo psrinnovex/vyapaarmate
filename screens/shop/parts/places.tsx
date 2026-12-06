@@ -347,7 +347,7 @@ export function BestTime({ slug }: { slug: string }) {
   const worst = waits.reduce((a, b) => (b.wait > a.wait ? b : a), waits[0]);
   const max = Math.max(...waits.map((w) => w.wait), 1);
   const clinic = shop.kind === "clinic";
-  if (!best) return <p style={{ marginTop: 20 }}>No opening hours to show.</p>;
+  if (!best) return <p style={{ marginTop: 20 }}>No opening hours to show</p>;
   return (
     <>
       <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
@@ -430,7 +430,7 @@ export function ReportListing({ slug, item }: { slug: string; item?: string }) {
         {shop.name}
         {thing ? `, ${thing.name}` : ""}
       </p>
-      <p style={{ fontWeight: 700, marginTop: 16 }}>What&apos;s wrong?</p>
+      <p style={{ fontWeight: 600, marginTop: 16 }}>What&apos;s wrong?</p>
       <Choices label="What's wrong?" options={listingProblems.map((p) => ({ value: p, title: p }))} value={reason} onChange={(v) => (setReason(v), setError(null))} style={{ marginTop: 8 }} />
       {error && (
         <p className="field-error" role="alert" style={{ marginTop: 6 }}>

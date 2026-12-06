@@ -13,7 +13,7 @@ export default function Screen() {
         <Link style={{ flex: "1", textAlign: "center", padding: "8px 12px", borderRadius: "7px", textDecoration: "none", fontWeight: "600", color: "#5b6259" }} href="/me/orders" transitionTypes={["nav-back"]}>
           Orders
         </Link>
-        <Link aria-current="page" style={{ flex: "1", textAlign: "center", padding: "8px 12px", borderRadius: "7px", textDecoration: "none", fontWeight: "700", background: "#fff" }} href="/me/bookings">
+        <Link aria-current="page" style={{ flex: "1", textAlign: "center", padding: "8px 12px", borderRadius: "7px", textDecoration: "none", fontWeight: "600", background: "#fff" }} href="/me/bookings">
           Bookings
         </Link>
       </nav>

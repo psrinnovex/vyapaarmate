@@ -4,7 +4,7 @@ import { AnimatePresence, animate, motion, useReducedMotion } from "framer-motio
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-const SPRING = { type: "spring" as const, stiffness: 380, damping: 30 };
+const SPRING = { type: "spring" as const, stiffness: 380, damping: 39 };
 /** When each step of the order's life happens, in ms after load. */
 const TIMELINE = [500, 1700, 2800, 4200, 5300];
 const START_MONEY = 8960;
@@ -59,7 +59,7 @@ export function Hero() {
     <section className="s-hero">
       <div className="s-hero-copy">
         <p className="s-hero-eyebrow">
-          <span className="live" />
+          <span className="live still" />
           <span>
             Now onboarding <span className="only-wide">shops in </span>Bengaluru and Andhra Pradesh
           </span>
@@ -73,7 +73,7 @@ export function Hero() {
         </h1>
         <p className="s-hero-lead">
           <span className="only-wide">VyapaarMate gives your shop its own order link, UPI payments and WhatsApp updates. Everything shows up live on your phone and your counter screen, together.</span>
-          <span className="only-narrow">Your shop&apos;s own order link, UPI payments and WhatsApp updates, live on your phone and counter screen.</span>
+          <span className="only-narrow">Your shop&apos;s own order link, UPI payments and WhatsApp updates, live on your phone and counter screen</span>
         </p>
         <div className="s-hero-ctas">
           <Link className="btn signal lg" href="/demo">
@@ -109,7 +109,7 @@ function HeroStage({ phase, reduce }: { phase: number; reduce: boolean }) {
             style={{ width: c.size, height: c.size, left: c.left, top: c.top }}
             initial={false}
             animate={pop(phase >= c.at, c.rotate)}
-            transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 300, damping: 18 }}
+            transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 300, damping: 35 }}
           />
         ))}
         <div className="s-hp-frame">
@@ -216,7 +216,7 @@ function HeroStage({ phase, reduce }: { phase: number; reduce: boolean }) {
                   className="s-hp-soundbox"
                   initial={reduce ? false : { y: -24, opacity: 0, scale: 0.96 }}
                   animate={{ y: 0, opacity: 1, scale: 1 }}
-                  transition={{ type: "spring", stiffness: 420, damping: 30 }}
+                  transition={{ type: "spring", stiffness: 420, damping: 41 }}
                 >
                   <span className="live" style={{ width: 14, height: 14 }} />
                   <span>
@@ -234,12 +234,12 @@ function HeroStage({ phase, reduce }: { phase: number; reduce: boolean }) {
                   style={{ margin: "12px 0 0 24px", background: "#e7f8e5", borderRadius: "14px 14px 4px 14px", padding: "10px 12px" }}
                   initial={reduce ? false : { y: 24, opacity: 0 }}
                   animate={{ y: 0, opacity: 1 }}
-                  transition={{ type: "spring", stiffness: 360, damping: 28 }}
+                  transition={{ type: "spring", stiffness: 360, damping: 38 }}
                 >
                   <p style={{ fontSize: 12, fontWeight: 600 }} className="leaf">
                     Sent to Kavya on WhatsApp
                   </p>
-                  <p style={{ fontSize: 14, lineHeight: 1.35, marginTop: 2 }}>Sri Sai Tiffins: order #142 is ready for pickup.</p>
+                  <p style={{ fontSize: 14, lineHeight: 1.35, marginTop: 2 }}>Sri Sai Tiffins: order #142 is ready for pickup</p>
                 </motion.div>
               )}
             </AnimatePresence>

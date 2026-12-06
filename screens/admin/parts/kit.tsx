@@ -67,7 +67,7 @@ export function Row({ sig, active, index, children, onClick, style }: { sig: str
       initial={reduce ? false : { opacity: 0, y: -8 }}
       animate={{ opacity: 1, y: 0 }}
       exit={reduce ? { opacity: 0 } : { opacity: 0, y: 6 }}
-      transition={{ type: "spring", stiffness: 380, damping: 32 }}
+      transition={{ type: "spring", stiffness: 380, damping: 39 }}
       data-active={active || undefined}
       data-row={index}
       onClick={onClick}
@@ -97,7 +97,7 @@ export function Arrive({ children, style, className, active, index, href }: { ch
       initial={reduce ? false : { opacity: 0, y: -8 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0 }}
-      transition={{ type: "spring", stiffness: 380, damping: 32 }}
+      transition={{ type: "spring", stiffness: 380, damping: 39 }}
       className={className}
       style={style}
       data-active={active || undefined}
@@ -328,7 +328,7 @@ export function downloadCsv(name: string, rows: (string | number)[][]) {
 /** One "label: value" line from the boards. */
 export function KV({ k, children }: { k: string; children: ReactNode }) {
   return (
-    <p style={{ display: "flex", justifyContent: "space-between", gap: "12px", padding: "5px 0" }}>
+    <p style={{ display: "flex", justifyContent: "space-between", gap: "12px", padding: "4px 0" }}>
       <span className="muted">{k}</span>
       <span style={{ textAlign: "right" }}>{children}</span>
     </p>

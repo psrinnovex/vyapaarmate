@@ -174,7 +174,7 @@ export default function ScreenAi11Salon() {
         </span>
         <span className="muted">Grey: likely empty</span>
       </p>
-      <p style={{ fontWeight: "700", marginTop: "16px" }}>Tips</p>
+      <p style={{ fontWeight: "600", marginTop: "16px" }}>Tips</p>
       <div style={{ marginTop: "6px" }}>
         <div
           style={{

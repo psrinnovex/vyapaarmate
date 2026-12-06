@@ -36,7 +36,7 @@ export function Stepper({
       onChange(0);
     }
   };
-  const btn: CSSProperties = { width: dims.w, height: "100%", textAlign: "center", fontSize: size === "lg" ? 22 : 20, fontWeight: 700, background: "none", border: 0, color: "inherit", padding: 0, lineHeight: 1 };
+  const btn: CSSProperties = { width: dims.w, height: "100%", textAlign: "center", fontSize: size === "lg" ? 22 : 20, fontWeight: 600, background: "none", border: 0, color: "inherit", padding: 0, lineHeight: 1 };
   return (
     <div
       role="group"
@@ -194,7 +194,7 @@ export function Arrive({ children, id, as = "div", style, className }: { childre
       initial={reduce ? false : { opacity: 0, y: 14 }}
       animate={{ opacity: 1, y: 0 }}
       exit={reduce ? { opacity: 0 } : { opacity: 0, height: 0, marginTop: 0, overflow: "hidden" }}
-      transition={{ type: "spring", stiffness: 380, damping: 32 }}
+      transition={{ type: "spring", stiffness: 380, damping: 39 }}
       style={style}
       className={className}
     >

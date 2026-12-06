@@ -273,7 +273,7 @@ function CampaignEditorInner() {
         <div style={{ display: "flex", flexWrap: "wrap", gap: "20px", marginTop: "20px" }}>
           <section style={{ flex: "1 1 400px", minWidth: "0" }} data-form>
             <Field name="name" label="Name (only you see it)" check="name" autoComplete="off" labelStyle={{ marginTop: "6px" }} style={{ height: "48px", gap: "8px" }} />
-            <SelectField name="template" label="Message template" defaultValue={TEMPLATES[0]} options={TEMPLATES} labelStyle={{ marginTop: "14px" }} style={{ height: "48px", gap: "8px" }} hint={String(vals.template).includes("waiting") ? <span style={{ color: "#8a5a00" }}>Meta hasn&apos;t approved this one yet; it can&apos;t be sent.</span> : undefined} />
+            <SelectField name="template" label="Message template" defaultValue={TEMPLATES[0]} options={TEMPLATES} labelStyle={{ marginTop: "14px" }} style={{ height: "48px", gap: "8px" }} hint={String(vals.template).includes("waiting") ? <span style={{ color: "#8a5a00" }}>Meta hasn&apos;t approved this one yet; it can&apos;t be sent</span> : undefined} />
             <Field
               name="words"
               label="Your words in the template"
@@ -285,7 +285,7 @@ function CampaignEditorInner() {
               style={{ height: "96px", alignItems: "flex-start" }}
               hint={`${String(vals.words).length} of 300 characters`}
             />
-            <p style={{ fontWeight: "700", marginTop: "16px" }}>Who gets it</p>
+            <p style={{ fontWeight: "600", marginTop: "16px" }}>Who gets it</p>
             <ChoiceCards
               name="audience"
               label="Who gets it"
@@ -310,9 +310,9 @@ function CampaignEditorInner() {
               <div style={{ background: "#fff", borderRadius: "4px 14px 14px 14px", padding: "12px 14px", maxWidth: "320px", fontSize: "15px", lineHeight: "1.45", overflowWrap: "anywhere" }}>
                 <b>Sri Sai Tiffins</b>
                 <br />
-                {String(vals.words).trim() || <span className="muted">Your words appear here.</span>}
+                {String(vals.words).trim() || <span className="muted">Your words appear here</span>}
                 <br />
-                <Act style={{ color: "#0b5cad" }} onClick={() => toast("In WhatsApp this opens your shop page.", { tone: "info" })}>
+                <Act style={{ color: "#0b5cad" }} onClick={() => toast("In WhatsApp this opens your shop page", { tone: "info" })}>
                   Order now
                 </Act>
                 <p className="muted" style={{ fontSize: "12px", marginTop: "6px" }}>
@@ -322,17 +322,17 @@ function CampaignEditorInner() {
             </div>
             <div className="panel" style={{ padding: "14px", marginTop: "12px" }}>
               <div style={{ marginTop: "0px", fontSize: "15px" }}>
-                <p style={{ display: "flex", justifyContent: "space-between", gap: "12px", padding: "5px 0" }}>
+                <p style={{ display: "flex", justifyContent: "space-between", gap: "12px", padding: "4px 0" }}>
                   <span className="muted">Messages</span>
                   <span key={group.length} className="flash" style={{ textAlign: "right" }}>
                     {group.length}
                   </span>
                 </p>
-                <p style={{ display: "flex", justifyContent: "space-between", gap: "12px", padding: "5px 0" }}>
+                <p style={{ display: "flex", justifyContent: "space-between", gap: "12px", padding: "4px 0" }}>
                   <span className="muted">Estimated cost</span>
                   <span style={{ textAlign: "right" }}>{inr(cost)} + GST, billed by Meta</span>
                 </p>
-                <p style={{ display: "flex", justifyContent: "space-between", gap: "12px", padding: "5px 0" }}>
+                <p style={{ display: "flex", justifyContent: "space-between", gap: "12px", padding: "4px 0" }}>
                   <span className="muted">Stop requests so far</span>
                   <span style={{ textAlign: "right" }}>{a.stopped}, never included</span>
                 </p>
@@ -342,7 +342,7 @@ function CampaignEditorInner() {
               <button type="button" className="btn signal lg" data-submit onClick={ask} disabled={!group.length} title={group.length ? undefined : "No one in this group has agreed to offers"}>
                 Schedule campaign
               </button>
-              <button type="button" className="btn out lg" onClick={() => toast("Test sent to your WhatsApp, +91 98490 12345 (demo).", { tone: "ok" })}>
+              <button type="button" className="btn out lg" onClick={() => toast("Test sent to your WhatsApp, +91 98490 12345 (demo)", { tone: "ok" })}>
                 Send me a test
               </button>
             </div>

@@ -168,7 +168,7 @@ function Row({ id, name, count, first, index, total, onMoved }: { id: string; na
   const rename = () => {
     const clean = text.trim();
     if (clean.length < 2) {
-      toast("A section needs a name of 2 letters or more.", { tone: "bad" });
+      toast("A section needs a name of 2 letters or more", { tone: "bad" });
       return;
     }
     setLocal((s) => ({ sectionNames: { ...s.sectionNames, [id]: clean } }));

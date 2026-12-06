@@ -30,7 +30,7 @@ import {
 } from "./live";
 import { useNewOrderAlert } from "./new-order";
 
-const SPRING = { type: "spring" as const, stiffness: 380, damping: 32 };
+const SPRING = { type: "spring" as const, stiffness: 380, damping: 39 };
 
 function useStep() {
   const client = useClient();
@@ -112,7 +112,7 @@ export function OrdersBoard() {
           pre={<Icon name="search" size={18} />}
         />
         <div role="group" aria-label="Day" style={{ display: "inline-flex", padding: "4px", background: "#f2f4f0", borderRadius: "10px" }}>
-          <Link aria-current="page" style={{ padding: "8px 14px", borderRadius: "7px", background: "#fff", fontWeight: "700", textDecoration: "none" }} href="/console/orders">
+          <Link aria-current="page" style={{ padding: "8px 14px", borderRadius: "7px", background: "#fff", fontWeight: "600", textDecoration: "none" }} href="/console/orders">
             Today
           </Link>
           <Link style={{ padding: "8px 14px", color: "#5b6259", fontWeight: "600", textDecoration: "none" }} href="/console/orders/past" transitionTypes={["nav-forward"]}>
@@ -302,7 +302,7 @@ export function OrderBody() {
           {sc.text}
         </FlashOnChange>
       </div>
-      <p style={{ fontWeight: "700", fontSize: "18px", marginTop: "4px" }}>
+      <p style={{ fontWeight: "600", fontSize: "18px", marginTop: "4px" }}>
         {order.customer}{" "}
         <span className="muted" style={{ fontWeight: "400", fontSize: "14px" }}>
           {typeWord(order.type)}, ordered {time(order.createdAt)}
@@ -498,7 +498,7 @@ export function CancelSheet() {
       </div>
       <Sheet open={open && ready} onClose={() => setOpen(false)} label={order ? `Cancel order #${order.token}` : "Cancel order"}>
         {!order ? (
-          <p>This order is not on this device.</p>
+          <p>This order is not on this device</p>
         ) : closed ? (
           <>
             <p className="d" style={{ fontSize: "26px" }}>
@@ -519,7 +519,7 @@ export function CancelSheet() {
             <p className="muted" style={{ fontSize: "14px", marginTop: "6px" }}>
               {order.customer}, {inr(order.total)}, {paid ? `paid by ${order.method === "UPI" ? "UPI" : "cash"}${payment ? ` at ${time(payment.at)}` : ""}` : "not paid yet"}
             </p>
-            <p style={{ fontWeight: "700", marginTop: "14px" }} id="reason-label">
+            <p style={{ fontWeight: "600", marginTop: "14px" }} id="reason-label">
               Reason, shown to the customer
             </p>
             <div role="radiogroup" aria-labelledby="reason-label">
@@ -569,7 +569,7 @@ export function CancelSheet() {
             )}
             {paid && (
               <>
-                <p style={{ fontWeight: "700", marginTop: "16px" }}>Refund {inr(order.total)}</p>
+                <p style={{ fontWeight: "600", marginTop: "16px" }}>Refund {inr(order.total)}</p>
                 <div className="card" style={{ padding: "12px 14px", marginTop: "8px", fontSize: "14px", lineHeight: "1.45" }}>
                   {order.method === "UPI" ? (
                     <>

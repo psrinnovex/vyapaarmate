@@ -76,8 +76,8 @@ export function PhotoTiles() {
           const file = event.target.files?.[0];
           event.target.value = "";
           if (!file) return;
-          if (!file.type.startsWith("image/")) return toast("Choose a photo (JPG or PNG).", { tone: "bad" });
-          if (file.size > 15 * 1024 * 1024) return toast("Choose a photo up to 15 MB.", { tone: "bad" });
+          if (!file.type.startsWith("image/")) return toast("Choose a photo (JPG or PNG)", { tone: "bad" });
+          if (file.size > 15 * 1024 * 1024) return toast("Choose a photo up to 15 MB", { tone: "bad" });
           if (remote) {
             const ref = await uploads[slot].upload(file);
             if (ref) board.set(slot === "front" ? "photoFront" : "photoExtra", ref);

@@ -56,7 +56,7 @@ export function BillingSeg() {
       index={yearly ? 1 : 0}
       onChange={(i) => setYearly(i === 1)}
       style={{ display: "inline-flex", padding: 4, background: "#f2f4f0", borderRadius: 10 }}
-      onStyle={{ padding: "10px 18px", borderRadius: 7, background: "#fff", fontWeight: 700, textDecoration: "none" }}
+      onStyle={{ padding: "10px 18px", borderRadius: 7, background: "#fff", fontWeight: 600, textDecoration: "none" }}
       offStyle={{ padding: "10px 18px", color: "#5b6259", fontWeight: 600, textDecoration: "none", background: "transparent" }}
       items={[<Fragment key={0}>Monthly</Fragment>, <Fragment key={1}>Yearly, 2 months free</Fragment>]}
     />

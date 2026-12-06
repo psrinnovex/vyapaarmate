@@ -75,7 +75,7 @@ export function Services({ slug, preselect }: { slug: string; preselect?: string
           index={tab}
           onChange={setTab}
           style={{ display: "flex", padding: 4, background: "#f2f4f0", borderRadius: 10, marginTop: 14, fontSize: 15 }}
-          onStyle={{ flex: 1, textAlign: "center", padding: "8px 12px", borderRadius: 7, fontWeight: 700, background: "#fff" }}
+          onStyle={{ flex: 1, textAlign: "center", padding: "8px 12px", borderRadius: 7, fontWeight: 600, background: "#fff" }}
           offStyle={{ flex: 1, textAlign: "center", padding: "8px 12px", borderRadius: 7, fontWeight: 600, color: "#5b6259", background: "transparent" }}
           items={cats.map((c) => (
             <Fragment key={c.id}>{c.name}</Fragment>
@@ -229,7 +229,7 @@ export function PickTime({ slug, reschedule }: { slug: string; reschedule?: stri
               {initials(shop.owner)}
             </span>
             <div style={{ flex: 1, fontSize: 14, lineHeight: 1.4 }}>
-              <p style={{ fontWeight: 700, fontSize: 15 }}>{shop.owner}</p>
+              <p style={{ fontWeight: 600, fontSize: 15 }}>{shop.owner}</p>
               <p>Consults at {shop.name}</p>
               <p className="muted">{shop.hours}</p>
             </div>

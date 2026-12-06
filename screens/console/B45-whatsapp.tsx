@@ -39,7 +39,7 @@ export default function ScreenB45Whatsapp() {
           Sri Sai Tiffins, WhatsApp Business. Messages go from your number.
         </p>
       </div>
-      <p style={{ fontWeight: "700", marginTop: "14px" }}>Message templates</p>
+      <p style={{ fontWeight: "600", marginTop: "14px" }}>Message templates</p>
       <div style={{ marginTop: "6px" }}>
         <div
           style={{
@@ -112,7 +112,7 @@ export default function ScreenB45Whatsapp() {
           <span className="chip wait">With Meta</span>
         </div>
       </div>
-      <p style={{ fontWeight: "700", marginTop: "14px" }}>Stopped offers</p>
+      <p style={{ fontWeight: "600", marginTop: "14px" }}>Stopped offers</p>
       <StoppedOffers />
       <div className="panel" style={{ padding: "14px 16px", marginTop: "10px", fontSize: "14px", lineHeight: "1.5" }}>
         On Free, updates open WhatsApp on your phone with the message ready to send. Growth and Pro send them by themselves.

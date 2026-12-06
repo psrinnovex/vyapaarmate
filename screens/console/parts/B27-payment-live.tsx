@@ -114,7 +114,7 @@ function Payment() {
             </div>
             <div style={{ marginTop: "14px", fontSize: "15px" }}>
               {rows.map(([k, v]) => (
-                <p key={k} style={{ display: "flex", justifyContent: "space-between", gap: "12px", padding: "5px 0" }}>
+                <p key={k} style={{ display: "flex", justifyContent: "space-between", gap: "12px", padding: "4px 0" }}>
                   <span className="muted">{k}</span>
                   <span style={{ textAlign: "right", overflowWrap: "anywhere" }}>{v}</span>
                 </p>

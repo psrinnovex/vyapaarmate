@@ -42,7 +42,7 @@ export default function ScreenAi3Tip() {
       <h1 className="d" style={{ fontSize: "30px", marginTop: "10px" }}>
         Try filter coffee at ₹30 for two weeks
       </h1>
-      <p style={{ fontWeight: "700", marginTop: "16px" }}>Why</p>
+      <p style={{ fontWeight: "600", marginTop: "16px" }}>Why</p>
       <ul style={{ margin: "6px 0 0", paddingLeft: "20px", fontSize: "15px", display: "grid", gap: "6px" }}>
         <li>9 in 10 breakfast orders include coffee, and it hasn&apos;t changed price since you joined</li>
         <li>Similar tiffin centres in Vijayawada charge ₹25 to ₹35</li>

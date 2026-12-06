@@ -115,7 +115,7 @@ export function SiteFooter() {
       <div className="mx-auto grid max-w-[1240px] gap-10 px-4 py-14 sm:px-6 md:grid-cols-[1.3fr_repeat(3,1fr)]">
         <div className="grid content-start gap-4">
           <Logo />
-          <p className="max-w-xs text-[15px] text-smoke">Orders, UPI payments and WhatsApp updates for local shops, live on every screen.</p>
+          <p className="max-w-xs text-[15px] text-smoke">Orders, UPI payments and WhatsApp updates for local shops, live on every screen</p>
           <p className="text-[14px] text-smoke">
             PSHR INNOVEX PRIVATE LIMITED
             <br />

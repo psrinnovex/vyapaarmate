@@ -85,7 +85,7 @@ export function CookiePanel({ onDone, inDialog = false }: { onDone?: () => void;
       <p className="d" style={{ fontSize: 28 }} id={inDialog ? "cookie-title" : undefined}>
         Your choices on this website
       </p>
-      <p style={{ fontSize: 16, marginTop: 8 }}>Analytics stay off unless you turn them on.</p>
+      <p style={{ fontSize: 16, marginTop: 8 }}>Analytics stay off unless you turn them on</p>
       <div style={{ display: "flex", gap: 12, alignItems: "center", padding: "12px 0", borderBottom: "1px solid #dfe3dc" }}>
         <span style={{ flex: 1, fontSize: 16, lineHeight: 1.35 }}>
           <b style={{ fontWeight: 600 }}>Needed to work</b>
@@ -142,7 +142,7 @@ export function CookieChoice() {
             initial={reduce ? false : { y: 40, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             exit={reduce ? { opacity: 0 } : { y: 40, opacity: 0 }}
-            transition={{ type: "spring", stiffness: 380, damping: 32, delay: reduce ? 0 : 0.8 }}
+            transition={{ type: "spring", stiffness: 380, damping: 39, delay: reduce ? 0 : 0.8 }}
           >
             <span style={{ flex: "1 1 520px", fontSize: 16 }}>We use only what the site needs to work. May we also measure visits to improve it?</span>
             <span className="s-cookie-actions" style={{ display: "flex", gap: 8 }}>

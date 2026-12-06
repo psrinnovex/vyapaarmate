@@ -29,7 +29,7 @@ export default function ScreenB42OrderingRules() {
           Ordering rules
         </p>
       </div>
-      <p style={{ fontWeight: "700", marginTop: "10px" }}>Ways to order</p>
+      <p style={{ fontWeight: "600", marginTop: "10px" }}>Ways to order</p>
       <div
         style={{
           display: "flex",
@@ -76,7 +76,7 @@ export default function ScreenB42OrderingRules() {
         </span>
         <span className="chip">Later</span>
       </div>
-      <p style={{ fontWeight: "700", marginTop: "14px" }}>Timing</p>
+      <p style={{ fontWeight: "600", marginTop: "14px" }}>Timing</p>
       <Field
         name="ready"
         label="Usual ready-in time"
@@ -88,7 +88,7 @@ export default function ScreenB42OrderingRules() {
         labelStyle={{ marginTop: "8px" }}
         style={{ height: "44px", gap: "8px" }}
         post={<span className="muted">minutes</span>}
-        hint="Customers see this on your page and in their WhatsApp update."
+        hint="Customers see this on your page and in their WhatsApp update"
       />
       <div
         style={{
@@ -120,7 +120,7 @@ export default function ScreenB42OrderingRules() {
         </span>
         <SwitchField name="takeOrdersForLater" defaultOn label="Take orders for later today" />
       </div>
-      <p style={{ fontWeight: "700", marginTop: "14px" }}>Cancelling</p>
+      <p style={{ fontWeight: "600", marginTop: "14px" }}>Cancelling</p>
       <SelectField
         name="cancel"
         label="Customers can cancel"

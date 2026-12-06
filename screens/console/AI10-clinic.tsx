@@ -41,9 +41,9 @@ export default function ScreenAi10Clinic() {
             42 to 50
           </span>
         </p>
-        <p style={{ fontSize: "14px" }}>Thursdays after a holiday run busy.</p>
+        <p style={{ fontSize: "14px" }}>Thursdays after a holiday run busy</p>
       </div>
-      <p style={{ fontWeight: "700", marginTop: "16px" }}>Patients per hour and the wait</p>
+      <p style={{ fontWeight: "600", marginTop: "16px" }}>Patients per hour and the wait</p>
       <DrawOnView style={{ display: "flex", gap: "6px", alignItems: "flex-end", height: "104px", marginTop: "8px" }}>
         <div style={{ flex: "1", display: "grid", gap: "3px", justifyItems: "center" }}>
           <span className="num" style={{ fontSize: "11px" }}>
@@ -100,7 +100,7 @@ export default function ScreenAi10Clinic() {
           </span>
         </div>
       </DrawOnView>
-      <p style={{ fontWeight: "700", marginTop: "16px" }}>Tips</p>
+      <p style={{ fontWeight: "600", marginTop: "16px" }}>Tips</p>
       <div style={{ marginTop: "6px" }}>
         <div
           style={{

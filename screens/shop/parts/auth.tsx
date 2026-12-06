@@ -128,7 +128,7 @@ export function SignIn({ adding }: { adding?: boolean }) {
           </Link>
           <p style={{ fontSize: 16, marginTop: 22, textAlign: "center" }}>
             New here?{" "}
-            <Link style={{ fontWeight: 700 }} href="/signup" transitionTypes={["nav-forward"]}>
+            <Link style={{ fontWeight: 600 }} href="/signup" transitionTypes={["nav-forward"]}>
               Create an account
             </Link>
           </p>
@@ -212,7 +212,7 @@ export function SignInEmail() {
       <h1 className="d" style={{ fontSize: 34, marginTop: 12 }}>
         Sign in with email
       </h1>
-      <p style={{ fontSize: 16, marginTop: 10 }}>For accounts made with an email before phone sign-in arrived.</p>
+      <p style={{ fontSize: 16, marginTop: 10 }}>For accounts made with an email before phone sign-in arrived</p>
       <label className="lbl" style={{ marginTop: 22 }}>
         Email
         <Inp
@@ -232,7 +232,7 @@ export function SignInEmail() {
       </label>
       <PasswordField label="Password" id="password" value={password} onChange={setPassword} error={show("password")} autoComplete="current-password" onBlur={() => password && setTouched((t) => ({ ...t, password: true }))} inputRef={passRef} />
       <p style={{ fontSize: 15, marginTop: 12 }}>
-        <Link style={{ fontWeight: 700 }} href={`/reset-password${emailPattern.test(email.trim()) ? `?email=${encodeURIComponent(email.trim())}` : ""}`} transitionTypes={["nav-forward"]}>
+        <Link style={{ fontWeight: 600 }} href={`/reset-password${emailPattern.test(email.trim()) ? `?email=${encodeURIComponent(email.trim())}` : ""}`} transitionTypes={["nav-forward"]}>
           Forgot password?
         </Link>
       </p>
@@ -289,7 +289,7 @@ export function CreateAccount() {
       <h1 className="d" style={{ fontSize: 34, marginTop: 10 }}>
         Create your account
       </h1>
-      <p style={{ fontSize: 16, marginTop: 10 }}>It keeps your orders, bookings and receipts in one place.</p>
+      <p style={{ fontSize: 16, marginTop: 10 }}>It keeps your orders, bookings and receipts in one place</p>
       <label className="lbl" style={{ marginTop: 20 }}>
         Your name
         <Inp ref={nameRef as React.Ref<HTMLInputElement | HTMLTextAreaElement>} value={name} onChange={(e) => setName(e.target.value)} onBlur={blur("name", name)} autoComplete="name" invalid={!!show("name")} aria-describedby="err-name" style={{ height: 48, gap: 8 }} />
@@ -411,7 +411,7 @@ export function ResetPassword({ initialEmail }: { initialEmail?: string }) {
       )}
       <p style={{ fontSize: 15, marginTop: 22 }}>
         Signed up with your phone? You don&apos;t need a password.{" "}
-        <Link style={{ fontWeight: 700 }} href="/signin" transitionTypes={["nav-forward"]}>
+        <Link style={{ fontWeight: 600 }} href="/signin" transitionTypes={["nav-forward"]}>
           Use a code instead
         </Link>
       </p>

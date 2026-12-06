@@ -129,7 +129,7 @@ export default function ScreenW01Home() {
                 ["Idli, 2 pieces", 60, 70],
                 ["Filter coffee", 140, 160]
               ].map(([name, lo, hi]) => (
-                <p key={name} style={{ display: "flex", justifyContent: "space-between", padding: "7px 0", borderBottom: "1px solid #dfe3dc", fontSize: 14 }}>
+                <p key={name} style={{ display: "flex", justifyContent: "space-between", padding: "8px 0", borderBottom: "1px solid #dfe3dc", fontSize: 14 }}>
                   <span>{name}</span>
                   <b className="num" style={{ fontSize: 16 }}>
                     {lo} to {hi}

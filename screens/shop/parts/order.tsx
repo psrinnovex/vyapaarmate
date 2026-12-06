@@ -17,7 +17,7 @@ import { setCheckout, setProfile, startCart, ticketId, useShopState } from "./st
 import { deviceClient, syncMode } from "@/features/sync/runtime";
 
 const back = { width: 44, height: 44, display: "flex", alignItems: "center", justifyContent: "center", marginLeft: -10, color: "inherit" } as const;
-const SPRING = { type: "spring" as const, stiffness: 380, damping: 32 };
+const SPRING = { type: "spring" as const, stiffness: 380, damping: 39 };
 
 function Loading() {
   return (
@@ -93,7 +93,7 @@ export function Placed({ orderKey: key }: { orderKey: string }) {
         style={{ display: "block", width: 84, height: 84, marginTop: -12 }}
         initial={reduce ? false : { scale: 0.3, rotate: -40, opacity: 0 }}
         animate={{ scale: 1, rotate: 0, opacity: 1 }}
-        transition={{ type: "spring", stiffness: 260, damping: 14, delay: 0.1 }}
+        transition={{ type: "spring", stiffness: 260, damping: 33, delay: 0.1 }}
       />
       <h1 className="d" style={{ fontSize: 40, marginTop: 14 }}>
         Order sent
@@ -359,7 +359,7 @@ export function Booking({ bookingKey: key }: { bookingKey: string }) {
   const chip = order.status === "NEW" ? { tone: "wait", text: `Waiting for the ${where}` } : order.status === "ACCEPTED" ? { tone: "ok", text: `Confirmed by ${where}` } : statusChip(shop, order);
   const cancellable = canCancel(order, true, now);
   const until = order.slot ? order.slot - 2 * 3_600_000 : null;
-  const row = { display: "flex", justifyContent: "space-between", gap: 12, padding: "5px 0" } as const;
+  const row = { display: "flex", justifyContent: "space-between", gap: 12, padding: "4px 0" } as const;
   const doCancel = async () => {
     const r = await customerCancel(order, "booking cancelled", true, now);
     setAsking(false);
@@ -625,7 +625,7 @@ export function Receipt({ orderKey: key }: { orderKey: string }) {
               </>
             )}
             <tr style={tax ? undefined : { borderTop: "2px solid #000" }}>
-              <td style={{ padding: "8px 0", fontWeight: 700, fontSize: 15 }}>Total</td>
+              <td style={{ padding: "8px 0", fontWeight: 600, fontSize: 15 }}>Total</td>
               <td />
               <td style={{ textAlign: "right", fontSize: 18 }} className="num">
                 {inr(order.total)}
@@ -652,7 +652,7 @@ export function Receipt({ orderKey: key }: { orderKey: string }) {
 }
 
 function ClinicReceipt({ order, shop, backHref }: { order: Order; shop: Shop; backHref: string }) {
-  const row = { display: "flex", justifyContent: "space-between", gap: 12, padding: "5px 0" } as const;
+  const row = { display: "flex", justifyContent: "space-between", gap: 12, padding: "4px 0" } as const;
   return (
     <>
       <div className="shop-noprint" style={{ display: "flex", alignItems: "center", gap: 4 }}>
@@ -869,7 +869,7 @@ export function ReportProblem({ orderKey: key }: { orderKey: string }) {
       <p className="muted" style={{ fontSize: 14, marginTop: 2 }}>
         {isService(shop.kind) ? "Booking" : "Order"} #{order.token} from {shop.name}, {dayMonth(order.createdAt)}, {inr(order.total)}
       </p>
-      <p style={{ fontWeight: 700, marginTop: 18 }} id="what-wrong">
+      <p style={{ fontWeight: 600, marginTop: 18 }} id="what-wrong">
         What went wrong?
       </p>
       <Choices label="What went wrong?" options={problems.map((p) => ({ value: p, title: p }))} value={reason} onChange={(v) => (setReason(v), setError(null))} style={{ marginTop: 10 }} />
@@ -921,7 +921,7 @@ export function Rate({ orderKey: key }: { orderKey: string }) {
         <h1 className="d" style={{ fontSize: 30, marginTop: 14 }}>
           Clinics are never rated
         </h1>
-        <p style={{ marginTop: 8 }}>Visits to a doctor are private, so there is nothing to rate here.</p>
+        <p style={{ marginTop: 8 }}>Visits to a doctor are private, so there is nothing to rate here</p>
       </>
     );
   }

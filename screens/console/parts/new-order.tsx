@@ -46,7 +46,7 @@ export function NewOrderBody({ order, world, onAccept, onDecline, sheet }: { ord
       <motion.div
         initial={reduce ? false : { y: 24, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
-        transition={{ type: "spring", stiffness: 380, damping: 32 }}
+        transition={{ type: "spring", stiffness: 380, damping: 39 }}
         style={{ background: "#fff", color: "#000", borderRadius: "18px", padding: "16px", marginTop: "24px" }}
       >
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
@@ -55,7 +55,7 @@ export function NewOrderBody({ order, world, onAccept, onDecline, sheet }: { ord
           </span>
           <span className="chip">{order.type === "PICKUP" ? "Pickup now" : typeWord(order.type)}</span>
         </div>
-        <p style={{ fontWeight: "700", fontSize: "17px", marginTop: "6px" }}>
+        <p style={{ fontWeight: "600", fontSize: "17px", marginTop: "6px" }}>
           {order.customer}{" "}
           <span className="muted" style={{ fontWeight: "400", fontSize: "14px" }}>
             {visits > 1 ? `${ordinal(visits)} order` : "First order"}
@@ -192,7 +192,7 @@ export function NewOrderPage() {
     return (
       <div className="alert-night" style={{ padding: "40px 0", textAlign: "center" }}>
         <p className="d" style={{ fontSize: 30 }}>No new orders</p>
-        <p style={{ color: "#a6ada3", marginTop: 8 }}>New orders ring here the moment a customer places them.</p>
+        <p style={{ color: "#a6ada3", marginTop: 8 }}>New orders ring here the moment a customer places them</p>
         <Link className="btn signal" href="/console" style={{ marginTop: 20 }} transitionTypes={["nav-back"]}>
           Back to the counter
         </Link>
@@ -203,7 +203,7 @@ export function NewOrderPage() {
     return (
       <div className="alert-night" style={{ padding: "40px 0", textAlign: "center" }}>
         <p className="d" style={{ fontSize: 30 }}>Order #{order.token} is already {order.status === "CANCELLED" ? "cancelled" : "accepted"}</p>
-        <p style={{ color: "#a6ada3", marginTop: 8 }}>Someone answered it on another screen.</p>
+        <p style={{ color: "#a6ada3", marginTop: 8 }}>Someone answered it on another screen</p>
         <div style={{ display: "grid", gap: 10, marginTop: 20 }}>
           <Link className="btn signal" href={`/console/orders/${order.id}`} transitionTypes={["nav-forward"]}>
             Open order #{order.token}

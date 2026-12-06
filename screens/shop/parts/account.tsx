@@ -152,7 +152,7 @@ export function MyBookings() {
   return (
     <>
       {!bookings.length && <SignInNudge text="No bookings yet. Book a salon or join a clinic queue and it shows here." />}
-      {upcoming.length > 0 && <p style={{ fontWeight: 700, marginTop: 16 }}>Upcoming</p>}
+      {upcoming.length > 0 && <p style={{ fontWeight: 600, marginTop: 16 }}>Upcoming</p>}
       <AnimatePresence initial={false}>
         {upcoming.map((o) => {
           const shop = world.shops[o.shopId];
@@ -208,7 +208,7 @@ export function MyBookings() {
           );
         })}
       </AnimatePresence>
-      {past.length > 0 && <p style={{ fontWeight: 700, marginTop: 18 }}>Past</p>}
+      {past.length > 0 && <p style={{ fontWeight: 600, marginTop: 18 }}>Past</p>}
       <div style={{ marginTop: 6 }}>
         {past.map((o, i) => {
           const shop = world.shops[o.shopId];
@@ -468,7 +468,7 @@ export function Privacy() {
         const updatesLabel = shop.kind === "clinic" ? "Queue and booking updates" : shop.kind === "salon" ? "Booking updates on WhatsApp" : "Order updates on WhatsApp";
         return (
           <div key={shop.id}>
-            <p style={{ fontWeight: 700, marginTop: i ? 14 : 16 }}>{shop.name}</p>
+            <p style={{ fontWeight: 600, marginTop: i ? 14 : 16 }}>{shop.name}</p>
             <div style={{ ...rowStyle, borderBottom: shop.kind === "clinic" ? 0 : rowStyle.borderBottom }}>
               <span style={{ flex: 1, fontSize: 16, lineHeight: 1.35 }}>
                 <b style={{ fontWeight: 600 }}>{updatesLabel}</b>
@@ -564,11 +564,11 @@ export function MyData() {
       </ul>
       <div className="panel" style={{ padding: "14px 16px", marginTop: 16, fontSize: 14, lineHeight: 1.5 }}>
         {profile.email ? `We email a download link to ${profile.email}, usually within a day. The link works for 7 days.` : "We prepare a file you can download, usually within a day. The link works for 7 days."}{" "}
-        <span className="muted">Demo: the file is made on this phone right away.</span>
+        <span className="muted">Demo: the file is made on this phone right away</span>
       </div>
       {profile.requests.length > 0 && (
         <>
-          <p style={{ fontWeight: 700, marginTop: 18 }}>Requests</p>
+          <p style={{ fontWeight: 600, marginTop: 18 }}>Requests</p>
           <div style={{ marginTop: 6 }}>
             {profile.requests.map((r) => (
               <div key={r.at} style={{ ...rowStyle, borderBottom: 0 }}>
@@ -606,13 +606,13 @@ export function DeleteAccount() {
   const phone = profile.verified || profile.phone;
   return (
     <>
-      <p style={{ fontWeight: 700, marginTop: 12 }}>What happens</p>
+      <p style={{ fontWeight: 600, marginTop: 12 }}>What happens</p>
       <ul style={{ margin: "6px 0 0", paddingLeft: 20, display: "grid", gap: 4, fontSize: 15 }}>
         <li>Your profile, saved shops and consent choices are deleted</li>
         <li>Shops keep bills for your past orders as long as tax law requires, without your login</li>
         <li>You can&apos;t undo this, but you can make a new account later</li>
       </ul>
-      <p style={{ fontWeight: 700, marginTop: 16 }}>Why are you leaving? (optional)</p>
+      <p style={{ fontWeight: 600, marginTop: 16 }}>Why are you leaving? (optional)</p>
       <Choices label="Why are you leaving?" options={leaving.map((r) => ({ value: r, title: r }))} value={why} onChange={setWhy} style={{ marginTop: 8 }} />
       <div className="panel" style={{ padding: "14px 16px", marginTop: 14, fontSize: 14, lineHeight: 1.5 }}>
         {phone ? `We send a code to ${fmtPhone(phone)} to make sure it's you.` : "Sign in with your phone first, so we can send a code to make sure it's you."}
@@ -676,7 +676,7 @@ export function Settings() {
   );
   return (
     <>
-      <p style={{ fontWeight: 700, marginTop: 12 }}>Language</p>
+      <p style={{ fontWeight: 600, marginTop: 12 }}>Language</p>
       <div style={{ ...rowStyle, borderBottom: 0 }}>
         <span style={{ flex: 1, fontSize: 16, lineHeight: 1.35 }}>
           {s.language}
@@ -695,7 +695,7 @@ export function Settings() {
           Change
         </Act>
       </div>
-      <p style={{ fontWeight: 700, marginTop: 16 }}>Notifications on this phone</p>
+      <p style={{ fontWeight: 600, marginTop: 16 }}>Notifications on this phone</p>
       {row("Order and booking updates", "Ready, cancelled, refunded", "updates")}
       {row("Clinic queue", "When 2 people are ahead of you", "queue")}
       {row("Booking reminders", "The evening before", "reminders", true)}
@@ -706,7 +706,7 @@ export function Settings() {
         </Link>
         .
       </div>
-      <p style={{ fontWeight: 700, marginTop: 16 }}>Signed in on</p>
+      <p style={{ fontWeight: 600, marginTop: 16 }}>Signed in on</p>
       <div style={{ marginTop: 6 }}>
         <div style={{ ...rowStyle, borderBottom: 0 }}>
           <span style={{ flex: 1, fontSize: 16, lineHeight: 1.35 }}>
@@ -777,7 +777,7 @@ export function Help() {
   const [open, setOpen] = useState<string | null>(null);
   const [chat, setChat] = useState(false);
   const [draft, setDraft] = useState("");
-  const [messages, setMessages] = useState<{ from: "me" | "help"; text: string }[]>([{ from: "help", text: "Hello! Ask about an order, a refund, a code or a booking." }]);
+  const [messages, setMessages] = useState<{ from: "me" | "help"; text: string }[]>([{ from: "help", text: "Ask about an order, a refund, a code or a booking" }]);
   const q = query.trim().toLowerCase();
   const list = faqs.filter((f) => !q || f.q.toLowerCase().includes(q) || f.a.toLowerCase().includes(q));
   const ask = () => {
@@ -799,7 +799,7 @@ export function Help() {
         style={{ height: 48, gap: 8, marginTop: 4 }}
         pre={<Icon name="search" size={20} />}
       />
-      <p style={{ fontWeight: 700, marginTop: 16 }}>Common questions</p>
+      <p style={{ fontWeight: 600, marginTop: 16 }}>Common questions</p>
       <div style={{ marginTop: 6 }}>
         {!list.length && <p className="muted" style={{ padding: "12px 0" }}>Nothing matches “{query}”. Try the chat below.</p>}
         {list.map((f, i) =>
@@ -822,7 +822,7 @@ export function Help() {
           )
         )}
       </div>
-      <p style={{ fontWeight: 700, marginTop: 16 }}>Your tickets</p>
+      <p style={{ fontWeight: 600, marginTop: 16 }}>Your tickets</p>
       <div style={{ marginTop: 6 }}>
         {loaded && !profile.tickets.length && <p className="muted" style={{ padding: "8px 0", fontSize: 15 }}>No tickets. Report a problem from any order and it shows here.</p>}
         {profile.tickets.map((t) => (

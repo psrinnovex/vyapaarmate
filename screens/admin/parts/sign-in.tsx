@@ -270,7 +270,7 @@ export function LostAccess() {
       >
         {wait > 0 ? `Link sent. Send again in ${wait} s` : sentAt ? "Send the link again" : "Email me a reset link"}
       </button>
-      <p style={{ fontWeight: "700", marginTop: "20px" }}>Lost your phone or authenticator</p>
+      <p style={{ fontWeight: "600", marginTop: "20px" }}>Lost your phone or authenticator</p>
       <p className="muted" style={{ fontSize: "14px", marginTop: "4px" }}>
         Use one of the 10 recovery codes you saved when you joined. Each works once.
       </p>

@@ -71,7 +71,7 @@ export default function ScreenAi4Weekly() {
           </p>
         </div>
       </div>
-      <p style={{ fontWeight: "700", marginTop: "16px" }}>What your changes did</p>
+      <p style={{ fontWeight: "600", marginTop: "16px" }}>What your changes did</p>
       <div style={{ marginTop: "6px" }}>
         <div
           style={{
@@ -124,7 +124,7 @@ export default function ScreenAi4Weekly() {
           <span className="chip wait">Waiting</span>
         </div>
       </div>
-      <p style={{ fontWeight: "700", marginTop: "16px" }}>Next week</p>
+      <p style={{ fontWeight: "600", marginTop: "16px" }}>Next week</p>
       <DrawOnView style={{ display: "flex", gap: "4px", height: "112px", marginTop: "6px" }}>
         <div style={{ flex: "1", display: "grid", gap: "3px", justifyItems: "center" }}>
           <span

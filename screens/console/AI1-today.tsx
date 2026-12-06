@@ -47,7 +47,7 @@ export default function ScreenAi1Today() {
       <p className="d" style={{ fontSize: "20px", marginTop: "16px" }}>
         Make ready by 7 am
       </p>
-      <div style={{ display: "flex", gap: "10px", alignItems: "center", padding: "9px 0", borderBottom: "1px solid #dfe3dc" }}>
+      <div style={{ display: "flex", gap: "10px", alignItems: "center", padding: "8px 0", borderBottom: "1px solid #dfe3dc" }}>
         <span className="veg"></span>
         <span style={{ flex: "1", fontSize: "15px" }}>
           <b>Masala dosa</b>
@@ -66,7 +66,7 @@ export default function ScreenAi1Today() {
           </span>
         </span>
       </div>
-      <div style={{ display: "flex", gap: "10px", alignItems: "center", padding: "9px 0", borderBottom: "1px solid #dfe3dc" }}>
+      <div style={{ display: "flex", gap: "10px", alignItems: "center", padding: "8px 0", borderBottom: "1px solid #dfe3dc" }}>
         <span className="veg"></span>
         <span style={{ flex: "1", fontSize: "15px" }}>
           <b>Idli, 2 pieces</b>
@@ -85,7 +85,7 @@ export default function ScreenAi1Today() {
           </span>
         </span>
       </div>
-      <div style={{ display: "flex", gap: "10px", alignItems: "center", padding: "9px 0", borderBottom: "1px solid #dfe3dc" }}>
+      <div style={{ display: "flex", gap: "10px", alignItems: "center", padding: "8px 0", borderBottom: "1px solid #dfe3dc" }}>
         <span className="veg"></span>
         <span style={{ flex: "1", fontSize: "15px" }}>
           <b>Medu vada</b>
@@ -104,7 +104,7 @@ export default function ScreenAi1Today() {
           </span>
         </span>
       </div>
-      <div style={{ display: "flex", gap: "10px", alignItems: "center", padding: "9px 0", borderBottom: "1px solid #dfe3dc" }}>
+      <div style={{ display: "flex", gap: "10px", alignItems: "center", padding: "8px 0", borderBottom: "1px solid #dfe3dc" }}>
         <span className="veg"></span>
         <span style={{ flex: "1", fontSize: "15px" }}>
           <b>Filter coffee</b>

@@ -92,7 +92,7 @@ export function AccountStep() {
             hint="You sign in with this number. We send a code to check it."
             onValue={() => joinStore.set({ phoneOk: false })}
           />
-          <Field name="email" label="Email" check="email" type="email" inputMode="email" autoComplete="email" hint="For invoices and important notices." onValue={() => joinStore.set({ emailOk: false })} />
+          <Field name="email" label="Email" check="email" type="email" inputMode="email" autoComplete="email" hint="For invoices and important notices" onValue={() => joinStore.set({ emailOk: false })} />
         </div>
         <div style={{ display: "grid", gap: "12px", marginTop: "18px" }}>
           <TickField name="adult" required="You must be 18 or older to register a shop.">
@@ -148,7 +148,7 @@ function CodeBox({
   if (waiting && !ok) {
     return (
       <div ref={boxRef}>
-        <p style={{ fontWeight: "700", marginTop: "18px" }}>{label}</p>
+        <p style={{ fontWeight: "600", marginTop: "18px" }}>{label}</p>
         <p className="muted" style={{ fontSize: "14px", marginTop: "6px" }}>
           {waiting}
         </p>
@@ -157,7 +157,7 @@ function CodeBox({
   }
   return (
     <div ref={boxRef}>
-      <p style={{ fontWeight: "700", marginTop: "18px", display: "flex", flexWrap: "wrap", gap: "6px", alignItems: "center" }}>
+      <p style={{ fontWeight: "600", marginTop: "18px", display: "flex", flexWrap: "wrap", gap: "6px", alignItems: "center" }}>
         <span>Code sent to {sentTo}</span>
         {ok && (
           <span className="chip ok arrive">

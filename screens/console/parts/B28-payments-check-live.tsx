@@ -93,7 +93,7 @@ function PaymentsCheck() {
           onChange={setTab}
           label="Show"
           style={{ display: "inline-flex", padding: "4px", background: "#f2f4f0", borderRadius: "10px", marginTop: "0px", fontSize: "15px" }}
-          onStyle={{ flex: "1", textAlign: "center", padding: "8px 12px", borderRadius: "7px", textDecoration: "none", fontWeight: "700", background: "#fff" }}
+          onStyle={{ flex: "1", textAlign: "center", padding: "8px 12px", borderRadius: "7px", textDecoration: "none", fontWeight: "600", background: "#fff" }}
           offStyle={{ flex: "1", textAlign: "center", padding: "8px 12px", borderRadius: "7px", textDecoration: "none", fontWeight: "600", color: "#5b6259" }}
           items={[<Fragment key={0}>Open {data.ready ? openIssues.length : ""}</Fragment>, <Fragment key={1}>Cleared</Fragment>]}
         />
@@ -286,7 +286,7 @@ function IssueSheet({ issue, todays, onClear, onClose }: { issue: Issue; todays:
               <b className="num">{inr(o.total)}</b>
             </label>
           ))}
-          {!pending.length && <p className="muted">No order is waiting for payment right now.</p>}
+          {!pending.length && <p className="muted">No order is waiting for payment right now</p>}
         </div>
         <div style={{ display: "grid", gap: 8, marginTop: 16 }}>
           <button

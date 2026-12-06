@@ -52,8 +52,8 @@
 .tab svg { width: 24px; height: 24px; }
 .ico { width: 20px; height: 20px; flex-shrink: 0; }
 .rule { border: 0; border-top: 1px solid #dfe3dc; margin: 0; }
-.side a { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; color: #000; text-decoration: none; font-size: 15px; font-weight: 500; }
-.side a.on { background: #fff; font-weight: 700; box-shadow: 0 1px 0 rgba(0,0,0,.04), 0 8px 18px -12px rgba(0,0,0,.28); }
+.side a { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 8px; color: #000; text-decoration: none; font-size: 15px; font-weight: 500; }
+.side a.on { background: #fff; font-weight: 600; box-shadow: 0 1px 0 rgba(0,0,0,.04), 0 8px 18px -12px rgba(0,0,0,.28); }
 .tbl { width: 100%; border-collapse: collapse; font-size: 15px; }
 .tbl th { text-align: left; font-size: 13px; font-weight: 600; color: #5b6259; padding: 10px 12px; border-bottom: 1px solid #dfe3dc; }
 .tbl td { padding: 12px; border-bottom: 1px solid #dfe3dc; vertical-align: middle; }
@@ -75,12 +75,12 @@
 :where(.vm) table { border-collapse: collapse; }
 
 /* ---------------------------------------------------------------------------------------------
-   Motion tokens (design system: 120 / 200 / 320 / 600 ms, ease-out, springs for physical things)
+   Motion tokens (design system: 120 / 200 / 320 / 600 ms, one ease-out curve, no overshoot or bounce)
    --------------------------------------------------------------------------------------------- */
 :root {
   --t1: 120ms; --t2: 200ms; --t3: 320ms; --t4: 600ms;
   --ease: cubic-bezier(.2, .8, .2, 1);
-  --spring: cubic-bezier(.34, 1.36, .64, 1);
+  --spring: cubic-bezier(.2, .8, .2, 1); /* kept as a name for physical moves; same curve as --ease, never overshoots */
   --kb: 0px;
 }
 
@@ -143,6 +143,8 @@ button.chip:active { transform: scale(.96); }
 /* Live dot: the soundbox ring */
 .live::before, .live::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: #1ec926; animation: vm-ring 1.8s var(--ease) infinite; }
 .live::after { animation-delay: .9s; }
+/* A dot that marks news, not something happening now, keeps the look but does not pulse. */
+.live.still::before, .live.still::after { content: none; }
 
 /* ---------------------------------------------------------------------------------------------
    Shells
@@ -229,7 +231,7 @@ kbd.key { display: inline-flex; align-items: center; justify-content: center; mi
 
 /* Keyframes */
 @keyframes vm-spin { to { transform: rotate(360deg); } }
-@keyframes vm-pop { 0% { transform: scale(.6); } 100% { transform: scale(1); } }
+@keyframes vm-pop { 0% { transform: scale(.85); } 100% { transform: scale(1); } }
 @keyframes vm-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-6px); } 40% { transform: translateX(6px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(4px); } }
 @keyframes vm-ring { 0% { transform: scale(1); opacity: .55; } 100% { transform: scale(2.6); opacity: 0; } }
 @keyframes vm-wash { 0% { background-color: rgba(30,201,38,.28); } 100% { background-color: transparent; } }

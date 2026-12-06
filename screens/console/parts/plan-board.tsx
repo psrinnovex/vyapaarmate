@@ -192,7 +192,7 @@ export function CancelPlan() {
     if (cancel) {
       const before = plan.after;
       planStore.set({ after: "free" });
-      toast(`You move to Free on ${when}.`, { tone: "ok", action: { label: "Undo", onClick: () => planStore.set({ after: before }) } });
+      toast(`You move to Free on ${when}`, { tone: "ok", action: { label: "Undo", onClick: () => planStore.set({ after: before }) } });
     }
     router.push("/console/settings/plan", { transitionTypes: ["nav-back"] });
   };
@@ -204,7 +204,7 @@ export function CancelPlan() {
       <p style={{ fontSize: "16px", marginTop: "8px" }}>
         Two taps, no calls. You move to Free on <b>{when}</b>, {ends}. {plan.current === "pro-founding" ? "Nothing is charged before then." : "No refund for the days left, and no more charges."}
       </p>
-      <p style={{ fontWeight: "700", marginTop: "14px" }}>What changes on Free</p>
+      <p style={{ fontWeight: "600", marginTop: "14px" }}>What changes on Free</p>
       <ul style={{ margin: "6px 0 0", paddingLeft: "20px", fontSize: "15px", display: "grid", gap: "4px" }}>
         <li>100 orders a month; after that, customers see &quot;ordering paused&quot;</li>
         <li>Staff phones stop working; the counter screen stays</li>

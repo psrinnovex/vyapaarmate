@@ -7,7 +7,7 @@ import { createPortal } from "react-dom";
 import { Icon } from "./icon";
 import { useShortcuts } from "./keyboard";
 
-const SPRING = { type: "spring" as const, stiffness: 380, damping: 32 };
+const SPRING = { type: "spring" as const, stiffness: 380, damping: 39 };
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not(.sr-only), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 function useMounted() {
@@ -204,7 +204,7 @@ export function Toaster() {
             {t.tone === "info" && <Icon name="info" size={18} />}
             <span style={{ flex: 1 }}>{t.text}</span>
             {t.action && (
-              <button type="button" onClick={t.action.onClick} style={{ color: "#1ec926", fontWeight: 700 }}>
+              <button type="button" onClick={t.action.onClick} style={{ color: "#1ec926", fontWeight: 600 }}>
                 {t.action.label}
               </button>
             )}

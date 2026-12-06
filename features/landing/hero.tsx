@@ -134,7 +134,7 @@ function OwnerScreen({ phase, script, money, ordersToday, total }: { phase: numb
             initial={{ y: -24, opacity: 0, scale: 0.96 }}
             animate={{ y: 0, opacity: 1, scale: 1 }}
             exit={{ y: -12, opacity: 0 }}
-            transition={{ type: "spring", stiffness: 420, damping: 30 }}
+            transition={{ type: "spring", stiffness: 420, damping: 41 }}
             className="absolute inset-x-3 top-1 z-20 flex items-center gap-3 rounded-[16px] bg-ink px-4 py-3 text-paper shadow-float"
             role="status"
           >
@@ -160,7 +160,7 @@ function OwnerScreen({ phase, script, money, ordersToday, total }: { phase: numb
               initial={{ y: -70, opacity: 0, rotate: -2 }}
               animate={{ y: 0, opacity: 1, rotate: 0 }}
               exit={{ x: 60, opacity: 0 }}
-              transition={{ type: "spring", stiffness: 380, damping: 26 }}
+              transition={{ type: "spring", stiffness: 380, damping: 39 }}
               className="rounded-[14px] border-2 border-ink bg-paper p-3.5"
             >
               <div className="flex items-baseline justify-between">
@@ -200,7 +200,7 @@ function OwnerScreen({ phase, script, money, ordersToday, total }: { phase: numb
       <div className="mt-auto grid gap-2">
         <AnimatePresence>
           {phase >= 4 && (
-            <motion.div key="wa" initial={{ y: 24, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ type: "spring", stiffness: 360, damping: 28 }} className="ml-6 rounded-[14px] rounded-br-[4px] bg-done-wash px-3 py-2.5">
+            <motion.div key="wa" initial={{ y: 24, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ type: "spring", stiffness: 360, damping: 38 }} className="ml-6 rounded-[14px] rounded-br-[4px] bg-done-wash px-3 py-2.5">
               <p className="flex items-center gap-1.5 text-[12px] font-semibold text-done">
                 <MessageCircle className="size-3.5" />
                 Sent to {script.first} on WhatsApp
@@ -209,7 +209,7 @@ function OwnerScreen({ phase, script, money, ordersToday, total }: { phase: numb
             </motion.div>
           )}
           {phase >= 5 && (
-            <motion.div key="repeat" initial={{ y: 24, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ type: "spring", stiffness: 360, damping: 28 }} className="flex items-center gap-3 rounded-[14px] bg-ink px-3 py-3 text-paper">
+            <motion.div key="repeat" initial={{ y: 24, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ type: "spring", stiffness: 360, damping: 38 }} className="flex items-center gap-3 rounded-[14px] bg-ink px-3 py-3 text-paper">
               <Repeat2 className="size-5 shrink-0 text-signal" />
               <p className="flex-1 text-[14px] leading-snug">
                 {script.first} has ordered <span className="num text-[16px]">{script.visits}</span> times. Send {script.first} the TIFFIN10 offer next week?

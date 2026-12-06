@@ -396,7 +396,7 @@ export default function ScreenAi6Accuracy() {
       <div className="panel" style={{ padding: "14px 16px", marginTop: "12px", fontSize: "14px", lineHeight: "1.5" }}>
         <b>Better than a simple guess.</b> Using the same day last week would have missed by 9 orders a day; this misses by 6.
       </div>
-      <p style={{ fontWeight: "700", marginTop: "16px" }}>What it learns from</p>
+      <p style={{ fontWeight: "600", marginTop: "16px" }}>What it learns from</p>
       <ul style={{ margin: "6px 0 0", paddingLeft: "20px", fontSize: "14px", display: "grid", gap: "4px" }}>
         <li>Your own orders since 3 Oct. Forecasts start after 4 weeks of orders.</li>
         <li>Totals from similar tiffin centres in Andhra Pradesh that chose to share, never their customers</li>

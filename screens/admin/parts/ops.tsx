@@ -75,7 +75,7 @@ export function PilotBoard() {
   const report = () => {
     downloadCsv("pilot-weekly-report.csv", [["Shop", "Kind", "City", "Orders this week", "Repeat customers %", "Health"], ...rows.map((x) => [x.r.shop.name, KIND_LABEL[x.r.shop.kind], x.r.shop.city, x.week, x.repeat ?? "", x.health.text])]);
     audit("Downloaded pilot report", `${rows.length} shops`, "export");
-    toast("Weekly pilot report downloaded.", { tone: "ok" });
+    toast("Weekly pilot report downloaded", { tone: "ok" });
   };
 
   return (
@@ -161,7 +161,7 @@ function TemplateForm({ initial, onDone }: { initial: Template | null; onDone: (
     toast(`${name} sent to Meta for review. It usually takes a few minutes.`, { tone: "ok" });
     window.setTimeout(() => {
       update((s) => ({ ...s, templates: s.templates.map((x) => (x.name === name && x.status === "review" ? { ...x, status: "approved", note: undefined } : x)) }));
-      toast(`Meta approved ${name}.`, { tone: "ok" });
+      toast(`Meta approved ${name}`, { tone: "ok" });
     }, 7000);
     onDone();
   };
@@ -175,9 +175,9 @@ function TemplateForm({ initial, onDone }: { initial: Template | null; onDone: (
         {errors.name && <p className="field-error" role="alert">{errors.name}</p>}
       </label>
       <p className="lbl" style={{ marginTop: 14 }}>Category</p>
-      <Seg index={cat} onChange={setCat} label="Category" items={["Utility", "Marketing"]} style={{ display: "flex", padding: 4, background: "#f2f4f0", borderRadius: 10, marginTop: 6 }} onStyle={{ flex: 1, textAlign: "center", padding: "8px", borderRadius: 7, fontWeight: 700, background: "#fff" }} offStyle={{ flex: 1, textAlign: "center", padding: "8px", borderRadius: 7, fontWeight: 600, color: "#5b6259", background: "transparent" }} />
+      <Seg index={cat} onChange={setCat} label="Category" items={["Utility", "Marketing"]} style={{ display: "flex", padding: 4, background: "#f2f4f0", borderRadius: 10, marginTop: 6 }} onStyle={{ flex: 1, textAlign: "center", padding: "8px", borderRadius: 7, fontWeight: 600, background: "#fff" }} offStyle={{ flex: 1, textAlign: "center", padding: "8px", borderRadius: 7, fontWeight: 600, color: "#5b6259", background: "transparent" }} />
       <p className="lbl" style={{ marginTop: 14 }}>Language</p>
-      <Seg index={lang} onChange={setLang} label="Language" items={LANGS} style={{ display: "flex", padding: 4, background: "#f2f4f0", borderRadius: 10, marginTop: 6, fontSize: 15 }} onStyle={{ flex: 1, textAlign: "center", padding: "8px 4px", borderRadius: 7, fontWeight: 700, background: "#fff" }} offStyle={{ flex: 1, textAlign: "center", padding: "8px 4px", borderRadius: 7, fontWeight: 600, color: "#5b6259", background: "transparent" }} />
+      <Seg index={lang} onChange={setLang} label="Language" items={LANGS} style={{ display: "flex", padding: 4, background: "#f2f4f0", borderRadius: 10, marginTop: 6, fontSize: 15 }} onStyle={{ flex: 1, textAlign: "center", padding: "8px 4px", borderRadius: 7, fontWeight: 600, background: "#fff" }} offStyle={{ flex: 1, textAlign: "center", padding: "8px 4px", borderRadius: 7, fontWeight: 600, color: "#5b6259", background: "transparent" }} />
       <label className="lbl" style={{ marginTop: 14 }}>
         Message
         <Inp value={body} multiline invalid={!!errors.body} onChange={(e) => setBody(e.target.value)} onKeyDown={enterSends(send)} style={{ minHeight: 96 }} />
@@ -341,7 +341,7 @@ export function HealthBoard() {
           <p className="d" style={{ fontSize: "22px" }}>Sync delay, last 24 hours</p>
           <div className="panel" style={{ padding: "14px", marginTop: "8px" }}>
             <svg viewBox="0 0 600 120" width="100%" height="120" role="img" aria-label={`Sync delay over the last 24 hours; now ${p95 ?? "being measured"}${p95 !== null ? " ms" : ""}, alert level 500 ms`}>
-              <polyline fill="none" stroke="#000" strokeWidth="2.5" points={points} style={{ transition: "all 320ms var(--ease)" }}></polyline>
+              <polyline fill="none" stroke="#000" strokeWidth="2.5" points={points}></polyline>
               <line x1="0" y1="30" x2="600" y2="30" stroke="#c21f1f" strokeDasharray="6 6"></line>
             </svg>
             <p className="muted" style={{ fontSize: "12px" }}>Red line: alert level (500 ms). The right end is live.</p>
@@ -406,7 +406,7 @@ export function BreachBoard() {
     if (note === null || note === b.note) return;
     update((s) => ({ ...s, breach: { ...s.breach, note } }));
     audit("Updated incident timeline", id, "incident");
-    toast("Saved to the incident timeline.", { tone: "ok" });
+    toast("Saved to the incident timeline", { tone: "ok" });
   };
   const clock = (hours: number, max = 48) => (now && ready ? left(b.startedAt + hours * HOUR - now, max) : "");
 
@@ -478,15 +478,15 @@ export function BreachBoard() {
           <p className="d" style={{ fontSize: "22px" }}>People</p>
           <div style={{ marginTop: "8px", fontSize: "15px" }}>
             <KV k="Lead">Admin</KV>
-            <KV k="Security">[name]</KV>
-            <KV k="Legal">[lawyer]</KV>
+            <KV k="Security">On-call engineer</KV>
+            <KV k="Legal">Company lawyer</KV>
             <KV k="Shop told">Sri Sai Tiffins{ready ? `, ${time(b.startedAt + 20 * MIN)}` : ""}</KV>
           </div>
           <label className="lbl" style={{ marginTop: "14px" }}>
             Timeline note
             <Inp value={noteValue} onChange={(e) => setNote(e.target.value)} onBlur={saveNote} onKeyDown={enterSends(saveNote)} multiline style={{ height: "72px", alignItems: "flex-start" }} />
           </label>
-          <p className="hint" style={{ marginTop: 6 }}>Enter saves, Shift+Enter starts a new line.</p>
+          <p className="hint" style={{ marginTop: 6 }}>Enter saves, Shift+Enter starts a new line</p>
         </section>
       </div>
       <Confirm
@@ -499,7 +499,7 @@ export function BreachBoard() {
         onConfirm={() => {
           update((s) => ({ ...s, breach: { ...s.breach, closedAt: Date.now(), note: noteValue } }));
           audit("Closed incident", id, "incident");
-          toast(`${id} closed.`, { tone: "ok" });
+          toast(`${id} closed`, { tone: "ok" });
           router.push("/admin/health", { transitionTypes: ["nav-back"] });
         }}
       />
@@ -585,7 +585,7 @@ export function AiBoard() {
   const resume = () => {
     update((st) => ({ ...st, aiPaused: false }));
     audit("Resumed AI", "Switches as they were", "settings");
-    toast("AI resumed with the switches as they were.", { tone: "ok" });
+    toast("AI resumed with the switches as they were", { tone: "ok" });
   };
   const pct = (v: number | null) => (v === null ? "—" : `${Math.round(v * 100)}%`);
   const turning = AI_SWITCHES.find((x) => x.key === confirm);

@@ -6,7 +6,7 @@ import { Switch } from "@/ui/vm";
 import { DEVICE_NAMES, dotState, statusWords, useDevice, useShopItems, useShopLog } from "./sync-bits";
 
 const SHOWN = ["Masala dosa", "Idli (2)", "Filter coffee"];
-const SPRING = { type: "spring" as const, stiffness: 380, damping: 32 };
+const SPRING = { type: "spring" as const, stiffness: 380, damping: 39 };
 
 /**
  * W01 "Change it once. Every screen knows.": the owner's phone and the counter screen are two

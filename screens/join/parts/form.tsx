@@ -277,7 +277,7 @@ export function SwitchField({ name, label, defaultOn = false, onToggle }: { name
 
 export const SEG_STYLE = {
   wrap: { display: "flex", padding: "4px", background: "#f2f4f0", borderRadius: "10px", marginTop: "14px", fontSize: "15px" } as CSSProperties,
-  on: { flex: "1", textAlign: "center", padding: "8px 12px", borderRadius: "7px", textDecoration: "none", fontWeight: "700", background: "#fff" } as CSSProperties,
+  on: { flex: "1", textAlign: "center", padding: "8px 12px", borderRadius: "7px", textDecoration: "none", fontWeight: "600", background: "#fff" } as CSSProperties,
   off: { flex: "1", textAlign: "center", padding: "8px 12px", borderRadius: "7px", textDecoration: "none", fontWeight: "600", color: "#5b6259" } as CSSProperties
 };
 

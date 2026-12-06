@@ -148,7 +148,7 @@ export function CartScreen() {
                 index={Math.max(0, types.findIndex((t) => t.type === type))}
                 onChange={(i) => setCart({ type: types[i].type })}
                 style={{ display: "grid", gridTemplateColumns: `repeat(${types.length}, 1fr)`, gap: 4, padding: 4, background: "#f2f4f0", borderRadius: 10, marginTop: 8 }}
-                onStyle={{ height: 40, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 7, background: "#fff", fontWeight: 700, boxShadow: "0 8px 18px -12px rgba(0,0,0,.28)" }}
+                onStyle={{ height: 40, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 7, background: "#fff", fontWeight: 600, boxShadow: "0 8px 18px -12px rgba(0,0,0,.28)" }}
                 offStyle={{ height: 40, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 7, color: "#5b6259", fontWeight: 600, background: "transparent" }}
                 items={types.map((t) => (
                   <Fragment key={t.type}>{t.label}</Fragment>
@@ -265,7 +265,7 @@ function Totals({ shop, q }: { shop: Shop; q: NonNullable<ReturnType<typeof useT
           </span>
         </p>
       )}
-      <p style={{ ...row, borderTop: "2px solid #000", paddingTop: 8, marginTop: 4, fontWeight: 700 }}>
+      <p style={{ ...row, borderTop: "2px solid #000", paddingTop: 8, marginTop: 4, fontWeight: 600 }}>
         <span>To pay</span>
         <span className="num" style={{ fontSize: 22 }}>
           {inr(q.total)}
@@ -575,7 +575,7 @@ export function VerifyCode() {
     if (verify.purpose === "checkout") {
       router.push("/checkout/pay", { transitionTypes: ["nav-forward"] });
     } else {
-      toast(verify.purpose === "signup" ? "Account created. Welcome!" : `Signed in${name ? ` as ${name}` : ""}`, { tone: "ok" });
+      toast(verify.purpose === "signup" ? "Account created" : `Signed in${name ? ` as ${name}` : ""}`, { tone: "ok" });
       router.push("/me", { transitionTypes: ["nav-forward"] });
     }
   };
@@ -927,7 +927,7 @@ export function WaitingScreen({ orderParam, via }: { orderParam?: string; via?: 
             onClick={() => {
               if (!remote) return toast("Demo: no UPI app opens here. The payment confirms by itself.", { tone: "info" });
               if (order && /Android|iPhone|iPad/i.test(navigator.userAgent)) window.location.href = upiLink(shop, order);
-              else toast("Open your UPI app on your phone and scan the QR code, or pay to the UPI ID shown.", { tone: "info", ms: 5000 });
+              else toast("Open your UPI app on your phone and scan the QR code, or pay to the UPI ID shown", { tone: "info", ms: 5000 });
             }}
           >
             Open UPI app again
@@ -970,7 +970,7 @@ export function FailedScreen() {
           ["To", shop.upi],
           ["Tried at", time(checkout.failedAt ?? order.createdAt)]
         ].map(([k, v]) => (
-          <p key={String(k)} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "5px 0" }}>
+          <p key={String(k)} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "4px 0" }}>
             <span className="muted">{k}</span>
             <span style={{ textAlign: "right" }}>{v}</span>
           </p>

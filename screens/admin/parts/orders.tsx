@@ -146,7 +146,7 @@ export function OrdersLookup({ initial = "" }: { initial?: string }) {
                 </div>
               </section>
               <section style={{ flex: "1 1 320px", minWidth: "0" }}>
-                <p style={{ fontWeight: "700" }}>Timeline</p>
+                <p style={{ fontWeight: "600" }}>Timeline</p>
                 <div style={{ marginTop: "6px" }}>
                   {timeline(world, shop, order, payment).map((t, i, all) => (
                     <div key={`${t.text}-${t.at}`} style={{ display: "flex", gap: "12px", alignItems: "center", padding: "12px 0", borderBottom: i < all.length - 1 ? "1px solid #dfe3dc" : undefined }}>
@@ -243,7 +243,7 @@ export function PaymentsBoard() {
           }}
           label="Which payments"
           style={{ display: "inline-flex", padding: "4px", background: "#f2f4f0", borderRadius: "10px", marginTop: "0px", fontSize: "15px" }}
-          onStyle={{ flex: "1", textAlign: "center", padding: "8px 12px", borderRadius: "7px", textDecoration: "none", fontWeight: "700", background: "#fff" }}
+          onStyle={{ flex: "1", textAlign: "center", padding: "8px 12px", borderRadius: "7px", textDecoration: "none", fontWeight: "600", background: "#fff" }}
           offStyle={{ flex: "1", textAlign: "center", padding: "8px 12px", borderRadius: "7px", textDecoration: "none", fontWeight: "600", color: "#5b6259" }}
           items={[<Fragment key={0}>All</Fragment>, <Fragment key={1}>Needs a look</Fragment>]}
         />
@@ -281,7 +281,7 @@ export function PaymentsBoard() {
           </tbody>
         </table>
       </div>
-      <p className="hint" style={{ marginTop: 10 }}>Enter on a row opens the order in Orders lookup.</p>
+      <p className="hint" style={{ marginTop: 10 }}>Enter on a row opens the order in Orders lookup</p>
     </>
   );
 }

@@ -65,9 +65,9 @@ export function ShopStep() {
         <h1 className="d" style={{ fontSize: "30px", marginTop: "8px" }}>
           Your shop
         </h1>
-        <div style={{ display: "grid", gap: "7px", marginTop: "8px" }}>
+        <div style={{ display: "grid", gap: "8px", marginTop: "8px" }}>
           <Field name="shopName" label="Shop name in English" check={(v) => (v.trim().length < 2 ? "Add your shop's name." : null)} type="text" autoComplete="organization" />
-          <Field name="shopLocal" label="Shop name in your language (optional)" type="text" style={{ fontWeight: "700" }} className="sign" hint="Shown on your signboard: Telugu, Kannada, Hindi or any language." />
+          <Field name="shopLocal" label="Shop name in your language (optional)" type="text" style={{ fontWeight: "700" }} className="sign" hint="Shown on your signboard: Telugu, Kannada, Hindi or any language" />
           <div className="lbl">
             What kind of shop?
             <KindChips value={data.kind} onPick={(kind) => joinStore.set({ kind })} />
@@ -80,7 +80,7 @@ export function ShopStep() {
             autoComplete="street-address"
             style={{ gap: "8px" }}
             pre={<Icon name="pin" size={18} />}
-            hint="Drop the pin on the map on the next screen if the address is not exact."
+            hint="Drop the pin on the map on the next screen if the address is not exact"
           />
           <Field name="pincode" label="Pincode" check="pincode" type="text" inputMode="numeric" autoComplete="postal-code" maxLength={6} transform="digits" style={{ maxWidth: "200px" }} />
           <Field name="hours" label="Opening hours" check="required" type="text" />
@@ -120,10 +120,10 @@ export function LegalStep() {
         <h1 className="d" style={{ fontSize: "32px", marginTop: "16px" }}>
           Legal and tax
         </h1>
-        <p style={{ fontSize: "15px", marginTop: "6px" }}>Customers see these on your page and receipts, as Indian e-commerce rules require.</p>
+        <p style={{ fontSize: "15px", marginTop: "6px" }}>Customers see these on your page and receipts, as Indian e-commerce rules require</p>
         <div style={{ display: "grid", gap: "12px", marginTop: "14px" }}>
           <Field name="legalName" label="Legal name" check="name" defaultValue={legalNameOf(data)} autoComplete="organization" />
-          <Field name="pan" label="PAN" check="pan" type="text" transform="upper" maxLength={10} autoComplete="off" hint="We never ask for Aadhaar." />
+          <Field name="pan" label="PAN" check="pan" type="text" transform="upper" maxLength={10} autoComplete="off" hint="We never ask for Aadhaar" />
           <div className="lbl">
             GST
             <RadioRows

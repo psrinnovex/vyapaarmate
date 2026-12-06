@@ -79,7 +79,7 @@ export function QuickMenuStep() {
           style={{ height: "140px", alignItems: "flex-start" }}
           spellCheck={false}
         />
-        <p style={{ fontWeight: "700", marginTop: "16px" }} aria-live="polite">
+        <p style={{ fontWeight: "600", marginTop: "16px" }} aria-live="polite">
           {items.length ? (
             <>
               We found {good.length} {good.length === 1 ? "item" : "items"} <span className="chip new">Check them</span>

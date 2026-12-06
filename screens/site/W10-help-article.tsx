@@ -54,7 +54,7 @@ export default function ScreenW10HelpArticle({ article }: { article: Article }) 
             </article>
             {related.length > 0 && (
               <aside style={{ flex: "1 1 260px" }} aria-label="Related">
-                <p style={{ fontWeight: 700 }}>Related</p>
+                <p style={{ fontWeight: 600 }}>Related</p>
                 <div style={{ marginTop: 6 }}>
                   {related.map((r, i) => (
                     <Link key={r.href} style={{ display: "flex", gap: 12, alignItems: "center", padding: "12px 0", borderBottom: i < related.length - 1 ? "1px solid #dfe3dc" : undefined, textDecoration: "none", color: "inherit" }} href={r.href}>

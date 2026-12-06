@@ -92,3 +92,6 @@ python3 scripts/qa/remote_flow.py                              # two people in t
 | `VM_PUSH_DRIVER` | `log` or `expo` (optional `EXPO_ACCESS_TOKEN`). |
 | `CRON_SECRET` | Lets the scheduler call `/api/v2/jobs/run`. |
 | `CASHFREE_SECRET_KEY` | Checks Cashfree callback signatures (`/api/v2/webhooks/cashfree`). |
+| `NEXT_PUBLIC_COMPANY_CIN`, `_GSTIN`, `_ADDRESS`, `_EMAIL`, `_PHONE` | Company facts on the contact, about and legal pages (`features/site/company.tsx`). A fact that is not set is left off public pages; the admin shows it as Not set. |
+| `NEXT_PUBLIC_GRIEVANCE_NAME`, `_EMAIL`, `_PHONE` | The grievance officer, shown on the complaints, about, contact and privacy pages. |
+| `NEXT_PUBLIC_COURTS_CITY` | The city named in the terms' jurisdiction clause. |

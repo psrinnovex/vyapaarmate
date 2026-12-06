@@ -145,7 +145,7 @@ function ScreenTop({ children }: { children?: ReactNode }) {
 const drop = (index: number) => ({
   initial: { y: -30, opacity: 0 },
   animate: { y: 0, opacity: 1 },
-  transition: { type: "spring" as const, stiffness: 380, damping: 28, delay: 0.15 + index * 0.35 }
+  transition: { type: "spring" as const, stiffness: 380, damping: 39, delay: 0.15 + index * 0.35 }
 });
 
 const screens: ReactNode[] = [
@@ -259,7 +259,7 @@ const screens: ReactNode[] = [
       {[
         ["Sri Sai Tiffins: we got order #188. It will be ready in about 12 minutes.", "6:02 pm"],
         ["Sri Sai Tiffins: order #188 is ready for pickup.", "6:14 pm"],
-        ["Sri Sai Tiffins: thank you! Order #188 is complete.", "6:15 pm"]
+        ["Sri Sai Tiffins: order #188 is complete. Thank you.", "6:15 pm"]
       ].map(([text, at], index) => (
         <motion.div key={at} {...drop(index)} className="ml-8 rounded-[14px] rounded-br-[4px] bg-paper px-3 py-2 shadow-lift">
           <p className="text-[14px] leading-snug">{text}</p>

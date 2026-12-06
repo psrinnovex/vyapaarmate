@@ -487,7 +487,7 @@ function updateText(shop: Shop, order: Order, status: OrderStatus, reason?: stri
         ? `${shop.name}: order #${order.token} is on its way.`
         : `${shop.name}: order #${order.token} is ready for pickup.`;
     case "DELIVERED":
-      return `${shop.name}: thank you! Order #${order.token} is complete.`;
+      return `${shop.name}: order #${order.token} is complete. Thank you.`;
     case "CANCELLED":
       return `${shop.name}: order #${order.token} was cancelled${reason ? ` (${reason})` : ""}. Any UPI payment will be refunded.`;
     default:

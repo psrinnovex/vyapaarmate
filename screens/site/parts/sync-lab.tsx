@@ -11,7 +11,7 @@ import { Act, Icon, Switch } from "@/ui/vm";
 import { DEVICE_NAMES, clockTime, describe, dotState, useDevice, useShopItems, useShopLog } from "./sync-bits";
 
 const OWNER_ITEMS = ["Masala dosa", "Idli (2)", "Medu vada (2)", "Filter coffee"];
-const SPRING = { type: "spring" as const, stiffness: 380, damping: 32 };
+const SPRING = { type: "spring" as const, stiffness: 380, damping: 39 };
 const row = { display: "flex", gap: 12, alignItems: "center", padding: "12px 0", color: "inherit" } as const;
 
 function Internet({ on, onChange, label }: { on: boolean; onChange: (on: boolean) => void; label: string }) {

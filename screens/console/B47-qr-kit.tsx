@@ -43,7 +43,7 @@ export default function ScreenB47QrKit() {
         <div style={{ flex: "1 1 380px", display: "grid", gap: "12px" }}>
           <div className="card" style={{ padding: "14px 16px", display: "flex", gap: "14px", alignItems: "center" }}>
             <div style={{ flex: "1" }}>
-              <p style={{ fontWeight: "700" }}>Counter standee</p>
+              <p style={{ fontWeight: "600" }}>Counter standee</p>
               <p className="muted" style={{ fontSize: "14px" }}>
                 A5 PDF to print and fold, or order a printed acrylic standee at cost.
               </p>
@@ -54,7 +54,7 @@ export default function ScreenB47QrKit() {
           </div>
           <div className="card" style={{ padding: "14px 16px", display: "flex", gap: "14px", alignItems: "center" }}>
             <div style={{ flex: "1" }}>
-              <p style={{ fontWeight: "700" }}>Wall poster</p>
+              <p style={{ fontWeight: "600" }}>Wall poster</p>
               <p className="muted" style={{ fontSize: "14px" }}>
                 A4, with your signboard in English and Telugu.
               </p>
@@ -65,7 +65,7 @@ export default function ScreenB47QrKit() {
           </div>
           <div className="card" style={{ padding: "14px 16px", display: "flex", gap: "14px", alignItems: "center" }}>
             <div style={{ flex: "1" }}>
-              <p style={{ fontWeight: "700" }}>WhatsApp status image</p>
+              <p style={{ fontWeight: "600" }}>WhatsApp status image</p>
               <p className="muted" style={{ fontSize: "14px" }}>
                 Today&apos;s specials with your link, sized for status.
               </p>
@@ -73,7 +73,7 @@ export default function ScreenB47QrKit() {
             <StatusImage />
           </div>
           <div className="panel" style={{ padding: "14px 16px" }}>
-            <p style={{ fontWeight: "700" }}>Your link</p>
+            <p style={{ fontWeight: "600" }}>Your link</p>
             <p style={{ display: "flex", gap: "10px", alignItems: "center", marginTop: "8px" }}>
               <CopyLink />
             </p>

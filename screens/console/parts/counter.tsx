@@ -32,7 +32,7 @@ import {
 import { useNewOrderAlert } from "./new-order";
 import { syncMode } from "@/features/sync/runtime";
 
-const SPRING = { type: "spring" as const, stiffness: 380, damping: 32 };
+const SPRING = { type: "spring" as const, stiffness: 380, damping: 39 };
 const byOld = (a: Order, b: Order) => a.createdAt - b.createdAt;
 const byNew = (a: Order, b: Order) => b.createdAt - a.createdAt;
 
@@ -133,7 +133,7 @@ function Column({
       }}
       style={{ minHeight: 120, transition: "background-color 200ms" }}
     >
-      <p style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontWeight: "700" }}>
+      <p style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontWeight: "600" }}>
         {title}{" "}
         <FlashOnChange value={orders.length} className={chip}>
           {orders.length}
@@ -202,7 +202,7 @@ function CounterSale({ world }: { world: World }) {
 
   const sell = (method: "CASH" | "UPI") => {
     if (!shop || !lines.length) {
-      toast("Tap the items the customer is buying first.", { tone: "info" });
+      toast("Tap the items the customer is buying first", { tone: "info" });
       return;
     }
     const placed = client.mutate("order.place", {
@@ -224,7 +224,7 @@ function CounterSale({ world }: { world: World }) {
 
   return (
     <section style={{ flex: "1 1 280px", border: "1px solid #dfe3dc", borderRadius: "14px", padding: "14px", alignSelf: "flex-start" }} aria-label="Counter sale">
-      <p style={{ fontWeight: "700" }}>Counter sale</p>
+      <p style={{ fontWeight: "600" }}>Counter sale</p>
       <p className="muted" style={{ fontSize: "13px" }}>
         For customers at the counter. Tap items.
       </p>
@@ -256,7 +256,7 @@ function CounterSale({ world }: { world: World }) {
           );
         })}
       </div>
-      <p style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderTop: "2px solid #000", marginTop: "12px", paddingTop: "10px", fontWeight: "700" }}>
+      <p style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderTop: "2px solid #000", marginTop: "12px", paddingTop: "10px", fontWeight: "600" }}>
         <span>
           Total with GST{" "}
           {lines.length > 0 && (
@@ -338,17 +338,17 @@ export function Counter() {
       a: () => {
         const o = hl?.status === "NEW" ? hl : waiting[0];
         if (o) move(o, "ACCEPTED");
-        else toast("No new orders to accept.", { tone: "info" });
+        else toast("No new orders to accept", { tone: "info" });
       },
       r: () => {
         const o = hl && (hl.status === "ACCEPTED" || hl.status === "PREPARING") ? hl : preparing[0];
         if (o) move(o, "READY");
-        else toast("Nothing is being prepared.", { tone: "info" });
+        else toast("Nothing is being prepared", { tone: "info" });
       },
       d: () => {
         const o = hl && ["ACCEPTED", "PREPARING", "READY"].includes(hl.status) ? hl : readyList[0];
         if (o) move(o, "DELIVERED");
-        else toast("No orders are ready to hand over.", { tone: "info" });
+        else toast("No orders are ready to hand over", { tone: "info" });
       }
     },
     !alert.open

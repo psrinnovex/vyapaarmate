@@ -11,7 +11,7 @@ import { chime, CLINIC_SHOP, Connecting, FlashOnChange, Money, isToday, mins, mo
 import { useLocal } from "./local-store";
 import { clinicStore, clinicToken, doctorOnDuty, queueOf, type Doctor } from "./clinic";
 
-const SPRING = { type: "spring" as const, stiffness: 380, damping: 32 };
+const SPRING = { type: "spring" as const, stiffness: 380, damping: 39 };
 const service = (o: Order) => o.lines.map((l) => l.name).join(", ");
 
 function useCallNext() {
@@ -148,7 +148,7 @@ export function Reception() {
   });
   useKeys(
     {
-      n: () => (next || seeing ? call(seeing, next) : toast("Nobody is waiting.", { tone: "info" })),
+      n: () => (next || seeing ? call(seeing, next) : toast("Nobody is waiting", { tone: "info" })),
       c: () => hl?.status === "NEW" && checkIn(hl),
       s: () => hl?.status === "ACCEPTED" && skip(hl),
       w: () => setWalkIn(true)
@@ -286,7 +286,7 @@ export function Reception() {
             </p>
           </div>
           <div className="card" style={{ padding: "14px" }}>
-            <p style={{ fontWeight: "700" }}>Waiting-room screen</p>
+            <p style={{ fontWeight: "600" }}>Waiting-room screen</p>
             <p className="muted" style={{ fontSize: "14px" }}>
               Showing on the TV: token numbers only, never names.
             </p>
@@ -295,7 +295,7 @@ export function Reception() {
             </Link>
           </div>
           <div className="card" style={{ padding: "14px" }}>
-            <p style={{ fontWeight: "700" }}>Messages</p>
+            <p style={{ fontWeight: "600" }}>Messages</p>
             <p className="muted" style={{ fontSize: "14px" }}>
               {lastMessage ? (
                 <FlashOnChange value={lastMessage.id + lastMessage.status}>
@@ -353,7 +353,7 @@ export function WaitingRoom() {
         <div style={{ flex: "1.3", background: "#111611", borderRadius: "28px", padding: "32px 40px", display: "flex", flexDirection: "column", justifyContent: "center", overflow: "hidden" }} aria-live="assertive">
           <p style={{ fontSize: "34px", color: "#a6ada3" }}>{seeing ? "Now seeing token" : "The doctor will call you soon"}</p>
           <AnimatePresence mode="popLayout" initial={false}>
-            <motion.p key={seeing?.id ?? "none"} className="num tv-now" initial={reduce ? false : { scale: 0.7, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ y: -60, opacity: 0 }} transition={{ type: "spring", stiffness: 260, damping: 22 }} style={{ lineHeight: "0.85", color: "#1ec926", transformOrigin: "left center" }}>
+            <motion.p key={seeing?.id ?? "none"} className="num tv-now" initial={reduce ? false : { scale: 0.7, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ y: -60, opacity: 0 }} transition={{ type: "spring", stiffness: 260, damping: 33 }} style={{ lineHeight: "0.85", color: "#1ec926", transformOrigin: "left center" }}>
               {seeing ? clinicToken(seeing) : "–"}
             </motion.p>
           </AnimatePresence>
@@ -370,7 +370,7 @@ export function WaitingRoom() {
               </motion.p>
             ))}
           </AnimatePresence>
-          {ready && !nextUp.length && <p style={{ fontSize: "26px", color: "#a6ada3" }}>Nobody else is waiting.</p>}
+          {ready && !nextUp.length && <p style={{ fontSize: "26px", color: "#a6ada3" }}>Nobody else is waiting</p>}
         </div>
       </div>
       <p style={{ fontSize: "22px", color: "#a6ada3", marginTop: "24px" }}>Join the queue from your phone: scan the QR at the reception desk. Token numbers only; no names are shown.</p>
@@ -488,7 +488,7 @@ export function Doctors() {
             <Field label="Consultation fee" money value={String(sel.fee / 100)} onSave={(v) => (rupees(v) === null ? "Enter a fee in rupees, up to ₹10,000." : (update({ fee: rupees(v) as number }), null))} />
             <Field label="Follow-up within 7 days" money value={String(sel.followUp / 100)} onSave={(v) => (rupees(v) === null ? "Enter a fee in rupees, up to ₹10,000." : (update({ followUp: rupees(v) as number }), null))} />
           </div>
-          <p style={{ fontWeight: "700", marginTop: "14px" }}>Weekly hours</p>
+          <p style={{ fontWeight: "600", marginTop: "14px" }}>Weekly hours</p>
           <div style={{ marginTop: "6px" }}>
             <div style={{ display: "flex", gap: "12px", alignItems: "center", padding: "12px 0", borderBottom: "1px solid #dfe3dc" }}>
               {editing === "week" ? (
@@ -498,7 +498,7 @@ export function Doctors() {
                     e.preventDefault();
                     const f = new FormData(e.currentTarget);
                     const per = Number(f.get("per"));
-                    if (!String(f.get("days")).trim() || !String(f.get("hours")).trim() || !(per >= 5 && per <= 60)) return toast("Fill in the days, the hours and 5 to 60 minutes a patient.", { tone: "bad" });
+                    if (!String(f.get("days")).trim() || !String(f.get("hours")).trim() || !(per >= 5 && per <= 60)) return toast("Fill in the days, the hours and 5 to 60 minutes a patient", { tone: "bad" });
                     update({ days: String(f.get("days")).trim(), hours: String(f.get("hours")).trim(), perPatient: per }, "Weekly hours saved");
                     setEditing("");
                   }}
@@ -541,7 +541,7 @@ export function Doctors() {
                   onSubmit={(e) => {
                     e.preventDefault();
                     const v = String(new FormData(e.currentTarget).get("queue")).trim();
-                    if (v.length < 5) return toast("Say when the queue opens and when it closes.", { tone: "bad" });
+                    if (v.length < 5) return toast("Say when the queue opens and when it closes", { tone: "bad" });
                     update({ queue: v }, "Queue times saved");
                     setEditing("");
                   }}

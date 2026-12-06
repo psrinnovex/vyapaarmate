@@ -30,7 +30,7 @@ export default function ScreenB49Sound() {
           Sound and alerts
         </p>
       </div>
-      <p style={{ fontWeight: "700", marginTop: "10px" }}>New order ring</p>
+      <p style={{ fontWeight: "600", marginTop: "10px" }}>New order ring</p>
       <ChoiceCards
         name="ring"
         label="New order ring"
@@ -42,7 +42,7 @@ export default function ScreenB49Sound() {
         ]}
       />
       <PlayRing />
-      <p style={{ fontWeight: "700", marginTop: "16px" }}>Who gets rung</p>
+      <p style={{ fontWeight: "600", marginTop: "16px" }}>Who gets rung</p>
       <div
         style={{
           display: "flex",
@@ -89,7 +89,7 @@ export default function ScreenB49Sound() {
         </span>
         <SwitchField name="counterScreen" defaultOn label="Counter screen" />
       </div>
-      <p style={{ fontWeight: "700", marginTop: "14px" }}>Soundbox</p>
+      <p style={{ fontWeight: "600", marginTop: "14px" }}>Soundbox</p>
       <div style={{ display: "flex", gap: "12px", alignItems: "center", padding: "12px 0", textDecoration: "none", color: "inherit" }}>
         <span style={{ flex: "1", fontSize: "16px", lineHeight: "1.35" }}>
           <b style={{ fontWeight: "600" }}>Read payments aloud</b>

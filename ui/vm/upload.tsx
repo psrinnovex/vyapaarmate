@@ -88,7 +88,7 @@ export function UploadVeil({ state, onRetry }: { state: PhotoUploadState; onRetr
         padding: 8,
         textAlign: "center",
         fontSize: 12,
-        fontWeight: 700,
+        fontWeight: 600,
         color: "#fff",
         background: failed ? "rgba(140, 20, 20, 0.78)" : "rgba(0, 0, 0, 0.45)"
       }}

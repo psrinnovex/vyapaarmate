@@ -178,7 +178,7 @@ export function FormBoard({ id, sync, bar = true, children, style }: { id: strin
                   initial={reduce ? { opacity: 0 } : { y: 24, opacity: 0 }}
                   animate={{ y: 0, opacity: 1 }}
                   exit={reduce ? { opacity: 0 } : { y: 24, opacity: 0 }}
-                  transition={{ type: "spring", stiffness: 380, damping: 32 }}
+                  transition={{ type: "spring", stiffness: 380, damping: 39 }}
                 >
                   <span style={{ flex: 1 }}>{changed.length === 1 ? "1 change not saved" : `${changed.length} changes not saved`}</span>
                   <button type="button" className="btn ghost sm" style={{ color: "#fff" }} onClick={discard}>

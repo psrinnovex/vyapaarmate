@@ -69,7 +69,7 @@ function Tips() {
         {shown.map((t) => (
           <motion.div key={t.id} layout initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0, marginTop: 0 }} style={{ overflow: "hidden" }}>
             <div className="card" style={{ padding: "14px", marginTop: "10px" }}>
-              <p style={{ fontWeight: "700" }}>{t.title}</p>
+              <p style={{ fontWeight: "600" }}>{t.title}</p>
               <p className="muted" style={{ fontSize: "14px", marginTop: "4px" }}>
                 {t.why}
               </p>

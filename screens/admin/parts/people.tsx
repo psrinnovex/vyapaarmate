@@ -68,7 +68,7 @@ function InviteForm({ onDone }: { onDone: () => void }) {
         label="Role"
         items={ROLES}
         style={{ display: "flex", padding: 4, background: "#f2f4f0", borderRadius: 10, marginTop: 6, fontSize: 15 }}
-        onStyle={{ flex: 1, textAlign: "center", padding: "8px 6px", borderRadius: 7, fontWeight: 700, background: "#fff" }}
+        onStyle={{ flex: 1, textAlign: "center", padding: "8px 6px", borderRadius: 7, fontWeight: 600, background: "#fff" }}
         offStyle={{ flex: 1, textAlign: "center", padding: "8px 6px", borderRadius: 7, fontWeight: 600, color: "#5b6259", background: "transparent" }}
       />
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 18 }}>
@@ -137,7 +137,7 @@ export function TeamBoard() {
               label="Role"
               items={ROLES}
               style={{ display: "flex", padding: 4, background: "#f2f4f0", borderRadius: 10, marginTop: 6, fontSize: 15 }}
-              onStyle={{ flex: 1, textAlign: "center", padding: "8px 6px", borderRadius: 7, fontWeight: 700, background: "#fff" }}
+              onStyle={{ flex: 1, textAlign: "center", padding: "8px 6px", borderRadius: 7, fontWeight: 600, background: "#fff" }}
               offStyle={{ flex: 1, textAlign: "center", padding: "8px 6px", borderRadius: 7, fontWeight: 600, color: "#5b6259", background: "transparent" }}
             />
             <p className="hint" style={{ marginTop: 8 }}>{ROLES[role]}: {ROLES[role] === "Support agent" ? "answer tickets, look up orders, see shop details." : ROLES[role] === "Support lead" ? "agent work plus assign tickets, approve shops, hide listings." : "everything, including suspensions, plans, settings and the team."}</p>
@@ -145,7 +145,7 @@ export function TeamBoard() {
               <button type="button" className="btn danger" disabled={m.id === "admin"} title={m.id === "admin" ? "You can't remove yourself" : undefined} onClick={() => setConfirm("remove")}>Remove from team</button>
               <button type="button" className="btn signal" disabled={ROLES[role] === m.role || m.id === "admin"} onClick={() => setConfirm("role")}>Save role</button>
             </div>
-            {m.id === "admin" && <p className="hint" style={{ marginTop: 8 }}>Another admin changes your own role.</p>}
+            {m.id === "admin" && <p className="hint" style={{ marginTop: 8 }}>Another admin changes your own role</p>}
           </>
         )}
       </Sheet>
@@ -161,7 +161,7 @@ export function TeamBoard() {
           const to: RoleKey = ROLES[role];
           update((s) => ({ ...s, team: s.team.map((x) => (x.id === m.id ? { ...x, role: to } : x)) }));
           audit("Changed role", `${m.name}: ${m.role} to ${to}`, "team");
-          toast(`${m.name} is now ${to}.`, { tone: "ok" });
+          toast(`${m.name} is now ${to}`, { tone: "ok" });
           setPerson(null);
         }}
       />
@@ -181,7 +181,7 @@ export function TeamBoard() {
           }));
           for (const t of tickets) if (t.assignee === m.name) update((s) => ({ ...s, tickets: { ...s.tickets, [t.id]: { ...s.tickets[t.id], assignee: null } } }));
           audit("Removed teammate", `${m.name}: ${reason}`, "team");
-          toast(`${m.name} removed and signed out.`, { tone: "info" });
+          toast(`${m.name} removed and signed out`, { tone: "info" });
           setPerson(null);
         }}
       />
@@ -280,10 +280,10 @@ export function AuditBoard() {
             <p className="d" style={{ fontSize: 26 }}>{entry.did}</p>
             <div style={{ marginTop: 10, fontSize: 15 }}>
               {[["On", entry.on], ["Who", entry.who], ["When", `${dm(entry.at)}, ${time(entry.at)}`], ["From", entry.from], ["Kind", KIND_LABEL[entry.kind]]].map(([k, v]) => (
-                <p key={k} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "5px 0" }}><span className="muted">{k}</span><span style={{ textAlign: "right" }}>{v}</span></p>
+                <p key={k} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "4px 0" }}><span className="muted">{k}</span><span style={{ textAlign: "right" }}>{v}</span></p>
               ))}
             </div>
-            <p className="hint" style={{ marginTop: 8 }}>Entries can&apos;t be edited or deleted.</p>
+            <p className="hint" style={{ marginTop: 8 }}>Entries can&apos;t be edited or deleted</p>
             <button type="button" className="btn out" style={{ width: "100%", marginTop: 14 }} onClick={() => setEntry(null)}>Close</button>
           </>
         )}

@@ -18,6 +18,7 @@ before updating it.
 | brainstorming, writing-plans, executing-plans, test-driven-development, systematic-debugging, verification-before-completion, requesting-code-review, receiving-code-review, subagent-driven-development, dispatching-parallel-agents, finishing-a-development-branch, using-git-worktrees, using-superpowers, writing-skills | obra/superpowers @ 22f0b46 | MIT (superpowers-LICENSE.txt) | The full Superpowers workflow: brainstorm, plan, build test-first, debug, review, finish a branch |
 | motion-framer, react-spring-physics, animejs, threejs-webgl, react-three-fiber, lightweight-3d-effects, animated-component-libraries, modern-web-design, web3d-integration-patterns | freshtechbro/claudedesignskills @ 1da73fe | MIT (claudedesignskills-LICENSE.txt) | Motion, scroll, 2D/3D and modern web design patterns for the website and apps |
 | grill-me, grill-with-docs, handoff, domain-modeling, improve-codebase-architecture | mattpocock/skills @ 6f7f783 | MIT (mattpocock-skills-LICENSE.txt) | Questioning a plan before building, domain models, session hand-off |
+| unslop | heydamir/unslop @ 8091f22, by Damir Sokolovsky (@heydamir) | CC BY 4.0 (unslop-LICENSE.txt); credit kept in the skill files | Finding and removing AI-looking UI and copy (audit, then spacing, colour, icons, copy, type, layout, details, visuals, motion). A design tool only: nothing from it ships in the product |
 
 ### Rules for the design skills
 

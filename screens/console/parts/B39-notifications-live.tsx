@@ -93,7 +93,7 @@ function Notifications() {
     if (!list.length) return null;
     return (
       <>
-        <p style={{ fontWeight: "700", marginTop: week ? "16px" : "14px" }}>{label}</p>
+        <p style={{ fontWeight: "600", marginTop: week ? "16px" : "14px" }}>{label}</p>
         <div style={{ marginTop: "6px" }}>
           <AnimatePresence initial={false}>
             {list.map((n, i) => {
@@ -155,7 +155,7 @@ function Notifications() {
         onChange={setTab}
         label="Show"
         style={{ display: "flex", padding: "4px", background: "#f2f4f0", borderRadius: "10px", marginTop: "8px", fontSize: "15px" }}
-        onStyle={{ flex: "1", textAlign: "center", padding: "8px 12px", borderRadius: "7px", textDecoration: "none", fontWeight: "700", background: "#fff" }}
+        onStyle={{ flex: "1", textAlign: "center", padding: "8px 12px", borderRadius: "7px", textDecoration: "none", fontWeight: "600", background: "#fff" }}
         offStyle={{ flex: "1", textAlign: "center", padding: "8px 12px", borderRadius: "7px", textDecoration: "none", fontWeight: "600", color: "#5b6259" }}
         items={[<Fragment key={0}>All</Fragment>, <Fragment key={1}>Orders</Fragment>, <Fragment key={2}>Money</Fragment>, <Fragment key={3}>Account</Fragment>]}
       />

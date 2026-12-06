@@ -56,7 +56,7 @@ export const KINDS: Kind[] = [
     ],
     table: { choose: "Service, stylist, time", counter: "Day calendar", payment: "At the salon", messages: "Reminder the evening before" },
     compare: ["tiffin-centre", "clinic"],
-    description: "Online booking by stylist and time, reminders on WhatsApp and UPI payments for salons."
+    description: "Online booking by stylist and time, reminders on WhatsApp and UPI payments for salons"
   },
   {
     slug: "clinic",
@@ -94,7 +94,7 @@ export const KINDS: Kind[] = [
     ],
     table: { choose: "Items and quantity from your list", counter: "Lists to pack, by arrival", payment: "UPI or cash, at pickup or delivery", messages: "Packed and ready" },
     compare: ["tiffin-centre", "bakery"],
-    description: "Grocery orders from your own link, packed and ready for pickup, with UPI matched to each order."
+    description: "Grocery orders from your own link, packed and ready for pickup, with UPI matched to each order"
   },
   {
     slug: "bakery",
@@ -113,7 +113,7 @@ export const KINDS: Kind[] = [
     ],
     table: { choose: "Items, or a cake for a date", counter: "Orders by pickup time", payment: "UPI before, or cash at pickup", messages: "Cake ready for pickup" },
     compare: ["tiffin-centre", "kirana"],
-    description: "Orders and cake bookings for bakeries, with UPI payments and sold-out items leaving the menu by themselves."
+    description: "Orders and cake bookings for bakeries, with UPI payments and sold-out items leaving the menu by themselves"
   },
   {
     slug: "cloud-kitchen",
@@ -132,7 +132,7 @@ export const KINDS: Kind[] = [
     ],
     table: { choose: "Items and quantity, for delivery", counter: "Orders by arrival, with kitchen tickets", payment: "UPI before delivery", messages: "Out for delivery" },
     compare: ["tiffin-centre", "bakery"],
-    description: "Direct orders with 0% commission for cloud kitchens, kitchen tickets and WhatsApp delivery updates."
+    description: "Direct orders with 0% commission for cloud kitchens, kitchen tickets and WhatsApp delivery updates"
   }
 ];
 

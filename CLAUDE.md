@@ -4,6 +4,8 @@
 
 - Read docs/design-system-v2.md and the approved system plan (docs/system-plan.md, added once the user approves it) before building a
   screen. Build only screens the user has approved in the design review.
+- Every screen follows docs/unslop.md (the unslop skill's direction and rules for this product): no emoji, no
+  exclamation marks, one-sentence strings without a period, weights 400 to 600, the 4 px grid, no bounce.
 - Think before coding: state the assumption you are making; if two readings of a request are
   possible, ask.
 - Keep it simple: the smallest change that fully solves the problem. No speculative options.

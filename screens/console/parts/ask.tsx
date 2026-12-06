@@ -130,7 +130,7 @@ export function AskScreen() {
           <p style={{ marginTop: "6px" }}>
             Most of the drop was <b>Tuesday and Wednesday evenings</b>, when it rained; mornings were up 3%.
           </p>
-          <div style={{ display: "flex", gap: "5px", alignItems: "flex-end", height: "76px", marginTop: "10px" }}>
+          <div style={{ display: "flex", gap: "4px", alignItems: "flex-end", height: "76px", marginTop: "10px" }}>
             <div style={{ flex: "1", display: "grid", gap: "3px", justifyItems: "center" }}>
               <span style={{ width: "100%", height: "50px", borderRadius: "3px 3px 0 0", background: "#000" }}></span>
               <span className="muted" style={{ fontSize: "10.5px" }}>

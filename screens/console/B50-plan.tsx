@@ -20,7 +20,7 @@ export default function ScreenB50Plan() {
         </p>
       </div>
       <PlanHero />
-      <p style={{ fontWeight: "700", marginTop: "16px" }}>This month</p>
+      <p style={{ fontWeight: "600", marginTop: "16px" }}>This month</p>
       <div style={{ display: "grid", gap: "10px", marginTop: "8px", fontSize: "14px" }}>
         <div>
           <p style={{ display: "flex", justifyContent: "space-between" }}>
@@ -73,7 +73,7 @@ export default function ScreenB50Plan() {
           </p>
         </div>
       </div>
-      <p style={{ fontWeight: "700", marginTop: "16px" }}>After 26 May</p>
+      <p style={{ fontWeight: "600", marginTop: "16px" }}>After 26 May</p>
       <div style={{ display: "grid", gap: "8px", marginTop: "8px" }}>
         <AfterChoice />
       </div>

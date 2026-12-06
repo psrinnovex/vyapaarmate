@@ -40,7 +40,7 @@ export function PlanStep() {
           Prices per shop, before 18% GST. 0% commission.
         </p>
         <div className="night" style={{ borderRadius: "14px", padding: "12px 14px", marginTop: "12px", display: "flex", gap: "10px", alignItems: "center" }}>
-          <span className="live"></span>
+          <span className="live still"></span>
           <span style={{ fontSize: "14px", lineHeight: "1.4" }}>
             <b>You&apos;re in the Founding 100.</b> Pro is free for 6 months, no card. Then Free, unless you choose to stay.
           </span>
@@ -71,7 +71,7 @@ export function PlanStep() {
             }
           ]}
         />
-        <p style={{ fontWeight: "700", marginTop: "12px" }}>For our invoice to you</p>
+        <p style={{ fontWeight: "600", marginTop: "12px" }}>For our invoice to you</p>
         <Field name="billingAddress" label="Billing address" check="addressWithPin" type="text" autoComplete="street-address" labelStyle={{ marginTop: "6px" }} style={{ height: "44px", gap: "8px" }} />
         <Field name="billingGstin" label="GSTIN (optional)" check="gstinOptional" placeholder="Add to claim input tax credit" type="text" transform="upper" maxLength={15} labelStyle={{ marginTop: "10px" }} style={{ height: "44px", gap: "8px" }} />
       </PhoneScreen>
@@ -145,13 +145,13 @@ export function PayStep() {
         <SegField name="cycle" label="Billing period" items={[<Fragment key={0}>Monthly</Fragment>, <Fragment key={1}>Yearly, 2 months free</Fragment>]} />
         <div className="slip" style={{ padding: "16px", marginTop: "14px" }}>
           <div style={{ marginTop: "0px", fontSize: "15px" }}>
-            <p style={{ display: "flex", justifyContent: "space-between", gap: "12px", padding: "5px 0" }}>
+            <p style={{ display: "flex", justifyContent: "space-between", gap: "12px", padding: "4px 0" }}>
               <span className="muted">
                 {PLAN_LABEL[plan]}, 1 {cycle}
               </span>
               <span style={{ textAlign: "right" }}>{inr(price.base).replace(/^(₹[\d,]+)$/, "$1.00")}</span>
             </p>
-            <p style={{ display: "flex", justifyContent: "space-between", gap: "12px", padding: "5px 0" }}>
+            <p style={{ display: "flex", justifyContent: "space-between", gap: "12px", padding: "4px 0" }}>
               <span className="muted">GST 18%</span>
               <span style={{ textAlign: "right" }}>{inr(price.gst)}</span>
             </p>
@@ -164,7 +164,7 @@ export function PayStep() {
             </b>
           </p>
         </div>
-        <p style={{ fontWeight: "700", marginTop: "18px" }}>How to pay</p>
+        <p style={{ fontWeight: "600", marginTop: "18px" }}>How to pay</p>
         <ChoiceCards
           name="payMethod"
           label="How to pay"
@@ -246,15 +246,15 @@ export function PaidStep() {
       </p>
       <div className="card" style={{ padding: "14px", marginTop: "18px" }}>
         <div style={{ marginTop: "0px", fontSize: "15px" }}>
-          <p style={{ display: "flex", justifyContent: "space-between", gap: "12px", padding: "5px 0" }}>
+          <p style={{ display: "flex", justifyContent: "space-between", gap: "12px", padding: "4px 0" }}>
             <span className="muted">Invoice</span>
             <span style={{ textAlign: "right" }}>{p?.invoice ?? "PSHR/26-27/01842"}</span>
           </p>
-          <p style={{ display: "flex", justifyContent: "space-between", gap: "12px", padding: "5px 0" }}>
+          <p style={{ display: "flex", justifyContent: "space-between", gap: "12px", padding: "4px 0" }}>
             <span className="muted">Paid</span>
             <span style={{ textAlign: "right" }}>{p ? `${istDate(p.at)}, ${istTime(p.at)}` : "26 Nov 2026, 2:14 pm"}</span>
           </p>
-          <p style={{ display: "flex", justifyContent: "space-between", gap: "12px", padding: "5px 0" }}>
+          <p style={{ display: "flex", justifyContent: "space-between", gap: "12px", padding: "4px 0" }}>
             <span className="muted">UPI ref</span>
             <span style={{ textAlign: "right" }}>{p?.ref ?? "433901772654"}</span>
           </p>
@@ -266,7 +266,7 @@ export function PaidStep() {
         type="button"
         onClick={() => {
           if (p) invoicePdf(d);
-          else toast("Pay first; the invoice comes with the payment.", { tone: "info" });
+          else toast("Pay first; the invoice comes with the payment", { tone: "info" });
         }}
       >
         <Icon name="download" size={18} />
@@ -322,7 +322,7 @@ export function FailedStep() {
       <div className="panel" style={{ padding: "14px 16px", marginTop: "18px", fontSize: "14px", lineHeight: "1.5" }}>
         Your shop keeps working on Free while you sort this out. Orders, menu and customers are all kept.
       </div>
-      <p style={{ fontWeight: "700", marginTop: "16px" }}>Try</p>
+      <p style={{ fontWeight: "600", marginTop: "16px" }}>Try</p>
       <ul style={{ margin: "6px 0 0", paddingLeft: "20px", fontSize: "15px", display: "grid", gap: "4px" }}>
         <li>A different UPI app or bank account</li>
         <li>Pay once by UPI instead of AutoPay</li>

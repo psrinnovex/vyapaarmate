@@ -87,7 +87,7 @@ export function StaffPeople() {
     const before = people;
     const contact = v.phone ? `+91 ${v.phone.slice(0, 5)} ${v.phone.slice(5)}` : "PIN on counter screen";
     if (remote) {
-      if (editing === "new" && !v.phone) return toast("Add their mobile number: they sign in with it.", { tone: "bad" });
+      if (editing === "new" && !v.phone) return toast("Add their mobile number: they sign in with it", { tone: "bad" });
       const target = editing;
       const done =
         target === "new"
@@ -204,7 +204,7 @@ export function StaffPeople() {
               </p>
             ) : (
               <>
-                <SelectField name="role" label="Role" defaultValue="Cashier" options={ROLES} hint="See what each role can do in the table below." />
+                <SelectField name="role" label="Role" defaultValue="Cashier" options={ROLES} hint="See what each role can do in the table below" />
                 <Field
                   name="phone"
                   label="Mobile number"
@@ -217,7 +217,7 @@ export function StaffPeople() {
                   type="tel"
                   inputMode="tel"
                   pre={<span className="muted" style={{ marginRight: "8px" }}>+91</span>}
-                  hint="Cashiers and receptionists can skip this: they get a PIN for the counter screen."
+                  hint="Cashiers and receptionists can skip this: they get a PIN for the counter screen"
                 />
               </>
             )}
