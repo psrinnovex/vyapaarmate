@@ -5,6 +5,7 @@ import { pickDocument, SYNC_MODE, uploadMedia, useClient, type Picked } from "@/
 import { routes } from "@/routes";
 import { CHECKS } from "@/screens/business/checks";
 import { KeyLines, Note, RadioRows, TitleHead } from "@/screens/business/forms";
+import { isFood } from "@shared/sync/model";
 import { mb } from "@/screens/business/join/logic";
 import { useKeptAction, useShop } from "@/screens/business/settings/board";
 
@@ -176,6 +177,17 @@ function FssaiCard() {
   };
 
   const Box = renewed || remote ? Card : Slip;
+  // Real data: a shop that isn't a food business and has no number has nothing to renew.
+  if (remote && shop && !number && !isFood(shop.kind)) {
+    return (
+      <Card style={{ padding: 16, marginTop: 12 }}>
+        <Text weight={600}>FSSAI registration</Text>
+        <Text size={14} style={{ marginTop: 4 }}>
+          No FSSAI number on your shop
+        </Text>
+      </Card>
+    );
+  }
   return (
     <Box style={{ padding: 16, marginTop: 12 }}>
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>

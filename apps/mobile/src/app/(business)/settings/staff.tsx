@@ -74,7 +74,7 @@ export default function StaffSettings() {
                   </Chip>
                 </View>
                 {p.contact ? <Muted size={13}>{p.contact}</Muted> : null}
-                <Muted size={13}>{`${p.uses}, last active ${p.last.charAt(0).toLowerCase()}${p.last.slice(1)}`}</Muted>
+                <Muted size={13}>{p.last.startsWith("Invited") ? `${p.uses}, ${p.last.charAt(0).toLowerCase()}${p.last.slice(1)}` : `${p.uses}, last active ${p.last.charAt(0).toLowerCase()}${p.last.slice(1)}`}</Muted>
               </View>
               <Text>
                 <Act onPress={() => setEditing(p)} accessibilityLabel={`Edit ${p.name}`}>

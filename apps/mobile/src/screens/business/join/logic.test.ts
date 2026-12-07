@@ -4,6 +4,7 @@ import { createKept } from "../kept";
 import { csv } from "../files/csv";
 import { pdfDocument, pdfText } from "../files/pdf";
 import { shown } from "../settings/team";
+import { deviceTitle, lastUsed } from "../settings/devices";
 import { DEMO_JOIN, REAL_JOIN, docProblem, docRows, docsList, fixItems, goodItems, legalNameOf, parseMenu, priceFor, readyDone, registerArgs, reviewSnapOf, slugOf } from "./logic";
 
 describe("field checks", () => {
@@ -144,6 +145,19 @@ describe("team", () => {
       last: "Invited, not joined yet",
     });
     expect(shown({ id: "a2", name: "Lakshmi", phone: null, role: "Cashier", lastActive: Date.parse("2026-12-07T07:11:00Z"), you: false })).toMatchObject({ contact: "", uses: "Counter screen", last: "7 Dec, 12:41 pm" });
+  });
+});
+
+describe("signed-in devices", () => {
+  it("names each device and says when it was last used, in India's time", () => {
+    const now = Date.parse("2026-12-07T17:30:00Z"); // 11:00 pm IST
+    expect(deviceTitle({ current: true, kind: "web" })).toBe("This phone");
+    expect(deviceTitle({ current: false, kind: "app" })).toBe("Phone app");
+    expect(deviceTitle({ current: false, kind: "web" })).toBe("Website");
+    expect(lastUsed({ current: true, lastSeen: 0 }, now)).toBe("In use now");
+    expect(lastUsed({ current: false, lastSeen: Date.parse("2026-12-07T03:32:00Z") }, now)).toBe("Last used today 9:02 am");
+    expect(lastUsed({ current: false, lastSeen: Date.parse("2026-12-06T10:00:00Z") }, now)).toBe("Last used yesterday 3:30 pm");
+    expect(lastUsed({ current: false, lastSeen: Date.parse("2026-11-30T10:00:00Z") }, now)).toBe("Last used 30 Nov, 3:30 pm");
   });
 });
 

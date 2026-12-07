@@ -48,7 +48,8 @@ export async function createUpload(grant: Grant, input: { purpose: Purpose; shop
   if (document && input.shopId && !mayUseShop(grant, input.shopId)) throw new HttpError(403, "Only this business's people can add its documents.");
   const types = document ? [...IMAGE_TYPES, "application/pdf"] : IMAGE_TYPES;
   if (!types.includes(input.contentType)) throw new HttpError(415, document ? "Choose a photo (JPG, PNG or WebP) or a PDF." : "Choose a JPG, PNG or WebP photo.");
-  if (input.bytes < 100 || input.bytes > LIMIT_BYTES) throw new HttpError(413, "Choose a file up to 15 MB.");
+  if (input.bytes < 100) throw new HttpError(400, "This file is empty or damaged. Choose another photo or PDF.");
+  if (input.bytes > LIMIT_BYTES) throw new HttpError(413, "Choose a file up to 15 MB.");
   const [recent] = await query<{ n: number }>("SELECT count(*)::int AS n FROM vm.media WHERE account_id = $1 AND created_at > now() - interval '1 hour'", [grant.accountId]);
   if ((recent?.n ?? 0) >= 120) throw new HttpError(429, "That is a lot of uploads in an hour. Try again later.");
 

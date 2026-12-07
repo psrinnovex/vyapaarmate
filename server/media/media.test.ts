@@ -76,6 +76,7 @@ describe("photo uploads", { skip: !enabled && "set VM_DATABASE_URL to a local da
     await assert.rejects(finishUpload(owner, id), /not a JPG/);
     await assert.rejects(createUpload(owner, { purpose: "item", shopId: "s_sai", contentType: "image/svg+xml", bytes: 500 }), /JPG, PNG or WebP/);
     await assert.rejects(createUpload(owner, { purpose: "item", shopId: "s_sai", contentType: "image/jpeg", bytes: 40 * 1024 * 1024 }), /15 MB/);
+    await assert.rejects(createUpload(owner, { purpose: "item", shopId: "s_sai", contentType: "image/jpeg", bytes: 40 }), /empty or damaged/);
   });
 
   test("only a business's people add its photos, and only its own photos go on its items", async () => {

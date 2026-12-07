@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
-import { Act, Arrive, Button, Card, Chip, color, Icon, LiveDot, Muted, Screen, Sheet, Text, toast } from "@/ui";
-import { SYNC_MODE, useAccount } from "@/sync";
+import { Act, Arrive, Button, Card, Chip, color, haptic, Icon, LiveDot, Muted, Screen, Sheet, Skeleton, Text, toast } from "@/ui";
+import { listDevices, signOutDevice, SYNC_MODE, type SignedInDevice } from "@/sync";
 import { routes } from "@/routes";
 import { SettingRow, TitleHead } from "@/screens/business/forms";
 import { useKeptAction } from "@/screens/business/settings/board";
+import { deviceTitle, lastUsed } from "@/screens/business/settings/devices";
 
 interface Device {
   id: string;
@@ -23,19 +24,122 @@ const DEMO_DEVICES: Device[] = [
 const demo = SYNC_MODE === "demo";
 
 /**
- * B48 Devices and printers. The demo shows the website's sample devices and a simulated printer.
- * With real data the server doesn't list devices yet, so only this phone shows, and no printer is
- * claimed.
+ * B48 Devices and printers. Real data: where this account is signed in (listDevices), with Sign out
+ * for each other device and for all of them at once; there are no printers yet, so that part stays
+ * hidden. The demo shows the website's sample devices and a simulated printer.
  */
 export default function DevicesSettings() {
-  const { account } = useAccount();
+  return demo ? <DemoDevices /> : <RealDevices />;
+}
+
+function RealDevices() {
+  const [devices, setDevices] = useState<SignedInDevice[] | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [ask, setAsk] = useState<SignedInDevice | "others" | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+
+  const load = useCallback(
+    () =>
+      listDevices()
+        .then((list) => {
+          setDevices(list);
+          setNow(Date.now());
+          setFailed(null);
+        })
+        .catch((error: Error) => setFailed(error.message || "That didn't load. Try again.")),
+    []
+  );
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const others = devices?.filter((d) => !d.current) ?? [];
+  const signOut = async () => {
+    const target = ask;
+    if (!target) return;
+    setBusy(true);
+    try {
+      const count = await signOutDevice(target === "others" ? "others" : target.id);
+      haptic.success();
+      toast(target === "others" ? (count === 1 ? "1 device signed out" : `${count} devices signed out`) : `${deviceTitle(target)} signed out`, { tone: "ok" });
+      setAsk(null);
+      await load();
+    } catch (error) {
+      haptic.error();
+      toast(error instanceof Error ? error.message : "That didn't work. Try again.", { tone: "bad" });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Screen pad={[48, 18, 0]} onRefresh={load}>
+      <TitleHead title="Devices" back={routes.business.more} />
+      <Text weight={600} style={{ marginTop: 8 }}>
+        Signed in
+      </Text>
+      <View style={{ marginTop: 4 }}>
+        {!devices && !failed && [0, 1].map((i) => <Skeleton key={i} h={48} style={{ marginTop: 12 }} />)}
+        {failed ? (
+          <View style={{ paddingVertical: 12, gap: 8 }}>
+            <Text>{failed}</Text>
+            <Button tone="out" size="sm" icon="refresh" onPress={() => void load()}>
+              Try again
+            </Button>
+          </View>
+        ) : null}
+        {devices?.map((d, i) => (
+          <SettingRow
+            key={d.id}
+            title={deviceTitle(d)}
+            bold={false}
+            sub={lastUsed(d, now)}
+            divider={i < devices.length - 1}
+            right={
+              d.current ? (
+                <Chip tone="ok">This one</Chip>
+              ) : (
+                <Text>
+                  <Act color={color.alert} onPress={() => setAsk(d)} accessibilityLabel={`Sign out ${deviceTitle(d)}, ${lastUsed(d, now)}`}>
+                    Sign out
+                  </Act>
+                </Text>
+              )
+            }
+          />
+        ))}
+      </View>
+      {others.length > 0 && (
+        <Button tone="out" size="sm" full style={{ marginTop: 12 }} onPress={() => setAsk("others")}>
+          Sign out all other devices
+        </Button>
+      )}
+      <Sheet open={!!ask} onClose={() => setAsk(null)} label="Sign out" title={ask === "others" ? "Sign out all other devices?" : ask ? `Sign out ${deviceTitle(ask)}?` : undefined}>
+        <Text size={15}>
+          {ask === "others"
+            ? `${others.length === 1 ? "1 device goes" : `${others.length} devices go`} back to the sign-in screen. This phone stays signed in.`
+            : "It goes back to the sign-in screen. Orders on it are safe; they stay on the counter."}
+        </Text>
+        <View style={{ gap: 8, marginTop: 16 }}>
+          <Button tone="danger" size="lg" full busy={busy} haptic="none" onPress={() => void signOut()}>
+            {ask === "others" ? "Sign out all" : "Sign out"}
+          </Button>
+          <Button tone="ghost" full onPress={() => setAsk(null)}>
+            Keep it
+          </Button>
+        </View>
+      </Sheet>
+    </Screen>
+  );
+}
+
+function DemoDevices() {
   const [gone, setGone] = useKeptAction<string[]>("devicesGone", []);
   const [ask, setAsk] = useState<Device | null>(null);
   const [adding, setAdding] = useState(false);
   const [round, setRound] = useState(0);
-  const list = demo
-    ? DEMO_DEVICES.filter((d) => !gone.includes(d.id))
-    : [{ id: "phone", title: account?.name ? `${account.name.split(" ")[0]}'s phone` : "This phone", sub: `${account?.role === "owner" ? "Owner" : "Staff"}, now`, action: null } as Device];
+  const list = DEMO_DEVICES.filter((d) => !gone.includes(d.id));
 
   return (
     <Screen pad={[48, 18, 0]}>
@@ -68,38 +172,31 @@ export default function DevicesSettings() {
       <Text weight={600} style={{ marginTop: 16 }}>
         Receipt printer
       </Text>
-      {demo ? (
-        <>
-          <Card style={{ padding: 16, marginTop: 8, flexDirection: "row", gap: 12, alignItems: "center" }}>
-            <Icon name="print" size={24} />
-            <View style={{ flex: 1 }}>
-              <Text weight={600}>58 mm Bluetooth printer</Text>
-              <Muted size={14}>Prints kitchen tickets on accept</Muted>
-            </View>
-            <Chip tone="ok">Ready</Chip>
-          </Card>
-          <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
-            <Button tone="out" size="sm" full style={{ flex: 1 }} onPress={() => toast("Test slip sent to the 58 mm printer (demo)", { tone: "info" })}>
-              Print a test
-            </Button>
-            <Button tone="out" size="sm" full style={{ flex: 1 }} onPress={() => {
-                setRound((r) => r + 1);
-                setAdding(true);
-              }}
-            >
-              Add printer
-            </Button>
-          </View>
-        </>
-      ) : (
-        <Card style={{ padding: 16, marginTop: 8, flexDirection: "row", gap: 12, alignItems: "center" }}>
-          <Icon name="print" size={24} />
-          <View style={{ flex: 1 }}>
-            <Text weight={600}>No printer on this phone</Text>
-            <Muted size={14}>Bluetooth receipt printers pair here in a later update</Muted>
-          </View>
-        </Card>
-      )}
+      <Card style={{ padding: 16, marginTop: 8, flexDirection: "row", gap: 12, alignItems: "center" }}>
+        <Icon name="print" size={24} />
+        <View style={{ flex: 1 }}>
+          <Text weight={600}>58 mm Bluetooth printer</Text>
+          <Muted size={14}>Prints kitchen tickets on accept</Muted>
+        </View>
+        <Chip tone="ok">Ready</Chip>
+      </Card>
+      <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
+        <Button tone="out" size="sm" full style={{ flex: 1 }} onPress={() => toast("Test slip sent to the 58 mm printer (demo)", { tone: "info" })}>
+          Print a test
+        </Button>
+        <Button
+          tone="out"
+          size="sm"
+          full
+          style={{ flex: 1 }}
+          onPress={() => {
+            setRound((r) => r + 1);
+            setAdding(true);
+          }}
+        >
+          Add printer
+        </Button>
+      </View>
 
       <Sheet open={!!ask} onClose={() => setAsk(null)} label={ask ? `${ask.action} ${ask.title}` : "Sign out"} title={ask ? `${ask.action} ${ask.title}?` : undefined}>
         {ask && (

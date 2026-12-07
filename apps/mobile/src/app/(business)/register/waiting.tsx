@@ -33,13 +33,16 @@ export default function RegisterWaiting() {
     if (SYNC_MODE === "remote" && shopId && currentAccount()?.shopId !== shopId) void becomeOwnerOf(shopId);
   }, [shopId]);
 
-  // Only a new decision counts: a copy that hasn't caught up may still say PENDING.
+  // Only a new decision counts: a copy that hasn't caught up may still say PENDING. It waits for the
+  // answers saved on this phone, so "what to fix" compares against them, not the empty defaults.
   useEffect(() => {
+    if (!loaded) return;
+    if (shopId && !joinStore.get().shopId) joinStore.set({ shopId });
     if ((status !== "APPROVED" && status !== "REJECTED") || status === joinStore.get().worldStatus) return;
     const cur = joinStore.get();
     if (status === "APPROVED") joinStore.set({ worldStatus: status, review: "approved", reviewAt: Date.now() });
     else joinStore.set({ worldStatus: status, review: "changes", reviewAt: Date.now(), reviewNote: shop?.reviewNote ?? "", reviewSnap: reviewSnapOf(cur) });
-  }, [status, shop?.reviewNote]);
+  }, [loaded, shopId, status, shop?.reviewNote]);
 
   if (!loaded) return <JoinLoading />;
   const approved = d.review === "approved";
