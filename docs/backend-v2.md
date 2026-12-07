@@ -95,4 +95,7 @@ python3 scripts/qa/remote_flow.py                              # two people in t
 | `NEXT_PUBLIC_COMPANY_CIN`, `_GSTIN`, `_ADDRESS`, `_EMAIL`, `_PHONE` | Company facts on the contact, about and legal pages (`features/site/company.tsx`). A fact that is not set is left off public pages; the admin shows it as Not set. |
 | `NEXT_PUBLIC_GRIEVANCE_NAME`, `_EMAIL`, `_PHONE` | The grievance officer, shown on the complaints, about, contact and privacy pages. |
 | `NEXT_PUBLIC_COURTS_CITY` | The city named in the terms' jurisdiction clause. |
+| `NEXT_PUBLIC_SUPPORT_PHONE` | The urgent support line on the help pages (web and business app as `EXPO_PUBLIC_SUPPORT_PHONE`). Hidden when not set. |
+| `NEXT_PUBLIC_TEAM` | The about page's team, as `Name: Role; Name: Role`. The team block is hidden when not set. |
 | `APPLE_TEAM_ID`, `ANDROID_CERT_SHA256` | Serve `/.well-known/apple-app-site-association` and `/.well-known/assetlinks.json`, so password reset links open in the customer app. |
+| `VM_MIN_APP_VERSION` | The oldest phone-app version that may still order and pay (`/api/v2/app/version`, default 1.0.0). Older apps show CA10 or BA07 and keep checkout closed. |

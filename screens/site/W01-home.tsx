@@ -208,7 +208,6 @@ export default function ScreenW01Home() {
           <div style={{ flex: "999 1 520px", minWidth: 0 }}>
             <div className="s-close-clay" style={{ display: "flex", gap: 8, marginBottom: 18 }}>
               <img src="/clay/bellhop_bell.png" alt="" width={72} height={72} style={{ display: "block", flexShrink: 0, width: 72, height: 72 }} />
-              <img src="/clay/sparkles.png" alt="" width={56} height={56} style={{ display: "block", flexShrink: 0, width: 56, height: 56, marginTop: -6 }} />
             </div>
             <h2 id="open-title" className="d" style={{ fontSize: "clamp(44px, 6vw, 88px)", fontWeight: 790 }}>
               Open your counter today.

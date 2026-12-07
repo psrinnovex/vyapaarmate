@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Icon, PhoneScreen } from "@/ui/vm";
 import { HelpLive } from "./parts/B40-help-live";
 import "./shop-ops.css";
+import { urgentLine } from "@/features/company";
 
 /** B40 Help */
 export default function ScreenB40Help() {
@@ -21,9 +22,11 @@ export default function ScreenB40Help() {
         </h1>
       </div>
       <HelpLive />
-      <p className="muted" style={{ fontSize: "13px", marginTop: "12px", marginBottom: 16 }}>
-        Urgent, like orders not ringing? Call +91 [support number], 7 am to 11 pm.
-      </p>
+      {urgentLine() && (
+        <p className="muted" style={{ fontSize: "13px", marginTop: "12px", marginBottom: 16 }}>
+          {urgentLine()}
+        </p>
+      )}
     </PhoneScreen>
   );
 }

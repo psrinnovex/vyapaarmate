@@ -17,6 +17,14 @@ export const COMPANY = {
   grievanceEmail: fact(process.env.NEXT_PUBLIC_GRIEVANCE_EMAIL, process.env.EXPO_PUBLIC_GRIEVANCE_EMAIL),
   grievancePhone: fact(process.env.NEXT_PUBLIC_GRIEVANCE_PHONE, process.env.EXPO_PUBLIC_GRIEVANCE_PHONE),
   courtsCity: fact(process.env.NEXT_PUBLIC_COURTS_CITY, process.env.EXPO_PUBLIC_COURTS_CITY),
+  /** The support line for shops (help pages), with its hours. */
+  supportPhone: fact(process.env.NEXT_PUBLIC_SUPPORT_PHONE, process.env.EXPO_PUBLIC_SUPPORT_PHONE),
+  /** The team on the about page: "Name: Role; Name: Role". */
+  team: (fact(process.env.NEXT_PUBLIC_TEAM) ?? "")
+    .split(";")
+    .map((entry) => entry.split(":").map((part) => part.trim()))
+    .filter(([name, role]) => name && role)
+    .map(([name, role]) => ({ name, role })),
   /** When the legal drafts were last changed. Update it with the text. */
   legalUpdated: "1 December 2026",
 } as const;
@@ -31,3 +39,6 @@ export const writeTo = () => COMPANY.grievanceEmail ?? COMPANY.email;
 /** The courts sentence of the terms. */
 export const courtsSentence = () =>
   COMPANY.courtsCity ? `Courts at ${COMPANY.courtsCity} have jurisdiction.` : "Courts where our registered office is have jurisdiction.";
+
+/** The help pages' urgent line, or null when no support phone is set. */
+export const urgentLine = () => (COMPANY.supportPhone ? `Urgent, like orders not ringing? Call ${COMPANY.supportPhone}, 7 am to 11 pm` : null);

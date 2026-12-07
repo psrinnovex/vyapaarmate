@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Icon, Sheet } from "@/ui/vm";
+import { COMPANY, grievanceLine } from "@/features/company";
 
 const NAV = [
   { id: "day", label: "How it works" },
@@ -143,10 +144,18 @@ export function SiteFooter() {
           </span>
           <p className="muted">
             PSHR INNOVEX PRIVATE LIMITED
-            <br />
-            [Registered address], CIN [number]
-            <br />
-            Grievance officer: [name, email]
+            {(COMPANY.office || COMPANY.cin) && (
+              <>
+                <br />
+                {[COMPANY.office, COMPANY.cin && `CIN ${COMPANY.cin}`].filter(Boolean).join(", ")}
+              </>
+            )}
+            {grievanceLine(false) && (
+              <>
+                <br />
+                Grievance officer: {grievanceLine(false)}
+              </>
+            )}
           </p>
         </div>
         {FOOTER.map((col) => (
