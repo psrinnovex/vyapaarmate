@@ -7,7 +7,7 @@ import { SyncProvider, useNow, useWorld } from "@/features/sync/react";
 import { Act, Icon, PhoneScreen, toast } from "@/ui/vm";
 import { istDate, istTime } from "./checks";
 import { FieldError, FormProvider, TickField } from "./form";
-import { isFoodKind, joinStore, JOIN_DEFAULTS, legalNameOf, registerShop, slugOf, teamReview, TitleHead, upiNameOf, useJoinForm, useStepNav, type JoinData } from "./join";
+import { isFoodKind, joinStore, JOIN_DEFAULTS, legalNameOf, registerShop, slugOf, teamReview, TitleHead, upiNameOf, useJoinForm, useStepNav, withShop, type JoinData } from "./join";
 import { syncMode } from "@/features/sync/runtime";
 import { becomeOwnerOf } from "@/features/sync/account";
 
@@ -277,6 +277,11 @@ function fixItems(d: JoinData): FixItem[] {
   return items;
 }
 
+/** After "Send again": back to waiting, and any next decision from the team counts as new. */
+function markSentAgain() {
+  joinStore.set({ review: "waiting", submittedAt: Date.now(), reviewSnap: null, worldStatus: null });
+}
+
 /** B11: what the team asked for; each item turns Fixed once its answer changes. */
 export function ChangesStep() {
   const d = joinStore.use();
@@ -285,12 +290,23 @@ export function ChangesStep() {
   const items = fixItems(d);
   const open = items.filter((i) => !i.fixed && i.key !== "note");
   const title = open.length === 0 ? "All fixed" : open.length === 1 ? "1 thing to fix" : `${open.length} things to fix`;
-  const send = () => {
+  const send = async () => {
     if (open.length) {
       setError(`Fix the ${open.length === 1 ? "item" : `${open.length} items`} marked Needs change first.`);
       return;
     }
-    joinStore.set({ review: "waiting", submittedAt: Date.now(), reviewSnap: null });
+    // Real data: the shop goes back into the team's review list (with the corrected legal name).
+    if (syncMode() === "remote" && d.shopId) {
+      const shopId = d.shopId;
+      const legalName = d.reviewSnap && legalNameOf(d) !== d.reviewSnap.legalName ? legalNameOf(d) : undefined;
+      const sent = await withShop("join:web", shopId, (client) => {
+        const result = client.mutate("shop.resubmit", legalName ? { shopId, legalName } : { shopId });
+        if (!result.ok) setError(result.error);
+        return result.ok;
+      });
+      if (!sent) return;
+    }
+    markSentAgain();
     toast("Sent again. We'll check it within one working day.", { tone: "ok" });
     router.push("/join/waiting", { transitionTypes: ["nav-forward"] });
   };
@@ -302,7 +318,7 @@ export function ChangesStep() {
       bottom={
         <div style={{ display: "grid", gap: "8px" }}>
           {error && <FieldError>{error}</FieldError>}
-          <button type="button" className="btn signal lg" style={{ width: "100%" }} data-submit onClick={send}>
+          <button type="button" className="btn signal lg" style={{ width: "100%" }} data-submit onClick={() => void send()}>
             Send again
           </button>
           <p className="muted" style={{ fontSize: "13px", textAlign: "center" }}>

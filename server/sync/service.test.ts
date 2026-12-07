@@ -222,5 +222,19 @@ describe("VyapaarSync server", { skip: !enabled && "set VM_DATABASE_URL to a loc
     assert.equal(result.ok, true, result.error);
     const { rows } = await pool().query("SELECT role, shop_id FROM vm.account WHERE id = 'a_new'");
     assert.deepEqual(rows[0], { role: "owner", shop_id: `s_${register.id}` });
+
+    // Sent back by the team, fixed by the owner, then back in the review list.
+    const shopId = `s_${register.id}`;
+    const owned: Grant = { ...grant, role: "owner", shopId };
+    const [early] = await push(owned, [m("shop.resubmit", { shopId })]);
+    assert.equal(early.ok, false, "a shop already waiting cannot be sent again");
+    const [rejected] = await push(admin, [m("shop.review", { shopId, decision: "REJECTED", note: "Use the legal name on PAN" })]);
+    assert.equal(rejected.ok, true, rejected.error);
+    const [stolen] = await push(otherOwner, [m("shop.resubmit", { shopId })]);
+    assert.equal(stolen.ok, false, "only the owner can send it again");
+    const [again] = await push(owned, [m("shop.resubmit", { shopId, legalName: "Anil Kumar (Anil Tiffins)" })]);
+    assert.equal(again.ok, true, again.error);
+    const { rows: shopRows } = await pool().query("SELECT data->>'status' AS status, data->>'legalName' AS legal FROM vm.row WHERE tbl = 'shops' AND id = $1", [shopId]);
+    assert.deepEqual(shopRows[0], { status: "PENDING", legal: "Anil Kumar (Anil Tiffins)" });
   });
 });

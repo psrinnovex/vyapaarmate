@@ -19,7 +19,8 @@ const titleCase = (s: string) => s.replace(/\b(\w)(\w*)/g, (_, a: string, b: str
 export default function RegisterWaiting() {
   const loaded = useJoinLoaded();
   const d = useJoin();
-  const shopId = d.shopId;
+  // Registered on another device: follow the signed-in owner's shop.
+  const shopId = d.shopId ?? (SYNC_MODE === "remote" ? (currentAccount()?.shopId ?? null) : null);
   const followed = useFollow(shopId ? { shops: [shopId] } : null);
   const { world } = useSnapshot();
   const now = useClock(60_000);
@@ -43,7 +44,7 @@ export default function RegisterWaiting() {
   if (!loaded) return <JoinLoading />;
   const approved = d.review === "approved";
   const changes = d.review === "changes";
-  const slug = shop?.slug ?? slugOf(d.shopName);
+  const slug = shop?.slug ?? slugOf(d.shopName || "");
   const sentAt = d.submittedAt;
 
   const demo = async (decision: "approve" | "changes") => {

@@ -354,6 +354,8 @@ export interface MutationArgs {
   "shop.update": { shopId: string; patch: Partial<Pick<Shop, EditableShopField>> };
   "shop.register": RegisterShopArgs;
   "shop.review": { shopId: string; decision: "APPROVED" | "REJECTED"; note?: string };
+  /** The owner sends a shop the team sent back ("Needs changes") for review again. */
+  "shop.resubmit": { shopId: string; legalName?: string };
   "offer.active": { offerId: string; active: boolean };
   "offer.add": { shopId: string; code: string; title: string; percent: number; minOrder: Paise };
   "message.remind": { shopId: string; customerId: string; text: string };
@@ -871,6 +873,24 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
       kind: `shop.${args.decision.toLowerCase()}`,
       summary: args.decision === "APPROVED" ? `${shop.name} approved and listed` : `${shop.name} sent back: ${(args.note ?? "").trim()}`,
       changes: [{ table: "shops", op: "patch", id: shop.id, patch: { status: args.decision, reviewNote: (args.note ?? "").trim(), open: args.decision === "APPROVED" } }]
+    };
+  },
+
+  "shop.resubmit"(ctx, args) {
+    const shop = requireShop(ctx, args.shopId);
+    requireOwner(ctx, shop.id);
+    if (shop.status === "PENDING") fail("This shop is already waiting for review.");
+    if (shop.status === "APPROVED") fail("This shop is already approved.");
+    const patch: Record<string, unknown> = { status: "PENDING" };
+    if (args.legalName !== undefined) {
+      if (args.legalName.trim().length < 2) fail("Add the legal name on your bank account or GST.");
+      patch.legalName = args.legalName.trim();
+    }
+    return {
+      shopId: shop.id,
+      kind: "shop.resubmitted",
+      summary: `${shop.name} sent its changes for review`,
+      changes: [{ table: "shops", op: "patch", id: shop.id, patch }]
     };
   },
 

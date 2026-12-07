@@ -36,11 +36,18 @@ export default function RegisterChanges() {
       setError(`Fix the ${open.length === 1 ? "item" : `${open.length} items`} marked Needs change first.`);
       return;
     }
-    // Real data: the shop's legal name changes on the server too (new documents were already sent).
-    if (SYNC_MODE === "remote" && d.shopId && d.reviewSnap && legalNameOf(d) !== d.reviewSnap.legalName) {
-      if (!client.mutate("shop.update", { shopId: d.shopId, patch: { legalName: legalNameOf(d) } }).ok) return;
+    // Real data: the shop goes back into the team's review list, with the corrected legal name
+    // (new documents were already sent).
+    if (SYNC_MODE === "remote" && d.shopId) {
+      const legalName = d.reviewSnap && legalNameOf(d) !== d.reviewSnap.legalName ? legalNameOf(d) : undefined;
+      const result = client.mutate("shop.resubmit", legalName ? { shopId: d.shopId, legalName } : { shopId: d.shopId });
+      if (!result.ok) {
+        haptic.error();
+        setError(result.error);
+        return;
+      }
     }
-    joinStore.set({ review: "waiting", submittedAt: Date.now(), reviewSnap: null });
+    joinStore.set({ review: "waiting", submittedAt: Date.now(), reviewSnap: null, worldStatus: null });
     haptic.success();
     toast("Sent again. We'll check it within one working day.", { tone: "ok" });
     router.dismissTo(routes.business.join.waiting);
