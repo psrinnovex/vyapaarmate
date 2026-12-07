@@ -1,13 +1,14 @@
 "use client";
 
 import "@/screens/join/parts/forms.css";
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { SyncProvider, useWorld } from "@/features/sync/react";
-import { ownerKey } from "@/features/sync/runtime";
+import { ownerKey, syncMode } from "@/features/sync/runtime";
 import { BUSINESS } from "@/features/sync/business";
 import { Act, Icon, Sheet, toast } from "@/ui/vm";
 import { Field, FieldError, FormProvider, SelectField, useLocalForm } from "@/screens/join/parts/form";
 import { csv, download } from "@/screens/join/parts/pdf";
+import { istDate, istTime } from "@/screens/join/parts/checks";
 import { settingsStore, useBoard } from "./settings-form";
 
 const rowStyle: CSSProperties = { display: "flex", gap: "12px", alignItems: "center", padding: "12px 0", borderBottom: "1px solid #dfe3dc" };
@@ -173,8 +174,101 @@ function useActions<T>(key: string, fallback: T): [T, (v: T) => void] {
   return [value, (v: T) => settingsStore.set((cur) => ({ actions: { ...(cur.actions ?? {}), [key]: v } }))];
 }
 
+type SignedIn = { id: string; kind: "web" | "app"; createdAt: number; lastSeen: number; current: boolean };
+
+/** Shown only with the demo's sample data (the printer is simulated). */
+export function DemoOnly({ children }: { children: ReactNode }) {
+  return syncMode() === "remote" ? null : <>{children}</>;
+}
+
+/** B48 on real data: where this account is signed in, from the server; others can be signed out. */
+function RealDeviceList() {
+  const [list, setList] = useState<SignedIn[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [ask, setAsk] = useState<SignedIn | "others" | null>(null);
+  const [version, setVersion] = useState(0);
+  const load = useCallback(() => setVersion((v) => v + 1), []);
+  useEffect(() => {
+    let live = true;
+    fetch("/api/v2/auth/sessions", { credentials: "same-origin" })
+      .then(async (res) => {
+        const data = (await res.json()) as { sessions?: SignedIn[]; error?: string };
+        if (!res.ok) throw new Error(data.error ?? "Could not load your devices");
+        if (live) {
+          setList(data.sessions ?? []);
+          setError(null);
+        }
+      })
+      .catch((e: unknown) => live && setError(e instanceof Error ? e.message : "Could not load your devices"));
+    return () => {
+      live = false;
+    };
+  }, [version]);
+  const signOut = async (id: string) => {
+    setAsk(null);
+    const res = await fetch(`/api/v2/auth/sessions?id=${encodeURIComponent(id)}`, { method: "DELETE", credentials: "same-origin" });
+    const data = (await res.json().catch(() => ({}))) as { error?: string; signedOut?: number };
+    if (!res.ok) toast(data.error ?? "Could not sign it out", { tone: "bad" });
+    else toast(id === "others" ? `${data.signedOut ?? 0} other ${data.signedOut === 1 ? "device" : "devices"} signed out` : "Signed out", { tone: "ok" });
+    load();
+  };
+  const nameOf = (d: SignedIn) => (d.current ? "This device" : d.kind === "app" ? "Phone app" : "Website");
+  if (error) return <FieldError>{error}</FieldError>;
+  if (!list) return <p className="muted" style={{ marginTop: "8px" }}>Loading</p>;
+  const others = list.filter((d) => !d.current);
+  return (
+    <div style={{ marginTop: "4px" }}>
+      {list.map((d, i) => (
+        <div key={d.id} style={{ ...rowStyle, borderBottom: i < list.length - 1 ? rowStyle.borderBottom : undefined }}>
+          <span style={{ flex: "1", fontSize: "16px", lineHeight: "1.35" }}>
+            {nameOf(d)}
+            <br />
+            <span className="muted" style={{ fontSize: "14px" }}>
+              Signed in {istDate(d.createdAt)}, last used {istDate(d.lastSeen)} {istTime(d.lastSeen)}
+            </span>
+          </span>
+          {d.current ? (
+            <span className="chip ok">This one</span>
+          ) : (
+            <Act style={{ fontWeight: "600", color: "#c21f1f" }} onClick={() => setAsk(d)}>
+              Sign out
+            </Act>
+          )}
+        </div>
+      ))}
+      {others.length > 1 && (
+        <button type="button" className="btn out sm" style={{ marginTop: "12px" }} onClick={() => setAsk("others")}>
+          Sign out all other devices
+        </button>
+      )}
+      <Sheet open={!!ask} onClose={() => setAsk(null)} label="Sign out" dialog>
+        {ask && (
+          <>
+            <p className="d" style={{ fontSize: "24px" }}>
+              {ask === "others" ? `Sign out ${others.length} other devices?` : `Sign out ${nameOf(ask).toLowerCase()}?`}
+            </p>
+            <p style={{ marginTop: "8px", fontSize: "15px" }}>It goes back to the sign-in screen. Orders are safe; they stay with the shop.</p>
+            <div style={{ display: "grid", gap: "8px", marginTop: "16px" }}>
+              <button type="button" className="btn danger lg" onClick={() => void signOut(ask === "others" ? "others" : ask.id)}>
+                Sign out
+              </button>
+              <button type="button" className="btn ghost" onClick={() => setAsk(null)}>
+                Keep it
+              </button>
+            </div>
+          </>
+        )}
+      </Sheet>
+    </div>
+  );
+}
+
 /** B48: signed-in devices; signing one out asks first and can be undone. */
 export function DeviceList() {
+  return syncMode() === "remote" ? <RealDeviceList /> : <DemoDeviceList />;
+}
+
+function DemoDeviceList() {
   const [gone, setGone] = useActions<string[]>("devicesGone", []);
   const [ask, setAsk] = useState<Device | null>(null);
   const list = DEVICES.filter((d) => !gone.includes(d.id));

@@ -3,6 +3,7 @@ import { Icon, PhoneScreen } from "@/ui/vm";
 import { SwitchField } from "@/screens/join/parts/form";
 import { FormBoard } from "./parts/settings-form";
 import { UpiCard } from "./parts/money-settings";
+import { DemoOnly } from "./parts/more-settings";
 
 /** B44 Getting paid (settings) */
 export default function ScreenB44Bank() {
@@ -38,6 +39,7 @@ export default function ScreenB44Bank() {
         </span>
         <SwitchField name="cashAtTheCounter" defaultOn label="Cash at the counter" />
       </div>
+<DemoOnly>
       <div className="card" style={{ padding: "14px", marginTop: "10px" }}>
         <p style={{ display: "flex", justifyContent: "space-between" }}>
           <b>Your Cashfree account</b>
@@ -51,6 +53,7 @@ export default function ScreenB44Bank() {
         Changing the UPI ID asks for a code on your phone, waits 24 hours, and tells every staff member. It protects you from someone
         swapping it.
       </div>
+</DemoOnly>
     </PhoneScreen>
     </FormBoard>
   );

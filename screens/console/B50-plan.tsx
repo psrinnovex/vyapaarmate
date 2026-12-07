@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Icon, PhoneScreen } from "@/ui/vm";
 import { AfterChoice, PlanHero } from "./parts/plan-board";
+import { DemoOnly } from "./parts/more-settings";
 
 /** B50 Plan and billing */
 export default function ScreenB50Plan() {
@@ -20,6 +21,7 @@ export default function ScreenB50Plan() {
         </p>
       </div>
       <PlanHero />
+<DemoOnly>
       <p style={{ fontWeight: "600", marginTop: "16px" }}>This month</p>
       <div style={{ display: "grid", gap: "10px", marginTop: "8px", fontSize: "14px" }}>
         <div>
@@ -77,6 +79,7 @@ export default function ScreenB50Plan() {
       <div style={{ display: "grid", gap: "8px", marginTop: "8px" }}>
         <AfterChoice />
       </div>
+</DemoOnly>
       <p style={{ fontSize: "14px", marginTop: "14px", display: "flex", justifyContent: "space-between" }}>
         <Link style={{ fontWeight: "600" }} href="/help" transitionTypes={["nav-forward"]}>
           GST invoices

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Icon, PhoneScreen } from "@/ui/vm";
 
 import { FormBoard } from "./parts/settings-form";
-import { StoppedOffers } from "./parts/more-settings";
+import { DemoOnly, StoppedOffers } from "./parts/more-settings";
 
 /** B45 WhatsApp */
 export default function ScreenB45Whatsapp() {
@@ -30,6 +30,7 @@ export default function ScreenB45Whatsapp() {
           WhatsApp
         </p>
       </div>
+<DemoOnly>
       <div className="card" style={{ padding: "14px", marginTop: "8px" }}>
         <p style={{ display: "flex", justifyContent: "space-between" }}>
           <b>+91 98490 12345</b>
@@ -39,6 +40,7 @@ export default function ScreenB45Whatsapp() {
           Sri Sai Tiffins, WhatsApp Business. Messages go from your number.
         </p>
       </div>
+</DemoOnly>
       <p style={{ fontWeight: "600", marginTop: "14px" }}>Message templates</p>
       <div style={{ marginTop: "6px" }}>
         <div
