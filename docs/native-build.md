@@ -93,3 +93,12 @@ Checks: `npx tsc --noEmit`, `npx expo lint`, `npx jest`, and `npx expo export -p
 
 Expo web is for checking layouts and flows here; the store apps are the iOS and Android builds
 (`eas build --profile preview` or `preview-business`).
+
+Store build settings (EAS environment):
+
+- `EXPO_PUBLIC_API_URL`: the API's address (`https://www.vyapaarmate.com` by default).
+- `EXPO_PUBLIC_COMPANY_*` and `EXPO_PUBLIC_GRIEVANCE_*`: the company facts for the in-app legal pages.
+  They are the same facts as the website's `NEXT_PUBLIC_*` settings (`features/company.ts`). A fact
+  that is not set is left out.
+- Password reset links open in the customer app once the website serves its link files. Set
+  `APPLE_TEAM_ID` and `ANDROID_CERT_SHA256` on the website (docs/backend-v2.md).
