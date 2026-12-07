@@ -32,5 +32,6 @@ export {
   type CodePurpose,
 } from "./account";
 export { pickPhoto, pickDocument, shrinkPhoto, uploadMedia, sendMedia, usePhotoUpload, UploadError, type Picked, type Purpose, type PhotoUploadState, type Uploaded } from "./upload";
-export { askForNotifications, registerPushToken, notificationsAllowed, notificationHref, useNotificationTaps } from "./push";
+export { askForNotifications, registerPushToken, unregisterPushToken, notificationsAllowed, notificationHref, useNotificationTaps } from "./push";
 export { prefs } from "./storage";
+export { APP_VERSION, compareVersions, updateRequired, useUpdateRequired } from "./version";

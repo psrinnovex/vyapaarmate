@@ -4,8 +4,9 @@ import * as Notifications from "expo-notifications";
 import * as Device from "expo-device";
 import Constants from "expo-constants";
 import { router, type Href } from "expo-router";
-import { VARIANT, SYNC_MODE } from "./config";
+import { API_URL, SYNC_MODE, VARIANT } from "./config";
 import { api } from "./account";
+import { authHeaders } from "./runtime";
 import { routes } from "../routes";
 
 /**
@@ -66,6 +67,23 @@ export async function registerPushToken(): Promise<string | null> {
     return token;
   } catch {
     return null; // Offline or no Play services: try again next launch.
+  }
+}
+
+/**
+ * Stops this phone's notifications for the signed-in person (DELETE /api/v2/devices/push). Call it
+ * before signing out or deleting the account, while the session still works. Best effort: offline or
+ * no token means nothing to do, and the server forgets tokens it can't deliver to.
+ */
+export async function unregisterPushToken(): Promise<void> {
+  if (!supported || SYNC_MODE === "demo" || !Device.isDevice) return;
+  try {
+    if (!(await notificationsAllowed())) return;
+    const projectId = Constants.expoConfig?.extra?.eas?.projectId as string | undefined;
+    const { data: token } = await Notifications.getExpoPushTokenAsync(projectId ? { projectId } : undefined);
+    await fetch(`${API_URL}/api/v2/devices/push?token=${encodeURIComponent(token)}`, { method: "DELETE", headers: authHeaders(), credentials: "omit" });
+  } catch {
+    // Offline or no push service.
   }
 }
 

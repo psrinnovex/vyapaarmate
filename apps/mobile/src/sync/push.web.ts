@@ -4,5 +4,6 @@ import type { Href } from "expo-router";
 export const notificationsAllowed = async () => false;
 export const askForNotifications = async () => false;
 export const registerPushToken = async (): Promise<string | null> => null;
+export const unregisterPushToken = async (): Promise<void> => undefined;
 export const notificationHref = (_data: Record<string, unknown> | undefined): Href | null => null;
 export function useNotificationTaps(_enabled: boolean) {}

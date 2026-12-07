@@ -1,0 +1,393 @@
+import type { RegisterShopArgs, ShopKind } from "@shared/sync/model";
+import { cleanMobile } from "../checks";
+
+/**
+ * Registering a shop (B01 to B13): the answers and the rules, as the website's screens/join/parts
+ * (join.tsx, documents.tsx, review.tsx, menu.tsx, plan-store.ts) have them. Pure functions.
+ */
+
+export type Kind = "tiffin" | "restaurant" | "bakery" | "kirana" | "salon" | "clinic" | "other";
+export const KINDS: { value: Kind; label: string }[] = [
+  { value: "tiffin", label: "Tiffin centre" },
+  { value: "restaurant", label: "Restaurant" },
+  { value: "bakery", label: "Bakery" },
+  { value: "kirana", label: "Kirana" },
+  { value: "salon", label: "Salon" },
+  { value: "clinic", label: "Clinic" },
+  { value: "other", label: "Other" },
+];
+export const isFoodKind = (k: string) => k === "tiffin" || k === "restaurant" || k === "bakery";
+
+export interface DocFile {
+  name: string;
+  size: number;
+  type: string;
+  /** The picture on this phone, for the preview (gone after the app's cache is cleared). */
+  uri?: string;
+  at: number;
+  demo?: boolean;
+  /** Real registration: the uploaded private document ("m_<id>.doc"). */
+  ref?: string;
+}
+
+export interface PlanPayment {
+  plan: "growth" | "pro";
+  amount: number;
+  cycle: "month" | "year";
+  method: "autopay" | "once";
+  at: number;
+  ref: string;
+  invoice: string;
+}
+
+export interface JoinData {
+  owner: string;
+  phone: string;
+  email: string;
+  adult: boolean;
+  agree: boolean;
+  phoneOk: boolean;
+  emailOk: boolean;
+  shopName: string;
+  shopLocal: string;
+  kind: Kind;
+  address: string;
+  pincode: string;
+  hours: string;
+  legalName: string | null;
+  pan: string;
+  gst: "none" | "composition" | "regular";
+  gstin: string;
+  fssai: string;
+  fssaiTo: string;
+  clinicReg: string;
+  upi: string;
+  upiName: string;
+  cash: boolean;
+  cashfree: { holder: string; account: string; ifsc: string; bank: string } | null;
+  docs: Record<string, DocFile | null>;
+  plan: "pro" | "free" | "growth";
+  billingAddress: string;
+  billingGstin: string;
+  cycle: number;
+  payMethod: "autopay" | "once";
+  payFailNext: boolean;
+  payPlan: "growth" | "pro";
+  /** Set when the payment screens were opened from the plan pages in settings. */
+  returnTo: "plan" | null;
+  payment: PlanPayment | null;
+  failReason: string;
+  agreeSeller: boolean;
+  agreeData: boolean;
+  agreePrivacy: boolean;
+  agreeTrue: boolean;
+  submittedAt: number | null;
+  shopId: string | null;
+  review: "none" | "waiting" | "changes" | "approved";
+  reviewAt: number | null;
+  reviewNote: string;
+  reviewSnap: { legalName: string; doc: number } | null;
+  /** The shop's status the last time we looked, so a resend isn't undone by an old copy. */
+  worldStatus: string | null;
+  ready: Record<string, boolean>;
+  menuText: string;
+  menuAdded: number;
+  /** Real sign-in: the codes the server sent (and, in development, what they are). */
+  phoneOtp: { otpId: string; devCode?: string } | null;
+  emailOtp: { otpId: string; devCode?: string } | null;
+}
+
+/** The demo starts filled in with Sri Sai Tiffins, as on the website. */
+export const DEMO_JOIN: JoinData = {
+  owner: "Venkata Ramana",
+  phone: "90000 00101",
+  email: "ramana@example.com",
+  adult: true,
+  agree: false,
+  phoneOk: false,
+  emailOk: false,
+  shopName: "Sri Sai Tiffins",
+  shopLocal: "శ్రీ సాయి టిఫిన్స్",
+  kind: "tiffin",
+  address: "Shop 4, Benz Circle Road, Vijayawada",
+  pincode: "520010",
+  hours: "6:30 am to 10:30 pm, every day",
+  legalName: null,
+  pan: "ABCDE1234F",
+  gst: "regular",
+  gstin: "37ABCDE1234F1Z5",
+  fssai: "10019022000123",
+  fssaiTo: "Valid to 03/2028",
+  clinicReg: "",
+  upi: "srisaitiffins@demo",
+  upiName: "",
+  cash: true,
+  cashfree: null,
+  docs: {
+    pan: { name: "pan-card.jpg", size: 1_258_291, type: "image/jpeg", at: 0, demo: true },
+    bank: { name: "cancelled-cheque.jpg", size: 845_000, type: "image/jpeg", at: 0, demo: true },
+    fssai: null,
+    gst: null,
+    clinic: null,
+  },
+  plan: "pro",
+  billingAddress: "12-3-45, Benz Circle, Vijayawada 520010",
+  billingGstin: "",
+  cycle: 0,
+  payMethod: "autopay",
+  payFailNext: false,
+  payPlan: "growth",
+  returnTo: null,
+  payment: null,
+  failReason: "",
+  agreeSeller: true,
+  agreeData: true,
+  agreePrivacy: false,
+  agreeTrue: false,
+  submittedAt: null,
+  shopId: null,
+  review: "none",
+  reviewAt: null,
+  reviewNote: "",
+  reviewSnap: null,
+  worldStatus: null,
+  ready: { menu: true, hours: true, upi: true, whatsapp: true, qr: false, staff: false, test: false },
+  menuText: "Idli 2 pcs 40\nMasala dosa 80\nGhee podi dosa 90\nPesarattu 70\nFilter coffee 25",
+  menuAdded: 0,
+  phoneOtp: null,
+  emailOtp: null,
+};
+
+/** A real registration starts empty. */
+export const REAL_JOIN: JoinData = {
+  ...DEMO_JOIN,
+  owner: "",
+  phone: "",
+  email: "",
+  adult: false,
+  shopName: "",
+  shopLocal: "",
+  address: "",
+  pincode: "",
+  hours: "",
+  pan: "",
+  gstin: "",
+  fssai: "",
+  fssaiTo: "",
+  upi: "",
+  docs: { pan: null, bank: null, fssai: null, gst: null, clinic: null },
+  billingAddress: "",
+  agreeSeller: false,
+  agreeData: false,
+  ready: { menu: false, hours: false, upi: false, whatsapp: false, qr: false, staff: false, test: false },
+  menuText: "",
+};
+
+export const legalNameOf = (d: Pick<JoinData, "legalName" | "shopName" | "owner">) => d.legalName ?? `${d.shopName.trim() || "Your shop"} (Proprietor: ${d.owner.trim() || "you"})`;
+export const slugOf = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/(^-|-$)/g, "") || "your-shop";
+export const upiNameOf = (d: Pick<JoinData, "upiName" | "shopName">) => (d.upiName || d.shopName).toUpperCase();
+
+const KIND_MAP: Record<Kind, ShopKind> = { tiffin: "tiffin", restaurant: "kitchen", bakery: "bakery", kirana: "kirana", salon: "salon", clinic: "clinic", other: "kirana" };
+
+function scriptOf(text: string): RegisterShopArgs["script"] {
+  if (/[ಀ-೿]/.test(text)) return "kn";
+  if (/[ऀ-ॿ]/.test(text)) return "hi";
+  return "te";
+}
+
+/** What "Send for approval" sends: the shop.register mutation's answers. */
+export function registerArgs(d: JoinData): RegisterShopArgs {
+  const parts = d.address
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean);
+  return {
+    name: d.shopName,
+    local: d.shopLocal,
+    script: scriptOf(d.shopLocal),
+    kind: KIND_MAP[d.kind],
+    area: parts.length > 1 ? parts[parts.length - 2] : parts[0] ?? "",
+    city: parts[parts.length - 1] ?? "",
+    state: d.gstin.startsWith("29") ? "Karnataka" : "Andhra Pradesh",
+    phone: cleanMobile(d.phone),
+    owner: d.owner,
+    legalName: legalNameOf(d),
+    address: `${d.address}, ${d.pincode}`,
+    gstin: d.gst === "none" || d.kind === "clinic" ? "" : d.gstin,
+    fssai: isFoodKind(d.kind) ? d.fssai.replace(/\D/g, "") : "",
+    upi: d.upi,
+    plan: d.plan === "free" ? "STARTER" : "PRO",
+  };
+}
+
+// ---------- B06 documents ----------
+
+export interface DocRow {
+  key: string;
+  title: string;
+  sub: string;
+  needed: boolean;
+  skip?: string;
+}
+
+export function docRows(d: Pick<JoinData, "kind" | "clinicReg" | "gst">): DocRow[] {
+  const clinic = d.kind === "clinic";
+  const food = isFoodKind(d.kind);
+  const rows: DocRow[] = [
+    { key: "pan", title: "PAN card", sub: "A clear photo of the front", needed: true },
+    { key: "bank", title: "Bank proof", sub: "Cancelled cheque or a statement page", needed: true },
+  ];
+  if (clinic) rows.push({ key: "clinic", title: "Clinic registration", sub: "The certificate from your state", needed: !!d.clinicReg.trim(), skip: d.clinicReg.trim() ? undefined : "Not needed: you left the number blank" });
+  else rows.push({ key: "fssai", title: "FSSAI registration", sub: "Needed for food shops", needed: food, skip: food ? undefined : "Not needed: not a food shop" });
+  rows.push({
+    key: "gst",
+    title: "GST certificate",
+    sub: "From the GST portal",
+    needed: !clinic && d.gst !== "none",
+    skip: clinic ? "Not needed: clinics are exempt" : d.gst === "none" ? "Not needed: you said you're not registered" : undefined,
+  });
+  return rows;
+}
+
+export const MAX_DOC = 5 * 1024 * 1024;
+export const mb = (bytes: number) => `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+
+/** Why a picked document can't be used, or null. */
+export function docProblem(file: { name: string; type: string; size?: number }) {
+  if (!/^image\/|^application\/pdf$/.test(file.type)) return "Choose a photo (JPG or PNG) or a PDF.";
+  if (file.size && file.size > MAX_DOC) return `This file is ${mb(file.size)}. Choose one up to 5 MB, or take a photo instead.`;
+  if (/aadh?aar/i.test(file.name)) return "This looks like an Aadhaar card. We never need Aadhaar; choose the document named here.";
+  return null;
+}
+
+// ---------- B10 and B11 the team's review ----------
+
+export const DEMO_NOTE = "The FSSAI photo is blurry, and the legal name must match the PAN.";
+
+export function docsList(d: Pick<JoinData, "kind" | "gst" | "clinicReg">) {
+  const parts = ["PAN"];
+  if (d.kind !== "clinic" && d.gst !== "none") parts.push("GSTIN");
+  if (isFoodKind(d.kind)) parts.push("FSSAI licence");
+  if (d.kind === "clinic" && d.clinicReg) parts.push("clinic registration");
+  return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0];
+}
+
+/** The snapshot kept when the team asks for changes, so each item turns Fixed once its answer changes. */
+export const reviewSnapOf = (d: JoinData) => ({ legalName: legalNameOf(d), doc: (isFoodKind(d.kind) ? d.docs.fssai : d.docs.pan)?.at ?? 0 });
+
+export type FixTarget = "shop" | "documents" | "legal" | "legalClinic";
+
+export interface FixItem {
+  key: string;
+  title: string;
+  note: string;
+  to: FixTarget | null;
+  fixed: boolean;
+}
+
+export function fixItems(d: JoinData): FixItem[] {
+  const snap = d.reviewSnap ?? { legalName: legalNameOf(d), doc: -1 };
+  const food = isFoodKind(d.kind);
+  const doc = food ? d.docs.fssai : d.docs.pan;
+  const items: FixItem[] = [];
+  if (d.reviewNote && d.reviewNote !== DEMO_NOTE) items.push({ key: "note", title: "Note from the team", note: d.reviewNote, to: "shop", fixed: false });
+  items.push({
+    key: "doc",
+    title: food ? "FSSAI registration" : "PAN card",
+    note: food ? "The photo is blurry; we can't read the number or expiry date. Please add a clear photo or the PDF." : "The photo is blurry; we can't read the number. Please add a clear photo or the PDF.",
+    to: "documents",
+    fixed: !!doc && doc.at > snap.doc && snap.doc >= 0,
+  });
+  items.push({
+    key: "legal",
+    title: "Legal name",
+    note: d.owner === DEMO_JOIN.owner ? 'The name on PAN is "Venkata Ramana Kolli". Use that, with the shop name after it.' : "The name doesn't match your PAN. Use it exactly as on PAN, with the shop name after it.",
+    to: d.kind === "clinic" ? "legalClinic" : "legal",
+    fixed: legalNameOf(d) !== snap.legalName,
+  });
+  return items;
+}
+
+// ---------- B12 get ready ----------
+
+export const READY_WORDS = ["None", "One", "Two", "Three", "Four", "Five", "Six", "All seven"];
+export type ReadyTarget = "menu" | "profile" | "bank" | "whatsapp" | "qr" | "staff" | "test";
+export const READY_TASKS: { key: string; label: string; action: string; to: ReadyTarget }[] = [
+  { key: "menu", label: "Add your menu", action: "Add", to: "menu" },
+  { key: "hours", label: "Set your hours", action: "Set", to: "profile" },
+  { key: "upi", label: "Check your UPI ID", action: "Check", to: "bank" },
+  { key: "whatsapp", label: "Connect WhatsApp updates", action: "Connect", to: "whatsapp" },
+  { key: "qr", label: "Print your QR standee", action: "Print", to: "qr" },
+  { key: "staff", label: "Invite your staff", action: "Invite", to: "staff" },
+  { key: "test", label: "Place a test order", action: "Try it", to: "test" },
+];
+export const readyDone = (d: Pick<JoinData, "ready" | "menuAdded">, key: string) => !!d.ready[key] || (key === "menu" && d.menuAdded > 0);
+
+// ---------- B13 quick menu ----------
+
+export interface ParsedLine {
+  name: string;
+  price: number | null;
+  line: string;
+  dup: boolean;
+}
+
+/** "Idli 2 pcs 40" becomes Idli, 2 pieces at ₹40: the last number on a line is its price (paise). */
+export function parseMenu(text: string): ParsedLine[] {
+  const seen = new Set<string>();
+  return text
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const m = line.match(/^(.*?)[\s,:-]*(?:₹|rs\.?\s*)?(\d{1,5}(?:\.\d{1,2})?)\s*(?:\/-)?$/i);
+      let name = (m ? m[1] : line).trim().replace(/[\s,:-]+$/, "");
+      name = name.replace(/\s(\d+)\s*(pcs?|pieces?)$/i, ", $1 pieces");
+      name = name.charAt(0).toUpperCase() + name.slice(1);
+      const key = name.toLowerCase();
+      const dup = seen.has(key);
+      seen.add(key);
+      return { name, price: m && name ? Math.round(Number(m[2]) * 100) : null, line, dup };
+    });
+}
+
+export const goodItems = (items: ParsedLine[]) => items.filter((i) => i.price !== null && i.price > 0 && !i.dup);
+
+// ---------- plans (B07, B08, B50, B60, B61) ----------
+
+/** Monthly price before GST, in paise; yearly is ten months (two free). */
+export const PLAN_PRICE = { growth: 19_900, pro: 29_900 } as const;
+export const PLAN_LABEL = { growth: "Growth", pro: "Pro" } as const;
+
+export function priceFor(plan: "growth" | "pro", cycle: number) {
+  const base = PLAN_PRICE[plan] * (cycle === 1 ? 10 : 1);
+  const gst = Math.round(base * 0.18);
+  return { base, gst, total: base + gst };
+}
+
+const longDate = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "long" });
+export const dayMonth = (at: number) => longDate.format(at);
+
+export function addPeriod(at: number, cycle: "month" | "year") {
+  const d = new Date(at);
+  if (cycle === "year") d.setFullYear(d.getFullYear() + 1);
+  else d.setMonth(d.getMonth() + 1);
+  return d.getTime();
+}
+
+/** The demo payment result (plan payment is not live on the server yet). */
+export function demoPayment(plan: "growth" | "pro", cycle: number, method: "autopay" | "once", at: number): PlanPayment {
+  return {
+    plan,
+    amount: priceFor(plan, cycle).total,
+    cycle: cycle === 1 ? "year" : "month",
+    method,
+    at,
+    ref: String(433900000000 + (at % 99999999)),
+    invoice: `PSHR/26-27/0${1800 + (at % 199)}`,
+  };
+}

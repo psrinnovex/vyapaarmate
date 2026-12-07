@@ -13,6 +13,6 @@ export default function Start() {
     return () => clearTimeout(t);
   }, []);
   if (!loaded || !shown) return <Splash />;
-  if (VARIANT === "business") return <Redirect href={isBusiness(account) ? routes.business.counter : routes.business.signIn} />;
+  if (VARIANT === "business") return <Redirect href={isBusiness(account) ? routes.business.counter : routes.business.welcome} />;
   return <Redirect href={routes.customer.home} />;
 }

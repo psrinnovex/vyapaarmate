@@ -9,7 +9,7 @@ export interface TextProps extends RNTextProps {
   variant?: TextVariant;
   /** Font size in px. Defaults: body 16, headline 28, num 16, label 16. Nested text inherits. */
   size?: number;
-  /** Body weight (Instrument Sans 400/500/600/700). Never use fontWeight: each weight is its own font. */
+  /** Body weight (Instrument Sans 400/500/600; 700 renders as 600). Never use fontWeight: each weight is its own font. */
   weight?: Weight;
   /** Secondary text colour (smoke, or #A6ADA3 on the night stage). */
   muted?: boolean;

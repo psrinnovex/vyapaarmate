@@ -1,6 +1,150 @@
-import { Coming } from "@/screens/coming";
+import { useMemo, useState } from "react";
+import { Pressable, View } from "react-native";
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
+import { router } from "expo-router";
+import { inr } from "@shared/sync/format";
+import type { Item } from "@shared/sync/model";
+import { arrive, Button, color, Field, FlashOnChange, FoodMark, Headline, Icon, Muted, Num, Photo, Screen, Skeleton, Switch, Text, toast, useReduceMotion } from "@/ui";
+import { refresh, SYNC_MODE, useBusinessId, useClient, useSnapshot } from "@/sync";
+import { routes } from "@/routes";
+import { isOut, sectionsOf } from "@/screens/business/ops";
+import { useOps } from "@/screens/business/ops-store";
 
-/** Menu (board B23-menu). Placeholder: replace with the screen. */
+/**
+ * B23 Menu and stock: the shop's sections and items with photos, a sold-out switch on each (the
+ * customer's shop page changes at once), and stock left. Tap an item to edit it, a section name to
+ * change sections.
+ */
 export default function MenuTab() {
-  return <Coming title="Menu" board="B23-menu" />;
+  const shopId = useBusinessId();
+  const { world, ready } = useSnapshot();
+  const client = useClient();
+  const ops = useOps(shopId);
+  const reduce = useReduceMotion();
+  const [query, setQuery] = useState("");
+
+  const items = useMemo(() => Object.values(world.items).filter((i) => i.shopId === shopId), [world.items, shopId]);
+  const sections = useMemo(() => (shopId ? sectionsOf(world, shopId, ops) : []), [world, shopId, ops]);
+  const q = query.trim().toLowerCase();
+  const shown = items.filter((i) => !q || i.name.toLowerCase().includes(q));
+  const shop = shopId ? world.shops[shopId] : undefined;
+
+  const toggle = (item: Item, on: boolean) => {
+    if (!client.mutate("item.available", { itemId: item.id, available: on }).ok) return;
+    toast(on ? `${item.name} is back on the menu` : `${item.name} marked sold out`, {
+      tone: "ok",
+      action: { label: "Undo", onPress: () => client.mutate("item.available", { itemId: item.id, available: !on }) },
+    });
+  };
+
+  const photoOf = (item: Item) => (SYNC_MODE === "demo" ? (ops.items[item.id]?.photo ?? item.photo) : item.photo);
+
+  return (
+    <Screen pad={[52, 16, 0]} onRefresh={refresh}>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+        <Headline size={30} style={{ flexShrink: 1 }}>
+          Menu and stock
+        </Headline>
+        <Button size="sm" tone="ink" icon="plus" onPress={() => router.push(routes.business.item("new"))} testID="add-item">
+          Add item
+        </Button>
+      </View>
+      <Field
+        value={query}
+        onChangeText={setQuery}
+        placeholder={ready && shop ? `Search ${items.length} items` : "Search items"}
+        accessibilityLabel="Search items"
+        pre={<Icon name="search" size={20} color={color.smoke} />}
+        returnKeyType="search"
+        autoCorrect={false}
+        clearButtonMode="while-editing"
+        boxStyle={{ backgroundColor: color.counter, borderColor: color.counter }}
+        style={{ marginTop: 16 }}
+      />
+      <Muted size={13} style={{ marginTop: 12 }}>
+        Switch an item off when it runs out. Customers see it at once.
+      </Muted>
+
+      {!ready || !shop ? (
+        <View accessibilityLabel="Getting your menu" accessibilityRole="progressbar">
+          <Skeleton w={112} h={24} style={{ marginTop: 16 }} />
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} h={48} r={8} style={{ marginTop: 12 }} />
+          ))}
+        </View>
+      ) : (
+        <LayoutAnimationConfig skipEntering>
+          {sections.map((section) => {
+            const list = shown.filter((i) => i.categoryId === section.id);
+            if (!list.length) return null;
+            return (
+              <View key={section.id} accessibilityLabel={section.name}>
+                <Pressable onPress={() => router.push(routes.business.sections)} accessibilityRole="link" accessibilityHint="Change sections" style={{ marginTop: 16, alignSelf: "flex-start" }}>
+                  <Headline size={20}>{section.name}</Headline>
+                </Pressable>
+                {list.map((item, index) => (
+                  <Animated.View key={item.id} entering={reduce ? undefined : arrive.fade} exiting={reduce ? undefined : arrive.leave} layout={reduce ? undefined : arrive.layout}>
+                    <ItemRow item={item} photo={photoOf(item)} last={index === list.length - 1} onToggle={(on) => toggle(item, on)} />
+                  </Animated.View>
+                ))}
+              </View>
+            );
+          })}
+          {!items.length && (
+            <View style={{ marginTop: 20, gap: 12 }}>
+              <Text>Your menu is empty. Add your first item and customers can order it at once.</Text>
+            </View>
+          )}
+          {items.length > 0 && !shown.length && <Muted style={{ marginTop: 20 }}>No item matches “{query.trim()}”</Muted>}
+        </LayoutAnimationConfig>
+      )}
+    </Screen>
+  );
+}
+
+function ItemRow({ item, photo, last, onToggle }: { item: Item; photo: string | null | undefined; last: boolean; onToggle: (on: boolean) => void }) {
+  const out = isOut(item);
+  return (
+    <Pressable
+      onPress={() => router.push(routes.business.item(item.id))}
+      accessibilityRole="link"
+      accessibilityLabel={`${item.name}, ${inr(item.price)}${out ? ", sold out" : item.stock !== null ? `, ${item.stock} left` : ""}. Edit`}
+      style={({ pressed }) => ({
+        flexDirection: "row",
+        gap: 12,
+        alignItems: "center",
+        paddingVertical: 12,
+        borderBottomWidth: last ? 0 : 1,
+        borderBottomColor: color.rule,
+        backgroundColor: pressed ? color.counter : "transparent",
+      })}
+    >
+      {item.food ? <FoodMark food={item.food} /> : null}
+      {photo ? <Photo value={photo} alt="" ratio={1} radius={10} style={{ width: 44, height: 44, opacity: out ? 0.5 : 1 }} /> : null}
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text weight={600} color={out ? color.smoke : undefined} numberOfLines={2}>
+          {item.name}
+        </Text>
+        <View style={{ flexDirection: "row", alignItems: "baseline", gap: 4, flexWrap: "wrap" }}>
+          <FlashOnChange value={item.price}>
+            <Num size={16}>{inr(item.price)}</Num>
+          </FlashOnChange>
+          {out ? (
+            <FlashOnChange value={out}>
+              <Text size={14} weight={600} color={color.alert}>
+                Sold out
+              </Text>
+            </FlashOnChange>
+          ) : item.stock !== null ? (
+            <FlashOnChange value={item.stock}>
+              <Muted size={14}>
+                {item.stock} left of {item.stock + item.sold}
+              </Muted>
+            </FlashOnChange>
+          ) : null}
+        </View>
+      </View>
+      <Switch on={!out} onChange={onToggle} label={`${item.name} available`} />
+    </Pressable>
+  );
 }

@@ -104,7 +104,7 @@ function Cell({ digit, active, error, height, fontSize, night }: { digit: string
   const reduce = useReducedMotion();
   useEffect(() => {
     if (!digit || reduce) return;
-    pop.value = withSequence(withTiming(0.6, { duration: 0 }), withSpring(1, motion.spring));
+    pop.value = withSequence(withTiming(0.85, { duration: 0 }), withSpring(1, motion.spring));
   }, [digit, reduce, pop]);
   const popStyle = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
   const border = error ? color.alert : active ? color.leaf : digit ? (night ? color.paper : color.ink) : night ? color.nightRule : color.rule;

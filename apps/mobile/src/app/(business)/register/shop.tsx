@@ -1,0 +1,142 @@
+import { useRef, useState } from "react";
+import { Pressable, View, type TextInput } from "react-native";
+import { Chip, Field, Headline, haptic, Icon, Muted, Screen, ShopBoard, Text } from "@/ui";
+import { routes } from "@/routes";
+import { CHECKS } from "@/screens/business/checks";
+import { DockButton, InlineHead } from "@/screens/business/forms";
+import { KINDS } from "@/screens/business/join/logic";
+import { JoinLoading, useJoinLoaded } from "@/screens/business/join/parts";
+import { goStep, joinStore, useJoin } from "@/screens/business/join/store";
+
+/** B03 Your shop: names, kind, address, pincode and hours, with the signboard drawn as it is typed. */
+export default function RegisterShop() {
+  const loaded = useJoinLoaded();
+  const d = useJoin();
+  const [tried, setTried] = useState(false);
+  const localRef = useRef<TextInput>(null);
+  const addressRef = useRef<TextInput>(null);
+  const pinRef = useRef<TextInput>(null);
+  const hoursRef = useRef<TextInput>(null);
+  if (!loaded) return <JoinLoading />;
+
+  const errors = {
+    shopName: d.shopName.trim().length < 2 ? "Add your shop's name." : null,
+    address: CHECKS.address(d.address),
+    pincode: CHECKS.pincode(d.pincode),
+    hours: CHECKS.required(d.hours),
+  };
+  const show = (key: keyof typeof errors) => (tried ? errors[key] : null);
+  const refs = { shopName: null, address: addressRef, pincode: pinRef, hours: hoursRef };
+
+  const submit = () => {
+    setTried(true);
+    const first = (Object.keys(errors) as (keyof typeof errors)[]).find((k) => errors[k]);
+    if (first) {
+      haptic.error();
+      refs[first]?.current?.focus();
+      return;
+    }
+    goStep(d.kind === "clinic" ? routes.business.join.legalClinic : routes.business.join.legal);
+  };
+
+  return (
+    <Screen dock={<DockButton onPress={submit}>Continue</DockButton>}>
+      <InlineHead back={routes.business.join.verify} step={3} />
+      <Headline size={30} style={{ marginTop: 8 }}>
+        Your shop
+      </Headline>
+      <View style={{ gap: 8, marginTop: 8 }}>
+        <Field
+          label="Shop name in English"
+          value={d.shopName}
+          onChangeText={(shopName) => joinStore.set({ shopName })}
+          autoComplete="organization"
+          textContentType="organizationName"
+          autoCapitalize="words"
+          next={localRef}
+          error={show("shopName")}
+        />
+        <Field
+          ref={localRef}
+          label="Shop name in your language (optional)"
+          value={d.shopLocal}
+          onChangeText={(shopLocal) => joinStore.set({ shopLocal })}
+          next={addressRef}
+          hint="Shown on your signboard: Telugu, Kannada, Hindi or any language"
+        />
+        <View style={{ gap: 8 }}>
+          <Text size={15} weight={600} lh={1.4}>
+            What kind of shop?
+          </Text>
+          <View accessibilityRole="radiogroup" accessibilityLabel="What kind of shop?" style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            {KINDS.map((k) => {
+              const on = k.value === d.kind;
+              return (
+                <Pressable
+                  key={k.value}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: on }}
+                  onPress={() => {
+                    if (on) return;
+                    haptic.select();
+                    joinStore.set({ kind: k.value });
+                  }}
+                  hitSlop={4}
+                >
+                  <Chip tone={on ? "ink" : "plain"} height={36} size={14} style={{ paddingHorizontal: 12 }}>
+                    {k.label}
+                  </Chip>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+        <Field
+          ref={addressRef}
+          label="Shop address"
+          value={d.address}
+          onChangeText={(address) => joinStore.set({ address })}
+          pre={<Icon name="pin" size={18} />}
+          autoComplete="street-address"
+          textContentType="fullStreetAddress"
+          next={pinRef}
+          hint="Drop the pin on the map on the next screen if the address is not exact"
+          error={show("address")}
+        />
+        <Field
+          ref={pinRef}
+          label="Pincode"
+          value={d.pincode}
+          onChangeText={(text) => joinStore.set({ pincode: text.replace(/\D/g, "").slice(0, 6) })}
+          keyboardType="number-pad"
+          autoComplete="postal-code"
+          textContentType="postalCode"
+          maxLength={6}
+          next={hoursRef}
+          returnKeyType="next"
+          style={{ maxWidth: 200 }}
+          error={show("pincode")}
+        />
+        <Field
+          ref={hoursRef}
+          label="Opening hours"
+          value={d.hours}
+          onChangeText={(hours) => joinStore.set({ hours })}
+          returnKeyType="next"
+          onSubmitEditing={submit}
+          error={show("hours")}
+        />
+      </View>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginTop: 16 }} accessibilityLabel="Your signboard preview">
+        <ShopBoard local={d.shopLocal.trim()} name={d.shopName.trim() || "Your shop"} script={scriptOf(d.shopLocal)} size={15} localSize={16} style={{ maxWidth: "70%" }} />
+        <Muted size={13}>Your signboard preview</Muted>
+      </View>
+    </Screen>
+  );
+}
+
+function scriptOf(text: string): "te" | "kn" | "hi" {
+  if (/[ಀ-೿]/.test(text)) return "kn";
+  if (/[ऀ-ॿ]/.test(text)) return "hi";
+  return "te";
+}

@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { inr } from "@shared/sync/format";
 import type { Order, Shop, World } from "@shared/sync/model";
 import { Arrive, Button, Card, Clay, color, Flash, Headline, Icon, LiveDot, Night, Num, Panel, Screen, ShopBoard, Skeleton, Text, type ClayName } from "@/ui";
-import { prefs, refresh, useAccount, useFollow, useClock, useSnapshot } from "@/sync";
+import { prefs, refresh, useAccount, useFollow, useSnapshot } from "@/sync";
 import { routes } from "@/routes";
-import { greeting, isActive, linesText, liveWords, ordersOf } from "@/screens/customer/words";
+import { isActive, linesText, liveWords, ordersOf } from "@/screens/customer/words";
 
 const NEEDS: { label: string; clay: ClayName; kind: string }[] = [
   { label: "Tiffins", clay: "steaming_bowl", kind: "tiffin" },
@@ -18,7 +18,7 @@ const NEEDS: { label: string; clay: ClayName; kind: string }[] = [
 ];
 
 /**
- * CA06 Home (customer): greeting and area, search, the live order card, what you need, your
+ * CA06 Home (customer): the area as the title, search, the live order card, what you need, your
  * regular shops (signboards) and order again. Real data: the shops directory and this customer's
  * orders, live.
  */
@@ -27,14 +27,15 @@ export default function Home() {
   const snap = useSnapshot();
   const followed = useFollow({ directory: true, mine: true });
   const ready = snap.ready && followed;
-  const now = useClock(30_000);
   const [area, setArea] = useState<string | null>(null);
-  useEffect(() => {
-    void prefs.get("area").then(setArea);
-  }, []);
+  // Read on every visit: CA04 changes the area while Home stays mounted under the tabs.
+  useFocusEffect(
+    useCallback(() => {
+      void prefs.get("area").then(setArea);
+    }, []),
+  );
 
   const data = useMemo(() => homeData(snap.world, account?.phone ?? null), [snap.world, account?.phone]);
-  const first = account?.name?.split(" ")[0];
   const place = area ?? (data.latestShop ? `${data.latestShop.area}, ${data.latestShop.city}` : null);
 
   return (
@@ -42,13 +43,12 @@ export default function Home() {
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
         <View style={{ flex: 1 }}>
           <Headline size={28} numberOfLines={2}>
-            {greeting(now)}
-            {first ? `, ${first}` : ""}
+            {place ?? "Shops near you"}
           </Headline>
           <Pressable onPress={() => router.push(routes.customer.location)} accessibilityRole="button" accessibilityLabel={place ? `Area: ${place}. Change it` : "Choose your area"} style={{ flexDirection: "row", gap: 4, alignItems: "center", marginTop: 4 }}>
             <Icon name="pin" size={16} color={color.smoke} />
             <Text size={14} muted numberOfLines={1}>
-              {place ?? "Choose your area"}
+              {place ? "Change area" : "Choose your area"}
             </Text>
           </Pressable>
         </View>
@@ -58,7 +58,7 @@ export default function Home() {
           accessibilityLabel={data.live ? "Notifications, new" : "Notifications"}
           style={({ pressed }) => ({ width: 48, height: 48, borderRadius: 12, backgroundColor: color.counter, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}
         >
-          <Clay name="bell" size={32} />
+          <Icon name="bell" size={24} color={color.ink} />
           {data.live && <View style={{ position: "absolute", right: 8, top: 8, width: 9, height: 9, borderRadius: 5, backgroundColor: color.alert, borderWidth: 2, borderColor: color.counter }} />}
         </Pressable>
       </View>

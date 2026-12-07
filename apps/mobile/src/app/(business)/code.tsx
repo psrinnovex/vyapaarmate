@@ -41,7 +41,7 @@ export default function Code() {
       clearPendingCode();
       toast(`Signed in as ${account.name || "the owner"}`, { tone: "ok" });
       if (router.canDismiss()) router.dismissAll();
-      router.replace(routes.business.counter);
+      router.replace(routes.business.chooseShop);
     } catch (error) {
       setFailure(error instanceof Error ? error.message : "That code didn't work. Try again.");
       setBusy(false);

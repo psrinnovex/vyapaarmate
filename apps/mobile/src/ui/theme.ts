@@ -62,17 +62,18 @@ export const font = {
 } as const;
 
 export type Weight = 400 | 500 | 600 | 700;
+/** Interface text tops out at 600 (unslop: hierarchy from size and colour, not weight); 700 asks for 600. */
 export const bodyFont = (weight: Weight = 400) =>
-  weight >= 700 ? font.body700 : weight >= 600 ? font.body600 : weight >= 500 ? font.body500 : font.body;
+  weight >= 600 ? font.body600 : weight >= 500 ? font.body500 : font.body;
 
-/** Motion: 120 / 200 / 320 / 600 ms, ease-out, springs for physical things. */
+/** Motion: 120 / 200 / 320 / 600 ms, one ease-out curve. Springs are critically damped: they settle, never bounce. */
 export const motion = {
   t1: 120,
   t2: 200,
   t3: 320,
   t4: 600,
   ease: Easing.bezier(0.2, 0.8, 0.2, 1),
-  spring: { stiffness: 380, damping: 32, mass: 1 },
+  spring: { stiffness: 380, damping: 40, mass: 1 },
 } as const;
 
 export interface Theme {

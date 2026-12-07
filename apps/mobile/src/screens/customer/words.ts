@@ -51,8 +51,3 @@ export function ordersOf(world: World, phone: string | null) {
     .sort((a, b) => b.createdAt - a.createdAt);
 }
 
-/** "Good morning" by the time of day in India. */
-export function greeting(now: number) {
-  const hour = Number(new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", hour12: false }).format(now)) % 24;
-  return hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
-}

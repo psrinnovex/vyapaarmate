@@ -13,6 +13,12 @@ Rules that come with it:
 - `client.mutate(...)` refusals already show as a toast (SyncRoot); don't toast `result.error` again.
 - Tappable surfaces (Card, Slip, Panel, Night, Row with `onPress`) read as links; buttons inside
   them stay buttons.
+- Every screen follows `docs/unslop.md`:
+  - No emoji, no exclamation marks and no greeting headlines.
+  - One-sentence strings end without a period.
+  - Weights 400 to 600 (`weight={700}` renders as 600).
+  - Spacing on the 4 px grid.
+  - Springs that settle without a bounce.
 
 ## Tokens (`theme.ts`)
 

@@ -13,6 +13,8 @@ const APPS = {
 } as const;
 
 const { name, identity } = APPS[variant];
+/** The website whose links the customer app opens. */
+const LINK_HOST = "www.vyapaarmate.com";
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
@@ -30,6 +32,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     bundleIdentifier: identity,
     buildNumber: "1",
     supportsTablet: true,
+    // The customer app opens the website's password reset links (served by /.well-known/apple-app-site-association).
+    associatedDomains: variant === "customer" ? [`applinks:${LINK_HOST}`] : [],
     infoPlist: {
       UIApplicationSupportsIndirectInputEvents: true,
       NSAppTransportSecurity: {
@@ -110,6 +114,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         category: ["BROWSABLE", "DEFAULT"],
         data: [{ scheme: identity, host: "oauth2redirect" }],
       },
+      // The customer app opens the website's password reset links (verified by /.well-known/assetlinks.json).
+      ...(variant === "customer"
+        ? [{ action: "VIEW", autoVerify: true, category: ["BROWSABLE", "DEFAULT"], data: [{ scheme: "https", host: LINK_HOST, pathPrefix: "/reset-password/new" }] }]
+        : []),
     ],
     adaptiveIcon: {
       backgroundColor: "#F3F6EF",

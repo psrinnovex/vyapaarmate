@@ -71,7 +71,7 @@ export function Switch({ on, onChange, label, disabled }: { on: boolean; onChang
   const x = useSharedValue(on ? 20 : 0);
   const reduce = useReducedMotion();
   useEffect(() => {
-    x.value = reduce ? (on ? 20 : 0) : withSpring(on ? 20 : 0, { ...motion.spring, damping: 22 });
+    x.value = reduce ? (on ? 20 : 0) : withSpring(on ? 20 : 0, motion.spring);
   }, [on, reduce, x]);
   const knob = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
   return (
@@ -105,7 +105,7 @@ export function Tick({ on, onChange, children, style }: { on: boolean; onChange:
   const pop = useSharedValue(1);
   const reduce = useReducedMotion();
   useEffect(() => {
-    if (on && !reduce) pop.value = withSequence(withTiming(0.6, { duration: 0 }), withSpring(1, motion.spring));
+    if (on && !reduce) pop.value = withSequence(withTiming(0.85, { duration: 0 }), withSpring(1, motion.spring));
   }, [on, reduce, pop]);
   const popStyle = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
   return (

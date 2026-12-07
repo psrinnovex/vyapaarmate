@@ -178,7 +178,16 @@ export function CountUp({
       if (k < 1) raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
+    // Frames can stop (a hidden tab, a busy thread): always land on the real value.
+    const land = setTimeout(() => {
+      cancelAnimationFrame(raf);
+      current.current = to;
+      setShown(to);
+    }, ms + 50);
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(land);
+    };
   }, [to, ms, reduce]);
   const body = (
     <Text variant="num" {...text} style={style}>

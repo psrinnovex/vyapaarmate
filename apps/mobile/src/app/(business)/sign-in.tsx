@@ -1,9 +1,9 @@
 import { useRef, useState } from "react";
 import { View, type TextInput } from "react-native";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { cleanPhone, phonePattern } from "@shared/sync/model";
 import { Act, Button, ErrorText, Field, FieldPrefix, Headline, haptic, Icon, IconButton, Panel, Screen, Seg, Text, toast } from "@/ui";
-import { passwordSignIn, requestReset, SYNC_MODE } from "@/sync";
+import { passwordSignIn, SYNC_MODE } from "@/sync";
 import { routes } from "@/routes";
 import { formatPhoneInput, sendBusinessCode } from "@/screens/business/sign-in-flow";
 
@@ -14,7 +14,8 @@ const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
  * password (BA02b). Real API in remote mode; any number and code in the demo.
  */
 export default function SignIn() {
-  const [mode, setMode] = useState(0);
+  const params = useLocalSearchParams<{ mode?: string }>();
+  const [mode, setMode] = useState(params.mode === "email" ? 1 : 0);
   return (
     <Screen
       back={router.canGoBack()}
@@ -126,7 +127,7 @@ function EmailForm() {
       const account = await passwordSignIn(email.trim().toLowerCase(), password, "business");
       haptic.success();
       toast(`Signed in as ${account.name || "the owner"}`, { tone: "ok" });
-      router.replace(routes.business.counter);
+      router.replace(routes.business.chooseShop);
     } catch (error) {
       haptic.error();
       setFailure(error instanceof Error ? error.message : "That didn't work. Try again.");
@@ -167,17 +168,7 @@ function EmailForm() {
       />
       <View style={{ flexDirection: "row", justifyContent: "flex-end", marginTop: 12 }}>
         <Text size={15}>
-          <Act
-            weight={700}
-            onPress={() => {
-              if (emailProblem) {
-                setTried(true);
-                return;
-              }
-              void requestReset(email.trim().toLowerCase()).catch(() => undefined);
-              toast(`If ${email.trim()} has an account, a reset link is on its way. It works for 30 minutes.`, { tone: "info", ms: 5000 });
-            }}
-          >
+          <Act weight={700} onPress={() => router.push(routes.business.resetPassword(emailProblem ? undefined : email.trim().toLowerCase()))}>
             Forgot password?
           </Act>
         </Text>
@@ -188,6 +179,9 @@ function EmailForm() {
       {failure ? (
         <ErrorText style={{ marginTop: 8 }}>{failure}</ErrorText>
       ) : null}
+      <Text size={13} muted style={{ marginTop: 12 }}>
+        After 8 wrong tries in 15 minutes, sign-in pauses for 15 minutes
+      </Text>
     </>
   );
 }

@@ -12,13 +12,15 @@ export interface TabSpec {
   name: string;
   label: string;
   icon: IconName;
+  /** A full-screen tab (the camera) hides the bar while it is open; it has its own Close. */
+  hideBar?: boolean;
 }
 
 /** Customer app tabs (board CA06). */
 export const CUSTOMER_TABS: TabSpec[] = [
   { name: "home", label: "Home", icon: "home" },
   { name: "search", label: "Search", icon: "search" },
-  { name: "scan", label: "Scan", icon: "qr" },
+  { name: "scan", label: "Scan", icon: "qr", hideBar: true },
   { name: "orders", label: "Orders", icon: "orders" },
   { name: "account", label: "Account", icon: "user" },
 ];
@@ -42,6 +44,7 @@ const BAR_BOTTOM = 22;
 export function TabBar({ state, navigation, tabs }: BottomTabBarProps & { tabs: TabSpec[] }) {
   const insets = useSafeAreaInsets();
   const bottom = Math.max(BAR_BOTTOM, insets.bottom);
+  if (tabs.find((tab) => tab.name === state.routes[state.index]?.name)?.hideBar) return null;
   return (
     <View
       accessibilityRole="tablist"
