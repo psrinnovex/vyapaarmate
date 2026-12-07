@@ -265,3 +265,25 @@ export function useClock(ms = 15_000) {
   }, [ms]);
   return now;
 }
+
+/** One place this account is signed in (B48 Devices). `id` is a short handle, never the token. */
+export type SignedInDevice = { id: string; kind: "web" | "app"; createdAt: number; lastSeen: number; current: boolean };
+
+/** Where this account is signed in, most recently used first. */
+export async function listDevices(): Promise<SignedInDevice[]> {
+  const data = await api<{ sessions: SignedInDevice[] }>("/api/v2/auth/sessions");
+  return data.sessions;
+}
+
+/** Signs another device out (its id from listDevices), or every other device ("others"). */
+export async function signOutDevice(id: string | "others"): Promise<number> {
+  let response: Response;
+  try {
+    response = await appFetch(`${API_URL}/api/v2/auth/sessions?id=${encodeURIComponent(id)}`, { method: "DELETE", headers: authHeaders() });
+  } catch {
+    throw new ApiError(0, "No internet connection. Check it and try again.");
+  }
+  const data = (await response.json().catch(() => ({}))) as { error?: string; signedOut?: number };
+  if (!response.ok) throw new ApiError(response.status, data.error ?? "Something went wrong. Try again.", data);
+  return data.signedOut ?? 0;
+}

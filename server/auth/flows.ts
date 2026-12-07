@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { cleanPhone, phonePattern } from "@/features/sync/model";
-import { query } from "@/server/db";
+import { pool, query } from "@/server/db";
 import { body, clientIp, HttpError, json } from "@/server/http";
 import { sendEmail } from "@/server/notify/senders";
 import { checkAttempts, clearAttempts, failAttempt } from "./limits";
 import { startCode, startEmailCode, verifyCode } from "./otp";
 import { checkPassword, hashPassword, passwordProblem } from "./passwords";
-import { cleanDevice, clearSessionCookie, createSession, DEVICE_HEADER, endSession, publicAccount, readSession, setSessionCookie, type Account } from "./session";
+import { cleanDevice, clearSessionCookie, createSession, DEVICE_HEADER, endSession, publicAccount, readSession, requireSession, setSessionCookie, type Account } from "./session";
 import { checkTotp } from "./totp";
 import { newId, newToken, pepper, sha256 } from "./tokens";
 
@@ -184,6 +184,44 @@ export async function signOut(request: Request) {
   const session = await readSession(request);
   if (session) await endSession(session);
   return clearSessionCookie(json({ ok: true }) as NextResponse);
+}
+
+// ---------- Devices ----------
+
+/** The handle a device list uses for a session: never the token or its full hash. */
+const sessionHandle = (tokenHash: string) => tokenHash.slice(0, 16);
+
+/** B48 and the account pages: where this account is signed in, newest first. */
+export async function listSessions(request: Request) {
+  const session = await requireSession(request);
+  const rows = await query<{ token_hash: string; kind: "web" | "app"; device: string; created_at: Date; last_seen: Date }>(
+    "SELECT token_hash, kind, device, created_at, last_seen FROM vm.session WHERE account_id = $1 AND expires_at > now() ORDER BY last_seen DESC LIMIT 50",
+    [session.account.id]
+  );
+  return json({
+    sessions: rows.map((row) => ({
+      id: sessionHandle(row.token_hash),
+      kind: row.kind,
+      createdAt: new Date(row.created_at).getTime(),
+      lastSeen: new Date(row.last_seen).getTime(),
+      current: row.token_hash === session.tokenHash
+    }))
+  });
+}
+
+/** Signs one other device out (DELETE ?id=<handle>), or every other device (?id=others). */
+export async function endOtherSession(request: Request) {
+  const session = await requireSession(request);
+  const id = new URL(request.url).searchParams.get("id") ?? "";
+  if (id === "others") {
+    const { rowCount } = await pool().query("DELETE FROM vm.session WHERE account_id = $1 AND token_hash <> $2", [session.account.id, session.tokenHash]);
+    return json({ ok: true, signedOut: rowCount ?? 0 });
+  }
+  if (!/^[0-9a-f]{16}$/.test(id)) throw new HttpError(400, "Choose a device to sign out.");
+  if (sessionHandle(session.tokenHash) === id) throw new HttpError(400, "To sign out this device, use Sign out.");
+  const { rowCount } = await pool().query("DELETE FROM vm.session WHERE account_id = $1 AND left(token_hash, 16) = $2", [session.account.id, id]);
+  if (!rowCount) throw new HttpError(404, "That device is already signed out.");
+  return json({ ok: true, signedOut: rowCount });
 }
 
 // ---------- Forgotten passwords ----------
