@@ -1,0 +1,155 @@
+# Plans, billing and payments
+
+How VyapaarMate charges businesses for their plan, and how Pro shops take online payments from customers. Everything here runs today on a built-in test gateway that behaves like a real one: the same pages, webhooks, retries, refunds and invoices. Switching to Cashfree is a matter of settings (see [Switching to Cashfree](#switching-to-cashfree)).
+
+The code:
+
+| Where | What |
+| --- | --- |
+| `features/billing/plans.ts` | Plans, prices, GST, extras, Founding 100, limits per plan. Shared by the website, the apps and the server. |
+| `features/billing/place.ts` | The GST state from a GSTIN or PIN code, and the launch region (Bengaluru, Andhra Pradesh). |
+| `server/billing/service.ts` | Subscriptions: quotes, checkout, payments, renewals, reminders, plan changes, cancelling, invoices, Founding places. |
+| `server/billing/gst.ts`, `links.ts`, `admin.ts` | GSTIN checks and the GST split, signed invoice links, the admin's billing view, refunds and credit notes. |
+| `server/payments/provider.ts` | One interface for every gateway: `sandbox` (the test gateway) and `cashfree`. |
+| `server/payments/events.ts` | Webhooks: checked, stored once, handled by a job. |
+| `server/payments/orders.ts` | The Pro lane: the shop's own gateway account, customers paying an order online, refunds. |
+| `server/migrations/0007_billing.sql` | The tables. |
+| `server/billing/billing.test.ts` | End-to-end tests on the test gateway. |
+
+## Plans
+
+Prices are per shop, before 18% GST. A year costs 10 months.
+
+| Plan | Month | Year | Main limits |
+| --- | --- | --- | --- |
+| Free | ₹0 | ₹0 | 100 orders a month (a soft limit), 50 items, owner plus 1 counter screen, no staff phones |
+| Growth | ₹199 | ₹1,990 | 1,500 orders, 3 staff phones, offer codes, GST invoices |
+| Pro | ₹499 | ₹4,990 | Unlimited orders, 10 staff phones, 3 counter screens, reminders to regulars, payments checked automatically |
+
+Extras on Growth and Pro, a month: staff phone ₹29, counter screen ₹49, kitchen tablet ₹49, outlet ₹199.
+
+The plan is enforced on the server (`shopLimits` in `features/sync/model.ts`, staff seats in `server/team.ts`): items past the cap, offer codes and reminders are refused with a reason; staff phones beyond the plan are not let in.
+
+### Founding 100
+
+100 places: 50 in Bengaluru, 50 in Andhra Pradesh, decided by the shop's address, PIN and GSTIN. A place is granted when the admin approves a shop in a launch region that has not paid for a plan (job `billing.approved`, under a lock so two approvals can't take the last place). It gives Pro free for 180 days, with no card. Reminders go 30, 15 and 3 days before it ends. Afterwards the shop moves to Free unless it pays; Pro then costs ₹299 a month instead of ₹499 for the 12 months after the free period. The website's sign-up and home pages show the places left (`/api/v2/billing/founding`).
+
+## The life of a subscription
+
+Every shop has one row in `vm.subscription`: plan, cycle, status, the paid period, what happens next, and the AutoPay mandate.
+
+| Status | Meaning |
+| --- | --- |
+| `trialing` | Founding 100 free period. Nothing is charged. |
+| `active` | Paid until `period_end`. |
+| `past_due` | The period ended without payment: 7 days of grace on the same plan, with reminders. |
+| `free` | On Free. |
+
+- **Buying.** The owner picks a plan and how to pay: UPI AutoPay (a mandate, approved once) or a one-time UPI payment. The server makes a quote, opens a `billing_order` (`bo_…`) and sends the owner to the gateway's page. The plan changes only when the gateway confirms the full amount.
+- **Renewing.** With AutoPay, the shop is told 24 hours before the charge (as UPI AutoPay rules require), then charged. A failed charge is tried up to 3 times; then the shop goes `past_due`. Without AutoPay, reminders go 7, 3 and 1 day before the end, and the owner pays from Plan and billing.
+- **Grace.** `past_due` lasts 7 days. Paying in that time continues the plan; after it the shop moves to Free.
+- **Moving up** starts now. Days already paid count as credit against the new price.
+- **Moving down** (or to a shorter cycle) waits for the end of the paid period. It can be undone until then.
+- **Cancelling** keeps the plan to the end of the paid period, then Free, with no refund for the days left. The AutoPay mandate is cancelled. Undo is one tap.
+- **Paying ahead.** A Founding shop can pay for Pro before its free months end; the paid period starts when they end.
+
+Time moves in `advance(shopId, now)`: period changes, reminders, AutoPay notices and charges, grace and the move to Free. It runs for all shops from the job scheduler (job `billing.tick`, at most once an hour: hourly with the worker or a frequent cron, daily with the cron in `vercel.json`), and for one shop whenever its owner opens Plan and billing. Each reminder is sent once per period (`subscription.reminded`).
+
+The shop's own row (`vm.shops`) gets `plan`, `addons`, `planEnds`, `planStatus` and `autoConfirm` through a system change (`syncShop`), so every screen updates live. The plan fields other than `plan` are hidden from customers.
+
+## Invoices
+
+Every payment gets a GST invoice; every refund a credit note.
+
+- Numbers are gap-free per financial year: `VM/26-27/000001`, credit notes `CN/26-27/000001`. Test payments use their own series, `VMT/` and `CNT/`, so they never use up real numbers.
+- CGST and SGST when the shop is in the company's state (`VM_COMPANY_STATE_CODE`, or the state in the company GSTIN), otherwise IGST. The buyer's GSTIN is checked, check digit included. SAC 998314.
+- The owner opens them from Plan and billing. Links are signed and last a day (`server/billing/links.ts`); the page prints to A4.
+
+## Gateways
+
+`VM_PAYMENT_PROVIDER` picks one: `sandbox` (default) or `cashfree`. Both do the same things:
+
+| Call | Used for |
+| --- | --- |
+| `checkout`, `status` | One-time payments (plans, and customer orders on the shop's own account) |
+| `mandate`, `mandateStatus`, `charge`, `chargeStatus`, `cancelMandate` | UPI AutoPay |
+| `refund`, `refundStatus` | Refunds (cancelled online orders, admin refunds) |
+| `onboard`, `merchantStatus` | A Pro shop connecting its own account |
+| `verify`, `events` | Checking a webhook's signature and reading its events |
+
+A payment is believed only from the gateway: a signed webhook, or the gateway's own status when the payer returns. A return link proves nothing. Each webhook event is stored once in `vm.webhook` (provider and event id), then handled by the job `payments.event`; handlers are idempotent, so a repeated or late event changes nothing. A payment for the wrong amount is not accepted.
+
+### The test gateway
+
+The test gateway (`server/payments/sandbox.ts`) has its own payment page, `/pay/<id>`, with three choices: pay, decline as a bank would, or close without paying. AutoPay can be set to decline later renewals, to test a failed charge. Pro shops connect a test account at `/pay/connect/<shopId>`. Results arrive as signed webhooks at `/api/v2/webhooks/sandbox`, a few seconds later, as with a real gateway.
+
+No money moves. Invoices go in the `VMT/` series, and screens say "Payments are in test mode". It refuses to run on a production server unless `VM_ALLOW_TEST_PAYMENTS=true`, so a live site can't take test payments by accident.
+
+### The Pro lane: customers paying online
+
+A Pro shop can connect its own Cashfree account (Settings, Getting paid). Cashfree's partner onboarding takes the shop's PAN, Aadhaar and bank account; the money settles to the shop, never to VyapaarMate. When the account is active, `autoConfirm` turns on and customers see "Pay online" while paying. A paid order shows Paid by itself (`payment.received`, method `ONLINE`). If the order is cancelled after it was paid, or paid twice, the money goes back automatically (jobs `payments.refundOrder` and `payments.refund`).
+
+Without a connected account, customers pay the shop's UPI ID and the shop confirms, as before.
+
+## Where it shows
+
+| Screen | Website | Business app |
+| --- | --- | --- |
+| B07 Choose a plan (sign-up), with Founding places | `screens/join/parts/plan.tsx` | `register/plan.tsx` |
+| B08 Pay (after sending the business for approval, or from settings) | `LivePayStep` | `LivePay` in `settings/plan-live.tsx` |
+| B50 Plan and billing: renewal, AutoPay, invoices | `screens/console/parts/plan-live.tsx` | `settings/plan-live.tsx` |
+| B60 Change plan, B61 Cancel | same | same |
+| B44 Getting paid: the shop's own account | `screens/console/parts/gateway-card.tsx` | `settings/gateway-card.tsx` |
+| C09 Customer pays online | `screens/shop/parts/checkout.tsx` | `(customer)/checkout/waiting.tsx` |
+| A09 Admin billing: totals, payments, refunds, grants | `screens/admin/parts/billing-live.tsx` | |
+
+The apps open the gateway's page in the phone's browser and come back through the app's own address (`com.pshrinnovex.vyapaarmate[.business]://payment`), then read the result from the server. On the demo site and in the demo apps, these screens keep their sample data and simulated payments.
+
+## Settings
+
+| Setting | What it does |
+| --- | --- |
+| `VM_PAYMENT_PROVIDER` | `sandbox` (default) or `cashfree`. |
+| `VM_ALLOW_TEST_PAYMENTS` | `true` lets the test gateway run on a production build (a staging site, or a local production build). Never on the live site. |
+| `VM_SANDBOX_SECRET` | Signs the test gateway's webhooks. Required when the test gateway runs on a production build; the same value goes to the web server and the worker. Development uses a fixed value. |
+| `VM_SANDBOX_SETTLE_SECONDS` | How long the test gateway waits before confirming an AutoPay charge or a refund (default 5). |
+| `VM_SANDBOX_DELIVERY` | `inline` delivers test webhooks in the same request (used by the tests). |
+| `VM_SANDBOX_CHARGES` | `fail` makes every test AutoPay charge fail. |
+| `VM_COMPANY_STATE_CODE` | The company's GST state code (`37` Andhra Pradesh, `29` Karnataka), for CGST and SGST or IGST. Falls back to the state in `NEXT_PUBLIC_COMPANY_GSTIN`. |
+| `NEXT_PUBLIC_APP_URL` (or `VM_APP_URL`) | The site's address, for return links and webhooks. |
+| `CASHFREE_ENV` | `sandbox` (Cashfree's test environment) or `production`. |
+| `CASHFREE_APP_ID`, `CASHFREE_SECRET_KEY` | The company's Cashfree keys: plan payments, AutoPay, webhook signatures. |
+| `CASHFREE_PARTNER_API_KEY` | Cashfree partner key, for Pro shops' own accounts and their payments. |
+| `CASHFREE_API_VERSION` | The `x-api-version` header (default `2025-01-01`). |
+
+## Trying it
+
+On a local server with real data (`docs/backend-v2.md`, Run it locally):
+
+1. Sign up a business on the website or in the business app and choose Growth. After sending it for approval, the pay step opens: pay on the test page. Plan and billing shows Growth, the renewal date and invoice `VMT/…/000001`.
+2. In Plan and billing, cancel, then keep the plan. Change to Pro: the price takes off the days already paid.
+3. In the admin, approve a new shop in Bengaluru or Andhra Pradesh that has not paid: it gets the Founding free period on Pro.
+4. On Pro, Settings, Getting paid: connect a test account and approve it. As a customer, order from that shop and pay online: the order shows Paid. Cancel it from the business side: the money goes back by itself and the payment shows Refunded.
+5. In the admin's Billing tab: the payments, a refund with its credit note, and granting a plan by hand.
+
+`node --import tsx --test server/billing/billing.test.ts` runs the same flows against local Postgres, including declined, short and repeated payments, forged webhooks, a missed renewal with grace, AutoPay success and failure, and a refund.
+
+## Switching to Cashfree
+
+1. In Cashfree, get production access for the company account (PSHR INNOVEX PRIVATE LIMITED): Payment Gateway, Subscriptions (UPI AutoPay) and, for Pro shops' own accounts, the Partner programme.
+2. Set `CASHFREE_ENV=sandbox`, the sandbox keys and `VM_PAYMENT_PROVIDER=cashfree` on a staging site first.
+3. In Cashfree's dashboard, add the webhook address `https://<site>/api/v2/webhooks/cashfree` for payments, refunds, subscriptions and merchant onboarding.
+4. Check each call against Cashfree's current API reference for the version in `CASHFREE_API_VERSION`. The request and response fields in `server/payments/cashfree.ts` follow Cashfree's published API but have not yet been run against Cashfree itself:
+   - `POST /pg/orders`, `GET /pg/orders/{id}`, `GET /pg/orders/{id}/payments`
+   - `POST /pg/subscriptions`, `GET /pg/subscriptions/{id}`, `POST /pg/subscriptions/pay`, `GET /pg/subscriptions/{id}/payments/{paymentId}`, `POST /pg/subscriptions/{id}/manage`
+   - `POST /pg/orders/{id}/refunds`, `GET /pg/orders/{id}/refunds/{refundId}`
+   - `POST /partners/merchants`, `POST /partners/merchants/{id}/onboarding_link`, `GET /partners/merchants/{id}`
+   - Webhooks: `PAYMENT_*`, `REFUND*`, `SUBSCRIPTION_STATUS_CHANGED`, `SUBSCRIPTION_PAYMENT*`, merchant onboarding events; signature is base64 HMAC-SHA256 of timestamp and body with the secret key.
+5. On staging, walk the steps in [Trying it](#trying-it) with Cashfree's test UPI IDs and cards, including a declined payment, an AutoPay renewal and a refund.
+6. Run background jobs at least hourly in production (`scripts/jobs/worker.ts`, or `/api/v2/jobs/run` on a cron every few minutes): AutoPay notices and charges, reminders and grace depend on them. The cron in `vercel.json` runs once a day.
+7. Then set `CASHFREE_ENV=production` and the production keys on the live site, and leave `VM_ALLOW_TEST_PAYMENTS` unset. Invoices from then on use the `VM/` series.
+
+## Not done yet
+
+- WhatsApp updates on Free: the plan says they come with Growth, but sending is not yet gated by plan.
+- The company's GSTIN and state must be set before the first real invoice (`NEXT_PUBLIC_COMPANY_GSTIN`, `VM_COMPANY_STATE_CODE`).

@@ -108,7 +108,7 @@ function Money() {
                       {inr(o.total)}
                     </span>{" "}
                     <span className="muted" style={{ fontSize: "14px" }}>
-                      {o.method === "UPI" ? "UPI" : "Cash"}, #{o.token}
+                      {o.method === "UPI" ? "UPI" : o.method === "ONLINE" ? "Online" : "Cash"}, #{o.token}
                     </span>
                   </p>
                   <p style={{ fontSize: "14px" }}>
@@ -160,7 +160,7 @@ function Money() {
               data-row=""
               data-href={`/console/money/payment/${p.id}`}
               tabIndex={i === 0 ? 0 : -1}
-              aria-label={`${inr(p.amount)}, #${p.token} ${p.payer}, ${p.method === "UPI" ? "UPI" : "cash"}, ${time(p.at)}. Enter for details.`}
+              aria-label={`${inr(p.amount)}, #${p.token} ${p.payer}, ${p.method === "UPI" ? "UPI" : p.method === "ONLINE" ? "online payment" : "cash"}, ${time(p.at)}. Enter for details.`}
               style={{ display: "flex", gap: "10px", padding: "8px 0", borderBottom: i === shown.length - 1 ? 0 : "1px solid #dfe3dc", fontSize: "14px", overflow: "hidden" }}
             >
               <Link className="ops-plain" tabIndex={-1} href={`/console/money/payment/${p.id}`} transitionTypes={["nav-forward"]} style={{ display: "contents" }}>
@@ -168,7 +168,7 @@ function Money() {
                   {inr(p.amount)}
                 </span>
                 <span style={{ flex: "1", minWidth: 0 }}>
-                  #{p.token} {p.payer}, {p.method === "UPI" ? "UPI" : "cash"}
+                  #{p.token} {p.payer}, {p.method === "UPI" ? "UPI" : p.method === "ONLINE" ? "online payment" : "cash"}
                 </span>
                 <span className="muted">{time(p.at)}</span>
               </Link>

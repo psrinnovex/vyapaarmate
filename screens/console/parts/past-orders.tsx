@@ -18,7 +18,7 @@ type Row = {
   phone: string;
   items: string;
   type: "Pickup" | "Eat here" | "Delivery";
-  method: "UPI" | "Cash";
+  method: "UPI" | "Online" | "Cash";
   payment: string;
   staff: string;
   ref: string;
@@ -101,7 +101,7 @@ function todayRows(world: World, now: number): Row[] {
     .map((o) => {
       const pay = Object.values(world.payments).find((p) => p.orderId === o.id);
       const cancelled = o.status === "CANCELLED";
-      const method = o.method === "UPI" ? "UPI" : "Cash";
+      const method = o.method === "UPI" ? "UPI" : o.method === "ONLINE" ? "Online" : "Cash";
       return {
         id: o.id,
         orderId: o.id,
@@ -113,7 +113,7 @@ function todayRows(world: World, now: number): Row[] {
         items: itemsText(o),
         type: o.type === "DINE_IN" ? "Eat here" : o.type === "DELIVERY" ? "Delivery" : "Pickup",
         method,
-        payment: cancelled ? (o.pay === "REFUNDED" ? `${method}, refunded` : "Not paid") : o.pay === "COMPLETED" ? (method === "UPI" ? "UPI, auto-confirmed" : "Cash, confirmed by Venkata") : "Not paid",
+        payment: cancelled ? (o.pay === "REFUNDED" ? `${method}, refunded` : "Not paid") : o.pay === "COMPLETED" ? (method === "UPI" ? "UPI, auto-confirmed" : method === "Online" ? "Online, confirmed automatically" : "Cash, confirmed by Venkata") : "Not paid",
         staff: method === "Cash" ? "Venkata" : "auto",
         ref: pay?.ref ?? "",
         total: o.total,
@@ -171,7 +171,7 @@ export function PastOrders() {
     if (range === 2 && r.day !== yesterday) return false;
     if (range === 3 && !days.slice(-3).includes(r.day)) return false;
     if (type && r.type !== types[type]) return false;
-    if (pay === 1 && r.method !== "UPI") return false;
+    if (pay === 1 && r.method === "Cash") return false; // UPI to the shop, or paid online
     if (pay === 2 && r.method !== "Cash") return false;
     if (pay === 3 && !r.cancelled) return false;
     if (staff && (staff === staffs.length - 1 ? r.staff !== "auto" : r.staff !== STAFF[staff - 1])) return false;

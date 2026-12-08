@@ -239,21 +239,32 @@ export const longDate = (at: number | null) => (at ? longDateFmt.format(at) : ""
 
 const SCHEMES = ["com.pshrinnovex.vyapaarmate://", "com.pshrinnovex.vyapaarmate.business://"];
 /** Where the payer goes after paying: a path on this site or one of our apps. */
-export function safeReturn(to: string | null | undefined): string {
+export function safeReturn(to: string | null | undefined, fallback = "/console/settings/plan"): string {
   if (to && to.startsWith("/") && !to.startsWith("//")) return to;
   if (to && SCHEMES.some((s) => to.startsWith(s))) return to;
-  return "/console/settings/plan";
+  return fallback;
+}
+
+/** The shop's address for an invoice: area, city and state added only when the address lacks them. */
+function shopAddress(shop: Record<string, unknown>, state: string) {
+  const address = String(shop.address ?? "").trim();
+  const known = address.toLowerCase();
+  const more = [shop.area, shop.city, state].map((part) => String(part ?? "").trim()).filter((part) => part && !known.includes(part.toLowerCase()));
+  return [address, ...more].filter(Boolean).join(", ");
 }
 
 export async function billingDetails(shopId: string, accountId: string | null, input: { name?: string; address?: string; gstin?: string | null; email?: string | null } = {}): Promise<Billing> {
   const shop = await shopData(shopId);
   const [account] = accountId ? await query<{ email: string | null; phone: string | null }>("SELECT email, phone FROM vm.account WHERE id = $1", [accountId]) : [];
-  const gstin = (input.gstin ?? (shop.gstin as string | undefined) ?? "").trim().toUpperCase() || null;
-  if (gstin && !validGstin(gstin)) throw new HttpError(400, "Check the GSTIN: it should be 15 characters, like 37ABCDE1234F1Z5.");
+  const given = (input.gstin ?? "").trim().toUpperCase();
+  if (given && !validGstin(given)) throw new HttpError(400, "Check the GSTIN: it should match your GST certificate, like 37ABCDE1234F1Z5.");
+  // The GSTIN saved on the business is used when it is valid; one that isn't is left off the invoice.
+  const saved = String(shop.gstin ?? "").trim().toUpperCase();
+  const gstin = given || (validGstin(saved) ? saved : "") || null;
   const state = String(shop.state ?? "");
   return {
     name: (input.name ?? String(shop.legalName || shop.name || "")).trim().slice(0, 120),
-    address: (input.address ?? [shop.address, shop.area, shop.city, state].filter(Boolean).join(", ")).trim().slice(0, 300),
+    address: (input.address ?? shopAddress(shop, state)).trim().slice(0, 300),
     state,
     stateCode: stateCode(state, gstin),
     gstin,

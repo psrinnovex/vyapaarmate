@@ -186,7 +186,9 @@ async function queueFollowUps(db: PoolClient, draft: { kind: string; summary: st
   const shop = after.shops[shopId] ?? before.shops[shopId];
   if (!order || !shop) return;
   // A cancelled order that was paid through the shop's gateway is refunded automatically.
-  if (order.status === "CANCELLED" && before.orders[order.id]?.status !== "CANCELLED" && order.pay === "COMPLETED" && order.method === "ONLINE") {
+  // (Cancelling a paid order marks it REFUNDED at once, so look at how it stood before.)
+  const was = before.orders[order.id];
+  if (order.status === "CANCELLED" && was && was.status !== "CANCELLED" && was.pay === "COMPLETED" && was.method === "ONLINE") {
     await job("payments.refundOrder", { orderId: order.id, reason: "Order cancelled" }, `refund-order:${order.id}`);
   }
   const amount = `₹${(order.total / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;

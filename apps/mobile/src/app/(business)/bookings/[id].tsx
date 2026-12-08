@@ -61,7 +61,7 @@ export default function Booking() {
     [
       "Price",
       <Text key="p" size={15}>
-        <Num size={17}>{inr(order.total)}</Num>, {order.pay === "COMPLETED" ? `paid by ${order.method === "UPI" ? "UPI" : "cash"}` : order.pay === "REFUNDED" ? "refunded" : "pay at the salon"}
+        <Num size={17}>{inr(order.total)}</Num>, {order.pay === "COMPLETED" ? `paid by ${order.method === "UPI" ? "UPI" : order.method === "ONLINE" ? "online payment" : "cash"}` : order.pay === "REFUNDED" ? "refunded" : "pay at the salon"}
       </Text>,
     ],
     ["Booked", `${order.customer === "Walk-in" ? "At the desk" : "Online"}, ${date(order.createdAt).replace(/ \d{4}$/, "")}`],

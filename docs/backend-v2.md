@@ -41,7 +41,10 @@ doubling to an hour, 8 tries) and record what failed.
 | --- | --- |
 | `message.send` | Sends a WhatsApp update to the customer; the message's status changes live on the business's screens (sent, or not sent after the last try). |
 | `push.send` | Phone notifications through Expo's push service: new orders and customer cancellations to the business's phones, order progress and payments to the customer's. Dead tokens are removed. |
-| `webhook.cashfree` | A paid plan from a signed Cashfree callback (stored once in `vm.webhook`); the plan changes only for a full payment in rupees. |
+| `payments.event` | One checked gateway webhook (stored once in `vm.webhook`): plan payments, AutoPay, refunds, a shop's own account. Plans change only for the full amount ([billing.md](billing.md)). |
+| `billing.tick` | Hourly: renewals, reminders, AutoPay notices and charges, grace, the move to Free. |
+| `billing.approved`, `billing.notify`, `billing.sync` | Founding 100 places on approval; billing messages to the owner; the plan onto the shop. |
+| `payments.refundOrder`, `payments.refund` | Refunds a paid online order that was cancelled or paid twice. |
 | `retention` | Daily: prunes log entries older than 30 days (devices further behind reload), old change ids, sessions, codes, and failed uploads. |
 
 Jobs run right after the change that queued them (`after()` in the push route), from the daily
@@ -74,6 +77,7 @@ node --import tsx --test features/sync/sync.test.ts            # the shared rule
 node --import tsx --test server/sync/service.test.ts           # the server against local Postgres
 node --import tsx --test server/media/*.test.ts                # uploads, S3 signing
 node --import tsx --test server/jobs/jobs.test.ts              # messages, notifications, retries, clean-up
+node --import tsx --test server/billing/billing.test.ts        # plans, payments, renewals, invoices (docs/billing.md)
 npx tsx scripts/qa/v2-api-smoke.ts                             # the API as the apps call it
 python3 scripts/qa/remote_flow.py                              # two people in two browsers
 ```
@@ -91,7 +95,7 @@ python3 scripts/qa/remote_flow.py                              # two people in t
 | `NEXT_PUBLIC_SYNC_MODE` | `remote` for real data; anything else keeps the in-browser demo. |
 | `VM_PUSH_DRIVER` | `log` or `expo` (optional `EXPO_ACCESS_TOKEN`). |
 | `CRON_SECRET` | Lets the scheduler call `/api/v2/jobs/run`. |
-| `CASHFREE_SECRET_KEY` | Checks Cashfree callback signatures (`/api/v2/webhooks/cashfree`). |
+| `VM_PAYMENT_PROVIDER`, `VM_ALLOW_TEST_PAYMENTS`, `VM_COMPANY_STATE_CODE`, `CASHFREE_*` | Plans, payments and invoices: the test gateway or Cashfree. All of them are in [billing.md](billing.md#settings). |
 | `NEXT_PUBLIC_COMPANY_CIN`, `_GSTIN`, `_ADDRESS`, `_EMAIL`, `_PHONE` | Company facts on the contact, about and legal pages (`features/site/company.tsx`). A fact that is not set is left off public pages; the admin shows it as Not set. |
 | `NEXT_PUBLIC_GRIEVANCE_NAME`, `_EMAIL`, `_PHONE` | The grievance officer, shown on the complaints, about, contact and privacy pages. |
 | `NEXT_PUBLIC_COURTS_CITY` | The city named in the terms' jurisdiction clause. |

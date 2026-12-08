@@ -9,7 +9,7 @@ import { pdfFromLines, download } from "./pdf";
 import { addPeriod, dayMonth, planStore, priceFor } from "./plan-store";
 import { syncMode } from "@/features/sync/runtime";
 import { launchRegion, stateOf } from "@/features/billing/place";
-import { billing, type Quote } from "@/features/billing/client";
+import { billing, when, type Quote } from "@/features/billing/client";
 import { Seg } from "@/ui/vm";
 import { SEG_STYLE } from "./form";
 
@@ -492,7 +492,7 @@ function LivePayStep() {
               </b>
             </p>
             <p className="muted" style={{ fontSize: "13px", marginTop: "8px" }}>
-              {starts ? `Starts on ${dayMonth(quote.periodStart)}, when your free months end, ` : "Starts now, "}until {dayMonth(quote.periodEnd)}
+              {starts ? `Starts on ${when(quote.periodStart)}, when your free months end, ` : "Starts now, "}until {when(quote.periodEnd)}
             </p>
           </>
         ) : (
@@ -508,13 +508,13 @@ function LivePayStep() {
               ["once", "Pay once by UPI", `We remind you 7, 3 and 1 day before the next ${cycle === 1 ? "year" : "month"}`]
             ] as const
           ).map(([value, title, sub]) => (
-            <Act key={value} className={method === value ? "slip" : "card"} style={{ padding: "12px 14px", marginTop: "8px", display: "block", width: "100%", textAlign: "left" }} aria-pressed={method === value} onClick={() => setMethod(value)}>
+            <button type="button" key={value} className={method === value ? "slip" : "card"} style={{ padding: "12px 14px", marginTop: "8px", display: "block", width: "100%", textAlign: "left", color: "inherit", font: "inherit" }} aria-pressed={method === value} onClick={() => setMethod(value)}>
               <b>{title}</b>
               <br />
               <span className="muted" style={{ fontSize: "14px" }}>
                 {sub}
               </span>
-            </Act>
+            </button>
           ))}
         </>
       )}

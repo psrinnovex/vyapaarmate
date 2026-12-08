@@ -6,6 +6,9 @@ import { Act, Icon, Otp, Sheet, toast } from "@/ui/vm";
 import { istDate, istTime } from "@/screens/join/parts/checks";
 import { Field, FieldError, FormProvider, RadioRows, useLocalForm } from "@/screens/join/parts/form";
 import { settingsStore } from "./settings-form";
+import { useSnapshot } from "@/features/sync/react";
+import { syncMode } from "@/features/sync/runtime";
+import { OwnerSync, SHOP_ID } from "./shop-ops";
 
 const DEMO_CODE = "481920";
 const row = { display: "flex", justifyContent: "space-between", gap: "12px", padding: "4px 0" } as const;
@@ -49,9 +52,26 @@ interface PendingUpi {
   at: number;
 }
 
-/** B44: the UPI ID card. A change needs the owner's code and waits 24 hours before it is used. */
+/** B44: the UPI ID card, with the business's own UPI ID on real data. */
 export function UpiCard() {
-  const [current] = useBoardData("upi", "srisaitiffins@demo");
+  if (syncMode() !== "remote") return <UpiCardView />;
+  return (
+    <OwnerSync>
+      <LiveUpiCard />
+    </OwnerSync>
+  );
+}
+
+function LiveUpiCard() {
+  const shop = useSnapshot().world.shops[SHOP_ID];
+  return <UpiCardView upi={shop?.upi ?? ""} name={(shop?.name ?? "").toUpperCase()} />;
+}
+
+/** A change needs the owner's code and waits 24 hours before it is used. */
+function UpiCardView({ upi, name }: { upi?: string; name?: string }) {
+  const live = upi !== undefined;
+  const [demoUpi] = useBoardData("upi", "srisaitiffins@demo");
+  const current = live ? upi : demoUpi;
   const [pending, setPending] = useBoardData<PendingUpi | null>("upiPending", null);
   const [open, setOpen] = useState(false);
   const [stage, setStage] = useState<"id" | "code">("id");
@@ -64,16 +84,18 @@ export function UpiCard() {
       <div style={{ marginTop: "0px", fontSize: "15px" }}>
         <p style={row}>
           <span className="muted">Business UPI ID</span>
-          <span style={{ textAlign: "right", overflowWrap: "anywhere" }}>{current}</span>
+          <span style={{ textAlign: "right", overflowWrap: "anywhere" }}>{current || "Not added"}</span>
         </p>
         <p style={row}>
           <span className="muted">Name it shows</span>
-          <span style={{ textAlign: "right" }}>SRI SAI TIFFINS</span>
+          <span style={{ textAlign: "right" }}>{live ? name : "SRI SAI TIFFINS"}</span>
         </p>
-        <p style={row}>
-          <span className="muted">Checked</span>
-          <span style={{ textAlign: "right" }}>24 Nov, ₹1 test</span>
-        </p>
+        {!live && (
+          <p style={row}>
+            <span className="muted">Checked</span>
+            <span style={{ textAlign: "right" }}>24 Nov, ₹1 test</span>
+          </p>
+        )}
         {pending && (
           <p className="arrive" style={{ ...row, background: "#fff1d6", color: "#5c3d00", borderRadius: "8px", padding: "8px 10px", marginTop: "6px", fontSize: "14px" }}>
             <span>

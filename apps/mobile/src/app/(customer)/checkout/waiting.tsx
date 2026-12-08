@@ -1,11 +1,12 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Platform, View } from "react-native";
 import * as Linking from "expo-linking";
 import { router, useLocalSearchParams, type Href } from "expo-router";
 import { inr } from "@shared/sync/format";
 import { cleanPhone, isService, phonePattern } from "@shared/sync/model";
-import { Act, Button, Clay, color, haptic, Headline, Icon, LiveDot, Night, Num, Panel, Screen, Text, toast } from "@/ui";
-import { SYNC_MODE, useClient } from "@/sync";
+import { Act, Button, Card, Clay, color, haptic, Headline, Icon, LiveDot, Muted, Night, Num, Panel, Screen, Text, toast } from "@/ui";
+import { refresh, SYNC_MODE, useClient } from "@/sync";
+import { billing, openPayment } from "@/sync/billing";
 import { routes } from "@/routes";
 import { orderByKey, orderKey, upiLink } from "@/screens/customer/data";
 import { doneHref, payHeld, placeOrder } from "@/screens/customer/actions";
@@ -199,6 +200,7 @@ export default function Waiting() {
           </Text>
         ))}
       </View>
+      {remote && order && shop.autoConfirm ? <PayOnline orderId={order.id} orderKey={orderKey(order)} /> : null}
       <Panel style={{ paddingVertical: 16, paddingHorizontal: 16, marginTop: 20, backgroundColor: color.pendingBg, flexDirection: "row", gap: 12 }}>
         <Icon name="alert" size={18} color="#5C3D00" style={{ marginTop: 2 }} />
         <Text size={14} lh={1.5} color="#5C3D00" style={{ flex: 1 }}>
@@ -217,5 +219,40 @@ export default function Waiting() {
         </Text>
       )}
     </Screen>
+  );
+}
+
+/**
+ * Shops with payments checked automatically (Pro): pay through the shop's own gateway instead.
+ * The order shows paid when the gateway tells the server, which reaches this screen by sync.
+ */
+function PayOnline({ orderId, orderKey: key }: { orderId: string; orderKey: string }) {
+  const [busy, setBusy] = useState(false);
+  const go = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const started = await billing.payOrder(orderId, key);
+      await openPayment(started.url);
+      const seen = await billing.orderPayment(started.id).catch(() => null);
+      if (seen?.status === "failed") toast("The payment didn't go through. Nothing was charged.", { tone: "bad" });
+      else if (seen?.status !== "paid") toast("Waiting for the bank. The order shows paid when it goes through.", { tone: "info", ms: 5000 });
+      await refresh();
+    } catch (e) {
+      toast((e as Error).message, { tone: "bad" });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card style={{ paddingVertical: 14, paddingHorizontal: 16, marginTop: 16 }}>
+      <Text weight={600}>Or pay online</Text>
+      <Muted size={14} style={{ marginTop: 4 }}>
+        UPI, card or netbanking through the shop&apos;s payment account. The order shows paid as soon as it goes through.
+      </Muted>
+      <Button tone="out" size="sm" busy={busy} style={{ marginTop: 12 }} onPress={() => void go()}>
+        Pay online
+      </Button>
+    </Card>
   );
 }

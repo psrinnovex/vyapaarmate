@@ -114,6 +114,12 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         category: ["BROWSABLE", "DEFAULT"],
         data: [{ scheme: identity, host: "oauth2redirect" }],
       },
+      // Back from a payment page (src/sync/billing.ts RETURN_URL); the result is read from the server.
+      {
+        action: "VIEW",
+        category: ["BROWSABLE", "DEFAULT"],
+        data: [{ scheme: identity, host: "payment" }],
+      },
       // The customer app opens the website's password reset links (verified by /.well-known/assetlinks.json).
       ...(variant === "customer"
         ? [{ action: "VIEW", autoVerify: true, category: ["BROWSABLE", "DEFAULT"], data: [{ scheme: "https", host: LINK_HOST, pathPrefix: "/reset-password/new" }] }]

@@ -85,6 +85,13 @@ export default function Cancel() {
             </Text>
           </Panel>
         )}
+        {order.pay === "COMPLETED" && order.method === "ONLINE" && (
+          <Panel style={{ paddingVertical: 16, paddingHorizontal: 16, marginTop: 16 }}>
+            <Text size={14} lh={1.5}>
+              You paid {inr(order.total)} online. It goes back to the account that paid by itself, and we message you on WhatsApp.
+            </Text>
+          </Panel>
+        )}
         <View style={{ gap: 8, marginTop: 16 }}>
           <Button
             tone="danger"

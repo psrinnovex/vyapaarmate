@@ -9,13 +9,20 @@ import { ChoiceCards, TitleHead } from "@/screens/business/forms";
 import { addPeriod, demoPayment, PLAN_LABEL, priceFor } from "@/screens/business/join/logic";
 import { JoinLoading, useJoinLoaded } from "@/screens/business/join/parts";
 import { joinStore, planStore, useJoin } from "@/screens/business/join/store";
+import { LivePay } from "@/screens/business/settings/plan-live";
+import { SYNC_MODE } from "@/sync";
 
 /**
  * B08 Pay for a plan (Growth while registering; Pro or Growth from Plan and billing). Plan payment
  * isn't live on the server yet: as on the website this is a demo payment, said plainly, where no
  * money moves, and "Try a declined one" shows B08c.
  */
+/** Real data pays through the server (plan-live.tsx); the demo keeps its simulated payment. */
 export default function RegisterPay() {
+  return SYNC_MODE === "remote" ? <LivePay /> : <DemoPay />;
+}
+
+function DemoPay() {
   const loaded = useJoinLoaded();
   const d = useJoin();
   const params = useLocalSearchParams<{ plan?: string; from?: string; cycle?: string }>();

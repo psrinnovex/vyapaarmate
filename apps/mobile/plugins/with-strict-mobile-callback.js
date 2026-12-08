@@ -1,7 +1,8 @@
 const { withAndroidManifest, withInfoPlist } = require("expo/config-plugins");
 
 const defaultScheme = "com.pshrinnovex.vyapaarmate";
-const callbackHost = "oauth2redirect";
+// The app's own address takes exactly these hosts: sign-in callbacks, and coming back from a payment page.
+const callbackHosts = ["oauth2redirect", "payment"];
 // Each app variant passes its own scheme (app.config.ts), so the two apps never claim each other's links.
 let callbackScheme = defaultScheme;
 
@@ -10,12 +11,12 @@ function isCallbackFilter(filter) {
   return data.some((entry) => entry.$?.["android:scheme"] === callbackScheme);
 }
 
-function isExactCallbackFilter(filter) {
+function isExactCallbackFilter(filter, host) {
   const data = filter.data ?? [];
   return (
     data.length === 1 &&
     data[0].$?.["android:scheme"] === callbackScheme &&
-    data[0].$?.["android:host"] === callbackHost &&
+    data[0].$?.["android:host"] === host &&
     !data[0].$?.["android:path"] &&
     !data[0].$?.["android:pathPrefix"] &&
     !data[0].$?.["android:pathPattern"]
@@ -33,18 +34,20 @@ module.exports = function withStrictMobileCallback(config, options = {}) {
 
     const filters = mainActivity["intent-filter"] ?? [];
     const unrelated = filters.filter((filter) => !isCallbackFilter(filter));
-    const exact = filters.find(isExactCallbackFilter);
     mainActivity["intent-filter"] = [
       ...unrelated,
-      exact ?? {
-        $: { "data-generated": "true" },
-        action: [{ $: { "android:name": "android.intent.action.VIEW" } }],
-        category: [
-          { $: { "android:name": "android.intent.category.BROWSABLE" } },
-          { $: { "android:name": "android.intent.category.DEFAULT" } },
-        ],
-        data: [{ $: { "android:scheme": callbackScheme, "android:host": callbackHost } }],
-      },
+      ...callbackHosts.map(
+        (host) =>
+          filters.find((filter) => isExactCallbackFilter(filter, host)) ?? {
+            $: { "data-generated": "true" },
+            action: [{ $: { "android:name": "android.intent.action.VIEW" } }],
+            category: [
+              { $: { "android:name": "android.intent.category.BROWSABLE" } },
+              { $: { "android:name": "android.intent.category.DEFAULT" } },
+            ],
+            data: [{ $: { "android:scheme": callbackScheme, "android:host": host } }],
+          },
+      ),
     ];
     return nextConfig;
   });

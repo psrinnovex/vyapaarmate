@@ -1,5 +1,7 @@
 # Cashfree Payment Setup
 
+> This describes the first version of the app (`/api/webhooks/cashfree`, `lib/`). Plans and payments in v2 are in [billing.md](billing.md).
+
 VyapaarMate supports Cashfree as the primary payment gateway for customer orders and business subscription checkouts through Cashfree Orders and hosted checkout.
 
 ## What This Integration Does

@@ -53,8 +53,17 @@ export default function RegisterAgreements() {
       shopId = `s_${result.id}`;
     }
     joinStore.set({ shopId, submittedAt: Date.now(), review: "waiting", reviewNote: "" });
-    if (SYNC_MODE === "remote") void becomeOwnerOf(shopId);
     haptic.success();
+    if (SYNC_MODE === "remote") {
+      // A paid plan chosen at sign-up is paid now that the business exists (B08), then B10.
+      const pay = d.payAfterRegister ? routes.business.join.pay({ plan: d.payPlan }) : null;
+      void becomeOwnerOf(shopId).finally(() => {
+        setBusy(false);
+        router.push(routes.business.join.waiting);
+        if (pay) router.push(pay);
+      });
+      return;
+    }
     setTimeout(() => {
       setBusy(false);
       router.push(routes.business.join.waiting);

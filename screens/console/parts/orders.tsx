@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ChipFilter, Icon, Inp, Sheet, toast } from "@/ui/vm";
 import { useClient, useSnapshot } from "@/features/sync/react";
+import { syncMode } from "@/features/sync/runtime";
 import { date, inr, phone as phoneText, time } from "@/features/sync/format";
 import { canMove, type Order, type OrderStatus, type World } from "@/features/sync/model";
 import {
@@ -341,11 +342,11 @@ export function OrderBody() {
         <p style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
           <span>Payment</span>
           <FlashOnChange value={order.pay} className={pc.cls}>
-            {order.pay === "COMPLETED" && payment ? `${order.method === "UPI" ? "UPI received" : "Cash taken"}, ${time(payment.at)}` : pc.text}
+            {order.pay === "COMPLETED" && payment ? `${order.method === "UPI" ? "UPI received" : order.method === "ONLINE" ? "Paid online" : "Cash taken"}, ${time(payment.at)}` : pc.text}
           </FlashOnChange>
         </p>
         <p style={{ display: "flex", justifyContent: "space-between" }}>
-          <span className="muted">{order.method === "UPI" ? `UPI to ${shop?.upi}` : "Cash at the counter"}</span>
+          <span className="muted">{order.method === "UPI" ? `UPI to ${shop?.upi}` : order.method === "ONLINE" ? "Online, through your payment account" : "Cash at the counter"}</span>
           <span className="num" style={{ fontSize: "18px" }}>
             {inr(order.total)}
           </span>
@@ -476,7 +477,16 @@ export function CancelSheet() {
     }
     const result = client.mutate("order.status", { orderId: order.id, status: "CANCELLED", reason: text });
     if (!result.ok) return;
-    toast(paid ? `Order #${order.token} cancelled. Demo: no money moved; refund marked sent.` : `Order #${order.token} cancelled. ${first} gets a WhatsApp message.`, { tone: "ok", ms: 4200 });
+    toast(
+      !paid
+        ? `Order #${order.token} cancelled. ${first} gets a WhatsApp message.`
+        : order.method === "ONLINE"
+          ? `Order #${order.token} cancelled. ${inr(order.total)} goes back by itself.`
+          : syncMode() === "remote"
+            ? `Order #${order.token} cancelled and the refund marked sent. ${first} gets a WhatsApp message.`
+            : `Order #${order.token} cancelled. Demo: no money moved; refund marked sent.`,
+      { tone: "ok", ms: 4200 }
+    );
     after.current = "order";
     setOpen(false);
   };
@@ -517,7 +527,7 @@ export function CancelSheet() {
               Cancel order #{order.token}?
             </p>
             <p className="muted" style={{ fontSize: "14px", marginTop: "6px" }}>
-              {order.customer}, {inr(order.total)}, {paid ? `paid by ${order.method === "UPI" ? "UPI" : "cash"}${payment ? ` at ${time(payment.at)}` : ""}` : "not paid yet"}
+              {order.customer}, {inr(order.total)}, {paid ? `paid by ${order.method === "UPI" ? "UPI" : order.method === "ONLINE" ? "online payment" : "cash"}${payment ? ` at ${time(payment.at)}` : ""}` : "not paid yet"}
             </p>
             <p style={{ fontWeight: "600", marginTop: "14px" }} id="reason-label">
               Reason, shown to the customer
@@ -575,17 +585,16 @@ export function CancelSheet() {
                     <>
                       <b>Send it back from your UPI app</b> to the UPI ID that paid (ref <span className="num" style={{ fontSize: "15px" }}>{payment?.ref ?? "on the payment"}</span>), then tap the button below. {first} gets a WhatsApp message.
                     </>
+                  ) : order.method === "ONLINE" ? (
+                    <>
+                      <b>It goes back by itself</b> through your payment account, to the account that paid. {first} gets a WhatsApp message.
+                    </>
                   ) : (
                     <>
                       <b>Give {inr(order.total)} back in cash</b> at the counter, then tap the button below. {first} gets a WhatsApp message.
                     </>
                   )}
                 </div>
-                {order.method === "UPI" && (
-                  <p className="muted" style={{ fontSize: "13px", marginTop: "6px" }}>
-                    On Pro with Cashfree, the refund goes out by itself.
-                  </p>
-                )}
               </>
             )}
             <div style={{ display: "grid", gap: "8px", marginTop: "14px" }}>

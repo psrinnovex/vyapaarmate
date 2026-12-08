@@ -16,7 +16,7 @@ import { addPerson } from "../team";
 import { push } from "../sync/service";
 import type { Grant } from "../sync/visibility";
 import type { Session } from "../auth/session";
-import { advance, cancel, foundingLeft, grantFounding, invoice, quoteFor, scheduleChange, startCheckout, subscriptionOf, summary, type Invoice } from "./service";
+import { advance, billingDetails, cancel, foundingLeft, grantFounding, invoice, quoteFor, scheduleChange, startCheckout, subscriptionOf, summary, type Invoice } from "./service";
 import { splitGst, stateCode, validGstin } from "./gst";
 
 process.env.VM_SANDBOX_DELIVERY = "inline";
@@ -87,6 +87,16 @@ describe("plans and payments", { skip: !enabled && "set VM_DATABASE_URL to a loc
     assert.match(offer.error ?? "", /Growth and Pro/);
     const session = { account: { id: owner.accountId, role: "owner", shop_id: owner.shopId, phone: owner.phone } } as unknown as Session;
     await assert.rejects(addPerson(session, { name: "Ravi", phone: "9876511099", job: "Cashier" }), /Growth and Pro/);
+  });
+
+  test("the invoice's buyer: a typed GSTIN must be valid, a saved one that isn't is left off; the address is not repeated", async () => {
+    const owner = await newShop("Hosur Snacks", "Hosur", "Tamil Nadu", "9876511020");
+    await query("UPDATE vm.row SET data = jsonb_set(data, '{gstin}', '\"29ABCDE1234F1Z5\"') WHERE tbl = 'shops' AND id = $1", [owner.shopId]);
+    const details = await billingDetails(owner.shopId!, owner.accountId);
+    assert.equal(details.gstin, null);
+    assert.equal(details.address, "1 Main Road, Hosur, Tamil Nadu", "area, city and state are not repeated");
+    assert.equal((await billingDetails(owner.shopId!, owner.accountId, { gstin: "27AAPFU0939F1ZV" })).gstin, "27AAPFU0939F1ZV");
+    await assert.rejects(billingDetails(owner.shopId!, owner.accountId, { gstin: "27AAPFU0939F1ZX" }), /Check the GSTIN/);
   });
 
   test("paying for Growth: webhook → plan, period, GST invoice; a repeated webhook changes nothing", async () => {
@@ -240,7 +250,13 @@ describe("plans and payments", { skip: !enabled && "set VM_DATABASE_URL to a loc
   test("Pro auto-confirm lane: connect the shop's account, a customer pays online, a cancel refunds it", async () => {
     const owner = await newShop("Rajahmundry Rolls", "Chennai", "Tamil Nadu", "9876511010");
     await pay(owner, { shopId: owner.shopId!, plan: "pro", cycle: "month", method: "once" });
-    await connect(owner, owner.shopId!);
+    // Opened from the business app: the set-up page comes back through /pay/back to the app's address.
+    await connect(owner, owner.shopId!, "com.pshrinnovex.vyapaarmate.business://payment");
+    const [onboarding] = await query<{ detail: { returnUrl: string } }>("SELECT detail FROM vm.sandbox_session WHERE kind = 'merchant' AND id = $1", [`merchant:${owner.shopId}`]);
+    assert.match(onboarding.detail.returnUrl, /\/pay\/back\?to=com\.pshrinnovex\.vyapaarmate\.business%3A%2F%2Fpayment$/);
+    await connect(owner, owner.shopId!, "https://elsewhere.example/steal");
+    const [plain] = await query<{ detail: { returnUrl: string } }>("SELECT detail FROM vm.sandbox_session WHERE kind = 'merchant' AND id = $1", [`merchant:${owner.shopId}`]);
+    assert.match(plain.detail.returnUrl, /\/console\/settings\/bank$/);
     await sandboxMerchantAct(owner.shopId!, "active");
     await settle();
     assert.equal((await gatewayAccount(owner, owner.shopId!)).autoConfirm, true);
@@ -271,6 +287,11 @@ describe("plans and payments", { skip: !enabled && "set VM_DATABASE_URL to a loc
     await settle();
     const refunded = (await query<{ data: Record<string, unknown> }>("SELECT data FROM vm.row WHERE tbl = 'orders' AND id = $1", [order.id]))[0].data;
     assert.equal(refunded.pay, "REFUNDED");
+    // The money itself went back through the gateway, once.
+    const payments = await query<{ status: string; refund_ref: string | null }>("SELECT status, refund_ref FROM vm.order_payment WHERE order_id = $1", [order.id]);
+    assert.deepEqual(payments.map((x) => x.status), ["refunded"]);
+    const [refundPayment] = await query<{ data: Record<string, unknown> }>("SELECT data FROM vm.row WHERE tbl = 'payments' AND data->>'orderId' = $1", [order.id]);
+    assert.equal(refundPayment.data.status, "REFUNDED");
   });
 
   test("invoices carry the buyer, lines and totals", async () => {

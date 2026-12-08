@@ -28,6 +28,7 @@ function Payment() {
   const order = payment ? data.world.orders[payment.orderId] : undefined;
   const tap = order ? local.taps[order.id] : undefined;
   const upi = payment?.method === "UPI";
+  const online = payment?.method === "ONLINE";
 
   const undo = () => {
     if (!payment) return;
@@ -48,15 +49,15 @@ function Payment() {
             `#${payment.token}`
           )
         ],
-        ["To", upi ? data.shop.upi : "Your cash drawer"],
+        ["To", upi ? data.shop.upi : online ? "Your payment account" : "Your cash drawer"],
         [
           upi ? "UPI reference" : "Reference",
           <span key="ref" className="num" style={{ fontSize: "16px" }}>
             {payment.ref}
           </span>
         ],
-        ["Reached your bank", upi ? "Instantly, by UPI" : "Not by bank: cash at the counter"],
-        ["How it was confirmed", tap ? "Received tap on this computer" : upi ? "Payment message from the customer's UPI app" : "Cash taken tap at the counter"],
+        ["Reached your bank", upi ? "Instantly, by UPI" : online ? "When your payment account settles it" : "Not by bank: cash at the counter"],
+        ["How it was confirmed", tap ? "Received tap on this computer" : upi ? "Payment message from the customer's UPI app" : online ? "Automatically, by the payment gateway" : "Cash taken tap at the counter"],
         ...(payment.status === "REFUNDED" ? ([["Status", <span key="s" className="chip bad">Refunded</span>]] as [string, React.ReactNode][]) : [])
       ]
     : [];

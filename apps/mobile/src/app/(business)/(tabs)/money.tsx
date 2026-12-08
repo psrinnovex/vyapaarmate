@@ -104,7 +104,7 @@ export default function MoneyTab() {
                   <Text>
                     <Num size={18}>{inr(o.total)}</Num>{" "}
                     <Muted size={14}>
-                      {o.method === "UPI" ? "UPI" : "Cash"}, #{o.token}
+                      {o.method === "UPI" ? "UPI" : o.method === "ONLINE" ? "Online" : "Cash"}, #{o.token}
                     </Muted>
                   </Text>
                   <Text size={14} numberOfLines={1}>
@@ -185,7 +185,7 @@ function PaidRow({ payment: p, last }: { payment: Payment; last: boolean }) {
     <Pressable
       onPress={() => router.push(routes.business.payment(p.id))}
       accessibilityRole="link"
-      accessibilityLabel={`${inr(p.amount)}, #${p.token} ${p.payer}, ${p.method === "UPI" ? "UPI" : "cash"}, ${time(p.at)}. Details`}
+      accessibilityLabel={`${inr(p.amount)}, #${p.token} ${p.payer}, ${p.method === "UPI" ? "UPI" : p.method === "ONLINE" ? "online payment" : "cash"}, ${time(p.at)}. Details`}
       style={({ pressed }) => ({
         flexDirection: "row",
         gap: 12,
@@ -200,7 +200,7 @@ function PaidRow({ payment: p, last }: { payment: Payment; last: boolean }) {
         {inr(p.amount)}
       </Num>
       <Text size={14} style={{ flex: 1, minWidth: 0 }} numberOfLines={1}>
-        #{p.token} {p.payer}, {p.method === "UPI" ? "UPI" : "cash"}
+        #{p.token} {p.payer}, {p.method === "UPI" ? "UPI" : p.method === "ONLINE" ? "online payment" : "cash"}
       </Text>
       <Muted size={14}>{time(p.at)}</Muted>
     </Pressable>

@@ -319,7 +319,7 @@ export function BookingsCalendar() {
                               <>
                                 <br />
                                 <span className="chip ok" style={{ height: "22px", marginTop: "6px" }}>
-                                  Fee paid by {o.method === "UPI" ? "UPI" : "cash"}
+                                  Fee paid by {o.method === "UPI" ? "UPI" : o.method === "ONLINE" ? "online payment" : "cash"}
                                 </span>
                               </>
                             )}
@@ -441,7 +441,7 @@ export function BookingBody() {
                   <b className="num" style={{ fontSize: "17px" }}>
                     {inr(order.total)}
                   </b>
-                  , <FlashOnChange value={order.pay}>{order.pay === "COMPLETED" ? `paid by ${order.method === "UPI" ? "UPI" : "cash"}` : order.pay === "REFUNDED" ? "refunded" : "pay at the salon"}</FlashOnChange>
+                  , <FlashOnChange value={order.pay}>{order.pay === "COMPLETED" ? `paid by ${order.method === "UPI" ? "UPI" : order.method === "ONLINE" ? "online payment" : "cash"}` : order.pay === "REFUNDED" ? "refunded" : "pay at the salon"}</FlashOnChange>
                 </>
               ) : (
                 v

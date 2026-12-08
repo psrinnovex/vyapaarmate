@@ -11,7 +11,7 @@ import { stepWord } from "./words";
 /** What the order's payment line says (C11). */
 export function payLine(shop: Shop, order: Order) {
   const where = shop.kind === "clinic" ? "at the clinic" : shop.kind === "salon" ? "at the salon" : "at the counter";
-  if (order.pay === "COMPLETED") return order.method === "UPI" ? `${inr(order.total)} paid by UPI` : `${inr(order.total)} paid in cash`;
+  if (order.pay === "COMPLETED") return order.method === "UPI" ? `${inr(order.total)} paid by UPI` : order.method === "ONLINE" ? `${inr(order.total)} paid online` : `${inr(order.total)} paid in cash`;
   if (order.pay === "REFUNDED") return `${inr(order.total)} refunded to your UPI account`;
   if (order.method === "UPI" && order.status !== "CANCELLED") return `${inr(order.total)} sent by UPI; the shop will confirm it`;
   return `Pay ${inr(order.total)} ${where}`;

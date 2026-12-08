@@ -209,7 +209,7 @@ function Invoice({ bill, shop }: { bill: Bill; shop: Shop }) {
         </Num>
       </View>
       <Muted size={13} style={{ marginTop: 8 }}>
-        {credit ? `Against invoice for order #${o.token}. ${o.cancelReason ? `Reason: ${o.cancelReason}.` : ""}` : `Paid by ${o.method === "UPI" ? "UPI" : "cash"}.`}
+        {credit ? `Against invoice for order #${o.token}. ${o.cancelReason ? `Reason: ${o.cancelReason}.` : ""}` : `Paid by ${o.method === "UPI" ? "UPI" : o.method === "ONLINE" ? "online payment" : "cash"}.`}
         {SYNC_MODE === "demo" ? " Demo invoice: not a real tax document." : ""}
       </Muted>
       <Button size="lg" full icon="share" onPress={() => void share()} style={{ marginTop: 16 }}>

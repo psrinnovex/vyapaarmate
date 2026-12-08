@@ -19,10 +19,10 @@ export function typeWord(type: OrderType) {
 }
 
 export function payChip(order: Pick<Order, "pay" | "method">): { tone: ChipTone; text: string } {
-  if (order.pay === "COMPLETED") return order.method === "UPI" ? { tone: "ok", text: "UPI confirmed" } : { tone: "ok", text: "Cash" };
+  if (order.pay === "COMPLETED") return order.method === "UPI" ? { tone: "ok", text: "UPI confirmed" } : order.method === "ONLINE" ? { tone: "ok", text: "Paid online" } : { tone: "ok", text: "Cash" };
   if (order.pay === "REFUNDED") return { tone: "bad", text: "Refunded" };
   if (order.pay === "FAILED") return { tone: "bad", text: "Payment failed" };
-  return order.method === "UPI" ? { tone: "wait", text: "UPI being paid" } : { tone: "wait", text: "Pay at counter" };
+  return order.method === "UPI" ? { tone: "wait", text: "UPI being paid" } : order.method === "ONLINE" ? { tone: "wait", text: "Paying online" } : { tone: "wait", text: "Pay at counter" };
 }
 
 /** Status words from the counter boards. */

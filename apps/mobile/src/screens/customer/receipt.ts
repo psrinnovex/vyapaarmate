@@ -14,16 +14,18 @@ export function receiptOf(shop: Shop, order: Order, payment: Payment | null) {
   const where = shop.kind === "clinic" ? "clinic" : "salon";
   const paid = service
     ? order.pay === "COMPLETED"
-      ? `Paid ${order.method === "UPI" ? `by UPI to ${shop.upi}` : "in cash"}, confirmed by the ${where}${payment ? ` at ${time(payment.at)}` : ""}.${payment?.ref ? ` Ref ${payment.ref}.` : ""}`
+      ? `Paid ${order.method === "UPI" ? `by UPI to ${shop.upi}` : order.method === "ONLINE" ? "online" : "in cash"}, confirmed ${order.method === "ONLINE" ? "automatically" : `by the ${where}`}${payment ? ` at ${time(payment.at)}` : ""}.${payment?.ref ? ` Ref ${payment.ref}.` : ""}`
       : order.pay === "REFUNDED"
-        ? "Refunded to the same UPI account."
+        ? order.method === "ONLINE" ? "Refunded to the account that paid." : "Refunded to the same UPI account."
         : order.status === "CANCELLED"
           ? "Cancelled. Nothing is due."
           : `Not paid yet. Pay at the ${shop.kind === "clinic" ? "desk" : "salon"}.`
     : order.pay === "COMPLETED" && payment
-      ? `Paid by ${payment.method === "UPI" ? `UPI to ${shop.upi}` : "cash at the counter"}, confirmed by the shop at ${time(payment.at)}.`
+      ? payment.method === "ONLINE"
+        ? `Paid online, confirmed automatically at ${time(payment.at)}. Ref ${payment.ref}.`
+        : `Paid by ${payment.method === "UPI" ? `UPI to ${shop.upi}` : "cash at the counter"}, confirmed by the shop at ${time(payment.at)}.`
       : order.pay === "REFUNDED"
-        ? `Cancelled. ${inr(order.total)} refunded to the customer's UPI account.`
+        ? `Cancelled. ${inr(order.total)} refunded to the ${order.method === "ONLINE" ? "account that paid" : "customer's UPI account"}.`
         : order.status === "CANCELLED"
           ? "Cancelled before payment. Nothing is due."
           : `Not paid yet. Pay ${inr(order.total)} at the counter.`;

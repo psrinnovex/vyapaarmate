@@ -7,6 +7,7 @@ import { routes } from "@/routes";
 import { CHECKS } from "@/screens/business/checks";
 import { KeyLines, Note, SwitchRow, TitleHead } from "@/screens/business/forms";
 import { LeaveGuard, SaveBar, useBoard, useKeptAction, useShop } from "@/screens/business/settings/board";
+import { GatewayCard } from "@/screens/business/settings/gateway-card";
 
 const DEMO_CODE = "481920";
 const DEFAULTS = { cashAtTheCounter: true };
@@ -14,8 +15,8 @@ const remote = SYNC_MODE === "remote";
 
 /**
  * B44 Getting paid (owner only): the business UPI ID (a change needs the owner's code and waits 24
- * hours), cash at the counter, and Cashfree. The UPI change and Cashfree run as on the website:
- * the server has no delayed UPI change yet, so that step says it is a demo.
+ * hours), cash at the counter, and the shop's own Cashfree account (real on real data). The UPI
+ * change runs as on the website: the server has no delayed UPI change yet, so that step is a demo.
  */
 export default function BankSettings() {
   const board = useBoard("B44", DEFAULTS);
@@ -25,17 +26,19 @@ export default function BankSettings() {
       <TitleHead title="Getting paid" back={routes.business.more} right={<Chip tone="ink">Owner only</Chip>} />
       <UpiCard current={remote ? (shop?.upi ?? "") : "srisaitiffins@demo"} name={(shop?.name ?? "Sri Sai Tiffins").toUpperCase()} />
       <SwitchRow title="Cash at the counter" divider={false} on={board.get<boolean>("cashAtTheCounter")} onChange={(on) => board.set("cashAtTheCounter", on)} />
-      <Card style={{ padding: 16, marginTop: 8 }}>
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-          <Text weight={600}>Your Cashfree account</Text>
-          {remote ? <Chip>Pro</Chip> : <Chip tone="ok">Connected</Chip>}
-        </View>
-        <Text size={14} style={{ marginTop: 4 }}>
-          {remote
-            ? "Not connected. With your own Cashfree account, payments confirm themselves, with cards and netbanking too. Money still settles to your bank."
-            : "Payments confirm by themselves; cards and netbanking turned on. Settles to HDFC ••4417 next working day."}
-        </Text>
-      </Card>
+      {remote ? (
+        <GatewayCard />
+      ) : (
+        <Card style={{ padding: 16, marginTop: 8 }}>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+            <Text weight={600}>Your Cashfree account</Text>
+            <Chip tone="ok">Connected</Chip>
+          </View>
+          <Text size={14} style={{ marginTop: 4 }}>
+            Payments confirm by themselves; cards and netbanking turned on. Settles to HDFC ••4417 next working day.
+          </Text>
+        </Card>
+      )}
       <Note style={{ marginTop: 12 }}>Changing the UPI ID asks for a code on your phone, waits 24 hours, and tells every staff member. It protects you from someone swapping it.</Note>
       <LeaveGuard board={board} />
     </Screen>

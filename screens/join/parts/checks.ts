@@ -118,9 +118,9 @@ export function bankFor(ifsc: string) {
 
 /** Rupees and paise for display: ₹1,24,560 or ₹234.82. Input is paise. */
 export function inr(paise: number) {
-  const r = paise / 100;
+  const r = Math.abs(paise) / 100;
   const frac = paise % 100 !== 0;
-  return `₹${r.toLocaleString("en-IN", { minimumFractionDigits: frac ? 2 : 0, maximumFractionDigits: frac ? 2 : 0 })}`;
+  return `${paise < 0 ? "−" : ""}₹${r.toLocaleString("en-IN", { minimumFractionDigits: frac ? 2 : 0, maximumFractionDigits: frac ? 2 : 0 })}`;
 }
 
 const dateFmt = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" });

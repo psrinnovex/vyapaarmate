@@ -195,7 +195,7 @@ function PaymentCard({ order, world, onRecord }: { order: Order; world: World; o
   const payment = Object.values(world.payments).find((p) => p.orderId === order.id && p.status !== "FAILED");
   const pc = payChip(order);
   const since = customer ? new Intl.DateTimeFormat("en-IN", { month: "long", timeZone: "Asia/Kolkata" }).format(customer.firstAt) : "";
-  const chip = order.pay === "COMPLETED" && payment ? `${order.method === "UPI" ? "UPI received" : "Cash taken"}, ${time(payment.at)}` : pc.text;
+  const chip = order.pay === "COMPLETED" && payment ? `${order.method === "UPI" ? "UPI received" : order.method === "ONLINE" ? "Paid online" : "Cash taken"}, ${time(payment.at)}` : pc.text;
   return (
     <Card style={{ paddingVertical: 12, paddingHorizontal: 16, marginTop: 8, gap: 4 }}>
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
@@ -206,7 +206,7 @@ function PaymentCard({ order, world, onRecord }: { order: Order; world: World; o
       </View>
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
         <Muted size={14} style={{ flex: 1 }}>
-          {order.method === "UPI" ? `UPI to ${shop?.upi ?? "your UPI ID"}` : "Cash at the counter"}
+          {order.method === "UPI" ? `UPI to ${shop?.upi ?? "your UPI ID"}` : order.method === "ONLINE" ? "Online, through your payment account" : "Cash at the counter"}
         </Muted>
         <Num size={18}>{inr(order.total)}</Num>
       </View>
@@ -314,7 +314,7 @@ function CancelSheet({ order, world }: { order: Order; world: World }) {
     }
     if (!client.mutate("order.status", { orderId: order.id, status: "CANCELLED", reason: picked.text }).ok) return;
     haptic.success();
-    toast(paid ? `Order #${order.token} cancelled and the refund marked sent. ${first} gets a WhatsApp message.` : `Order #${order.token} cancelled. ${first} gets a WhatsApp message.`, { tone: "ok", ms: 4200 });
+    toast(paid ? (order.method === "ONLINE" ? `Order #${order.token} cancelled. ${inr(order.total)} goes back by itself.` : `Order #${order.token} cancelled and the refund marked sent. ${first} gets a WhatsApp message.`) : `Order #${order.token} cancelled. ${first} gets a WhatsApp message.`, { tone: "ok", ms: 4200 });
     setOpen(false);
   };
 
@@ -336,7 +336,7 @@ function CancelSheet({ order, world }: { order: Order; world: World }) {
         <>
           <Headline size={26}>Cancel order #{order.token}?</Headline>
           <Muted size={14} style={{ marginTop: 8 }}>
-            {order.customer}, {inr(order.total)}, {paid ? `paid by ${order.method === "UPI" ? "UPI" : "cash"}${payment ? `, confirmed by shop at ${time(payment.at)}` : ""}` : "not paid yet"}
+            {order.customer}, {inr(order.total)}, {paid ? `paid by ${order.method === "UPI" ? "UPI" : order.method === "ONLINE" ? "online payment" : "cash"}${payment ? `, confirmed by shop at ${time(payment.at)}` : ""}` : "not paid yet"}
           </Muted>
           <Text weight={600} style={{ marginTop: 16 }} nativeID="reason-label">
             Reason, shown to the customer
@@ -398,6 +398,13 @@ function CancelSheet({ order, world }: { order: Order; world: World }) {
                         Send it back from your UPI app
                       </Text>{" "}
                       to the UPI ID that paid (ref <Num size={15}>{payment?.ref ?? "on the payment"}</Num>), then tap the button below. {first} gets a WhatsApp message.
+                    </>
+                  ) : order.method === "ONLINE" ? (
+                    <>
+                      <Text size={14} weight={600}>
+                        It goes back by itself
+                      </Text>{" "}
+                      through your payment account, to the account that paid. {first} gets a WhatsApp message.
                     </>
                   ) : (
                     <>

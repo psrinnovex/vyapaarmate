@@ -24,6 +24,7 @@ export default function PaymentScreen() {
   const order = payment ? world.orders[payment.orderId] : undefined;
   const tap = order ? ops.taps[order.id] : undefined;
   const upi = payment?.method === "UPI";
+  const online = payment?.method === "ONLINE";
 
   const undo = () => {
     if (!payment) return;
@@ -58,12 +59,12 @@ export default function PaymentScreen() {
         <>
           <Night style={{ borderRadius: 16, padding: 16, marginTop: 8 }}>
             <Text size={14} color={color.nightMuted}>
-              {upi ? "UPI" : "Cash"} from {payment.payer}
+              {upi ? "UPI" : online ? "Online" : "Cash"} from {payment.payer}
             </Text>
             <Num size={48} lh={1.05} color={color.signal}>
               {inr(payment.amount)}
             </Num>
-            <Text size={14}>{tap ? `Confirmed by ${tap.by}, ${time(tap.at)}` : upi ? `Paid by UPI, ${time(payment.at)}` : `Cash taken, ${time(payment.at)}`}</Text>
+            <Text size={14}>{tap ? `Confirmed by ${tap.by}, ${time(tap.at)}` : upi ? `Paid by UPI, ${time(payment.at)}` : online ? `Paid online, ${time(payment.at)}` : `Cash taken, ${time(payment.at)}`}</Text>
           </Night>
           <View style={{ marginTop: 16 }}>
             <KeyValue k="Order">
@@ -77,12 +78,12 @@ export default function PaymentScreen() {
                 `#${payment.token}`
               )}
             </KeyValue>
-            <KeyValue k="To">{upi ? shop.upi || "Your UPI ID" : "Your cash drawer"}</KeyValue>
+            <KeyValue k="To">{upi ? shop.upi || "Your UPI ID" : online ? "Your payment account" : "Your cash drawer"}</KeyValue>
             <KeyValue k={upi ? "UPI reference" : "Reference"}>
               <Num size={16}>{payment.ref || "None"}</Num>
             </KeyValue>
-            <KeyValue k="Reached your bank">{upi ? "Straight away, by UPI" : "Not by bank: cash at the counter"}</KeyValue>
-            <KeyValue k="How it was confirmed">{tap ? "Received tap on this phone" : upi ? "Payment message from the customer's UPI app" : "Cash taken tap at the counter"}</KeyValue>
+            <KeyValue k="Reached your bank">{upi ? "Straight away, by UPI" : online ? "When your payment account settles it" : "Not by bank: cash at the counter"}</KeyValue>
+            <KeyValue k="How it was confirmed">{tap ? "Received tap on this phone" : upi ? "Payment message from the customer's UPI app" : online ? "Automatically, by the payment gateway" : "Cash taken tap at the counter"}</KeyValue>
             {payment.status === "REFUNDED" && (
               <KeyValue k="Status">
                 <Chip tone="bad">Refunded</Chip>

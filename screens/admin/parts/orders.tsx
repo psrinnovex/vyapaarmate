@@ -44,7 +44,7 @@ function timeline(world: World, shop: Shop, order: Order, payment: Payment | und
     at: s.at,
     text: s.status === "NEW" ? "Placed" : s.status === "READY" && hasReady ? `${statusWord(shop.kind, "READY", order.type)}, WhatsApp sent` : s.status === "CANCELLED" ? `Cancelled: ${order.cancelReason || "no reason given"}` : statusWord(shop.kind, s.status, order.type)
   }));
-  if (payment) lines.push({ at: payment.at, text: payment.method === "UPI" ? `Paid by UPI, Received tapped by ${shop.owner.split(" ")[0]}` : `Cash marked received by ${shop.owner.split(" ")[0]}` });
+  if (payment) lines.push({ at: payment.at, text: payment.method === "UPI" ? `Paid by UPI, Received tapped by ${shop.owner.split(" ")[0]}` : payment.method === "ONLINE" ? "Paid online, confirmed by the gateway" : `Cash marked received by ${shop.owner.split(" ")[0]}` });
   return lines.sort((a, b) => a.at - b.at);
 }
 
@@ -139,8 +139,10 @@ export function OrdersLookup({ initial = "" }: { initial?: string }) {
                       {payment
                         ? payment.method === "UPI"
                           ? `UPI to ${shop.upi}, ref ${payment.ref}${payment.status === "REFUNDED" ? ", refunded" : ""}`
-                          : `Cash at counter${payment.status === "REFUNDED" ? ", refunded" : ""}`
-                        : `Not paid yet (${order.method === "UPI" ? "UPI" : "cash"})`}
+                          : payment.method === "ONLINE"
+                            ? `Online through the shop's payment account, ref ${payment.ref}${payment.status === "REFUNDED" ? ", refunded" : ""}`
+                            : `Cash at counter${payment.status === "REFUNDED" ? ", refunded" : ""}`
+                        : `Not paid yet (${order.method === "UPI" ? "UPI" : order.method === "ONLINE" ? "online payment" : "cash"})`}
                     </Flash>
                   </KV>
                 </div>
@@ -206,7 +208,7 @@ export function PaymentsBoard() {
         id: p.id,
         at: p.at,
         shop: shop?.name ?? p.shopId,
-        event: p.status === "REFUNDED" ? `Refund, order #${p.token}` : p.method === "UPI" ? `Received tap, order #${p.token}` : `Cash marked received, order #${p.token}`,
+        event: p.status === "REFUNDED" ? `Refund, order #${p.token}` : p.method === "UPI" ? `Received tap, order #${p.token}` : p.method === "ONLINE" ? `Paid online, order #${p.token}` : `Cash marked received, order #${p.token}`,
         amount: p.amount,
         state: p.status === "REFUNDED" ? { text: "Refunded", tone: "new" } : { text: "Matched", tone: "ok" },
         open: p.ref

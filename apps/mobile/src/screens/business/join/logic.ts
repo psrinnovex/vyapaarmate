@@ -76,6 +76,8 @@ export interface JoinData {
   payPlan: "growth" | "pro";
   /** Set when the payment screens were opened from the plan pages in settings. */
   returnTo: "plan" | null;
+  /** Real data: a paid plan chosen at sign-up is paid once the business exists (B08 after B09). */
+  payAfterRegister: boolean;
   payment: PlanPayment | null;
   failReason: string;
   agreeSeller: boolean;
@@ -139,6 +141,7 @@ export const DEMO_JOIN: JoinData = {
   payFailNext: false,
   payPlan: "growth",
   returnTo: null,
+  payAfterRegister: false,
   payment: null,
   failReason: "",
   agreeSeller: true,

@@ -1,5 +1,7 @@
 # Customer Payments and Business Wallet Payouts
 
+> This describes the first version of the app (`/api/webhooks/cashfree`, `lib/`). Plans and payments in v2 are in [billing.md](billing.md).
+
 VyapaarMate now uses PSHR Innovex as the platform payment receiver for online customer payments. Businesses do not need to configure their own UPI ID or Cashfree vendor before accepting online payment.
 
 Customer order payments use Cashfree hosted checkout. A PSHR Innovex UPI ID saved in admin settings is not used for customer checkout.

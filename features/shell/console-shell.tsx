@@ -4,6 +4,10 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
 import { Icon, Sheet, ShortcutHelp, useShortcuts, type IconName } from "@/ui/vm";
+import { useAccount } from "@/features/sync/account";
+import { BUSINESS } from "@/features/sync/business";
+import { SyncProvider, useSnapshot } from "@/features/sync/react";
+import { ownerKey, syncMode } from "@/features/sync/runtime";
 
 type Item = { key: string; icon: IconName; label: string; href: string; match: string[]; keys?: string };
 
@@ -101,6 +105,29 @@ function useNavShortcuts(items: Item[], search = true) {
   useShortcuts(map);
 }
 
+interface Who {
+  name: string;
+  local: string;
+  person: string;
+}
+const DEMO_WHO: Who = { name: "Sri Sai Tiffins", local: "శ్రీ సాయి టిఫిన్స్", person: "Venkata Ramana, owner" };
+
+function LiveWho({ children }: { children: (who: Who) => ReactNode }) {
+  const { account } = useAccount();
+  const shop = useSnapshot().world.shops[BUSINESS];
+  return <>{children({ name: shop?.name ?? "", local: shop?.local ?? "", person: account ? `${account.name}, ${account.role === "owner" ? "owner" : "staff"}` : "" })}</>;
+}
+
+/** The signed-in business and person; the demo shows its sample business. */
+function WhoIs({ children }: { children: (who: Who) => ReactNode }) {
+  if (syncMode() !== "remote") return <>{children(DEMO_WHO)}</>;
+  return (
+    <SyncProvider device={ownerKey(BUSINESS)}>
+      <LiveWho>{children}</LiveWho>
+    </SyncProvider>
+  );
+}
+
 /** The business console: side menu from the B-console designs, a top bar and tabs on phones. */
 export function ConsoleShell({ children }: { children: ReactNode }) {
   const path = usePathname();
@@ -111,31 +138,41 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
   return (
     <div className="console-shell vm">
       <aside className="side console-side" aria-label="Console" style={{ viewTransitionName: "console-side" }}>
-        <div className="board" style={{ margin: "0 0 14px 4px", width: "fit-content" }}>
-          <span className="loc" style={{ fontSize: 15 }}>
-            శ్రీ సాయి టిఫిన్స్
-          </span>
-          <span className="en" style={{ fontSize: 15 }}>
-            Sri Sai Tiffins
-          </span>
-        </div>
+        <WhoIs>
+          {(who) => (
+            <div className="board" style={{ margin: "0 0 14px 4px", width: "fit-content", visibility: who.name ? undefined : "hidden" }}>
+              {who.local ? (
+                <span className="loc" style={{ fontSize: 15 }}>
+                  {who.local}
+                </span>
+              ) : null}
+              <span className="en" style={{ fontSize: 15 }}>
+                {who.name || "Your business"}
+              </span>
+            </div>
+          )}
+        </WhoIs>
         <SideLinks items={SHOP_ITEMS} active={active} />
         <div style={{ marginTop: "auto", background: "#fff", borderRadius: 12, padding: 12, fontSize: 14 }}>
           <p className="muted" style={{ fontSize: 12 }}>
             Signed in
           </p>
-          <p style={{ fontWeight: 600 }}>Venkata Ramana, owner</p>
+          <WhoIs>{(who) => <p style={{ fontWeight: 600 }}>{who.person}</p>}</WhoIs>
         </div>
       </aside>
       <div className="console-top" style={{ viewTransitionName: "console-top" }}>
         <button type="button" aria-label="Open menu" onClick={() => setOpen(true)} style={{ width: 44, height: 44, display: "flex", alignItems: "center", justifyContent: "center" }}>
           <Icon name="menu" size={24} />
         </button>
-        <div className="board" style={{ padding: "4px 10px" }}>
-          <span className="en" style={{ fontSize: 14 }}>
-            Sri Sai Tiffins
-          </span>
-        </div>
+        <WhoIs>
+          {(who) => (
+            <div className="board" style={{ padding: "4px 10px", visibility: who.name ? undefined : "hidden" }}>
+              <span className="en" style={{ fontSize: 14 }}>
+                {who.name || "Your business"}
+              </span>
+            </div>
+          )}
+        </WhoIs>
         <Link href="/console/notifications" aria-label="Notifications" style={{ marginLeft: "auto", width: 44, height: 44, display: "flex", alignItems: "center", justifyContent: "center", color: "inherit" }}>
           <Icon name="bell" />
         </Link>

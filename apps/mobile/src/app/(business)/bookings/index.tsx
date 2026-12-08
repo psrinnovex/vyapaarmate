@@ -195,7 +195,7 @@ function Block({ world, order, height, now }: { world: World; order: Order; heig
       {order.pay === "COMPLETED" && height > ROW && (
         <View style={{ flexDirection: "row", marginTop: 4 }}>
           <Chip tone="ok" height={24} size={12}>
-            {`Fee paid by ${order.method === "UPI" ? "UPI" : "cash"}`}
+            {`Fee paid by ${order.method === "UPI" ? "UPI" : order.method === "ONLINE" ? "online payment" : "cash"}`}
           </Chip>
         </View>
       )}

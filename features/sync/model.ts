@@ -511,7 +511,7 @@ function updateText(shop: Shop, order: Order, status: OrderStatus, reason?: stri
     case "DELIVERED":
       return `${shop.name}: order #${order.token} is complete. Thank you.`;
     case "CANCELLED":
-      return `${shop.name}: order #${order.token} was cancelled${reason ? ` (${reason})` : ""}. Any UPI payment will be refunded.`;
+      return `${shop.name}: order #${order.token} was cancelled${reason ? ` (${reason})` : ""}. ${order.method === "ONLINE" && order.pay === "COMPLETED" ? "Your payment goes back to the account that paid." : "Any UPI payment will be refunded."}`;
     default:
       return null;
   }
@@ -704,7 +704,7 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     ];
     const customer = ctx.world.customers[order.customerId];
     if (customer?.updates) changes.push(messagePut(ctx, shop.id, customer, order.id, "update", `${shop.name}: ${inr(order.total)} received for order #${order.token}. Thank you.`, "paid"));
-    return { shopId: shop.id, kind: "payment.received", summary: `${inr(order.total)} received by ${args.method === "UPI" ? "UPI" : "cash"} for #${order.token}`, changes };
+    return { shopId: shop.id, kind: "payment.received", summary: `${inr(order.total)} received by ${args.method === "UPI" ? "UPI" : args.method === "ONLINE" ? "online payment" : "cash"} for #${order.token}`, changes };
   },
 
   "item.available"(ctx, args) {

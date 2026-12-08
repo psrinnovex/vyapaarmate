@@ -59,7 +59,7 @@ function Refused() {
 
 function payLine(shop: Shop, order: Order) {
   const where = shop.kind === "clinic" ? "at the clinic" : shop.kind === "salon" ? "at the salon" : "at the counter";
-  if (order.pay === "COMPLETED") return order.method === "UPI" ? `${inr(order.total)} paid by UPI` : `${inr(order.total)} paid in cash`;
+  if (order.pay === "COMPLETED") return order.method === "UPI" ? `${inr(order.total)} paid by UPI` : order.method === "ONLINE" ? `${inr(order.total)} paid online` : `${inr(order.total)} paid in cash`;
   if (order.pay === "REFUNDED") return `${inr(order.total)} refunded to your UPI account`;
   return `Pay ${inr(order.total)} ${where}`;
 }
@@ -265,7 +265,7 @@ export function Track({ orderKey: key }: { orderKey: string }) {
           {linesText(order.lines, 4)}
         </p>
         <p style={{ display: "flex", justifyContent: "space-between", marginTop: 4 }}>
-          <span>{order.pay === "COMPLETED" ? (order.method === "UPI" ? "Paid by UPI" : "Paid in cash") : order.pay === "REFUNDED" ? "Refunded by UPI" : cancelled ? "Nothing to pay" : "Pay at the counter"}</span>
+          <span>{order.pay === "COMPLETED" ? (order.method === "UPI" ? "Paid by UPI" : order.method === "ONLINE" ? "Paid online" : "Paid in cash") : order.pay === "REFUNDED" ? (order.method === "ONLINE" ? "Refunded" : "Refunded by UPI") : cancelled ? "Nothing to pay" : "Pay at the counter"}</span>
           <span className="num" style={{ fontSize: 18 }}>
             {inr(order.total)}
           </span>
@@ -635,9 +635,11 @@ export function Receipt({ orderKey: key }: { orderKey: string }) {
         </table>
         <p style={{ marginTop: 6 }}>
           {order.pay === "COMPLETED" && payment
-            ? `Paid by ${payment.method === "UPI" ? `UPI to ${shop.upi}` : "cash at the counter"}, confirmed by the shop at ${time(payment.at)}.`
+            ? payment.method === "ONLINE"
+              ? `Paid online, confirmed automatically at ${time(payment.at)}. Ref ${payment.ref}.`
+              : `Paid by ${payment.method === "UPI" ? `UPI to ${shop.upi}` : "cash at the counter"}, confirmed by the shop at ${time(payment.at)}.`
             : order.pay === "REFUNDED"
-              ? `Cancelled. ${inr(order.total)} refunded to the customer's UPI account.`
+              ? `Cancelled. ${inr(order.total)} refunded to the ${order.method === "ONLINE" ? "account that paid" : "customer's UPI account"}.`
               : order.status === "CANCELLED"
                 ? "Cancelled before payment. Nothing is due."
                 : `Not paid yet. Pay ${inr(order.total)} at the counter.`}
@@ -721,9 +723,9 @@ function ClinicReceipt({ order, shop, backHref }: { order: Order; shop: Shop; ba
         )}
         <p style={{ fontSize: 13, marginTop: 8 }}>
           {order.pay === "COMPLETED"
-            ? `Paid ${order.method === "UPI" ? `by UPI to ${shop.upi}` : "in cash"}, confirmed by the ${shop.kind === "clinic" ? "clinic" : "salon"}.`
+            ? `Paid ${order.method === "UPI" ? `by UPI to ${shop.upi}` : order.method === "ONLINE" ? "online" : "in cash"}, confirmed ${order.method === "ONLINE" ? "automatically" : `by the ${shop.kind === "clinic" ? "clinic" : "salon"}`}.`
             : order.pay === "REFUNDED"
-              ? "Refunded to the same UPI account."
+              ? order.method === "ONLINE" ? "Refunded to the account that paid." : "Refunded to the same UPI account."
               : order.status === "CANCELLED"
                 ? "Cancelled. Nothing is due."
                 : `Not paid yet. Pay at the ${shop.kind === "clinic" ? "desk" : "salon"}.`}
@@ -793,6 +795,11 @@ export function CancelSheet({ orderKey: key }: { orderKey: string }) {
         {order.pay === "COMPLETED" && order.method === "UPI" && (
           <div className="panel" style={{ padding: "14px 16px", marginTop: 14, fontSize: 14, lineHeight: 1.5 }}>
             You paid {inr(order.total)} by UPI. {shop.name} sends it back to the same UPI account, and we message you on WhatsApp when they do.
+          </div>
+        )}
+        {order.pay === "COMPLETED" && order.method === "ONLINE" && (
+          <div className="panel" style={{ padding: "14px 16px", marginTop: 14, fontSize: 14, lineHeight: 1.5 }}>
+            You paid {inr(order.total)} online. It goes back to the account that paid by itself, and we message you on WhatsApp.
           </div>
         )}
         <div style={{ display: "grid", gap: 8, marginTop: 16 }}>

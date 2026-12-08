@@ -77,7 +77,8 @@ export async function startOrderPayment(grant: Grant, input: { orderId: string; 
   await query("UPDATE vm.order_payment SET status = 'expired' WHERE order_id = $1 AND status = 'created'", [order.id]);
   await query("INSERT INTO vm.order_payment (id, shop_id, order_id, amount_paise, provider, expires_at) VALUES ($1, $2, $3, $4, $5, $6)", [id, order.shopId, order.id, order.total, providerName(), expires]);
   const shop = await row<{ name: string }>("shops", order.shopId);
-  const back = input.returnTo && input.returnTo.startsWith("/") && !input.returnTo.startsWith("//") ? input.returnTo : order.publicToken ? `/track/${order.publicToken}` : "/";
+  const { safeReturn } = await import("@/server/billing/service");
+  const back = safeReturn(input.returnTo, order.publicToken ? `/track/${order.publicToken}` : "/");
   try {
     const result = await (await provider()).checkout({
       id,
@@ -202,8 +203,11 @@ export async function connect(grant: Grant, shopId: string, returnTo?: string) {
   const shop = await row<{ name: string; legalName?: string; phone: string }>("shops", shopId);
   if (!shop) throw new HttpError(404, "This business no longer exists.");
   const [owner] = await query<{ email: string | null; phone: string | null }>("SELECT email, phone FROM vm.account WHERE role = 'owner' AND shop_id = $1 LIMIT 1", [shopId]);
-  const back = returnTo && returnTo.startsWith("/") && !returnTo.startsWith("//") ? returnTo : "/console/settings/bank";
-  const result = await (await provider()).onboard({ shopId, name: shop.legalName || shop.name, phone: owner?.phone ?? shop.phone, email: owner?.email, returnUrl: `${appUrl()}${back}` });
+  const { safeReturn } = await import("@/server/billing/service");
+  const back = safeReturn(returnTo, "/console/settings/bank");
+  // A gateway wants a web address to come back to: the phone apps' own address goes through /pay/back.
+  const returnUrl = back.startsWith("/") ? `${appUrl()}${back}` : `${appUrl()}/pay/back?to=${encodeURIComponent(back)}`;
+  const result = await (await provider()).onboard({ shopId, name: shop.legalName || shop.name, phone: owner?.phone ?? shop.phone, email: owner?.email, returnUrl });
   await query(
     `INSERT INTO vm.gateway_account (shop_id, provider, merchant_ref, status) VALUES ($1, $2, $3, 'onboarding')
      ON CONFLICT (shop_id) DO UPDATE SET provider = EXCLUDED.provider, merchant_ref = EXCLUDED.merchant_ref, status = CASE WHEN vm.gateway_account.status = 'active' THEN 'active' ELSE 'onboarding' END, updated_at = now()`,

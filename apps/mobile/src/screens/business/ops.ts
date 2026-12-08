@@ -304,7 +304,7 @@ export function billText(bill: Bill, shop: Shop) {
     ...(o.deliveryFee > 0 ? [`Delivery ${sign}${inr(o.deliveryFee)}`] : []),
     `${credit ? "Refunded" : "Total"} ${sign}${inr(o.total)}`,
     "",
-    credit ? `Against invoice for order #${o.token}.${o.cancelReason ? ` Reason: ${o.cancelReason}.` : ""}` : `Paid by ${o.method === "UPI" ? "UPI" : "cash"}.`,
+    credit ? `Against invoice for order #${o.token}.${o.cancelReason ? ` Reason: ${o.cancelReason}.` : ""}` : `Paid by ${o.method === "UPI" ? "UPI" : o.method === "ONLINE" ? "online payment" : "cash"}.`,
   ];
   return lines.filter((l, i) => l !== undefined && !(l === "" && lines[i - 1] === "")).join("\n");
 }

@@ -130,7 +130,7 @@ export interface PastRow {
   phone: string;
   items: string;
   type: "Pickup" | "Eat here" | "Delivery" | "At the shop";
-  method: "UPI" | "Cash";
+  method: "UPI" | "Online" | "Cash";
   payment: string;
   ref: string;
   total: number;
@@ -147,7 +147,7 @@ export function pastRows(world: World, shopId: string): PastRow[] {
     .filter((o) => o.status === "DELIVERED" || o.status === "CANCELLED")
     .map((o): PastRow => {
       const cancelled = o.status === "CANCELLED";
-      const method = o.method === "UPI" ? "UPI" : "Cash";
+      const method = o.method === "UPI" ? "UPI" : o.method === "ONLINE" ? "Online" : "Cash";
       const pay = paid.get(o.id);
       return {
         id: o.id,
@@ -159,7 +159,7 @@ export function pastRows(world: World, shopId: string): PastRow[] {
         items: itemsText(o),
         type: o.type === "DINE_IN" ? "Eat here" : o.type === "DELIVERY" ? "Delivery" : o.type === "SERVICE_AT_LOCATION" ? "At the shop" : "Pickup",
         method,
-        payment: cancelled ? (o.pay === "REFUNDED" ? `${method}, refunded` : "Not paid") : o.pay === "COMPLETED" ? (method === "UPI" ? "UPI, confirmed" : "Cash") : "Not paid",
+        payment: cancelled ? (o.pay === "REFUNDED" ? `${method}, refunded` : "Not paid") : o.pay === "COMPLETED" ? (method === "UPI" ? "UPI, confirmed" : method === "Online" ? "Online, confirmed automatically" : "Cash") : "Not paid",
         ref: pay?.ref ?? "",
         total: o.total,
         cancelled,
@@ -182,7 +182,7 @@ export function filterPast(rows: PastRow[], f: { q: string; range: number; type:
     if (f.range === 2 && r.day !== yesterday) return false;
     if (f.range === 3 && r.day < week) return false;
     if (f.type && r.type !== TYPES[f.type]) return false;
-    if (f.pay === 1 && r.method !== "UPI") return false;
+    if (f.pay === 1 && r.method === "Cash") return false; // UPI to the shop, or paid online
     if (f.pay === 2 && r.method !== "Cash") return false;
     if (f.pay === 3 && !r.cancelled) return false;
     if (!s) return true;
@@ -221,7 +221,7 @@ export function changeWords(mutation: Pick<Mutation, "name" | "args">, world: Wo
     case "order.cancel":
       return `Order ${tok} cancelled`;
     case "payment.record":
-      return `${a.method === "UPI" ? "UPI" : "Cash"} ${order ? inr(order.total) : ""} received for ${tok}`.replace("  ", " ");
+      return `${a.method === "UPI" ? "UPI" : a.method === "ONLINE" ? "Online" : "Cash"} ${order ? inr(order.total) : ""} received for ${tok}`.replace("  ", " ");
     case "order.place":
       return "Counter order added";
     case "item.available":

@@ -50,7 +50,7 @@ export default function Track() {
           : order.method === "UPI"
             ? { tone: "wait", text: "Waiting for the shop" }
             : { tone: "wait", text: "Pay at the counter" };
-  const payWords = order.pay === "COMPLETED" ? (order.method === "UPI" ? "Paid by UPI" : "Paid in cash") : order.pay === "REFUNDED" ? "Refunded by UPI" : cancelled ? "Nothing to pay" : "Pay at the counter";
+  const payWords = order.pay === "COMPLETED" ? (order.method === "UPI" ? "Paid by UPI" : order.method === "ONLINE" ? "Paid online" : "Paid in cash") : order.pay === "REFUNDED" ? (order.method === "ONLINE" ? "Refunded" : "Refunded by UPI") : cancelled ? "Nothing to pay" : "Pay at the counter";
 
   return (
     <Screen onRefresh={refresh}>

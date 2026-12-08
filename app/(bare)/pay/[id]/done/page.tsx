@@ -12,5 +12,5 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const { id } = await params;
   if (!/^(bo|op)_[a-f0-9]{16}$/.test(id)) notFound();
   const { to } = await searchParams;
-  return <PayResult id={id} to={id.startsWith("op_") && to?.startsWith("/") ? to : safeReturn(to)} />;
+  return <PayResult id={id} to={safeReturn(to, id.startsWith("op_") ? "/" : "/console/settings/plan")} />;
 }

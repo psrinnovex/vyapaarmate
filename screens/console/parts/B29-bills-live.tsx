@@ -310,7 +310,7 @@ function Invoice({ bill, shop }: { bill: Bill; shop: Shop }) {
           </p>
         </div>
         <p className="muted" style={{ fontSize: 13, marginTop: 8 }}>
-          {credit ? `Against invoice for order #${o.token}. ${o.cancelReason ? `Reason: ${o.cancelReason}.` : ""}` : `Paid by ${o.method === "UPI" ? "UPI" : "cash"}.`} Demo invoice: not a real tax document.
+          {credit ? `Against invoice for order #${o.token}. ${o.cancelReason ? `Reason: ${o.cancelReason}.` : ""}` : `Paid by ${o.method === "UPI" ? "UPI" : o.method === "ONLINE" ? "online payment" : "cash"}.`} Demo invoice: not a real tax document.
         </p>
       </div>
       <div className="ops-noprint" style={{ display: "flex", gap: 8, marginTop: 14 }}>
