@@ -68,7 +68,7 @@ export default function MitraInsights() {
         </Button>
       </View>
       <Muted size={14} lh={1.45} style={{ marginTop: 8 }}>
-        Mitra for {shop.name}, on {shop.plan === "PRO" ? "Pro" : "Starter"}. Ranges show where the real number should land 8 days in 10.
+        Mitra for {shop.name}, on {shop.plan === "PRO" ? "Pro" : shop.plan === "GROWTH" ? "Growth" : "Free"}. Ranges show where the real number should land 8 days in 10.
       </Muted>
 
       <Headline size={22} style={{ marginTop: 20 }}>

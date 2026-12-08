@@ -7,14 +7,18 @@
  * Money is integer paise. Times are epoch milliseconds, shown in Asia/Kolkata.
  */
 
+import { limitsWith, type PlanId } from "../billing/plans";
+
 export type Paise = number;
 export type ShopKind = "tiffin" | "kitchen" | "bakery" | "kirana" | "salon" | "clinic";
 export type ShopStatus = "APPROVED" | "PENDING" | "REJECTED";
-export type Plan = "STARTER" | "PRO";
+/** The shop's effective plan, kept by the server's billing (features/billing/plans.ts). */
+export type Plan = "FREE" | "GROWTH" | "PRO";
 export type OrderStatus = "NEW" | "ACCEPTED" | "PREPARING" | "READY" | "DELIVERED" | "CANCELLED";
 export type PaymentStatus = "PENDING" | "COMPLETED" | "FAILED" | "REFUNDED";
 export type OrderType = "PICKUP" | "DELIVERY" | "DINE_IN" | "SERVICE_AT_LOCATION";
-export type PayMethod = "UPI" | "CASH";
+/** ONLINE: paid through the shop's own payment gateway (Pro), verified by the gateway. */
+export type PayMethod = "UPI" | "CASH" | "ONLINE";
 export type FoodType = "VEG" | "NON_VEG" | "EGG";
 export type MessageStatus = "QUEUED" | "SENT" | "DELIVERED" | "FAILED";
 export type Role = "owner" | "customer" | "admin" | "system";
@@ -36,6 +40,13 @@ export interface Shop {
   open: boolean;
   status: ShopStatus;
   plan: Plan;
+  /** Paid extras on Growth and Pro (staff phones, screens...), from billing. */
+  addons?: Partial<Record<"seat" | "screen" | "tablet" | "outlet", number>>;
+  /** When the current paid or free-months period ends (null on Free). */
+  planEnds?: number | null;
+  planStatus?: "active" | "trialing" | "past_due";
+  /** Customers can pay online through the shop's own gateway (Pro), verified automatically. */
+  autoConfirm?: boolean;
   owner: string;
   legalName: string;
   address: string;
@@ -141,6 +152,8 @@ export interface Payment {
   ref: string;
   payer: string;
   at: number;
+  /** "gateway": verified by the shop's payment gateway; otherwise confirmed by the shop. */
+  via?: "shop" | "gateway";
 }
 
 export interface Message {
@@ -414,13 +427,20 @@ export interface RegisterShopArgs {
   gstin: string;
   fssai: string;
   upi: string;
-  plan: Plan;
+  /** The plan the owner asked for at sign-up (paid plans are bought at checkout); not applied. */
+  plan?: Plan;
 }
 
 type Mutator<N extends MutationName> = (ctx: MutatorContext, args: MutationArgs[N]) => EventDraft;
 
 function requireShop(ctx: MutatorContext, shopId: string) {
   return ctx.world.shops[shopId] ?? fail("This shop no longer exists.");
+}
+
+/** What the shop's plan allows (features/billing/plans.ts). Customers' orders are never limited. */
+export function shopLimits(shop: Pick<Shop, "plan" | "addons">) {
+  const plan = (shop.plan ?? "FREE").toLowerCase() as PlanId;
+  return limitsWith(plan === "growth" || plan === "pro" ? plan : "free", shop.addons ?? {});
 }
 
 /** A customer, or the owner of a different business acting as one. */
@@ -509,6 +529,7 @@ function messagePut(ctx: MutatorContext, shopId: string, customer: Customer, ord
 export const mutators: { [N in MutationName]: Mutator<N> } = {
   "order.place"(ctx, args) {
     const shop = requireShop(ctx, args.shopId);
+    if (args.method === "ONLINE" && !shop.autoConfirm) fail("This shop takes UPI straight to its own account. Choose UPI or cash.");
     // Another business's owner ordering here is a customer like anyone else.
     const asCustomer = actsAsCustomer(ctx, shop.id);
     if (!asCustomer && ctx.actor.role !== "system") requireOwner(ctx, shop.id);
@@ -731,6 +752,8 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     if (!Number.isInteger(args.price) || args.price < 100) fail("Enter a price of ₹1 or more.");
     const duplicate = Object.values(ctx.world.items).some((i) => i.shopId === shop.id && i.name.toLowerCase() === name.toLowerCase());
     if (duplicate) fail(`${name} is already on your list.`);
+    const cap = shopLimits(shop).items;
+    if (Object.values(ctx.world.items).filter((i) => i.shopId === shop.id).length >= cap) fail(`The Free plan holds ${cap} items. Move to Growth for an unlimited menu.`);
     const item: Item = { id: ctx.newId("i"), shopId: shop.id, categoryId: args.categoryId, name, price: args.price, available: true, stock: null, sold: 0 };
     if (args.food) item.food = args.food;
     if (args.minutes) item.minutes = args.minutes;
@@ -794,7 +817,8 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     // Only the editable fields; anything else in the request (status, plan approval...) is ignored.
     const patch: Partial<Pick<Shop, EditableShopField>> = {};
     for (const key of EDITABLE_SHOP_FIELDS) if (args.patch && key in args.patch) (patch as Record<string, unknown>)[key] = (args.patch as Record<string, unknown>)[key];
-    if (patch.plan !== undefined && ctx.actor.role !== "admin" && ctx.actor.role !== "system") delete patch.plan;
+    // The plan belongs to billing (server/billing): only the server changes it.
+    if (patch.plan !== undefined && ctx.actor.role !== "system") delete patch.plan;
     if (!Object.keys(patch).length) fail("Nothing changed.");
     if (patch.logo !== undefined) patch.logo = patch.logo ? String(patch.logo).slice(0, 80) : null;
     if (patch.cover !== undefined) patch.cover = patch.cover ? String(patch.cover).slice(0, 80) : null;
@@ -838,7 +862,8 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
       hours: "8:00 am to 9:00 pm",
       open: false,
       status: "PENDING",
-      plan: args.plan,
+      // Every shop starts on Free; the server's billing moves it (Founding 100, payments).
+      plan: "FREE",
       owner: args.owner.trim(),
       legalName: args.legalName.trim(),
       address: args.address.trim(),
@@ -908,6 +933,7 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
   "offer.add"(ctx, args) {
     const shop = requireShop(ctx, args.shopId);
     requireOwner(ctx, shop.id);
+    if (!shopLimits(shop).offers) fail("Offer codes come with Growth and Pro.");
     const code = args.code.trim().toUpperCase();
     if (!/^[A-Z0-9]{4,12}$/.test(code)) fail("Use 4 to 12 letters or numbers for the code.");
     if (args.percent < 1 || args.percent > 50) fail("Choose a discount between 1% and 50%.");
@@ -919,6 +945,7 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
   "message.remind"(ctx, args) {
     const shop = requireShop(ctx, args.shopId);
     requireOwner(ctx, shop.id);
+    if (!shopLimits(shop).campaigns) fail("Reminders to regulars come with Pro.");
     const customer = ctx.world.customers[args.customerId] ?? fail("This customer no longer exists.");
     if (!customer.offers) fail(`${customer.name} has not agreed to get offers on WhatsApp, so the reminder was not sent.`);
     const text = args.text.trim();

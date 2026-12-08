@@ -1,0 +1,283 @@
+/**
+ * Plans and payments end to end on the built-in test gateway, against a local Postgres. Run with:
+ *   VM_DATABASE_URL=postgres://vm:...@localhost:5432/vyapaarmate node --import tsx --test server/billing/billing.test.ts
+ * Skipped without a local database. The database is reseeded first.
+ */
+import assert from "node:assert/strict";
+import { after, before, describe, test } from "node:test";
+import { DAY } from "@/features/billing/plans";
+import { isLocalDatabase, seedLocal } from "../dev/seed";
+import { pool, query } from "../db";
+import { runJobs } from "../jobs/run";
+import { receiveWebhook, recordWebhook } from "../payments/events";
+import { connect, gatewayAccount, startOrderPayment } from "../payments/orders";
+import { sandboxAct, sandboxMerchantAct, signSandbox } from "../payments/sandbox";
+import { addPerson } from "../team";
+import { push } from "../sync/service";
+import type { Grant } from "../sync/visibility";
+import type { Session } from "../auth/session";
+import { advance, cancel, foundingLeft, grantFounding, invoice, quoteFor, scheduleChange, startCheckout, subscriptionOf, summary, type Invoice } from "./service";
+import { splitGst, stateCode, validGstin } from "./gst";
+
+process.env.VM_SANDBOX_DELIVERY = "inline";
+process.env.VM_SANDBOX_SETTLE_SECONDS = "0";
+process.env.VM_COMPANY_STATE_CODE = "37";
+
+const url = process.env.VM_DATABASE_URL ?? "";
+const enabled = Boolean(url) && isLocalDatabase(url);
+let n = 0;
+const mid = () => `b${Date.now().toString(36)}${(n++).toString(36).padStart(4, "0")}aa`.slice(0, 30);
+const m = (name: string, args: unknown) => ({ id: mid(), name, args, at: Date.now() });
+const admin: Grant = { accountId: "a_admin", role: "admin", shopId: null, phone: null, device: "admin-web" };
+const settle = async () => {
+  for (let i = 0; i < 6; i++) if (!(await runJobs({ deadlineMs: 5_000 }))) break;
+};
+
+/** A new approved shop with its owner. */
+async function newShop(name: string, city: string, state: string, phone: string): Promise<Grant> {
+  const accountId = `a_${phone}`;
+  await query("INSERT INTO vm.account (id, phone, name, role) VALUES ($1, $2, $3, 'customer') ON CONFLICT DO NOTHING", [accountId, phone, name]);
+  const customer: Grant = { accountId, role: "customer", shopId: null, phone, device: `${phone}-phone` };
+  const register = m("shop.register", { name, local: "", script: "te", kind: "tiffin", area: "Main Road", city, state, phone, owner: name, legalName: `${name} Foods`, address: "1 Main Road", gstin: "", fssai: "12345678901234", upi: `${phone}@okaxis`, plan: "PRO" });
+  const [made] = await push(customer, [register]);
+  assert.equal(made.ok, true, made.error);
+  const shopId = `s_${register.id}`;
+  const [approved] = await push(admin, [m("shop.review", { shopId, decision: "APPROVED" })]);
+  assert.equal(approved.ok, true, approved.error);
+  await settle();
+  return { accountId, role: "owner", shopId, phone, device: `${phone}-phone` };
+}
+
+async function shopRow(shopId: string) {
+  return (await query<{ data: Record<string, unknown> }>("SELECT data FROM vm.row WHERE tbl = 'shops' AND id = $1", [shopId]))[0].data;
+}
+
+async function pay(grant: Grant, input: Parameters<typeof startCheckout>[1], outcome: "paid" | "failed" = "paid", now?: number) {
+  const started = await startCheckout(grant, input, now);
+  await sandboxAct(started.id, outcome);
+  await settle();
+  return started;
+}
+
+describe("plans and payments", { skip: !enabled && "set VM_DATABASE_URL to a local database" }, () => {
+  before(async () => {
+    await seedLocal(url, { quiet: true, adminPassword: "test-admin-pass" });
+  });
+  after(async () => {
+    await pool().end();
+    globalThis.__vmPool = undefined;
+  });
+
+  test("GST helpers: state codes, GSTIN check digit, CGST/SGST or IGST", () => {
+    assert.equal(stateCode("Andhra Pradesh"), "37");
+    assert.equal(stateCode("", "29ABCDE1234F1Z5"), "29");
+    assert.equal(validGstin("27AAPFU0939F1ZV"), true);
+    assert.equal(validGstin("27AAPFU0939F1ZX"), false);
+    assert.deepEqual(splitGst(3582, "37", "37"), { cgst: 1791, sgst: 1791, igst: 0 });
+    assert.deepEqual(splitGst(3583, "37", "29"), { cgst: 0, sgst: 0, igst: 3583 });
+  });
+
+  test("a shop outside the launch regions starts on Free; limits apply", async () => {
+    const owner = await newShop("Chennai Idli", "Chennai", "Tamil Nadu", "9876511001");
+    const sub = await subscriptionOf(owner.shopId!);
+    assert.equal(sub.plan, "free");
+    assert.equal((await shopRow(owner.shopId!)).plan, "FREE");
+    const [offer] = await push(owner, [m("offer.add", { shopId: owner.shopId, code: "WELCOME", title: "Welcome", percent: 10, minOrder: 0 })]);
+    assert.equal(offer.ok, false);
+    assert.match(offer.error ?? "", /Growth and Pro/);
+    const session = { account: { id: owner.accountId, role: "owner", shop_id: owner.shopId, phone: owner.phone } } as unknown as Session;
+    await assert.rejects(addPerson(session, { name: "Ravi", phone: "9876511099", job: "Cashier" }), /Growth and Pro/);
+  });
+
+  test("paying for Growth: webhook → plan, period, GST invoice; a repeated webhook changes nothing", async () => {
+    const owner = await newShop("Guntur Meals", "Guntur", "Andhra Pradesh", "9876511002");
+    // Founding place taken by this shop (Andhra Pradesh) — move it to Free first to test a plain purchase.
+    await query("UPDATE vm.subscription SET plan = 'free', status = 'active', founding = false, founding_region = NULL, period_end = NULL WHERE shop_id = $1", [owner.shopId]);
+    const q = quoteFor(await subscriptionOf(owner.shopId!), { plan: "growth", cycle: "month" }, Date.now());
+    assert.deepEqual([q.kind, q.base, q.gst, q.total], ["start", 19_900, 3_582, 23_482]);
+    const started = await pay(owner, { shopId: owner.shopId!, plan: "growth", cycle: "month", method: "once" });
+    const sub = await subscriptionOf(owner.shopId!);
+    assert.equal(sub.plan, "growth");
+    assert.equal(sub.status, "active");
+    assert.ok(Math.abs(new Date(sub.period_end!).getTime() - Date.now() - 30 * DAY) < 2 * DAY);
+    assert.equal((await shopRow(owner.shopId!)).plan, "GROWTH");
+    const [inv] = await query<Invoice>("SELECT * FROM vm.invoice WHERE billing_order_id = $1", [started.id]);
+    assert.match(inv.number, /^VMT\/\d\d-\d\d\/0000\d\d$/, "test payments use the test series");
+    assert.equal(inv.cgst_paise + inv.sgst_paise, 3_582, "same state: CGST + SGST");
+    assert.equal(inv.igst_paise, 0);
+    assert.equal(inv.total_paise, 23_482);
+    // The gateway sends the same event again, and a stranger's forged one.
+    const [hook] = await query<{ payload: { eventId: string } }>("SELECT payload FROM vm.webhook WHERE payload->>'id' = $1 AND kind = 'payment'", [started.id]);
+    await recordWebhook("sandbox", "", [{ kind: "payment", id: started.id, status: "paid", ref: "again", amountPaise: 23_482, eventId: hook.payload.eventId }]);
+    await settle();
+    const count = await query<{ n: number }>("SELECT count(*)::int AS n FROM vm.invoice WHERE billing_order_id = $1", [started.id]);
+    assert.equal(count[0].n, 1);
+    const raw = JSON.stringify({ events: [{ kind: "payment", id: started.id, status: "paid", eventId: "forged" }] });
+    await assert.rejects(receiveWebhook("sandbox", raw, new Headers({ "x-vm-timestamp": String(Math.floor(Date.now() / 1000)), "x-vm-signature": "0".repeat(64) })), /Invalid signature/);
+    const ts = String(Math.floor(Date.now() / 1000));
+    assert.equal(await receiveWebhook("sandbox", raw, new Headers({ "x-vm-timestamp": ts, "x-vm-signature": signSandbox(ts, raw) })), 1);
+    // Offers now work.
+    const [offer] = await push(owner, [m("offer.add", { shopId: owner.shopId, code: "WELCOME", title: "Welcome", percent: 10, minOrder: 0 })]);
+    assert.equal(offer.ok, true, offer.error);
+  });
+
+  test("a declined payment changes nothing; a short payment is never applied", async () => {
+    const owner = await newShop("Nellore Snacks", "Chennai", "Tamil Nadu", "9876511003");
+    const declined = await pay(owner, { shopId: owner.shopId!, plan: "pro", cycle: "year", method: "once" }, "failed");
+    const [row] = await query<{ status: string; failure: string }>("SELECT status, failure FROM vm.billing_order WHERE id = $1", [declined.id]);
+    assert.equal(row.status, "failed");
+    assert.equal((await subscriptionOf(owner.shopId!)).plan, "free");
+    const started = await startCheckout(owner, { shopId: owner.shopId!, plan: "pro", cycle: "year", method: "once" });
+    assert.equal(started.total, 588_820);
+    await recordWebhook("sandbox", "", [{ kind: "payment", id: started.id, status: "paid", amountPaise: 100, eventId: `short-${started.id}` }]);
+    await settle();
+    assert.equal((await subscriptionOf(owner.shopId!)).plan, "free");
+  });
+
+  test("upgrade mid-period with credit; downgrade waits for the period end; cancel moves to Free", async () => {
+    const owner = await newShop("Kakinada Bakes", "Chennai", "Tamil Nadu", "9876511004");
+    await pay(owner, { shopId: owner.shopId!, plan: "growth", cycle: "month", method: "once" });
+    const sub = await subscriptionOf(owner.shopId!);
+    const halfway = new Date(sub.period_start!).getTime() + (new Date(sub.period_end!).getTime() - new Date(sub.period_start!).getTime()) / 2;
+    const up = quoteFor(sub, { plan: "pro", cycle: "month" }, halfway);
+    assert.equal(up.kind, "upgrade");
+    assert.ok(up.credit > 9_000 && up.credit < 10_900, `credit ${up.credit}`);
+    assert.equal(up.total, Math.round((49_900 - up.credit) * 1.18) + 0 || up.total);
+    await pay(owner, { shopId: owner.shopId!, plan: "pro", cycle: "month", method: "once" });
+    assert.equal((await subscriptionOf(owner.shopId!)).plan, "pro");
+    await scheduleChange(owner, owner.shopId!, { plan: "growth" });
+    assert.equal((await subscriptionOf(owner.shopId!)).next_plan, "growth");
+    await cancel(owner, owner.shopId!);
+    const cancelled = await subscriptionOf(owner.shopId!);
+    assert.equal(cancelled.cancel_at_end, true);
+    await advance(owner.shopId!, new Date(cancelled.period_end!).getTime() + 1000);
+    await settle();
+    const after = await subscriptionOf(owner.shopId!);
+    assert.equal(after.plan, "free");
+    assert.equal((await shopRow(owner.shopId!)).plan, "FREE");
+  });
+
+  test("a missed renewal: reminders, then past due with a grace period, then Free", async () => {
+    const owner = await newShop("Ongole Tiffins", "Chennai", "Tamil Nadu", "9876511005");
+    await pay(owner, { shopId: owner.shopId!, plan: "growth", cycle: "month", method: "once" });
+    const end = new Date((await subscriptionOf(owner.shopId!)).period_end!).getTime();
+    await advance(owner.shopId!, end - 2 * DAY);
+    assert.deepEqual((await subscriptionOf(owner.shopId!)).reminded.sort(), ["end-3", "end-7"]);
+    await advance(owner.shopId!, end + 60_000);
+    const due = await subscriptionOf(owner.shopId!);
+    assert.equal(due.status, "past_due");
+    assert.equal(due.plan, "growth", "the plan stays during the grace period");
+    // Renewing late continues from the old end date.
+    const renewal = quoteFor(due, { plan: "growth", cycle: "month" }, end + DAY);
+    assert.equal(renewal.kind, "renew");
+    assert.equal(renewal.periodStart, end);
+    await advance(owner.shopId!, end + 8 * DAY);
+    assert.equal((await subscriptionOf(owner.shopId!)).plan, "free");
+  });
+
+  test("Founding 100: free Pro in a launch region, reminders, then Free; paying ahead keeps Pro at ₹299", async () => {
+    const before = (await foundingLeft())["andhra-pradesh"];
+    const owner = await newShop("Vijayawada Dosa", "Vijayawada", "Andhra Pradesh", "9876511006");
+    const sub = await subscriptionOf(owner.shopId!);
+    assert.equal(sub.founding, true);
+    assert.equal(sub.status, "trialing");
+    assert.equal(sub.plan, "pro");
+    assert.equal((await foundingLeft())["andhra-pradesh"], before - 1);
+    assert.equal(await grantFounding(owner.shopId!), false, "only once");
+    const end = new Date(sub.period_end!).getTime();
+    await advance(owner.shopId!, end - 29 * DAY);
+    assert.deepEqual((await subscriptionOf(owner.shopId!)).reminded, ["end-30"]);
+    const ahead = quoteFor(await subscriptionOf(owner.shopId!), { plan: "pro", cycle: "month" }, Date.now());
+    assert.equal(ahead.periodStart, end, "the paid month starts when the free months end");
+    assert.equal(ahead.base, 29_900, "Founding price");
+    await pay(owner, { shopId: owner.shopId!, plan: "pro", cycle: "month", method: "once" });
+    const s = await summary(owner, owner.shopId!);
+    assert.equal(s.paidAhead?.plan, "pro");
+    await advance(owner.shopId!, end + 1000);
+    const after = await subscriptionOf(owner.shopId!);
+    assert.equal(after.plan, "pro");
+    assert.equal(after.status, "active");
+
+    const other = await newShop("Vizag Curry", "Visakhapatnam", "Andhra Pradesh", "9876511007");
+    const otherEnd = new Date((await subscriptionOf(other.shopId!)).period_end!).getTime();
+    await advance(other.shopId!, otherEnd + 1000);
+    assert.equal((await subscriptionOf(other.shopId!)).plan, "free", "do nothing and the shop moves to Free");
+  });
+
+  test("UPI AutoPay: notice a day ahead, then the charge renews the plan; a declined charge leaves it past due", async () => {
+    const owner = await newShop("Tirupati Sweets", "Chennai", "Tamil Nadu", "9876511008");
+    await pay(owner, { shopId: owner.shopId!, plan: "growth", cycle: "month", method: "autopay" });
+    let sub = await subscriptionOf(owner.shopId!);
+    assert.equal(sub.renewal, "autopay");
+    assert.equal(sub.mandate_status, "active");
+    const end = new Date(sub.period_end!).getTime();
+    await advance(owner.shopId!, end - 20 * 3_600_000);
+    sub = await subscriptionOf(owner.shopId!);
+    assert.ok(sub.reminded.some((k) => k.startsWith("notice@")), "pre-debit notice sent");
+    await advance(owner.shopId!, end + DAY);
+    await settle();
+    // (The test's clock is ahead of the database's: the next check starts the paid month.)
+    await advance(owner.shopId!, end + DAY + 1000);
+    sub = await subscriptionOf(owner.shopId!);
+    assert.equal(sub.status, "active");
+    assert.equal(new Date(sub.period_start!).getTime(), end, "the next month starts where the last one ended");
+    const invoices = await query<{ n: number }>("SELECT count(*)::int AS n FROM vm.invoice WHERE shop_id = $1", [owner.shopId]);
+    assert.equal(invoices[0].n, 2);
+
+    const failing = await newShop("Kurnool Kitchen", "Chennai", "Tamil Nadu", "9876511009");
+    const started = await startCheckout(failing, { shopId: failing.shopId!, plan: "growth", cycle: "month", method: "autopay" });
+    await sandboxAct(started.id, "paid", { failRenewals: true });
+    await settle();
+    const fEnd = new Date((await subscriptionOf(failing.shopId!)).period_end!).getTime();
+    await advance(failing.shopId!, fEnd - 20 * 3_600_000);
+    await advance(failing.shopId!, fEnd + DAY);
+    await settle();
+    const f = await subscriptionOf(failing.shopId!);
+    assert.equal(f.status, "past_due");
+    assert.equal(f.plan, "growth");
+  });
+
+  test("Pro auto-confirm lane: connect the shop's account, a customer pays online, a cancel refunds it", async () => {
+    const owner = await newShop("Rajahmundry Rolls", "Chennai", "Tamil Nadu", "9876511010");
+    await pay(owner, { shopId: owner.shopId!, plan: "pro", cycle: "month", method: "once" });
+    await connect(owner, owner.shopId!);
+    await sandboxMerchantAct(owner.shopId!, "active");
+    await settle();
+    assert.equal((await gatewayAccount(owner, owner.shopId!)).autoConfirm, true);
+    assert.equal((await shopRow(owner.shopId!)).autoConfirm, true);
+    // A customer's order.
+    const shop = owner.shopId!;
+    const [cat] = await query<{ id: string }>("SELECT id FROM vm.row WHERE tbl = 'categories' AND shop_id = $1 LIMIT 1", [shop]);
+    const categoryId = cat?.id;
+    assert.ok(categoryId, "a menu section exists");
+    const item = m("item.add", { shopId: shop, categoryId, name: "Paneer roll", price: 12_000 });
+    assert.equal((await push(owner, [item]))[0].ok, true);
+    await push(owner, [m("shop.open", { shopId: shop, open: true })]);
+    const ramesh: Grant = { accountId: "a_ramesh", role: "customer", shopId: null, phone: "9000001001", device: "ramesh-phone" };
+    const [itemRow] = await query<{ id: string }>("SELECT id FROM vm.row WHERE tbl = 'items' AND shop_id = $1 LIMIT 1", [shop]);
+    const place = m("order.place", { shopId: shop, lines: [{ itemId: itemRow.id, qty: 2 }], type: "PICKUP", customer: { name: "Ramesh Kumar", phone: "9000001001", updates: true, offers: false }, method: "ONLINE" });
+    const [placed] = await push(ramesh, [place]);
+    assert.equal(placed.ok, true, placed.error);
+    const [order] = await query<{ id: string; data: { total: number } }>("SELECT id, data FROM vm.row WHERE tbl = 'orders' AND shop_id = $1 ORDER BY id DESC LIMIT 1", [shop]);
+    const started = await startOrderPayment(ramesh, { orderId: order.id });
+    await sandboxAct(started.id, "paid");
+    await settle();
+    const paid = (await query<{ data: Record<string, unknown> }>("SELECT data FROM vm.row WHERE tbl = 'orders' AND id = $1", [order.id]))[0].data;
+    assert.equal(paid.pay, "COMPLETED");
+    assert.equal(paid.method, "ONLINE");
+    const [cancelled] = await push(owner, [m("order.cancel", { orderId: order.id, reason: "Out of paneer" })]);
+    assert.equal(cancelled.ok, true, cancelled.error);
+    await settle();
+    await settle();
+    const refunded = (await query<{ data: Record<string, unknown> }>("SELECT data FROM vm.row WHERE tbl = 'orders' AND id = $1", [order.id]))[0].data;
+    assert.equal(refunded.pay, "REFUNDED");
+  });
+
+  test("invoices carry the buyer, lines and totals", async () => {
+    const [last] = await query<{ id: string }>("SELECT id FROM vm.invoice ORDER BY issued_at DESC LIMIT 1");
+    const inv = await invoice(last.id);
+    assert.ok(inv);
+    assert.ok(inv!.lines.length >= 1);
+    assert.equal(inv!.taxable_paise + inv!.cgst_paise + inv!.sgst_paise + inv!.igst_paise, inv!.total_paise);
+  });
+});

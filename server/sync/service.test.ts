@@ -216,7 +216,7 @@ describe("VyapaarSync server", { skip: !enabled && "set VM_DATABASE_URL to a loc
       gstin: "",
       fssai: "12345678901234",
       upi: "anil@okaxis",
-      plan: "STARTER"
+      plan: "FREE"
     });
     const [result] = await push(grant, [register]);
     assert.equal(result.ok, true, result.error);

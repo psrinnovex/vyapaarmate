@@ -5,7 +5,8 @@ import { json } from "@/server/http";
 
 /**
  * The scheduler (Vercel Cron) runs due jobs here, as a backstop for retries; it also queues the
- * daily clean-up (the 04:00 IST run, 22:30 UTC in vercel.json). Requires Authorization: Bearer $CRON_SECRET.
+ * daily clean-up (the 04:00 IST run, 22:30 UTC in vercel.json) and the plan check (billing.tick).
+ * Requires Authorization: Bearer $CRON_SECRET.
  */
 export const maxDuration = 60;
 
@@ -21,5 +22,7 @@ export async function GET(request: Request) {
   if (!authorised(request)) return json({ error: "Not allowed." }, { status: 401 });
   const ist = new Date(Date.now() + 5.5 * 3600_000).toISOString();
   if (ist.slice(11, 13) === "04") await enqueue("retention", {}, { dedupe: `retention:${ist.slice(0, 10)}` });
+  // Plans: reminders, AutoPay, grace periods and unfinished checkouts (once an hour at most).
+  await enqueue("billing.tick", {}, { dedupe: `billing.tick:${ist.slice(0, 13)}` });
   return json({ ran: await runJobs({ deadlineMs: 50_000 }) });
 }

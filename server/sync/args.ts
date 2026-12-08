@@ -29,7 +29,7 @@ const shopPatch = z
     prepMinutes: z.number().int().min(0).max(600),
     delivery: z.boolean(),
     deliveryFee: paise,
-    plan: z.enum(["STARTER", "PRO"]),
+    plan: z.enum(["FREE", "GROWTH", "PRO"]),
     logo: imageId,
     cover: imageId,
     photos: z.array(z.string().max(80)).max(8)
@@ -47,7 +47,8 @@ export const argSchemas: { [N in MutationName]: z.ZodType } = {
       note: text(240).optional(),
       slot: z.number().int().positive().nullable().optional(),
       offerCode: text(24).optional(),
-      method: z.enum(["UPI", "CASH"])
+      // ONLINE: the customer pays through the shop's own gateway (Pro shops with it connected).
+      method: z.enum(["UPI", "CASH", "ONLINE"])
     })
     .strict(),
   "order.status": z.object({ orderId: id, status: z.enum(["NEW", "ACCEPTED", "PREPARING", "READY", "DELIVERED", "CANCELLED"]), reason: text(200).optional() }).strict(),
@@ -96,7 +97,8 @@ export const argSchemas: { [N in MutationName]: z.ZodType } = {
       gstin: text(15),
       fssai: text(14),
       upi: text(260),
-      plan: z.enum(["STARTER", "PRO"])
+      // Ignored: every shop starts on Free (older apps sent STARTER).
+      plan: z.enum(["FREE", "GROWTH", "PRO", "STARTER"]).optional()
     })
     .strict(),
   "shop.review": z.object({ shopId: id, decision: z.enum(["APPROVED", "REJECTED"]), note: text(300).optional() }).strict(),

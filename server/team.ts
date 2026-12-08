@@ -4,6 +4,7 @@ import { HttpError } from "@/server/http";
 import { enqueue } from "@/server/jobs/queue";
 import type { Session } from "@/server/auth/session";
 import { newId } from "@/server/auth/tokens";
+import { limitsWith, type PlanId } from "@/features/billing/plans";
 
 /**
  * A business's people. The owner (and managers) add staff by phone number; staff sign in to the
@@ -44,6 +45,11 @@ export async function addPerson(session: Session, input: { name: string; phone: 
     const { rows } = await db.query("SELECT id, role, shop_id FROM vm.account WHERE phone = $1 FOR UPDATE", [phone]);
     const found = rows[0] as { id: string; role: string; shop_id: string | null } | undefined;
     if (found?.shop_id === shopId) throw new HttpError(409, "This number is already on your team.");
+    // Staff phones are limited by the plan (Free: owner only; Growth: 3; Pro: 10; plus paid extras).
+    const [sub] = (await db.query("SELECT plan, addons FROM vm.subscription WHERE shop_id = $1", [shopId])).rows as { plan: PlanId; addons: Record<string, number> }[];
+    const seats = limitsWith(sub?.plan ?? "free", sub?.addons ?? {}).staffSeats;
+    const used = Number((await db.query("SELECT count(*) AS n FROM vm.account WHERE shop_id = $1 AND role = 'staff' AND disabled_at IS NULL", [shopId])).rows[0].n);
+    if (used >= seats) throw new HttpError(409, seats === 0 ? "Staff phones come with Growth and Pro. On Free, only the owner signs in." : `Your plan has ${seats} staff ${seats === 1 ? "phone" : "phones"}. Add one more from Plan and billing.`);
     if (found?.shop_id || found?.role === "admin") throw new HttpError(409, "This number works for another business on VyapaarMate. Ask them to leave it first.");
     if (found) {
       await db.query("UPDATE vm.account SET role = 'staff', shop_id = $2, job = $3, name = CASE WHEN name = '' THEN $4 ELSE name END WHERE id = $1", [found.id, shopId, input.job, name]);

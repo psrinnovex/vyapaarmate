@@ -185,7 +185,8 @@ function ReviewFor({ shop }: { shop: Shop }) {
     }
   };
   const noteRef = useRef<HTMLTextAreaElement>(null);
-  const founding = shop.plan === "PRO";
+  // On approval the server gives Founding 100 places to shops in the launch regions while seats last.
+  const founding = shop.planStatus === "trialing" || (shop.status === "PENDING" && (/bengaluru|bangalore/i.test(shop.city) || /andhra/i.test(shop.state)));
   const decided = shop.status === "APPROVED";
 
   const decide = (decision: "APPROVED" | "REJECTED") => {

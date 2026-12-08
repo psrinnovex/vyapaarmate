@@ -46,21 +46,13 @@ async function pushSend(job: Job) {
  * tags and the price it worked out; Cashfree signs the callback that echoes them, so the plan
  * changes only when the paid amount is the full order amount, in rupees.
  */
+/** Cashfree callbacks stored by the older route: read them the new way. */
 async function cashfreeWebhook(job: Job) {
-  const [hook] = await query<{ id: string; kind: string; payload: Row; handled_at: Date | null }>("SELECT id, kind, payload, handled_at FROM vm.webhook WHERE id = $1", [job.payload.webhookId]);
+  const [hook] = await query<{ id: string; payload: Row; handled_at: Date | null }>("SELECT id, payload, handled_at FROM vm.webhook WHERE id = $1", [job.payload.webhookId]);
   if (!hook || hook.handled_at) return;
-  const data = (hook.payload.data ?? {}) as { order?: { order_id?: string; order_amount?: number; order_currency?: string; order_tags?: Record<string, string> }; payment?: { payment_status?: string; payment_amount?: number; cf_payment_id?: string | number } };
-  const tags = data.order?.order_tags ?? {};
-  if (hook.kind === "PAYMENT_SUCCESS_WEBHOOK" && data.payment?.payment_status === "SUCCESS" && tags.kind === "plan" && tags.shopId && (tags.plan === "STARTER" || tags.plan === "PRO")) {
-    const paid = Math.round(Number(data.payment.payment_amount ?? 0) * 100);
-    const asked = Math.round(Number(data.order?.order_amount ?? -1) * 100);
-    if (paid <= 0 || asked !== paid || (data.order?.order_currency ?? "INR") !== "INR") {
-      console.error(`[cashfree] plan payment ${data.order?.order_id} paid ${paid} of ${asked}; plan not changed.`);
-      await query("UPDATE vm.webhook SET handled_at = now() WHERE id = $1", [hook.id]);
-      return;
-    }
-    await commitSystem(tags.shopId, "shop.plan", `${tags.plan === "PRO" ? "Pro" : "Starter"} plan paid`, [{ table: "shops", op: "patch", id: tags.shopId, patch: { plan: tags.plan } }], "cashfree");
-  }
+  const { cashfree } = await import("@/server/payments/cashfree");
+  const { handle } = await import("@/server/payments/events");
+  for (const event of cashfree.events(hook.payload)) await handle(event);
   await query("UPDATE vm.webhook SET handled_at = now() WHERE id = $1", [hook.id]);
 }
 
@@ -96,5 +88,15 @@ export const handlers: Record<string, (job: Job) => Promise<void>> = {
   "team.invite": teamInvite,
   "push.send": pushSend,
   "webhook.cashfree": cashfreeWebhook,
-  retention
+  retention,
+  // Plans and payments (docs/billing.md)
+  "payments.event": async (job) => (await import("@/server/payments/events")).eventJob(job.payload as { webhookId: string }),
+  "payments.refundOrder": async (job) => (await import("@/server/payments/orders")).refundForOrder(String(job.payload.orderId), String(job.payload.reason ?? "Order cancelled")),
+  "payments.refund": async (job) => (await import("@/server/payments/orders")).refundJob(job.payload as { orderPaymentId: string; reason: string }),
+  "sandbox.deliver": async (job) => (await import("@/server/payments/sandbox")).deliverJob(job.payload as never),
+  "sandbox.settle": async (job) => (await import("@/server/payments/sandbox")).settleJob(job.payload as { kind: "charge" | "refund"; id: string }),
+  "billing.notify": async (job) => (await import("@/server/billing/service")).notifyJob(job.payload as { shopId: string; title: string; body: string }),
+  "billing.tick": async () => void (await (await import("@/server/billing/service")).tick()),
+  "billing.approved": async (job) => void (await (await import("@/server/billing/service")).grantFounding(String(job.payload.shopId))),
+  "billing.sync": async (job) => (await import("@/server/billing/service")).syncShop(String(job.payload.shopId))
 };

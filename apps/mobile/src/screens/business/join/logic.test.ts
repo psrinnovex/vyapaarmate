@@ -61,7 +61,7 @@ describe("registering a shop", () => {
       fssai: "10019022000123",
       plan: "PRO",
     });
-    expect(registerArgs({ ...DEMO_JOIN, kind: "clinic", plan: "free" })).toMatchObject({ kind: "clinic", gstin: "", fssai: "", plan: "STARTER" });
+    expect(registerArgs({ ...DEMO_JOIN, kind: "clinic", plan: "free" })).toMatchObject({ kind: "clinic", gstin: "", fssai: "", plan: "FREE" });
     expect(registerArgs({ ...DEMO_JOIN, shopLocal: "ಶ್ರೀ ಸಾಯಿ", gstin: "29ABCDE1234F1Z5" })).toMatchObject({ script: "kn", state: "Karnataka" });
   });
 

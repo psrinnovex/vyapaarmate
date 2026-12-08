@@ -325,7 +325,7 @@ export function registerShop(d: JoinData): { ok: true; shopId: string } | { ok: 
     gstin: d.gst === "none" || d.kind === "clinic" ? "" : d.gstin,
     fssai: isFoodKind(d.kind) ? d.fssai.replace(/\D/g, "") : "",
     upi: d.upi,
-    plan: d.plan === "free" ? "STARTER" : "PRO"
+    plan: d.plan === "free" ? "FREE" : "PRO"
   });
   return result.ok ? { ok: true, shopId: `s_${result.id}` } : { ok: false, error: result.error };
 }

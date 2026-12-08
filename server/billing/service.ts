@@ -1,0 +1,796 @@
+import { randomBytes } from "node:crypto";
+import type { PoolClient } from "pg";
+import { COMPANY } from "@/features/company";
+import {
+  ADDON_NAMES,
+  ADDON_PRICE,
+  CHECKOUT_MINUTES,
+  DAY,
+  FOUNDING,
+  GRACE_DAYS,
+  PLAN_NAMES,
+  PLAN_RANK,
+  RENEWAL_REMINDERS,
+  SAC,
+  addonsPrice,
+  limitsWith,
+  periodEnd,
+  planPrice,
+  rupees,
+  type Addon,
+  type Addons,
+  type Cycle,
+  type PaidPlan,
+  type PlanId,
+  type Renewal
+} from "@/features/billing/plans";
+import { query, tx } from "@/server/db";
+import { HttpError } from "@/server/http";
+import { enqueue } from "@/server/jobs/queue";
+import { appUrl, assertPaymentsOpen, provider, providerName, type Launch } from "@/server/payments/provider";
+import { commitSystem } from "@/server/sync/service";
+import type { Grant } from "@/server/sync/visibility";
+import { financialYear, splitGst, stateCode, validGstin } from "./gst";
+
+/**
+ * Plans and what shops pay us (docs/billing.md). The server is the only writer: a payment counts
+ * once the gateway's webhook (or a status check) says it is paid, never on a redirect. Each shop's
+ * effective plan is copied to its shop row, which the sync model reads for limits.
+ */
+
+export interface Sub {
+  shop_id: string;
+  plan: PlanId;
+  cycle: Cycle;
+  status: "active" | "trialing" | "past_due";
+  founding: boolean;
+  founding_region: string | null;
+  price_lock_until: Date | null;
+  period_start: Date | null;
+  period_end: Date | null;
+  cancel_at_end: boolean;
+  next_plan: PlanId | null;
+  next_cycle: Cycle | null;
+  next_addons: Addons | null;
+  renewal: Renewal;
+  mandate_ref: string | null;
+  mandate_status: "pending" | "active" | "paused" | "cancelled" | "failed" | null;
+  addons: Addons;
+  reminded: string[];
+  grace_until: Date | null;
+}
+
+export interface BillingOrder {
+  id: string;
+  shop_id: string;
+  account_id: string | null;
+  kind: "start" | "upgrade" | "renew" | "addons";
+  plan: PaidPlan;
+  cycle: Cycle;
+  addons: Addons;
+  lines: Line[];
+  base_paise: number;
+  credit_paise: number;
+  gst_paise: number;
+  total_paise: number;
+  method: Renewal;
+  provider: string;
+  provider_ref: string | null;
+  status: "created" | "paid" | "failed" | "expired" | "cancelled";
+  payment_ref: string | null;
+  failure: string | null;
+  billing: Billing;
+  period_start: Date;
+  period_end: Date;
+  created_at: Date;
+  expires_at: Date;
+  paid_at: Date | null;
+}
+
+export interface Line {
+  text: string;
+  amount: number;
+}
+
+export interface Billing {
+  name: string;
+  address: string;
+  state: string;
+  stateCode: string | null;
+  gstin: string | null;
+  email: string | null;
+  phone: string;
+}
+
+const ms = (d: Date | null | undefined) => (d ? new Date(d).getTime() : null);
+const newId = (prefix: string) => `${prefix}_${randomBytes(8).toString("hex")}`;
+const toUpper = (plan: PlanId) => plan.toUpperCase() as "FREE" | "GROWTH" | "PRO";
+
+function cleanAddons(addons: Addons | null | undefined): Addons {
+  const out: Addons = {};
+  for (const key of Object.keys(ADDON_PRICE) as Addon[]) {
+    const n = Math.max(0, Math.min(50, Math.floor(Number(addons?.[key] ?? 0))));
+    if (n) out[key] = n;
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- reading
+
+export async function subscriptionOf(shopId: string, db?: PoolClient): Promise<Sub> {
+  const run = db ? (sql: string, p: unknown[]) => db.query(sql, p).then((r) => r.rows) : (sql: string, p: unknown[]) => query(sql, p);
+  await run("INSERT INTO vm.subscription (shop_id) VALUES ($1) ON CONFLICT DO NOTHING", [shopId]);
+  const [sub] = (await run(`SELECT * FROM vm.subscription WHERE shop_id = $1${db ? " FOR UPDATE" : ""}`, [shopId])) as Sub[];
+  return sub;
+}
+
+async function shopData(shopId: string) {
+  const [row] = await query<{ data: Record<string, unknown> }>("SELECT data FROM vm.row WHERE tbl = 'shops' AND id = $1", [shopId]);
+  if (!row) throw new HttpError(404, "This business no longer exists.");
+  return row.data;
+}
+
+async function ownerOf(shopId: string) {
+  const [owner] = await query<{ id: string; phone: string | null; email: string | null; name: string | null }>(
+    "SELECT id, phone, email, name FROM vm.account WHERE role = 'owner' AND shop_id = $1 AND disabled_at IS NULL ORDER BY created_at LIMIT 1",
+    [shopId]
+  );
+  return owner ?? null;
+}
+
+/** Owners manage their own plan; the VyapaarMate team can manage any. */
+export function requireBilling(grant: Grant, shopId: string) {
+  if (grant.role === "admin") return;
+  if (grant.role === "owner" && grant.shopId === shopId) return;
+  if (!grant.accountId) throw new HttpError(401, "Sign in to continue.");
+  throw new HttpError(403, "Only the owner can change this business's plan.");
+}
+
+const foundingPrice = (sub: Sub, now: number) => Boolean(sub.founding && sub.price_lock_until && now < ms(sub.price_lock_until)!);
+
+/** What one period of a plan costs, before GST. */
+function periodBase(plan: PaidPlan, cycle: Cycle, addons: Addons, sub: Sub, now: number) {
+  return planPrice(plan, cycle, { foundingLocked: foundingPrice(sub, now) }) + addonsPrice(addons, cycle);
+}
+
+// ---------------------------------------------------------------- quotes
+
+export interface Quote {
+  kind: BillingOrder["kind"];
+  plan: PaidPlan;
+  cycle: Cycle;
+  addons: Addons;
+  lines: Line[];
+  base: number;
+  credit: number;
+  taxable: number;
+  gst: number;
+  total: number;
+  periodStart: number;
+  periodEnd: number;
+  founding: boolean;
+}
+
+/** The price of moving a shop to a paid plan now, with credit for unused paid time. */
+export function quoteFor(sub: Sub, want: { plan: PaidPlan; cycle: Cycle; addons?: Addons }, now: number): Quote {
+  const plan = want.plan;
+  const cycle = want.cycle;
+  const addons = cleanAddons(want.addons ?? (sub.plan === "free" ? {} : sub.addons));
+  const end = ms(sub.period_end);
+  const start = ms(sub.period_start);
+  const paidNow = sub.plan !== "free" && sub.status !== "trialing";
+  const founding = foundingPrice(sub, now) && plan === "pro";
+  let kind: Quote["kind"];
+  let from = now;
+  let credit = 0;
+  let base = periodBase(plan, cycle, addons, sub, now);
+  const sameShape = sub.plan === plan && sub.cycle === cycle;
+
+  if (sub.status === "trialing" && end && end > now) {
+    kind = "start";
+    from = end; // the paid period starts when the free Pro ends
+  } else if (!paidNow || !end) {
+    kind = "start";
+  } else if (sameShape && JSON.stringify(addons) === JSON.stringify(cleanAddons(sub.addons))) {
+    if (sub.status !== "past_due" && end - now > 7 * DAY) {
+      throw new HttpError(409, `Your ${PLAN_NAMES[plan]} plan is paid until ${longDate(end)}. You can renew from ${longDate(end - 7 * DAY)}.`);
+    }
+    kind = "renew";
+    from = end;
+  } else if (sameShape) {
+    // More extras on the same plan: pay for the added ones for the rest of this period.
+    const current = cleanAddons(sub.addons);
+    const added: Addons = {};
+    for (const key of Object.keys(addons) as Addon[]) if ((addons[key] ?? 0) > (current[key] ?? 0)) added[key] = (addons[key] ?? 0) - (current[key] ?? 0);
+    if (!Object.keys(added).length) throw new HttpError(409, "To remove extras, use Change plan; it applies when this period ends.");
+    const share = start && end > start ? Math.max(0, end - now) / (end - start) : 1;
+    kind = "addons";
+    from = start ?? now;
+    base = Math.round(addonsPrice(added, cycle) * share);
+    const lines = (Object.keys(added) as Addon[]).map((key) => ({ text: `${ADDON_NAMES[key]} × ${added[key]}, rest of this ${cycle}`, amount: Math.round(addonsPrice({ [key]: added[key] }, cycle) * share) }));
+    const fix = base - lines.reduce((s, l) => s + l.amount, 0);
+    if (lines.length) lines[lines.length - 1].amount += fix;
+    const gst = Math.round(base * 0.18);
+    return { kind, plan, cycle, addons, lines, base, credit: 0, taxable: base, gst, total: base + gst, periodStart: from, periodEnd: end, founding };
+  } else if (PLAN_RANK[plan] > PLAN_RANK[sub.plan] || (plan === sub.plan && sub.cycle === "month" && cycle === "year")) {
+    kind = "upgrade";
+    if (sub.status !== "past_due" && start && end > now) {
+      const paid = periodBase(sub.plan as PaidPlan, sub.cycle, cleanAddons(sub.addons), sub, now);
+      credit = Math.floor((paid * (end - now)) / (end - start));
+    }
+  } else {
+    throw new HttpError(409, `To move to ${PLAN_NAMES[plan]}${plan === sub.plan ? " monthly" : ""}, use Change plan. It starts when this period ends, on ${longDate(end)}.`);
+  }
+
+  const lines: Line[] = [{ text: `${PLAN_NAMES[plan]} plan, 1 ${cycle}${founding ? ", Founding price" : ""} (SAC ${SAC})`, amount: planPrice(plan, cycle, { foundingLocked: founding }) }];
+  for (const key of Object.keys(addons) as Addon[]) lines.push({ text: `${ADDON_NAMES[key]} × ${addons[key]}, 1 ${cycle}`, amount: addonsPrice({ [key]: addons[key] }, cycle) });
+  credit = Math.min(credit, base - 100); // something is always paid on an upgrade
+  if (credit > 0) lines.push({ text: `Unused ${PLAN_NAMES[sub.plan]} time until ${longDate(end!)}`, amount: -credit });
+  const taxable = base - Math.max(0, credit);
+  const gst = Math.round(taxable * 0.18);
+  return { kind, plan, cycle, addons, lines, base, credit: Math.max(0, credit), taxable, gst, total: taxable + gst, periodStart: from, periodEnd: periodEnd(from, cycle), founding };
+}
+
+const longDateFmt = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "long", year: "numeric" });
+export const longDate = (at: number | null) => (at ? longDateFmt.format(at) : "");
+
+// ---------------------------------------------------------------- checkout
+
+const SCHEMES = ["com.pshrinnovex.vyapaarmate://", "com.pshrinnovex.vyapaarmate.business://"];
+/** Where the payer goes after paying: a path on this site or one of our apps. */
+export function safeReturn(to: string | null | undefined): string {
+  if (to && to.startsWith("/") && !to.startsWith("//")) return to;
+  if (to && SCHEMES.some((s) => to.startsWith(s))) return to;
+  return "/console/settings/plan";
+}
+
+export async function billingDetails(shopId: string, accountId: string | null, input: { name?: string; address?: string; gstin?: string | null; email?: string | null } = {}): Promise<Billing> {
+  const shop = await shopData(shopId);
+  const [account] = accountId ? await query<{ email: string | null; phone: string | null }>("SELECT email, phone FROM vm.account WHERE id = $1", [accountId]) : [];
+  const gstin = (input.gstin ?? (shop.gstin as string | undefined) ?? "").trim().toUpperCase() || null;
+  if (gstin && !validGstin(gstin)) throw new HttpError(400, "Check the GSTIN: it should be 15 characters, like 37ABCDE1234F1Z5.");
+  const state = String(shop.state ?? "");
+  return {
+    name: (input.name ?? String(shop.legalName || shop.name || "")).trim().slice(0, 120),
+    address: (input.address ?? [shop.address, shop.area, shop.city, state].filter(Boolean).join(", ")).trim().slice(0, 300),
+    state,
+    stateCode: stateCode(state, gstin),
+    gstin,
+    email: input.email ?? account?.email ?? null,
+    phone: String(account?.phone ?? shop.phone ?? "")
+  };
+}
+
+export async function startCheckout(
+  grant: Grant,
+  input: { shopId: string; plan: PaidPlan; cycle: Cycle; addons?: Addons; method: Renewal; returnTo?: string; billing?: { name?: string; address?: string; gstin?: string | null; email?: string | null } },
+  now = Date.now()
+): Promise<{ id: string; total: number; url: string; launch: Launch }> {
+  requireBilling(grant, input.shopId);
+  assertPaymentsOpen();
+  const shop = await shopData(input.shopId);
+  if (shop.status === "REJECTED") throw new HttpError(409, "Finish the changes the team asked for, then choose a plan.");
+  const sub = await subscriptionOf(input.shopId);
+  const q = quoteFor(sub, input, now);
+  const method: Renewal = q.kind === "addons" ? "once" : input.method;
+  const billing = await billingDetails(input.shopId, grant.accountId, input.billing);
+  const id = newId("bo");
+  const expires = new Date(now + CHECKOUT_MINUTES * 60_000);
+  await query("UPDATE vm.billing_order SET status = 'cancelled' WHERE shop_id = $1 AND status = 'created'", [input.shopId]);
+  await query(
+    `INSERT INTO vm.billing_order (id, shop_id, account_id, kind, plan, cycle, addons, lines, base_paise, credit_paise, gst_paise, total_paise, method, provider, billing, period_start, period_end, expires_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,to_timestamp($16/1000.0),to_timestamp($17/1000.0),$18)`,
+    [id, input.shopId, grant.accountId, q.kind, q.plan, q.cycle, JSON.stringify(q.addons), JSON.stringify(q.lines), q.base, q.credit, q.gst, q.total, method, providerName(), JSON.stringify(billing), q.periodStart, q.periodEnd, expires]
+  );
+  const gateway = await provider();
+  const payer = { id: grant.accountId ?? input.shopId, name: billing.name || String(shop.name), phone: billing.phone, email: billing.email };
+  const returnUrl = `${appUrl()}/pay/${id}/done?to=${encodeURIComponent(safeReturn(input.returnTo))}`;
+  const note = `VyapaarMate ${PLAN_NAMES[q.plan]}, 1 ${q.cycle}`;
+  let result;
+  try {
+    if (method === "autopay") {
+      const recurring = Math.round(periodBase(q.plan, q.cycle, q.addons, sub, now) * 1.18);
+      result = await gateway.mandate({ id, firstPaise: q.total, recurringPaise: recurring, maxPaise: Math.max(q.total, recurring * 2), cycle: q.cycle, note, payer, returnUrl, expiresAt: expires });
+    } else {
+      result = await gateway.checkout({ id, amountPaise: q.total, note, payer, returnUrl, expiresAt: expires });
+    }
+  } catch (error) {
+    await query("UPDATE vm.billing_order SET status = 'failed', failure = $2 WHERE id = $1", [id, "The payment page didn't open"]);
+    console.error(`[billing] ${id}: ${(error as Error).message}`);
+    throw new HttpError(502, "The payment page didn't open. Try again in a minute.");
+  }
+  await query("UPDATE vm.billing_order SET provider_ref = $2 WHERE id = $1", [id, result.ref]);
+  return { id, total: q.total, url: `${appUrl()}/pay/${id}`, launch: result.launch };
+}
+
+export async function billingOrder(id: string): Promise<BillingOrder | null> {
+  const [row] = await query<BillingOrder>("SELECT * FROM vm.billing_order WHERE id = $1", [id]);
+  return row ?? null;
+}
+
+/** The latest state of a checkout; asks the gateway when no webhook has arrived yet. */
+export async function checkOrder(id: string, grant: Grant | null): Promise<BillingOrder> {
+  let order = await billingOrder(id);
+  if (!order) throw new HttpError(404, "This payment doesn't exist.");
+  if (grant) requireBilling(grant, order.shop_id);
+  if (order.status === "created") {
+    try {
+      const gateway = await provider(order.provider as "sandbox" | "cashfree");
+      const seen = await gateway.status(order.id);
+      if (seen.status === "paid") await onPayment(order.id, "paid", seen.paymentRef, seen.amountPaise);
+      else if (seen.status === "failed" || seen.status === "expired") await onPayment(order.id, seen.status);
+    } catch (error) {
+      console.error(`[billing] status ${id}: ${(error as Error).message}`);
+    }
+    if (order.status === "created" && Date.now() > ms(order.expires_at)! + 10 * 60_000) await onPayment(order.id, "expired");
+    order = (await billingOrder(id))!;
+  }
+  return order;
+}
+
+// ---------------------------------------------------------------- payments arriving
+
+/** A payment (or AutoPay charge) for a billing order. Safe to call many times. */
+export async function onPayment(id: string, status: string, paymentRef?: string, amountPaise?: number) {
+  const outcome = await tx(async (db) => {
+    const { rows } = await db.query<BillingOrder>("SELECT * FROM vm.billing_order WHERE id = $1 FOR UPDATE", [id]);
+    const order = rows[0];
+    if (!order || order.status === "paid") return null;
+    if (status !== "paid") {
+      if (order.status !== "created") return null;
+      const failure = status === "expired" ? "The payment link expired" : status === "dropped" ? "The payment was not completed" : "The bank declined the payment";
+      await db.query("UPDATE vm.billing_order SET status = $2, failure = $3 WHERE id = $1", [id, status === "expired" ? "expired" : "failed", failure]);
+      return { order, paid: false as const, failure };
+    }
+    if (amountPaise !== undefined && amountPaise !== order.total_paise) {
+      await db.query("UPDATE vm.billing_order SET status = 'failed', failure = $2 WHERE id = $1", [id, `Paid ${amountPaise} of ${order.total_paise}`]);
+      console.error(`[billing] ${id} paid ${amountPaise}, expected ${order.total_paise}; not applied`);
+      return null;
+    }
+    await db.query("UPDATE vm.billing_order SET status = 'paid', paid_at = now(), payment_ref = $2 WHERE id = $1", [id, paymentRef ?? null]);
+    await subscriptionOf(order.shop_id, db);
+    const now = Date.now();
+    if (order.kind === "addons") {
+      await db.query("UPDATE vm.subscription SET addons = $2, updated_at = now() WHERE shop_id = $1", [order.shop_id, JSON.stringify(order.addons)]);
+    } else if (ms(order.period_start)! <= now) {
+      await applyPeriod(db, order);
+    } else {
+      // Paid ahead (an early renewal, or Pro after the founding months): it starts at the period end.
+      await db.query("UPDATE vm.subscription SET next_plan = $2, next_cycle = $3, next_addons = $4, cancel_at_end = false, renewal = $5, updated_at = now() WHERE shop_id = $1", [order.shop_id, order.plan, order.cycle, JSON.stringify(order.addons), order.method]);
+    }
+    if (order.method === "autopay" && order.kind !== "renew" && order.provider_ref) {
+      await db.query("UPDATE vm.subscription SET mandate_ref = $2, mandate_status = COALESCE(NULLIF(mandate_status, 'cancelled'), 'active'), renewal = 'autopay' WHERE shop_id = $1", [order.shop_id, order.provider_ref]);
+    }
+    await issueInvoice(db, order);
+    return { order, paid: true as const };
+  });
+  if (!outcome) return;
+  await syncShop(outcome.order.shop_id);
+  const { order } = outcome;
+  if (outcome.paid) {
+    await notifyOwner(order.shop_id, "Payment received", `${rupees(order.total_paise)} for VyapaarMate ${PLAN_NAMES[order.plan]}. Your GST invoice is in Plan and billing.`);
+  } else if (order.kind === "renew" && order.method === "autopay") {
+    await markPastDue(order.shop_id);
+    await notifyOwner(order.shop_id, "AutoPay didn't go through", `${rupees(order.total_paise)} for ${PLAN_NAMES[order.plan]} was declined. We'll try again tomorrow, or pay now from Plan and billing.`);
+  }
+}
+
+/** Starts the period a paid order covers. */
+async function applyPeriod(db: PoolClient, order: BillingOrder) {
+  await db.query(
+    `UPDATE vm.subscription SET plan = $2, cycle = $3, status = 'active', period_start = $4, period_end = $5, addons = $6, renewal = $7,
+       cancel_at_end = false, next_plan = NULL, next_cycle = NULL, next_addons = NULL, reminded = '[]', grace_until = NULL, updated_at = now()
+     WHERE shop_id = $1`,
+    [order.shop_id, order.plan, order.cycle, order.period_start, order.period_end, JSON.stringify(order.addons), order.method]
+  );
+}
+
+/** The AutoPay mandate behind a billing order changed (approved, paused, cancelled). */
+export async function onMandate(id: string, status: string, ref?: string) {
+  const order = await billingOrder(id);
+  const shopId = order?.shop_id ?? (await query<{ shop_id: string }>("SELECT shop_id FROM vm.subscription WHERE mandate_ref = $1", [ref ?? id]))[0]?.shop_id;
+  if (!shopId) return;
+  const mapped = ["active", "paused", "cancelled", "failed", "pending"].includes(status) ? status : "pending";
+  await query("UPDATE vm.subscription SET mandate_ref = COALESCE(mandate_ref, $2), mandate_status = $3, renewal = CASE WHEN $3 IN ('cancelled', 'failed') THEN 'once' ELSE renewal END, updated_at = now() WHERE shop_id = $1", [
+    shopId,
+    order?.provider_ref ?? ref ?? id,
+    mapped
+  ]);
+  if (mapped === "cancelled") await notifyOwner(shopId, "AutoPay stopped", "Your plan stays until the end of this period. Renew from Plan and billing to keep it.");
+}
+
+async function markPastDue(shopId: string) {
+  await query(
+    "UPDATE vm.subscription SET status = 'past_due', grace_until = COALESCE(grace_until, period_end + make_interval(days => $2)), updated_at = now() WHERE shop_id = $1 AND plan <> 'free' AND status <> 'trialing' AND period_end <= now()",
+    [shopId, GRACE_DAYS]
+  );
+}
+
+// ---------------------------------------------------------------- invoices
+
+async function issueInvoice(db: PoolClient, order: BillingOrder) {
+  const existing = await db.query("SELECT id FROM vm.invoice WHERE billing_order_id = $1", [order.id]);
+  if (existing.rows.length) return existing.rows[0].id as string;
+  const fy = financialYear(Date.now());
+  // Test payments get their own series, so real invoice numbers stay without gaps.
+  const test = order.provider === "sandbox";
+  const series = `${test ? "VMT" : "VM"}/${fy.slice(2)}`;
+  const { rows } = await db.query<{ last: number }>("INSERT INTO vm.invoice_counter (series, last) VALUES ($1, 1) ON CONFLICT (series) DO UPDATE SET last = vm.invoice_counter.last + 1 RETURNING last", [series]);
+  const number = `${series}/${String(rows[0].last).padStart(6, "0")}`;
+  const sellerState = (process.env.VM_COMPANY_STATE_CODE || "").trim() || stateCode(null, COMPANY.gstin);
+  const split = splitGst(order.gst_paise, sellerState, order.billing.stateCode);
+  const id = newId("inv");
+  await db.query(
+    `INSERT INTO vm.invoice (id, number, kind, shop_id, billing_order_id, seller, buyer, lines, taxable_paise, cgst_paise, sgst_paise, igst_paise, total_paise)
+     VALUES ($1,$2,'invoice',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+    [
+      id,
+      number,
+      order.shop_id,
+      order.id,
+      JSON.stringify({ name: COMPANY.legalName, gstin: COMPANY.gstin, address: COMPANY.office, stateCode: sellerState, test }),
+      JSON.stringify(order.billing),
+      JSON.stringify(order.lines),
+      order.base_paise - order.credit_paise,
+      split.cgst,
+      split.sgst,
+      split.igst,
+      order.total_paise
+    ]
+  );
+  return id;
+}
+
+export interface Invoice {
+  id: string;
+  number: string;
+  kind: "invoice" | "credit";
+  shop_id: string;
+  billing_order_id: string | null;
+  issued_at: Date;
+  seller: { name: string; gstin: string | null; address: string | null; stateCode: string | null; test?: boolean };
+  buyer: Billing;
+  lines: Line[];
+  taxable_paise: number;
+  cgst_paise: number;
+  sgst_paise: number;
+  igst_paise: number;
+  total_paise: number;
+  ref_invoice: string | null;
+}
+
+export async function invoice(id: string) {
+  const [row] = await query<Invoice>("SELECT * FROM vm.invoice WHERE id = $1", [id]);
+  return row ?? null;
+}
+
+/** A refund the team gives for a payment: a GST credit note against its invoice. */
+export async function creditNote(grant: Grant, invoiceId: string, reason: string) {
+  if (grant.role !== "admin") throw new HttpError(403, "Only the VyapaarMate team can refund a plan.");
+  const original = await invoice(invoiceId);
+  if (!original || original.kind !== "invoice") throw new HttpError(404, "No such invoice.");
+  return tx(async (db) => {
+    const done = await db.query("SELECT id FROM vm.invoice WHERE kind = 'credit' AND ref_invoice = $1", [original.number]);
+    if (done.rows.length) throw new HttpError(409, "This invoice was already refunded.");
+    const fy = financialYear(Date.now());
+    const series = `${original.seller.test ? "CNT" : "CN"}/${fy.slice(2)}`;
+    const { rows } = await db.query<{ last: number }>("INSERT INTO vm.invoice_counter (series, last) VALUES ($1, 1) ON CONFLICT (series) DO UPDATE SET last = vm.invoice_counter.last + 1 RETURNING last", [series]);
+    const id = newId("inv");
+    const number = `${series}/${String(rows[0].last).padStart(6, "0")}`;
+    await db.query(
+      `INSERT INTO vm.invoice (id, number, kind, shop_id, seller, buyer, lines, taxable_paise, cgst_paise, sgst_paise, igst_paise, total_paise, ref_invoice)
+       VALUES ($1,$2,'credit',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+      [id, number, original.shop_id, JSON.stringify(original.seller), JSON.stringify(original.buyer), JSON.stringify([{ text: `Refund: ${reason}`.slice(0, 200), amount: -original.taxable_paise }]), -original.taxable_paise, -original.cgst_paise, -original.sgst_paise, -original.igst_paise, -original.total_paise, original.number]
+    );
+    return { id, number };
+  });
+}
+
+// ---------------------------------------------------------------- the shop row
+
+/** Copies the effective plan to the shop row (limits in the sync model read it). */
+export async function syncShop(shopId: string) {
+  const sub = await subscriptionOf(shopId);
+  const [row] = await query<{ data: Record<string, unknown> }>("SELECT data FROM vm.row WHERE tbl = 'shops' AND id = $1", [shopId]);
+  if (!row) return;
+  const { autoConfirmOn } = await import("@/server/payments/orders");
+  const patch = {
+    plan: toUpper(sub.plan),
+    addons: cleanAddons(sub.plan === "free" ? {} : sub.addons),
+    planEnds: sub.plan === "free" ? null : ms(sub.period_end),
+    planStatus: sub.status,
+    autoConfirm: await autoConfirmOn(shopId)
+  };
+  const data = row.data;
+  const same = (Object.keys(patch) as (keyof typeof patch)[]).every((k) => JSON.stringify(data[k] ?? null) === JSON.stringify(patch[k] ?? null));
+  if (same) return;
+  await commitSystem(shopId, "shop.plan", `Plan: ${PLAN_NAMES[sub.plan]}${sub.status === "trialing" ? " (free months)" : ""}`, [{ table: "shops", op: "patch", id: shopId, patch }], "billing");
+}
+
+// ---------------------------------------------------------------- what owners see
+
+export async function summary(grant: Grant, shopId: string) {
+  requireBilling(grant, shopId);
+  await advance(shopId);
+  const sub = await subscriptionOf(shopId);
+  const now = Date.now();
+  const invoices = await query<{ id: string; number: string; kind: string; issued_at: Date; total_paise: number }>(
+    "SELECT id, number, kind, issued_at, total_paise FROM vm.invoice WHERE shop_id = $1 ORDER BY issued_at DESC LIMIT 50",
+    [shopId]
+  );
+  const ahead = await query<BillingOrder>("SELECT * FROM vm.billing_order WHERE shop_id = $1 AND status = 'paid' AND period_start > now() AND kind <> 'addons' ORDER BY period_start LIMIT 1", [shopId]);
+  const plan = sub.plan;
+  const end = ms(sub.period_end);
+  const renewal = plan !== "free" && end && !sub.cancel_at_end ? (() => {
+    const nextPlan = (sub.next_plan ?? plan) as PlanId;
+    if (nextPlan === "free") return null;
+    const cycle = sub.next_cycle ?? sub.cycle;
+    const addons = cleanAddons(sub.next_addons ?? sub.addons);
+    const base = periodBase(nextPlan as PaidPlan, cycle, addons, sub, end);
+    return { plan: nextPlan, cycle, at: end, base, total: base + Math.round(base * 0.18) };
+  })() : null;
+  return {
+    shopId,
+    plan,
+    planName: PLAN_NAMES[plan],
+    cycle: sub.cycle,
+    status: sub.status,
+    founding: sub.founding,
+    foundingPrice: foundingPrice(sub, now),
+    periodStart: ms(sub.period_start),
+    periodEnd: end,
+    graceUntil: ms(sub.grace_until),
+    cancelAtEnd: sub.cancel_at_end,
+    next: sub.next_plan ? { plan: sub.next_plan, cycle: sub.next_cycle ?? sub.cycle, addons: cleanAddons(sub.next_addons ?? sub.addons) } : null,
+    paidAhead: ahead[0] ? { plan: ahead[0].plan, cycle: ahead[0].cycle, from: ms(ahead[0].period_start), to: ms(ahead[0].period_end) } : null,
+    renewal: { method: sub.renewal, mandate: sub.mandate_status, next: renewal },
+    addons: cleanAddons(sub.addons),
+    limits: limitsWith(plan, sub.addons),
+    invoices: invoices.map((i) => ({ id: i.id, number: i.number, kind: i.kind, issuedAt: ms(i.issued_at), total: i.total_paise })),
+    payments: {
+      provider: providerName(),
+      test: providerName() === "sandbox"
+    }
+  };
+}
+
+// ---------------------------------------------------------------- changes the owner makes
+
+/** Moves to a smaller plan, a monthly period or fewer extras when this period ends. */
+export async function scheduleChange(grant: Grant, shopId: string, want: { plan: PlanId; cycle?: Cycle; addons?: Addons }) {
+  requireBilling(grant, shopId);
+  const sub = await subscriptionOf(shopId);
+  if (sub.plan === "free") throw new HttpError(409, "You're on Free. Choose a plan to pay for it.");
+  const ahead = await query("SELECT id FROM vm.billing_order WHERE shop_id = $1 AND status = 'paid' AND period_start > now() LIMIT 1", [shopId]);
+  if (ahead.length) throw new HttpError(409, "Your next period is already paid. Write to support to change it.");
+  if (want.plan === "free") return cancel(grant, shopId);
+  const cycle = want.cycle ?? sub.cycle;
+  const bigger = PLAN_RANK[want.plan] > PLAN_RANK[sub.plan] || (want.plan === sub.plan && sub.cycle === "month" && cycle === "year");
+  if (bigger && sub.status !== "trialing") throw new HttpError(409, `Moving up to ${PLAN_NAMES[want.plan]} is paid now: choose it to pay.`);
+  await query("UPDATE vm.subscription SET next_plan = $2, next_cycle = $3, next_addons = $4, cancel_at_end = false, updated_at = now() WHERE shop_id = $1", [
+    shopId,
+    want.plan,
+    cycle,
+    JSON.stringify(cleanAddons(want.addons ?? sub.addons))
+  ]);
+  return summary(grant, shopId);
+}
+
+/** Stops renewing: the plan stays until the period ends, then the shop moves to Free with all its data. */
+export async function cancel(grant: Grant, shopId: string) {
+  requireBilling(grant, shopId);
+  const sub = await subscriptionOf(shopId);
+  if (sub.plan === "free") throw new HttpError(409, "You're already on Free.");
+  const ahead = await query("SELECT id FROM vm.billing_order WHERE shop_id = $1 AND status = 'paid' AND period_start > now() LIMIT 1", [shopId]);
+  if (ahead.length) throw new HttpError(409, "Your next period is already paid. Write to support to cancel it and get a refund.");
+  if (sub.mandate_ref && sub.mandate_status !== "cancelled") {
+    await (await provider()).cancelMandate(sub.mandate_ref).catch((e: Error) => console.error(`[billing] cancel mandate ${sub.mandate_ref}: ${e.message}`));
+  }
+  await query("UPDATE vm.subscription SET cancel_at_end = true, next_plan = 'free', renewal = 'once', mandate_status = CASE WHEN mandate_ref IS NULL THEN NULL ELSE 'cancelled' END, updated_at = now() WHERE shop_id = $1", [shopId]);
+  return summary(grant, shopId);
+}
+
+/** Undoes a cancellation or a scheduled change before the period ends. */
+export async function resume(grant: Grant, shopId: string) {
+  requireBilling(grant, shopId);
+  await query("UPDATE vm.subscription SET cancel_at_end = false, next_plan = NULL, next_cycle = NULL, next_addons = NULL, updated_at = now() WHERE shop_id = $1", [shopId]);
+  return summary(grant, shopId);
+}
+
+/** Turns AutoPay off: future periods are paid by hand after a reminder. */
+export async function stopAutopay(grant: Grant, shopId: string) {
+  requireBilling(grant, shopId);
+  const sub = await subscriptionOf(shopId);
+  if (sub.mandate_ref && sub.mandate_status !== "cancelled") await (await provider()).cancelMandate(sub.mandate_ref);
+  await query("UPDATE vm.subscription SET renewal = 'once', mandate_status = CASE WHEN mandate_ref IS NULL THEN NULL ELSE 'cancelled' END, updated_at = now() WHERE shop_id = $1", [shopId]);
+  return summary(grant, shopId);
+}
+
+// ---------------------------------------------------------------- Founding 100
+
+export function regionOf(shop: Record<string, unknown>): string | null {
+  const city = String(shop.city ?? "").toLowerCase();
+  const state = String(shop.state ?? "").toLowerCase();
+  if (/bengaluru|bangalore/.test(city)) return "bengaluru";
+  if (/andhra/.test(state)) return "andhra-pradesh";
+  return null;
+}
+
+export async function foundingLeft(): Promise<Record<string, number>> {
+  const rows = await query<{ founding_region: string; n: number }>("SELECT founding_region, count(*)::int AS n FROM vm.subscription WHERE founding GROUP BY founding_region");
+  const used = Object.fromEntries(rows.map((r) => [r.founding_region, r.n]));
+  return Object.fromEntries(Object.entries(FOUNDING.regions).map(([region, seats]) => [region, Math.max(0, seats - (used[region] ?? 0))]));
+}
+
+/** On approval: the first 100 shops (50 per launch region) get Pro free for six months. */
+export async function grantFounding(shopId: string, now = Date.now()) {
+  const shop = await shopData(shopId);
+  const region = regionOf(shop);
+  const granted = await tx(async (db) => {
+    await db.query("SELECT pg_advisory_xact_lock(hashtext('vm.founding'))");
+    const sub = await subscriptionOf(shopId, db);
+    const paid = await db.query("SELECT 1 FROM vm.billing_order WHERE shop_id = $1 AND status = 'paid' LIMIT 1", [shopId]);
+    if (sub.founding || sub.plan !== "free" || paid.rows.length || !region) return false;
+    const { rows } = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM vm.subscription WHERE founding AND founding_region = $1", [region]);
+    if (rows[0].n >= (FOUNDING.regions[region] ?? 0)) return false;
+    const end = now + FOUNDING.days * DAY;
+    await db.query(
+      `UPDATE vm.subscription SET plan = 'pro', cycle = 'month', status = 'trialing', founding = true, founding_region = $2,
+         period_start = to_timestamp($3/1000.0), period_end = to_timestamp($4/1000.0), price_lock_until = to_timestamp($5/1000.0),
+         next_plan = NULL, cancel_at_end = false, reminded = '[]', updated_at = now() WHERE shop_id = $1`,
+      [shopId, region, now, end, end + 365 * DAY]
+    );
+    return true;
+  });
+  await syncShop(shopId);
+  if (granted) await notifyOwner(shopId, "You're in the Founding 100", `Pro is free until ${longDate(now + FOUNDING.days * DAY)}. No card, no automatic charge. After that you move to Free unless you choose to stay.`);
+  return granted;
+}
+
+// ---------------------------------------------------------------- time passing
+
+/**
+ * Moves a shop's subscription along: starts paid periods, sends reminders, charges AutoPay after
+ * its 24-hour notice, gives late renewals a grace period and moves shops to Free at the end.
+ * Runs for every shop each hour (billing.tick) and for one shop whenever its owner opens billing.
+ */
+export async function advance(shopId: string, now = Date.now()) {
+  const actions = await tx(async (db) => {
+    const out: { notify?: [string, string]; charge?: boolean; sync?: boolean } = {};
+    const sub = await subscriptionOf(shopId, db);
+    const end = ms(sub.period_end);
+    if (sub.plan === "free" || !end) return out;
+    if (now >= end) {
+      const { rows } = await db.query<BillingOrder>(
+        "SELECT * FROM vm.billing_order WHERE shop_id = $1 AND status = 'paid' AND kind <> 'addons' AND period_start <= to_timestamp($2/1000.0) AND period_end > to_timestamp($2/1000.0) ORDER BY paid_at DESC LIMIT 1",
+        [shopId, now]
+      );
+      if (rows[0] && ms(rows[0].period_end)! > end) {
+        await applyPeriod(db, rows[0]);
+        out.sync = true;
+        return out;
+      }
+      const toFree = sub.cancel_at_end || sub.next_plan === "free" || sub.status === "trialing" || (sub.status === "past_due" && sub.grace_until && now >= ms(sub.grace_until)!);
+      if (toFree) {
+        const late = sub.status === "past_due";
+        await db.query(
+          `UPDATE vm.subscription SET plan = 'free', cycle = 'month', status = 'active', period_start = to_timestamp($2/1000.0), period_end = NULL, cancel_at_end = false,
+             next_plan = NULL, next_cycle = NULL, next_addons = NULL, addons = '{}', reminded = '[]', grace_until = NULL, renewal = 'once', updated_at = now() WHERE shop_id = $1`,
+          [shopId, now]
+        );
+        out.sync = true;
+        out.notify = sub.status === "trialing"
+          ? ["Your free Pro months have ended", "You're on Free now, with all your data and your link. Choose Growth or Pro any time from Plan and billing."]
+          : late
+            ? ["You're on Free now", `${PLAN_NAMES[sub.plan]} wasn't renewed, so your shop moved to Free. Your data and link are safe; renew any time.`]
+            : ["You're on Free now", "Your plan ended as you asked. Your data and link are safe."];
+        return out;
+      }
+      if (sub.status !== "past_due") {
+        await db.query("UPDATE vm.subscription SET status = 'past_due', grace_until = period_end + make_interval(days => $2), updated_at = now() WHERE shop_id = $1", [shopId, GRACE_DAYS]);
+        out.sync = true;
+        if (sub.renewal !== "autopay" || sub.mandate_status !== "active") {
+          out.notify = ["Renew to keep your plan", `${PLAN_NAMES[sub.plan]} ended on ${longDate(end)}. Renew by ${longDate(end + GRACE_DAYS * DAY)}, or your shop moves to Free.`];
+        }
+      }
+      if (sub.renewal === "autopay" && sub.mandate_status === "active") out.charge = true;
+      return out;
+    }
+    // Before the end: reminders and the AutoPay notice.
+    const daysLeft = Math.ceil((end - now) / DAY);
+    const ahead = await db.query("SELECT 1 FROM vm.billing_order WHERE shop_id = $1 AND status = 'paid' AND period_start >= to_timestamp($2/1000.0) LIMIT 1", [shopId, end - 1000]);
+    const list: readonly number[] = sub.status === "trialing" ? FOUNDING.reminders : sub.cancel_at_end ? [3] : sub.renewal === "autopay" && sub.mandate_status === "active" ? [1] : ahead.rows.length ? [] : RENEWAL_REMINDERS;
+    const due = list.filter((d) => daysLeft <= d && !sub.reminded.includes(`end-${d}`));
+    if (due.length) {
+      const d = Math.min(...due);
+      await db.query("UPDATE vm.subscription SET reminded = reminded || $2::jsonb, updated_at = now() WHERE shop_id = $1", [shopId, JSON.stringify(due.map((x) => `end-${x}`))]);
+      const when = longDate(end);
+      if (sub.status === "trialing") out.notify = [`Free Pro ends in ${d} days`, `On ${when} you move to Free with all your data, unless you choose to stay. Pro is ${rupees(29_900)} a month for Founding shops, locked for 12 months.`];
+      else if (sub.cancel_at_end) out.notify = [`${PLAN_NAMES[sub.plan]} ends on ${when}`, "Then your shop moves to Free. Changed your mind? Keep your plan from Plan and billing."];
+      else if (sub.renewal === "autopay") {
+        const nextPlan = (sub.next_plan ?? sub.plan) as PaidPlan;
+        const base = periodBase(nextPlan, sub.next_cycle ?? sub.cycle, cleanAddons(sub.next_addons ?? sub.addons), sub, end);
+        await db.query("UPDATE vm.subscription SET reminded = reminded || $2::jsonb WHERE shop_id = $1", [shopId, JSON.stringify([`notice@${now}`])]);
+        out.notify = ["AutoPay tomorrow", `${rupees(base + Math.round(base * 0.18))} for ${PLAN_NAMES[nextPlan]} will be taken on ${when} by UPI AutoPay. To stop it, open Plan and billing.`];
+      } else out.notify = [`Renew ${PLAN_NAMES[sub.plan]} by ${when}`, `Pay from Plan and billing to keep it. After ${when} you have ${GRACE_DAYS} days before your shop moves to Free.`];
+    }
+    return out;
+  });
+  if (actions.sync) await syncShop(shopId);
+  if (actions.notify) await notifyOwner(shopId, actions.notify[0], actions.notify[1]);
+  if (actions.charge) await chargeRenewal(shopId, now);
+}
+
+/** Takes the next period by AutoPay, at most once a day and three times per period. */
+export async function chargeRenewal(shopId: string, now = Date.now()) {
+  const sub = await subscriptionOf(shopId);
+  const end = ms(sub.period_end);
+  if (!end || sub.renewal !== "autopay" || sub.mandate_status !== "active" || !sub.mandate_ref) return null;
+  // RBI: the payer is told at least 24 hours before a debit.
+  const notice = sub.reminded.map((k) => /^notice@(\d+)$/.exec(k)?.[1]).filter(Boolean).map(Number).pop();
+  if (!notice || now < notice + DAY) {
+    if (!notice) await advanceNotice(shopId, sub, end, now);
+    return null;
+  }
+  const tries = await query<{ status: string; created_at: Date }>("SELECT status, created_at FROM vm.billing_order WHERE shop_id = $1 AND kind = 'renew' AND method = 'autopay' AND period_start = to_timestamp($2/1000.0) ORDER BY created_at DESC", [shopId, end]);
+  if (tries.some((t) => t.status === "created" || t.status === "paid")) return null;
+  if (tries.length >= 3 || (tries[0] && now - ms(tries[0].created_at)! < DAY)) return null;
+  const plan = (sub.next_plan ?? sub.plan) as PaidPlan;
+  const cycle = sub.next_cycle ?? sub.cycle;
+  const addons = cleanAddons(sub.next_addons ?? sub.addons);
+  const base = periodBase(plan, cycle, addons, sub, end);
+  const gst = Math.round(base * 0.18);
+  const lines: Line[] = [{ text: `${PLAN_NAMES[plan]} plan, 1 ${cycle}${foundingPrice(sub, end) && plan === "pro" ? ", Founding price" : ""} (SAC ${SAC})`, amount: planPrice(plan, cycle, { foundingLocked: foundingPrice(sub, end) }) }];
+  for (const key of Object.keys(addons) as Addon[]) lines.push({ text: `${ADDON_NAMES[key]} × ${addons[key]}, 1 ${cycle}`, amount: addonsPrice({ [key]: addons[key] }, cycle) });
+  const id = newId("bo");
+  const [last] = await query<BillingOrder>("SELECT * FROM vm.billing_order WHERE shop_id = $1 AND status = 'paid' ORDER BY paid_at DESC LIMIT 1", [shopId]);
+  const billing = last?.billing ?? (await billingDetails(shopId, null));
+  await query(
+    `INSERT INTO vm.billing_order (id, shop_id, kind, plan, cycle, addons, lines, base_paise, gst_paise, total_paise, method, provider, provider_ref, billing, period_start, period_end, expires_at)
+     VALUES ($1,$2,'renew',$3,$4,$5,$6,$7,$8,$9,'autopay',$10,$11,$12,to_timestamp($13/1000.0),to_timestamp($14/1000.0), now() + interval '3 days')`,
+    [id, shopId, plan, cycle, JSON.stringify(addons), JSON.stringify(lines), base, gst, base + gst, providerName(), sub.mandate_ref, JSON.stringify(billing), end, periodEnd(end, cycle)]
+  );
+  try {
+    await (await provider()).charge({ mandateRef: sub.mandate_ref, id, amountPaise: base + gst, note: `VyapaarMate ${PLAN_NAMES[plan]}` });
+  } catch (error) {
+    await onPayment(id, "failed");
+    console.error(`[billing] charge ${id}: ${(error as Error).message}`);
+  }
+  return id;
+}
+
+async function advanceNotice(shopId: string, sub: Sub, end: number, now: number) {
+  const plan = (sub.next_plan ?? sub.plan) as PaidPlan;
+  const base = periodBase(plan, sub.next_cycle ?? sub.cycle, cleanAddons(sub.next_addons ?? sub.addons), sub, end);
+  await query("UPDATE vm.subscription SET reminded = reminded || $2::jsonb WHERE shop_id = $1", [shopId, JSON.stringify([`notice@${now}`, "end-1"])]);
+  await notifyOwner(shopId, "AutoPay tomorrow", `${rupees(base + Math.round(base * 0.18))} for ${PLAN_NAMES[plan]} will be taken by UPI AutoPay after ${longDate(now + DAY)}. To stop it, open Plan and billing.`);
+}
+
+/** Every shop with a paid or free-months plan, plus checkouts nobody finished. */
+export async function tick(now = Date.now()) {
+  const subs = await query<{ shop_id: string }>(
+    "SELECT shop_id FROM vm.subscription WHERE plan <> 'free' AND period_end IS NOT NULL AND (period_end <= to_timestamp($1/1000.0) + interval '31 days')",
+    [now]
+  );
+  for (const { shop_id } of subs) await advance(shop_id, now).catch((e: Error) => console.error(`[billing] advance ${shop_id}: ${e.message}`));
+  const open = await query<{ id: string }>("SELECT id FROM vm.billing_order WHERE status = 'created' AND created_at < now() - interval '10 minutes' LIMIT 200");
+  for (const { id } of open) await checkOrder(id, null).catch(() => undefined);
+  return { shops: subs.length, checked: open.length };
+}
+
+// ---------------------------------------------------------------- telling the owner
+
+export async function notifyOwner(shopId: string, title: string, body: string) {
+  await enqueue("billing.notify", { shopId, title, body });
+}
+
+/** Job: push to the owner's phones and a WhatsApp message to their number. */
+export async function notifyJob(payload: { shopId: string; title: string; body: string }) {
+  const owner = await ownerOf(payload.shopId);
+  if (!owner) return;
+  const { sendPush } = await import("@/server/notify/push");
+  const { sendWhatsApp } = await import("@/server/notify/senders");
+  await sendPush({ to: { accountId: owner.id }, title: payload.title, body: payload.body, data: { url: "/console/settings/plan" } });
+  if (owner.phone) await sendWhatsApp(owner.phone, `VyapaarMate: ${payload.title}. ${payload.body}`);
+}
+

@@ -179,10 +179,16 @@ async function queueFollowUps(db: PoolClient, draft: { kind: string; summary: st
       await job("message.send", { messageId: change.id }, `message.send:${change.id}`);
     }
   }
+  // Plans: an approved shop may get a Founding 100 place (server/billing).
+  if (draft.kind === "shop.approved") await job("billing.approved", { shopId }, `billing.approved:${shopId}`);
   const orderChange = draft.changes.find((c) => c.table === "orders");
   const order = orderChange ? (after.orders[orderChange.id] ?? before.orders[orderChange.id]) : undefined;
   const shop = after.shops[shopId] ?? before.shops[shopId];
   if (!order || !shop) return;
+  // A cancelled order that was paid through the shop's gateway is refunded automatically.
+  if (order.status === "CANCELLED" && before.orders[order.id]?.status !== "CANCELLED" && order.pay === "COMPLETED" && order.method === "ONLINE") {
+    await job("payments.refundOrder", { orderId: order.id, reason: "Order cancelled" }, `refund-order:${order.id}`);
+  }
   const amount = `₹${(order.total / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
   if (draft.kind === "order.placed") {
     await job("push.send", { to: { shopStaff: shopId }, title: `New order #${order.token}`, body: `${order.customer}, ${amount}`, data: { kind: "order", orderId: order.id } }, `push:placed:${order.id}`);

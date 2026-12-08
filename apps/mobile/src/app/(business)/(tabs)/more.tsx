@@ -26,7 +26,17 @@ export default function MoreTab() {
   const { world } = useSnapshot();
   const shop = shopId ? world.shops[shopId] : undefined;
   const [leaving, setLeaving] = useState(false);
-  const plan = !shop ? "" : SYNC_MODE === "demo" ? "Pro, free till 26 May" : shop.plan === "PRO" ? "Pro" : "Starter";
+  const plan = !shop
+    ? ""
+    : SYNC_MODE === "demo"
+      ? "Pro, free till 26 May"
+      : shop.planStatus === "trialing" && shop.planEnds
+        ? `Pro, free till ${new Date(shop.planEnds).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}`
+        : shop.plan === "PRO"
+          ? "Pro"
+          : shop.plan === "GROWTH"
+            ? "Growth"
+            : "Free";
 
   const settings: { title: string; sub?: string; to: Href }[] = [
     { title: "Shop profile and hours", to: routes.business.settings.profile },

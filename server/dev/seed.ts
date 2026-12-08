@@ -31,7 +31,7 @@ export async function seedLocal(url: string, options: { adminPassword?: string; 
   await client.connect();
   try {
     await client.query("BEGIN");
-    await client.query("TRUNCATE vm.row, vm.event, vm.shop_head, vm.mutation, vm.day_stat, vm.session, vm.otp, vm.job, vm.account, vm.attempt, vm.reset_token, vm.recovery_code, vm.media, vm.push_token, vm.webhook CASCADE");
+    await client.query("TRUNCATE vm.row, vm.event, vm.shop_head, vm.mutation, vm.day_stat, vm.session, vm.otp, vm.job, vm.account, vm.attempt, vm.reset_token, vm.recovery_code, vm.media, vm.push_token, vm.webhook, vm.subscription, vm.billing_order, vm.invoice, vm.invoice_counter, vm.gateway_account, vm.order_payment, vm.sandbox_session CASCADE");
     for (const table of TABLES) {
       const rows = Object.values(world[table] as unknown as Record<string, Record<string, unknown>>);
       if (!rows.length) continue;
@@ -51,6 +51,15 @@ export async function seedLocal(url: string, options: { adminPassword?: string; 
     // Sign-in accounts: each business owner signs in with the shop's phone; one customer; one admin.
     for (const shop of Object.values(world.shops)) {
       await client.query("INSERT INTO vm.account (id, phone, name, role, shop_id) VALUES ($1, $2, $3, 'owner', $4)", [`a_${shop.id}`, shop.phone, shop.owner, shop.id]);
+    }
+    // Plans: the sample shops' paid month started yesterday (Free shops have no period).
+    for (const shop of Object.values(world.shops)) {
+      const plan = shop.plan.toLowerCase();
+      await client.query(
+        `INSERT INTO vm.subscription (shop_id, plan, cycle, status, period_start, period_end)
+         VALUES ($1, $2, 'month', 'active', CASE WHEN $2 = 'free' THEN NULL ELSE now() - interval '1 day' END, CASE WHEN $2 = 'free' THEN NULL ELSE now() + interval '29 days' END)`,
+        [shop.id, plan]
+      );
     }
     await client.query("INSERT INTO vm.account (id, phone, name, role) VALUES ('a_ramesh', '9000001001', 'Ramesh Kumar', 'customer')");
     const adminPassword = options.adminPassword || randomBytes(9).toString("base64url");

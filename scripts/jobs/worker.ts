@@ -22,6 +22,8 @@ async function main() {
       lastCleanUp = ist.slice(0, 10);
       await enqueue("retention", {}, { dedupe: `retention:${lastCleanUp}` });
     }
+    // Plans: reminders, AutoPay, grace periods and unfinished checkouts, each hour.
+    await enqueue("billing.tick", {}, { dedupe: `billing.tick:${ist.slice(0, 13)}` });
     const ran = await runJobs({ deadlineMs: 50_000 }).catch((error) => {
       console.error("[worker]", error);
       return 0;

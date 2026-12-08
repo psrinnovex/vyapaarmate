@@ -68,20 +68,6 @@ describe("background work", { skip: !enabled && "set VM_DATABASE_URL to a local 
     assert.equal(dead.status, "dead");
   });
 
-  test("a paid plan changes only when the full amount was paid", async () => {
-    const hook = async (paid: number, ordered: number, id: string) => {
-      const [row] = await query<{ id: string }>("INSERT INTO vm.webhook (provider, event_id, kind, payload) VALUES ('cashfree', $1, 'PAYMENT_SUCCESS_WEBHOOK', $2) RETURNING id", [
-        id,
-        JSON.stringify({ type: "PAYMENT_SUCCESS_WEBHOOK", data: { order: { order_id: id, order_amount: ordered, order_currency: "INR", order_tags: { kind: "plan", shopId: "s_glow", plan: "PRO" } }, payment: { payment_status: "SUCCESS", payment_amount: paid, cf_payment_id: id } } })
-      ]);
-      await handlers["webhook.cashfree"]({ id: "0", kind: "webhook.cashfree", shop_id: null, payload: { webhookId: row.id }, attempts: 1 });
-      return (await query<{ plan: string }>("SELECT data->>'plan' AS plan FROM vm.row WHERE tbl = 'shops' AND id = 's_glow'"))[0].plan;
-    };
-    await query("UPDATE vm.row SET data = data || '{\"plan\": \"STARTER\"}' WHERE tbl = 'shops' AND id = 's_glow'");
-    assert.equal(await hook(1, 234.82, `short-${Date.now()}`), "STARTER", "a partial payment changes nothing");
-    assert.equal(await hook(234.82, 234.82, `full-${Date.now()}`), "PRO");
-  });
-
   test("the daily clean-up prunes old log entries and devices that far behind reload", async () => {
     await query("UPDATE vm.event SET created_at = now() - interval '40 days' WHERE shop_id = 's_sai'");
     const [head] = await query<{ seq: number }>("SELECT seq::int FROM vm.shop_head WHERE shop_id = 's_sai'");
