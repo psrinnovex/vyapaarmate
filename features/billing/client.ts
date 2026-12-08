@@ -1,0 +1,105 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import type { Addons, Cycle, Limits, PaidPlan, PlanId, Renewal } from "./plans";
+
+/** The website's calls to the billing API (server/billing). Signed-in owners only. */
+
+export interface BillingSummary {
+  shopId: string;
+  plan: PlanId;
+  planName: string;
+  cycle: Cycle;
+  status: "active" | "trialing" | "past_due";
+  founding: boolean;
+  foundingPrice: boolean;
+  periodStart: number | null;
+  periodEnd: number | null;
+  graceUntil: number | null;
+  cancelAtEnd: boolean;
+  next: { plan: PlanId; cycle: Cycle; addons: Addons } | null;
+  paidAhead: { plan: PaidPlan; cycle: Cycle; from: number; to: number } | null;
+  renewal: { method: Renewal; mandate: string | null; next: { plan: PlanId; cycle: Cycle; at: number; base: number; total: number } | null };
+  addons: Addons;
+  limits: Limits;
+  invoices: { id: string; number: string; kind: "invoice" | "credit"; issuedAt: number; total: number }[];
+  payments: { provider: "sandbox" | "cashfree"; test: boolean };
+}
+
+export interface Quote {
+  kind: "start" | "upgrade" | "renew" | "addons";
+  plan: PaidPlan;
+  cycle: Cycle;
+  lines: { text: string; amount: number }[];
+  base: number;
+  credit: number;
+  taxable: number;
+  gst: number;
+  total: number;
+  periodStart: number;
+  periodEnd: number;
+  founding: boolean;
+}
+
+async function call<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+  const res = await fetch(path, {
+    method: init.method ?? (init.body ? "POST" : "GET"),
+    headers: init.body ? { "content-type": "application/json" } : undefined,
+    body: init.body ? JSON.stringify(init.body) : undefined,
+    credentials: "same-origin",
+    cache: "no-store"
+  });
+  const data = (await res.json().catch(() => ({}))) as T & { error?: string };
+  if (!res.ok) throw new Error(data.error ?? "Something went wrong. Try again.");
+  return data;
+}
+
+export const billing = {
+  summary: () => call<BillingSummary>("/api/v2/billing"),
+  quote: (plan: PaidPlan, cycle: Cycle, addons?: Addons) => call<Quote>("/api/v2/billing/quote", { body: { plan, cycle, addons } }),
+  checkout: (input: { plan: PaidPlan; cycle: Cycle; method: Renewal; addons?: Addons; returnTo?: string; billing?: { address?: string; gstin?: string | null } }) =>
+    call<{ id: string; url: string; total: number }>("/api/v2/billing/checkout", { body: input }),
+  change: (plan: PlanId, cycle?: Cycle) => call<BillingSummary>("/api/v2/billing/change", { body: { plan, cycle } }),
+  cancel: () => call<BillingSummary>("/api/v2/billing/cancel", { body: {} }),
+  resume: () => call<BillingSummary>("/api/v2/billing/cancel", { method: "DELETE" }),
+  stopAutopay: () => call<BillingSummary>("/api/v2/billing/autopay", { method: "DELETE" }),
+  invoice: (id: string) => call<{ url: string }>(`/api/v2/billing/invoices/${id}`),
+  founding: () => call<{ left: Record<string, number>; total: number; days: number }>("/api/v2/billing/founding"),
+  account: () => call<{ status: "none" | "onboarding" | "active" | "suspended" | "disconnected"; autoConfirm: boolean }>("/api/v2/payments/account"),
+  connect: (returnTo?: string) => call<{ url: string }>("/api/v2/payments/account", { body: { returnTo } }),
+  disconnect: () => call<{ status: string; autoConfirm: boolean }>("/api/v2/payments/account", { method: "DELETE" }),
+  payOrder: (orderId: string, key?: string | null, returnTo?: string) => call<{ id: string; url: string }>("/api/v2/payments/order", { body: { orderId, key, returnTo } })
+};
+
+/** The shop's plan, loaded once and refreshed after each change. */
+export function useBillingSummary(enabled = true) {
+  const [data, setData] = useState<BillingSummary | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [version, setVersion] = useState(0);
+  useEffect(() => {
+    if (!enabled) return;
+    let live = true;
+    billing
+      .summary()
+      .then((s) => {
+        if (live) {
+          setData(s);
+          setError(null);
+        }
+      })
+      .catch((e: Error) => live && setError(e.message));
+    return () => {
+      live = false;
+    };
+  }, [enabled, version]);
+  const reload = useCallback(() => setVersion((v) => v + 1), []);
+  return { data, error, reload, set: setData };
+}
+
+const dateFmt = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "long" });
+const yearFmt = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "long", year: "numeric" });
+/** "26 May", or "26 May 2028" when it isn't this year. */
+export function when(at: number | null | undefined) {
+  if (!at) return "";
+  return new Date(at).getFullYear() === new Date().getFullYear() ? dateFmt.format(at) : yearFmt.format(at);
+}

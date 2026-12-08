@@ -8,12 +8,14 @@ import { Act, Seg, toast } from "@/ui/vm";
 import { inr } from "@/screens/join/parts/checks";
 import { SEG_STYLE } from "@/screens/join/parts/form";
 import { dayMonth, planStore, priceFor, PLAN_NAMES } from "@/screens/join/parts/plan-store";
+import { syncMode } from "@/features/sync/runtime";
+import { LiveCancel, LiveChangePlan, LivePlanBilling, LivePlanHero } from "./plan-live";
 
 const FOUNDING_END = Date.parse("2027-05-26T00:00:00+05:30");
 const FOUNDING_START = Date.parse("2026-11-26T00:00:00+05:30");
 
 /** B50: the plan card on the night stage, from the shop's current plan. */
-export function PlanHero() {
+function DemoPlanHero() {
   const plan = planStore.use();
   const [now] = useState(() => Date.now());
   const founding = plan.current === "pro-founding";
@@ -64,7 +66,7 @@ export function PlanHero() {
 }
 
 /** B50: what happens after the free period: keep Pro (pay) or move to Free (chosen here, with Undo). */
-export function AfterChoice() {
+function DemoAfterChoice() {
   const plan = planStore.use();
   const free = plan.after === "free";
   return (
@@ -97,7 +99,7 @@ export function AfterChoice() {
 }
 
 /** B60: plans with the monthly/yearly switch; prices follow the choice. */
-export function ChangePlanCards() {
+function DemoChangePlanCards() {
   const plan = planStore.use();
   const [cycle, setCycle] = useState(0);
   const growth = priceFor("growth", cycle);
@@ -182,7 +184,7 @@ export function ChangePlanCards() {
 }
 
 /** B61: the words and the two buttons of the cancel sheet, for whichever plan is current. */
-export function CancelPlan() {
+function DemoCancelPlan() {
   const plan = planStore.use();
   const router = useRouter();
   const name = PLAN_NAMES[plan.current];
@@ -226,3 +228,12 @@ export function CancelPlan() {
     </>
   );
 }
+
+/* Real data uses the billing API (plan-live.tsx); the demo keeps its sample plan. */
+const live = () => syncMode() === "remote";
+export const PlanHero = () => (live() ? <LivePlanHero /> : <DemoPlanHero />);
+export const AfterChoice = () => (live() ? null : <DemoAfterChoice />);
+export const ChangePlanCards = () => (live() ? <LiveChangePlan /> : <DemoChangePlanCards />);
+export const CancelPlan = () => (live() ? <LiveCancel /> : <DemoCancelPlan />);
+/** B50 on real data: renewal, AutoPay and invoices (the demo shows its sample usage instead). */
+export const PlanBilling = () => (live() ? <LivePlanBilling /> : null);

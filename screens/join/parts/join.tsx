@@ -10,6 +10,7 @@ import { Icon } from "@/ui/vm";
 import { cleanMobile } from "./checks";
 import { useFormController, type FormValues } from "./form";
 import { createStore } from "./store";
+import { stateOf } from "@/features/billing/place";
 
 export type Kind = "tiffin" | "restaurant" | "bakery" | "kirana" | "salon" | "clinic" | "other";
 export const KINDS: { value: Kind; label: string }[] = [
@@ -78,6 +79,8 @@ export interface JoinData {
   payMethod: "autopay" | "once";
   payFailNext: boolean;
   payPlan: "growth" | "pro";
+  /** Real data: a paid plan chosen at B07 is paid right after registering. */
+  payAfterRegister?: boolean;
   /** Set when the payment screens were opened from the console's plan pages. */
   returnTo: string | null;
   payment: Payment | null;
@@ -317,7 +320,7 @@ export function registerShop(d: JoinData): { ok: true; shopId: string } | { ok: 
     kind: KIND_MAP[d.kind],
     area: parts.length > 1 ? parts[parts.length - 2] : parts[0] ?? "",
     city: parts[parts.length - 1] ?? "",
-    state: d.gstin.startsWith("29") ? "Karnataka" : "Andhra Pradesh",
+    state: stateOf({ gstin: d.gstin, pincode: d.pincode }),
     phone: cleanMobile(d.phone),
     owner: d.owner,
     legalName: legalNameOf(d),

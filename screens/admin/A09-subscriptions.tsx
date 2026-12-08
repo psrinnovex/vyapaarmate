@@ -1,11 +1,11 @@
 import { ConsoleMain } from "@/ui/vm";
-import { PlansBoard } from "./parts/plans";
+import { PlansScreen } from "./parts/plans-switch";
 
 /** A09 Subscriptions and our invoices */
 export default function ScreenA09Subscriptions() {
   return (
     <ConsoleMain admin style={{ padding: "20px 24px 32px" }}>
-      <PlansBoard />
+      <PlansScreen />
       <div style={{ display: "flex", flexWrap: "wrap", gap: "20px", marginTop: "16px" }}>
         <section style={{ flex: "1 1 360px", minWidth: "0" }}>
           <div className="panel" style={{ padding: "14px 16px", marginTop: "0px", fontSize: "14px", lineHeight: "1.5" }}>
@@ -14,7 +14,7 @@ export default function ScreenA09Subscriptions() {
         </section>
         <section style={{ flex: "1 1 360px", minWidth: "0" }}>
           <div className="panel" style={{ padding: "14px 16px", marginTop: "0px", fontSize: "14px", lineHeight: "1.5" }}>
-            <b>Our invoices</b> are numbered PSHR/26-27/… with our GSTIN and the shop&apos;s GSTIN if they gave one. Credit notes for refunds.
+            <b>Our invoices</b> are numbered VM/26-27/000001 onwards, without gaps, with our GSTIN and the shop&apos;s GSTIN if they gave one. Test payments use VMT/…; refunds get credit notes (CN/…).
           </div>
         </section>
       </div>

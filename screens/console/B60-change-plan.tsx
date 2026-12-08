@@ -29,7 +29,7 @@ export default function ScreenB60ChangePlan() {
       </div>
       <ChangePlanCards />
       <div className="panel" style={{ padding: "14px 16px", marginTop: "12px", fontSize: "14px", lineHeight: "1.5" }}>
-        Moving down takes effect at the end of your free period. Your data, link and QR stay the same on every plan.
+        Moving up starts now, with credit for the days you have paid for. Moving down takes effect when this period ends. Your data, link and QR stay the same on every plan.
       </div>
     </PhoneScreen>
   );

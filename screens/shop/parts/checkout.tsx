@@ -16,6 +16,7 @@ import { doneHref, payHeld, placeOrder } from "./hooks";
 import { Arrive, FieldError, Skeleton, Stepper } from "./kit";
 import { FoodMark } from "./shop-page";
 import { getShopState, sendCode, setCart, setCheckout, setQty, update, useShopState, type Purpose } from "./store";
+import { billing } from "@/features/billing/client";
 
 const back = { width: 44, height: 44, display: "flex", alignItems: "center", justifyContent: "center", marginLeft: -10, color: "inherit" } as const;
 
@@ -899,6 +900,7 @@ export function WaitingScreen({ orderParam, via }: { orderParam?: string; via?: 
           </ol>
         </>
       )}
+      {remote && order && shop.autoConfirm ? <PayOnline orderId={order.id} orderKey={orderKey(order)} /> : null}
       <div className="panel" style={{ padding: "14px 16px", marginTop: 18, fontSize: 14, lineHeight: 1.5, background: "#fff1d6", color: "#5c3d00" }}>
         <p style={{ display: "flex", gap: 10 }}>
           <Icon name="alert" size={18} />
@@ -999,5 +1001,31 @@ export function FailedScreen() {
         </div>
       </DockPortal>
     </>
+  );
+}
+
+/** Shops with payments checked automatically (Pro): pay through the shop's own gateway instead. */
+function PayOnline({ orderId, orderKey: key }: { orderId: string; orderKey: string }) {
+  const [busy, setBusy] = useState(false);
+  const go = async () => {
+    setBusy(true);
+    try {
+      const { url } = await billing.payOrder(orderId, key, `/checkout/waiting?order=${encodeURIComponent(key)}`);
+      window.location.href = url;
+    } catch (e) {
+      toast((e as Error).message, { tone: "bad" });
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="card" style={{ padding: "14px 16px", marginTop: 16 }}>
+      <b>Or pay online</b>
+      <p className="muted" style={{ fontSize: 14, marginTop: 4 }}>
+        UPI, card or netbanking through the shop&apos;s payment account. The order shows paid as soon as it goes through.
+      </p>
+      <button type="button" className={`btn out sm${busy ? " busy" : ""}`} style={{ marginTop: 12 }} onClick={() => void go()}>
+        Pay online
+      </button>
+    </div>
   );
 }

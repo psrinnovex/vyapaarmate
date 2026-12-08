@@ -7,6 +7,11 @@ import { ChoiceCards, Field, FormProvider, SegField } from "./form";
 import { joinStore, TitleHead, useJoinForm, useStepNav } from "./join";
 import { pdfFromLines, download } from "./pdf";
 import { addPeriod, dayMonth, planStore, priceFor } from "./plan-store";
+import { syncMode } from "@/features/sync/runtime";
+import { launchRegion, stateOf } from "@/features/billing/place";
+import { billing, type Quote } from "@/features/billing/client";
+import { Seg } from "@/ui/vm";
+import { SEG_STYLE } from "./form";
 
 const PLAN_LABEL = { growth: "Growth", pro: "Pro" } as const;
 
@@ -14,9 +19,32 @@ const PLAN_LABEL = { growth: "Growth", pro: "Pro" } as const;
 export function PlanStep() {
   const { data, form } = useJoinForm();
   const go = useStepNav();
-  const label = data.plan === "growth" ? "Continue to payment" : data.plan === "free" ? "Start on Free" : "Start Pro free";
+  const remote = syncMode() === "remote";
+  const [left, setLeft] = useState<Record<string, number> | null>(null);
+  useEffect(() => {
+    if (!remote) return;
+    let live = true;
+    billing
+      .founding()
+      .then((f) => live && setLeft(f.left))
+      .catch(() => live && setLeft({}));
+    return () => {
+      live = false;
+    };
+  }, [remote]);
+  // Founding 100: approved shops in the launch regions, while places last (decided on approval).
+  const region = launchRegion({ address: data.address, pincode: data.pincode, state: stateOf({ gstin: data.gstin, pincode: data.pincode }) });
+  const places = remote ? (region && left ? (left[region] ?? 0) : 0) : 1;
+  const founding = places > 0;
+  const paid = data.plan === "growth" || (data.plan === "pro" && !founding);
+  const label = paid ? (remote ? "Continue, pay after sending" : "Continue to payment") : data.plan === "free" ? "Start on Free" : "Start Pro free";
   const submit = () => {
     if (!form.validateAll()) return;
+    if (remote) {
+      joinStore.set({ payPlan: data.plan === "pro" ? "pro" : "growth", payAfterRegister: paid, returnTo: null });
+      go("/join/agreements");
+      return;
+    }
     if (data.plan === "growth") {
       joinStore.set({ payPlan: "growth", returnTo: null });
       go("/join/pay");
@@ -39,18 +67,38 @@ export function PlanStep() {
         <p className="muted" style={{ fontSize: "14px", marginTop: "8px" }}>
           Prices per shop, before 18% GST. 0% commission.
         </p>
-        <div className="night" style={{ borderRadius: "14px", padding: "12px 14px", marginTop: "12px", display: "flex", gap: "10px", alignItems: "center" }}>
-          <span className="live still"></span>
-          <span style={{ fontSize: "14px", lineHeight: "1.4" }}>
-            <b>You&apos;re in the Founding 100.</b> Pro is free for 6 months, no card. Then Free, unless you choose to stay.
-          </span>
-        </div>
+        {founding && (
+          <div className="night" style={{ borderRadius: "14px", padding: "12px 14px", marginTop: "12px", display: "flex", gap: "12px", alignItems: "center" }}>
+            <span className="live still"></span>
+            <span style={{ fontSize: "14px", lineHeight: "1.4" }}>
+              {remote ? (
+                <>
+                  <b>Founding 100: {places} places left here.</b> Approved shops get Pro free for 6 months, no card. Then Free, unless you choose to stay.
+                </>
+              ) : (
+                <>
+                  <b>You&apos;re in the Founding 100.</b> Pro is free for 6 months, no card. Then Free, unless you choose to stay.
+                </>
+              )}
+            </span>
+          </div>
+        )}
         <ChoiceCards
           name="plan"
           label="Plan"
           defaultValue="pro"
           options={[
-            { value: "pro", title: <b>Pro, free for 6 months</b>, sub: "Unlimited orders, 10 staff phones, auto-confirmed payments, full Mitra" },
+            {
+              value: "pro",
+              title: founding ? (
+                <b>Pro, free for 6 months</b>
+              ) : (
+                <>
+                  <b>Pro</b>, ₹499 a month
+                </>
+              ),
+              sub: "Unlimited orders, 10 staff phones, auto-confirmed payments, full Mitra"
+            },
             {
               value: "free",
               title: (
@@ -80,7 +128,7 @@ export function PlanStep() {
 }
 
 /** B08: simulated UPI payment for Growth (or Pro, from the console). No money moves. */
-export function PayStep() {
+function DemoPayStep() {
   const { data, form } = useJoinForm();
   const go = useStepNav();
   const [busy, setBusy] = useState(false);
@@ -327,6 +375,157 @@ export function FailedStep() {
         <li>A different UPI app or bank account</li>
         <li>Pay once by UPI instead of AutoPay</li>
       </ul>
+    </PhoneScreen>
+  );
+}
+
+/** B08: pay on real data; the demo keeps its simulated payment. */
+export const PayStep = () => (syncMode() === "remote" ? <LivePayStep /> : <DemoPayStep />);
+
+const PLAN_TITLE = { growth: "Growth", pro: "Pro" } as const;
+
+/**
+ * B08 on real data: the server's quote (credit for unused time, 18% GST), UPI AutoPay or a one-time
+ * UPI payment, then the gateway's page. The result comes back from the gateway, never from here.
+ */
+function LivePayStep() {
+  const data = joinStore.use();
+  const [plan, setPlan] = useState<"growth" | "pro">("growth");
+  const [cycle, setCycle] = useState(0);
+  const [returnTo, setReturnTo] = useState("/join/waiting");
+  const [method, setMethod] = useState<"autopay" | "once">("autopay");
+  const [quote, setQuote] = useState<Quote | null>(null);
+  const [test, setTest] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [opened] = useState(() => Date.now());
+  const [tries, setTries] = useState(0);
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    // Read once from the link (?plan=pro&cycle=year&from=plan), after hydration.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPlan(q.get("plan") === "pro" ? "pro" : "growth");
+    setCycle(q.get("cycle") === "year" ? 1 : 0);
+    setReturnTo(q.get("from") === "plan" ? "/console/settings/plan" : "/join/waiting");
+  }, []);
+  useEffect(() => {
+    let live = true;
+    billing
+      .quote(plan, cycle === 1 ? "year" : "month")
+      .then((q) => {
+        if (!live) return;
+        setQuote(q);
+        setError(null);
+      })
+      .catch((e: Error) => {
+        if (!live) return;
+        setError(e.message);
+        // Just after registering, the server may not know the owner yet: try again shortly.
+        if (tries < 5) window.setTimeout(() => setTries((t) => t + 1), 2000);
+      });
+    billing
+      .summary()
+      .then((s) => live && setTest(s.payments.test))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [plan, cycle, tries]);
+  const pay = async () => {
+    if (busy || !quote) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const started = await billing.checkout({
+        plan,
+        cycle: cycle === 1 ? "year" : "month",
+        method: quote.kind === "addons" ? "once" : method,
+        returnTo,
+        billing: { address: data.billingAddress || undefined, gstin: data.billingGstin || null }
+      });
+      window.location.href = started.url;
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  };
+  const starts = quote && quote.periodStart > opened + 60_000;
+  return (
+    <PhoneScreen
+      area="join"
+      pad="48px 20px 0"
+      bottom={
+        <div style={{ display: "grid", gap: "8px" }}>
+          <button type="button" className={`btn signal lg${busy || !quote ? " busy" : ""}`} style={{ width: "100%" }} data-submit onClick={() => void pay()} aria-live="polite">
+            {quote ? (method === "autopay" && quote.kind !== "addons" ? `Set up AutoPay and pay ${inr(quote.total)}` : `Pay ${inr(quote.total)}`) : "Getting the price"}
+          </button>
+          {test && (
+            <p className="muted" style={{ fontSize: "13px", textAlign: "center" }}>
+              Payments are in test mode: no money moves
+            </p>
+          )}
+        </div>
+      }
+    >
+      <TitleHead back={returnTo === "/join/waiting" ? "/join/plan" : "/console/settings/plan/change"} title={`Pay for ${PLAN_TITLE[plan]}`} />
+      <Seg label="Billing period" index={cycle} onChange={setCycle} style={SEG_STYLE.wrap} onStyle={SEG_STYLE.on} offStyle={SEG_STYLE.off} items={[<Fragment key={0}>Monthly</Fragment>, <Fragment key={1}>Yearly, 2 months free</Fragment>]} />
+      <div className="slip" style={{ padding: "16px", marginTop: "16px" }}>
+        {quote ? (
+          <>
+            <div style={{ fontSize: "15px" }}>
+              {quote.lines.map((line, i) => (
+                <p key={i} style={{ display: "flex", justifyContent: "space-between", gap: "12px", padding: "4px 0" }}>
+                  <span className="muted">{line.text}</span>
+                  <span style={{ textAlign: "right" }}>{inr(line.amount)}</span>
+                </p>
+              ))}
+              <p style={{ display: "flex", justifyContent: "space-between", gap: "12px", padding: "4px 0" }}>
+                <span className="muted">GST 18%</span>
+                <span style={{ textAlign: "right" }}>{inr(quote.gst)}</span>
+              </p>
+            </div>
+            <hr className="rule" style={{ margin: "8px 0" }} />
+            <p style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+              <b>Total</b>
+              <b key={quote.total} className="num flash" style={{ fontSize: "30px" }}>
+                {inr(quote.total)}
+              </b>
+            </p>
+            <p className="muted" style={{ fontSize: "13px", marginTop: "8px" }}>
+              {starts ? `Starts on ${dayMonth(quote.periodStart)}, when your free months end, ` : "Starts now, "}until {dayMonth(quote.periodEnd)}
+            </p>
+          </>
+        ) : (
+          <p className="muted">{error ?? "Getting the price"}</p>
+        )}
+      </div>
+      {quote && quote.kind !== "addons" && (
+        <>
+          <p style={{ fontWeight: "600", marginTop: "16px" }}>How to pay</p>
+          {(
+            [
+              ["autopay", "UPI AutoPay", "Approve once in your UPI app. We message you the day before each charge; turn it off any time."],
+              ["once", "Pay once by UPI", `We remind you 7, 3 and 1 day before the next ${cycle === 1 ? "year" : "month"}`]
+            ] as const
+          ).map(([value, title, sub]) => (
+            <Act key={value} className={method === value ? "slip" : "card"} style={{ padding: "12px 14px", marginTop: "8px", display: "block", width: "100%", textAlign: "left" }} aria-pressed={method === value} onClick={() => setMethod(value)}>
+              <b>{title}</b>
+              <br />
+              <span className="muted" style={{ fontSize: "14px" }}>
+                {sub}
+              </span>
+            </Act>
+          ))}
+        </>
+      )}
+      {error && quote ? (
+        <p role="alert" style={{ color: "#c21f1f", fontSize: "14px", marginTop: "12px" }}>
+          {error}
+        </p>
+      ) : null}
+      <p className="muted" style={{ fontSize: "13px", marginTop: "12px" }}>
+        Billed by PSHR INNOVEX PRIVATE LIMITED. Your GST invoice is in Plan and billing after you pay.
+      </p>
     </PhoneScreen>
   );
 }

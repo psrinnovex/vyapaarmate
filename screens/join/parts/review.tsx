@@ -33,7 +33,12 @@ export function AgreementsStep() {
       shopId = result.shopId;
     }
     joinStore.set({ shopId, submittedAt: Date.now(), review: "waiting", reviewNote: "" });
-    if (syncMode() === "remote") void becomeOwnerOf(shopId);
+    if (syncMode() === "remote") {
+      // A paid plan chosen at sign-up is paid now that the business exists (B08), then B10.
+      const paid = d.payAfterRegister ? `/join/pay?plan=${d.payPlan}` : null;
+      void becomeOwnerOf(shopId).finally(() => go(paid ?? "/join/waiting"));
+      return;
+    }
     window.setTimeout(() => go("/join/waiting"), 350);
   };
   const card = (name: string, title: string, sub: string, href: string) => (

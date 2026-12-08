@@ -4,6 +4,7 @@ import { SwitchField } from "@/screens/join/parts/form";
 import { FormBoard } from "./parts/settings-form";
 import { UpiCard } from "./parts/money-settings";
 import { DemoOnly } from "./parts/more-settings";
+import { GatewayCard } from "./parts/gateway-card";
 
 /** B44 Getting paid (settings) */
 export default function ScreenB44Bank() {
@@ -39,7 +40,8 @@ export default function ScreenB44Bank() {
         </span>
         <SwitchField name="cashAtTheCounter" defaultOn label="Cash at the counter" />
       </div>
-<DemoOnly>
+<GatewayCard />
+      <DemoOnly>
       <div className="card" style={{ padding: "14px", marginTop: "10px" }}>
         <p style={{ display: "flex", justifyContent: "space-between" }}>
           <b>Your Cashfree account</b>

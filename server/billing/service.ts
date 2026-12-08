@@ -24,6 +24,7 @@ import {
   type PlanId,
   type Renewal
 } from "@/features/billing/plans";
+import { launchRegion } from "@/features/billing/place";
 import { query, tx } from "@/server/db";
 import { HttpError } from "@/server/http";
 import { enqueue } from "@/server/jobs/queue";
@@ -609,11 +610,7 @@ export async function stopAutopay(grant: Grant, shopId: string) {
 // ---------------------------------------------------------------- Founding 100
 
 export function regionOf(shop: Record<string, unknown>): string | null {
-  const city = String(shop.city ?? "").toLowerCase();
-  const state = String(shop.state ?? "").toLowerCase();
-  if (/bengaluru|bangalore/.test(city)) return "bengaluru";
-  if (/andhra/.test(state)) return "andhra-pradesh";
-  return null;
+  return launchRegion({ city: String(shop.city ?? ""), address: String(shop.address ?? ""), state: String(shop.state ?? "") });
 }
 
 export async function foundingLeft(): Promise<Record<string, number>> {

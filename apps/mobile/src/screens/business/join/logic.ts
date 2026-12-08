@@ -1,4 +1,5 @@
 import type { RegisterShopArgs, ShopKind } from "@shared/sync/model";
+import { stateOf } from "@shared/billing/place";
 import { cleanMobile } from "../checks";
 
 /**
@@ -212,7 +213,7 @@ export function registerArgs(d: JoinData): RegisterShopArgs {
     kind: KIND_MAP[d.kind],
     area: parts.length > 1 ? parts[parts.length - 2] : parts[0] ?? "",
     city: parts[parts.length - 1] ?? "",
-    state: d.gstin.startsWith("29") ? "Karnataka" : "Andhra Pradesh",
+    state: stateOf({ gstin: d.gstin, pincode: d.pincode }),
     phone: cleanMobile(d.phone),
     owner: d.owner,
     legalName: legalNameOf(d),

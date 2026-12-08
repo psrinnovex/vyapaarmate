@@ -19,8 +19,11 @@ export async function adminBilling(grant: Grant) {
   const [month] = await query<{ paid: number; count: number }>(
     "SELECT coalesce(sum(total_paise), 0)::int AS paid, count(*)::int AS count FROM vm.billing_order WHERE status = 'paid' AND paid_at >= date_trunc('month', now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata'"
   );
-  const recent = await query<BillingOrder & { name: string | null }>(
-    "SELECT o.*, r.data->>'name' AS name FROM vm.billing_order o LEFT JOIN vm.row r ON r.tbl = 'shops' AND r.id = o.shop_id ORDER BY o.created_at DESC LIMIT 50"
+  const recent = await query<BillingOrder & { name: string | null; invoice_id: string | null; invoice_number: string | null; refunded: boolean }>(
+    `SELECT o.*, r.data->>'name' AS name, i.id AS invoice_id, i.number AS invoice_number,
+            EXISTS (SELECT 1 FROM vm.invoice c WHERE c.kind = 'credit' AND c.ref_invoice = i.number) AS refunded
+       FROM vm.billing_order o LEFT JOIN vm.row r ON r.tbl = 'shops' AND r.id = o.shop_id LEFT JOIN vm.invoice i ON i.billing_order_id = o.id
+      ORDER BY o.created_at DESC LIMIT 50`
   );
   // Monthly recurring revenue, before GST: each paid plan's price per month.
   const mrr = await query<{ mrr: number }>(
@@ -34,7 +37,7 @@ export async function adminBilling(grant: Grant) {
     mrr: mrr[0]?.mrr ?? 0,
     thisMonth: month,
     shops: shops.map((s) => ({ shopId: s.shop_id, name: s.name ?? s.shop_id, plan: PLAN_NAMES[s.plan], cycle: s.cycle, status: s.status, founding: s.founding, periodEnd: s.period_end ? new Date(s.period_end).getTime() : null, renewal: s.renewal, cancelAtEnd: s.cancel_at_end })),
-    payments: recent.map((o) => ({ id: o.id, shop: o.name ?? o.shop_id, kind: o.kind, plan: PLAN_NAMES[o.plan], total: o.total_paise, method: o.method, status: o.status, failure: o.failure, at: new Date(o.paid_at ?? o.created_at).getTime() }))
+    payments: recent.map((o) => ({ id: o.id, shopId: o.shop_id, shop: o.name ?? o.shop_id, kind: o.kind, plan: PLAN_NAMES[o.plan], total: o.total_paise, method: o.method, status: o.status, failure: o.failure, at: new Date(o.paid_at ?? o.created_at).getTime(), invoiceId: o.invoice_id, invoice: o.invoice_number, refunded: o.refunded, test: o.provider === "sandbox" }))
   };
 }
 

@@ -4,6 +4,7 @@ import { DayStory } from "./parts/day-story";
 import { Billing, BillingSeg, Per, Price, Questions, StreetWalk } from "./parts/home-bits";
 import { Hero } from "./parts/home-hero";
 import { HomeSync } from "./parts/home-sync";
+import { FoundingTotal } from "./parts/founding-left";
 
 const STREET = [
   { kind: "tiffin-centre", loc: "శ్రీ సాయి టిఫిన్స్", en: "Sri Sai Tiffins", name: "Tiffin centre", clay: "steaming_bowl", text: "Rush-hour orders queue in arrival order; sold-out dishes leave the menu by themselves; regulars hear on WhatsApp when breakfast is ready." },
@@ -156,7 +157,7 @@ export default function ScreenW01Home() {
             <div style={{ display: "flex", flexWrap: "wrap", gap: 16, alignItems: "center", marginTop: 18 }}>
               <BillingSeg />
               <p className="chip ok s-wchip only-wide" style={{ height: 36, fontSize: 14 }}>
-                Founding 100: Pro free for six months for the first 100 shops. [N] places left. No card needed.
+                Founding 100: Pro free for six months for the first 100 shops.<FoundingTotal /> No card needed.
               </p>
             </div>
             <div className="s-plans">
