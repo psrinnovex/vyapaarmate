@@ -1,7 +1,8 @@
 "use client";
 
 import { useRef, useState, type KeyboardEvent } from "react";
-import { Act, Icon, PhoneScreen, Sheet, toast } from "@/ui/vm";
+import { Act, Icon, PhoneScreen, Seg, Sheet, toast } from "@/ui/vm";
+import { transliterate, type SignScript } from "@/features/i18n/translit";
 import { bankFor, CHECKS } from "./checks";
 import { Field, FormProvider, RadioRows, SwitchField, useLocalForm } from "./form";
 import { PinEditor } from "@/screens/console/parts/shop-pin";
@@ -52,9 +53,25 @@ function KindChips({ value, onPick }: { value: Kind; onPick: (k: Kind) => void }
   );
 }
 
+const SIGN_SCRIPTS: { id: SignScript; label: string }[] = [
+  { id: "te", label: "Telugu" },
+  { id: "kn", label: "Kannada" },
+  { id: "hi", label: "Hindi" }
+];
+
+/** The script of a name already written, else the language the site is shown in, else Telugu. */
+function defaultScript(local: string): SignScript {
+  if (/[\u0C80-\u0CFF]/.test(local)) return "kn";
+  if (/[\u0900-\u097F]/.test(local)) return "hi";
+  if (/[\u0C00-\u0C7F]/.test(local)) return "te";
+  const lang = typeof document !== "undefined" ? document.documentElement.lang : "";
+  return lang === "kn" ? "kn" : lang === "hi" || lang === "mr" ? "hi" : "te";
+}
+
 /** B03: the shop, with a live signboard preview. */
 export function ShopStep() {
   const { data, form } = useJoinForm();
+  const script: SignScript = data.signScript ?? defaultScript(data.shopLocal);
   const go = useStepNav();
   const submit = () => {
     if (!form.validateAll()) return;
@@ -73,8 +90,51 @@ export function ShopStep() {
           Your shop
         </h1>
         <div style={{ display: "grid", gap: "8px", marginTop: "8px" }}>
-          <Field name="shopName" placeholder="Sri Sai Tiffins" label="Shop name in English" check={(v) => (v.trim().length < 2 ? "Add your shop's name." : null)} type="text" autoComplete="organization" />
-          <Field name="shopLocal" placeholder="శ్రీ సాయి టిఫిన్స్" label="Shop name in your language (optional)" type="text" style={{ fontWeight: "700" }} className="sign" hint="Shown on your signboard: Telugu, Kannada, Hindi or any language" />
+          <Field
+            name="shopName"
+            placeholder="Sri Sai Tiffins"
+            label="Shop name in English"
+            check={(v) => (v.trim().length < 2 ? "Add your shop's name." : null)}
+            type="text"
+            autoComplete="organization"
+            onValue={(v) => {
+              if (!joinStore.get().localByHand) joinStore.set({ shopLocal: transliterate(v, script) });
+            }}
+          />
+          <div className="lbl">
+            Signboard language
+            <Seg
+              label="Signboard language"
+              items={SIGN_SCRIPTS.map((x) => x.label)}
+              index={SIGN_SCRIPTS.findIndex((x) => x.id === script)}
+              onChange={(i) => {
+                const next = SIGN_SCRIPTS[i].id;
+                joinStore.set({ signScript: next, ...(data.localByHand ? {} : { shopLocal: transliterate(data.shopName, next) }) });
+              }}
+            />
+          </div>
+          <Field
+            name="shopLocal"
+            placeholder={transliterate("Sri Sai Tiffins", script)}
+            label={`Shop name in ${SIGN_SCRIPTS.find((x) => x.id === script)?.label}`}
+            type="text"
+            style={{ fontWeight: "700" }}
+            className="sign"
+            readOnly={!data.localByHand}
+            post={data.localByHand ? undefined : <Icon name="lock" size={16} />}
+            hint={
+              data.localByHand ? (
+                "Type it the way your signboard spells it"
+              ) : (
+                <>
+                  Written for you from the English name.{" "}
+                  <Act onClick={() => joinStore.set({ localByHand: true })} style={{ fontWeight: 600 }}>
+                    Fix the spelling
+                  </Act>
+                </>
+              )
+            }
+          />
           <div className="lbl">
             What kind of shop?
             <KindChips value={data.kind} onPick={(kind) => joinStore.set({ kind })} />

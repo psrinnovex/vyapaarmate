@@ -5,7 +5,7 @@ import { RouteAwareSpeedInsights } from "@/components/marketing/route-aware-spee
 import { createMetadata, getSearchVerification } from "@/lib/seo";
 import { launchSingleCityRestricted } from "@/lib/launch-policy";
 import { company, getSiteOrigin, siteConfig } from "@/lib/site";
-import { KeyboardManager, Toaster } from "@/ui/vm";
+import { KeyboardManager, TableFit, Toaster } from "@/ui/vm";
 import { IssueWatch } from "@/features/ops/watch";
 import { LangWatch } from "@/features/i18n/watch";
 import "./globals.css";
@@ -116,6 +116,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {children}
         <Toaster />
         <KeyboardManager />
+        <TableFit />
         <IssueWatch />
         <LangWatch />
         <RouteAwareSpeedInsights />

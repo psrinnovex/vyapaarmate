@@ -77,6 +77,11 @@ export interface Shop {
   deliveryFee: Paise;
   createdAt: number;
   reviewNote: string;
+  /**
+   * New name, address or other checked details an approved shop asked for (CHECKED_SHOP_FIELDS):
+   * they go live only once the VyapaarMate team approves them. Private to the business and the team.
+   */
+  pendingChange?: ShopChange | null;
   /** Image ids (see server/media): the shop's logo, its cover photo and up to 8 more photos. */
   logo?: string | null;
   cover?: string | null;
@@ -485,6 +490,8 @@ export interface MutationArgs {
   "shop.review": { shopId: string; decision: "APPROVED" | "REJECTED"; note?: string };
   /** The owner sends a shop the team sent back ("Needs changes") for review again. */
   "shop.resubmit": { shopId: string; legalName?: string };
+  /** The team approves or declines an approved shop's asked-for details; the owner can withdraw them. */
+  "shop.change": { shopId: string; decision: "APPROVED" | "REJECTED" | "WITHDRAWN"; note?: string };
   "offer.active": { offerId: string; active: boolean };
   "offer.add": { shopId: string; code: string; title: string; percent: number; minOrder: Paise };
   "message.remind": { shopId: string; customerId: string; text: string };
@@ -535,6 +542,22 @@ export const EDITABLE_SHOP_FIELDS: readonly EditableShopField[] = [
   "name", "local", "tagline", "area", "city", "phone", "upi", "hours", "legalName", "address", "gstin", "fssai",
   "prepMinutes", "delivery", "deliveryFee", "plan", "logo", "cover", "photos", "counterPay", "counterMax", "geo", "reachKm"
 ];
+
+/**
+ * Details customers and the law rely on: once a shop is approved, a change to any of these waits for
+ * the VyapaarMate team (shop.change), the way the first registration did. Everything else (hours,
+ * photos, ordering rules) changes at once.
+ */
+export const CHECKED_SHOP_FIELDS = ["name", "local", "legalName", "address", "area", "city", "phone", "upi", "gstin", "fssai"] as const;
+export type CheckedShopField = (typeof CHECKED_SHOP_FIELDS)[number];
+
+export interface ShopChange {
+  patch: Partial<Pick<Shop, CheckedShopField>>;
+  at: number;
+  /** The team's note when it declined the last request (shown to the owner until the next one). */
+  note?: string;
+  declined?: boolean;
+}
 
 export interface RegisterShopArgs {
   name: string;
@@ -1204,9 +1227,35 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     }
     if (patch.reachKm !== undefined && !(Number.isInteger(patch.reachKm) && patch.reachKm >= 1 && patch.reachKm <= MAX_REACH_KM)) fail(`Reach is 1 to ${MAX_REACH_KM} km.`);
     if (patch.counterMax !== undefined && (!Number.isInteger(patch.counterMax) || patch.counterMax < 0 || patch.counterMax > 10_000_000)) fail("Enter an amount up to ₹1,00,000, or 0 for no limit.");
+    // An approved shop's name, address and other checked details wait for the team (shop.change).
+    const held: Partial<Pick<Shop, CheckedShopField>> = {};
+    if (!team && shop.status === "APPROVED")
+      for (const key of CHECKED_SHOP_FIELDS) {
+        if (!(key in patch)) continue;
+        const value = (patch as Record<string, unknown>)[key];
+        delete (patch as Record<string, unknown>)[key];
+        if (String(value ?? "").trim() !== String(shop[key] ?? "").trim()) (held as Record<string, unknown>)[key] = typeof value === "string" ? value.trim() : value;
+      }
+    const asked = Object.keys(held).length > 0;
+    if (asked) {
+      const before = shop.pendingChange && !shop.pendingChange.declined ? shop.pendingChange.patch : {};
+      extra.pendingChange = { patch: { ...before, ...held }, at: ctx.now } satisfies ShopChange;
+    }
+    if (!Object.keys(patch).length && !asked) fail("Nothing changed.");
     const moved = patch.geo && shop.geo ? distanceKm(shop.geo, patch.geo) : 0;
-    const summary = patch.geo ? (shop.geo ? `${shop.name} moved its pin ${moved < 1 ? `${Math.round(moved * 1000)} m` : `${moved.toFixed(1)} km`}` : `${shop.name} set its pin`) : `${shop.name} details updated`;
-    return { shopId: shop.id, kind: patch.geo ? "shop.pinned" : "shop.updated", summary, changes: [{ table: "shops", op: "patch", id: shop.id, patch: { ...(patch as Record<string, unknown>), ...extra } }] };
+    const summary = patch.geo
+      ? shop.geo
+        ? `${shop.name} moved its pin ${moved < 1 ? `${Math.round(moved * 1000)} m` : `${moved.toFixed(1)} km`}`
+        : `${shop.name} set its pin`
+      : asked
+        ? `${shop.name} asked the team to check new details`
+        : `${shop.name} details updated`;
+    return {
+      shopId: shop.id,
+      kind: patch.geo ? "shop.pinned" : asked ? "shop.change.asked" : "shop.updated",
+      summary,
+      changes: [{ table: "shops", op: "patch", id: shop.id, patch: { ...(patch as Record<string, unknown>), ...extra } }]
+    };
   },
 
   "shop.register"(ctx, args) {
@@ -1282,6 +1331,33 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
       kind: `shop.${args.decision.toLowerCase()}`,
       summary: args.decision === "APPROVED" ? `${shop.name} approved and listed` : `${shop.name} sent back: ${(args.note ?? "").trim()}`,
       changes: [{ table: "shops", op: "patch", id: shop.id, patch }]
+    };
+  },
+
+  "shop.change"(ctx, args) {
+    const shop = requireShop(ctx, args.shopId);
+    const team = ctx.actor.role === "admin" || ctx.actor.role === "system";
+    const pending = shop.pendingChange && !shop.pendingChange.declined ? shop.pendingChange : fail(`${shop.name} has no change waiting.`);
+    if (args.decision === "WITHDRAWN") {
+      requireOwner(ctx, shop.id);
+      return { shopId: shop.id, kind: "shop.change.withdrawn", summary: `${shop.name} withdrew its asked-for change`, changes: [{ table: "shops", op: "patch", id: shop.id, patch: { pendingChange: null } }] };
+    }
+    if (!team) fail("Only the VyapaarMate team can approve a change to a shop's details.");
+    if (args.decision === "REJECTED") {
+      const note = (args.note ?? "").trim();
+      if (!note) fail("Say why, so the shop can fix it.");
+      return {
+        shopId: shop.id,
+        kind: "shop.change.rejected",
+        summary: `${shop.name}'s change declined: ${note}`,
+        changes: [{ table: "shops", op: "patch", id: shop.id, patch: { pendingChange: { ...pending, declined: true, note } } }]
+      };
+    }
+    return {
+      shopId: shop.id,
+      kind: "shop.change.approved",
+      summary: `${shop.name}'s new details approved`,
+      changes: [{ table: "shops", op: "patch", id: shop.id, patch: { ...pending.patch, pendingChange: null } }]
     };
   },
 

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
-import { Icon, Inp, toast } from "@/ui/vm";
+import { Icon, Inp, Pager, toast, usePaged } from "@/ui/vm";
 import { date, inr, phone } from "@/features/sync/format";
 import { istDay, istHour, type Customer, type World } from "@/features/sync/model";
 import { Count, OwnerSync, downloadCsv, firstName, intoList, ordersOf, slug, useMutate, useRowNav, useShopData, useSlash } from "./shop-ops";
@@ -56,7 +56,9 @@ function Customers() {
   const q = query.trim().toLowerCase();
   const digits = q.replace(/\D/g, "");
   const shown = sorted.filter((c) => !q || c.name.toLowerCase().includes(q) || (digits.length >= 2 && c.phone.includes(digits)));
-  const chosen = shown.find((c) => c.id === picked) ?? shown[0];
+  const paged = usePaged(shown, 20, q);
+  const listTop = useRef<HTMLDivElement>(null);
+  const chosen = paged.rows.find((c) => c.id === picked) ?? paged.rows[0];
   const now = data.now;
   const stats = {
     all: data.customers.length,
@@ -120,7 +122,7 @@ function Customers() {
         ))}
       </div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: "20px", marginTop: "16px" }}>
-        <div style={{ flex: "999 1 520px", minWidth: "0", overflowX: "auto" }}>
+        <div ref={listTop} style={{ flex: "999 1 520px", minWidth: "0", overflowX: "auto" }}>
           <table className="tbl" style={{ minWidth: "560px" }}>
             <thead>
               <tr>
@@ -132,7 +134,7 @@ function Customers() {
               </tr>
             </thead>
             <tbody ref={table} onKeyDown={nav}>
-              {shown.map((c, i) => (
+              {paged.rows.map((c, i) => (
                 <tr
                   key={c.id}
                   data-row=""
@@ -173,9 +175,10 @@ function Customers() {
               )}
             </tbody>
           </table>
+          <Pager paged={paged} label="customers" top={listTop} />
         </div>
         {chosen && h && (
-          <aside className="card" style={{ flex: "1 1 300px", padding: "16px", alignSelf: "flex-start" }} aria-label={`About ${chosen.name}`}>
+          <aside className="card only-wide" style={{ flex: "1 1 300px", padding: "16px", alignSelf: "flex-start" }} aria-label={`About ${chosen.name}`}>
             <p className="d" style={{ fontSize: "24px" }}>
               <Link className="ops-plain" href={`/console/customers/${slug(chosen.name)}`} transitionTypes={["nav-forward"]}>
                 {chosen.name}

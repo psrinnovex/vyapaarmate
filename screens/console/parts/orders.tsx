@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ChipFilter, Icon, Inp, Sheet, toast } from "@/ui/vm";
+import { ChipFilter, Icon, Inp, Pager, Sheet, toast, usePaged } from "@/ui/vm";
 import { useClient, useSnapshot } from "@/features/sync/react";
 import { syncMode } from "@/features/sync/runtime";
 import { date, inr, phone as phoneText, time } from "@/features/sync/format";
@@ -76,15 +76,18 @@ export function OrdersBoard() {
 
   const today = useMemo(() => shopOrders(world, COUNTER_SHOP).filter((o) => isToday(o.createdAt, now)).sort((a, b) => b.token - a.token || b.createdAt - a.createdAt), [world, now]);
   const rows = today.filter((o) => FILTERS[filter].test(o) && matches(o, q));
-  const hl = rows.find((o) => o.id === hlId) ?? null;
+  const paged = usePaged(rows, 25, `${filter}-${q}`);
+  const view = paged.rows;
+  const listTop = useRef<HTMLDivElement>(null);
+  const hl = view.find((o) => o.id === hlId) ?? null;
   useScrollHighlight(hl?.id ?? null);
   const open = (o: Order) => router.push(`/console/orders/${o.id}`, { transitionTypes: ["nav-forward"] });
   useListKeys({
-    count: rows.length,
+    count: view.length,
     enabled: !alert.open,
     onMove: (d) => {
-      const i = hl ? rows.indexOf(hl) : -1;
-      const next = rows[Math.max(0, Math.min(rows.length - 1, i < 0 ? 0 : i + d))];
+      const i = hl ? view.indexOf(hl) : -1;
+      const next = view[Math.max(0, Math.min(view.length - 1, i < 0 ? 0 : i + d))];
       if (next) setHlId(next.id);
     },
     onOpen: () => hl && open(hl)
@@ -132,7 +135,7 @@ export function OrdersBoard() {
       {!ready ? (
         <Connecting />
       ) : (
-        <div className="live-scroll" style={{ marginTop: "14px" }}>
+        <div ref={listTop} className="live-scroll" style={{ marginTop: "14px" }}>
           <table className="tbl" style={{ minWidth: "760px" }}>
             <thead>
               <tr>
@@ -150,7 +153,7 @@ export function OrdersBoard() {
             </thead>
             <tbody>
               <AnimatePresence initial={false}>
-                {rows.map((o) => {
+                {view.map((o) => {
                   const pc = payChip(o);
                   const sc = statusChip(o);
                   const st = counterStep(o);
@@ -217,6 +220,7 @@ export function OrdersBoard() {
               {q ? `No order today matches "${q}".` : "No orders here yet today."}
             </p>
           )}
+          <Pager paged={paged} label="orders" top={listTop} />
         </div>
       )}
       <p className="muted" style={{ fontSize: "13px", marginTop: "10px" }}>

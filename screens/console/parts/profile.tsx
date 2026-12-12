@@ -1,12 +1,14 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Act, Icon, Photo, Sheet, toast, UploadVeil, usePhotoUpload } from "@/ui/vm";
-import { syncMode } from "@/features/sync/runtime";
+import { ownerKey, syncMode } from "@/features/sync/runtime";
 import { BUSINESS } from "@/features/sync/business";
 import { CHECKS } from "@/screens/join/parts/checks";
 import { Field, FormProvider, useLocalForm } from "@/screens/join/parts/form";
-import { useBoard } from "./settings-form";
+import { transliterate } from "@/features/i18n/translit";
+import { withShop } from "@/screens/join/parts/join";
+import { useBoard, useBoardShop } from "./settings-form";
 
 const tile = { flex: "1", height: "90px", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px", fontSize: "13px", fontWeight: "600", border: 0, font: "inherit", color: "inherit", cursor: "pointer", overflow: "hidden", position: "relative" } as const;
 
@@ -223,5 +225,108 @@ export function HolidaysRow() {
         </FormProvider>
       </Sheet>
     </>
+  );
+}
+
+const SCRIPT_NAME = { te: "Telugu", kn: "Kannada", hi: "Hindi" } as const;
+const CHANGE_LABEL: Record<string, string> = { name: "Shop name", local: "Name in your language", legalName: "Legal name", address: "Address", area: "Area", city: "City", phone: "Phone", upi: "UPI ID", gstin: "GSTIN", fssai: "FSSAI" };
+
+/**
+ * The shop's name, its name in the signboard script and its address. Once the team has approved the
+ * shop these show as checked, locked fields; "Ask to change" opens them, and a saved change waits for
+ * the team before customers see it. The local-language name is written from the shop name (on the
+ * device, features/i18n/translit) and stays locked unless the owner fixes its spelling.
+ */
+export function ShopDetails() {
+  const board = useBoard();
+  const shop = useBoardShop();
+  const approved = shop?.status === "APPROVED";
+  const [editing, setEditing] = useState(false);
+  const [fixLocal, setFixLocal] = useState(false);
+  const locked = approved && !editing;
+  const script = shop?.script ?? "te";
+  const pending = shop?.pendingChange ?? null;
+  // Once a change is sent, the fields lock again while the team checks it.
+  const askedAt = pending?.at;
+  useEffect(() => {
+    if (askedAt) setEditing(false);
+  }, [askedAt]);
+  const field = { labelStyle: { marginTop: "10px" }, style: { height: "44px", gap: "8px" } } as const;
+  const lock = locked ? <Icon name="lock" size={16} /> : undefined;
+
+  const withdraw = () =>
+    void withShop(ownerKey(), BUSINESS, (client) => client.mutate("shop.change", { shopId: BUSINESS, decision: "WITHDRAWN" }).ok).then((ok) =>
+      toast(ok ? "Change withdrawn" : "Couldn't withdraw it. Check your connection and try again", { tone: ok ? "ok" : "bad" })
+    );
+
+  return (
+    <div style={{ marginTop: "12px" }}>
+      {pending && !pending.declined && (
+        <div className="panel" role="status" style={{ padding: "12px 14px", display: "grid", gap: "6px", fontSize: "14px" }}>
+          <p style={{ fontWeight: 600 }}>Waiting for the VyapaarMate team to check</p>
+          {Object.entries(pending.patch).map(([k, v]) => (
+            <p key={k}>
+              <span className="muted">{CHANGE_LABEL[k] ?? k}: </span>
+              {String(v)}
+            </p>
+          ))}
+          <Act onClick={withdraw} style={{ justifySelf: "start", fontWeight: 600 }}>
+            Withdraw this change
+          </Act>
+        </div>
+      )}
+      {pending?.declined && (
+        <div className="panel" role="status" style={{ padding: "12px 14px", fontSize: "14px", background: "#fde7e7" }}>
+          <p style={{ fontWeight: 600 }}>The team couldn&apos;t accept your last change</p>
+          <p>{pending.note}</p>
+        </div>
+      )}
+      {locked && (
+        <div style={{ display: "flex", alignItems: "center", gap: "12px", marginTop: pending ? "12px" : 0 }}>
+          <p className="muted" style={{ fontSize: "14px", flex: 1 }}>
+            Checked by the VyapaarMate team. A change goes to the team before customers see it
+          </p>
+          <button type="button" className="btn out sm" onClick={() => setEditing(true)}>
+            Ask to change
+          </button>
+        </div>
+      )}
+      <Field
+        name="name"
+        label="Shop name"
+        check="name"
+        placeholder="Sri Sai Tiffins"
+        type="text"
+        autoComplete="organization"
+        readOnly={locked}
+        post={lock}
+        {...field}
+        onValue={(v) => {
+          if (!fixLocal) board.set("local", transliterate(v, script));
+        }}
+      />
+      <Field
+        name="local"
+        label="Name in your language"
+        placeholder={transliterate("Sri Sai Tiffins", script)}
+        className="sign"
+        readOnly={locked || !fixLocal}
+        post={locked || !fixLocal ? <Icon name="lock" size={16} /> : undefined}
+        hint={
+          locked ? undefined : fixLocal ? (
+            `Type it the way your signboard spells it in ${SCRIPT_NAME[script]}`
+          ) : (
+            <>
+              Written from your shop name in {SCRIPT_NAME[script]}.{" "}
+              <Act onClick={() => setFixLocal(true)} style={{ fontWeight: 600 }}>
+                Fix the spelling
+              </Act>
+            </>
+          )
+        }
+        {...field}
+      />
+      <Field name="address" label="Address" check="address" placeholder="Shop 4, MG Road, Benz Circle, Vijayawada" type="text" autoComplete="street-address" readOnly={locked} post={lock} {...field} />
+    </div>
   );
 }

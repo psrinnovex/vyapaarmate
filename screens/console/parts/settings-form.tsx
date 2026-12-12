@@ -8,7 +8,7 @@ import { deviceClient, ownerKey, syncMode } from "@/features/sync/runtime";
 import { serverSnapshot } from "@/features/sync/client";
 import { parseRef } from "@/features/media/ref";
 import { BUSINESS } from "@/features/sync/business";
-import type { EditableShopField, Shop } from "@/features/sync/model";
+import { CHECKED_SHOP_FIELDS, type EditableShopField, type Shop } from "@/features/sync/model";
 import { toast } from "@/ui/vm";
 import { FormProvider, LeaveGuard, useFormController, type FormValues } from "@/screens/join/parts/form";
 import { withShop } from "@/screens/join/parts/join";
@@ -46,19 +46,31 @@ function pushToShop(kind: string | undefined, values: Record<string, unknown>) {
   });
 }
 
-/** With real data, a board starts from the business as it is now, not the design's sample answers. */
-const FROM_SHOP: Record<string, (shop: Shop) => Record<string, unknown>> = {
-  profile: (shop) => ({ name: shop.name, local: shop.local, address: shop.address, photoLogo: shop.logo ?? "", photoFront: shop.cover ?? "", photoExtra: shop.photos?.[0] ?? "" }),
+/**
+ * A board starts from the business as it is now, never from blank fields: the shop's saved name,
+ * address and hours show in the fields. In the demo, pictures picked on this device stay on it, so
+ * only the shop's words come from the shop there.
+ */
+const FROM_SHOP: Record<string, (shop: Shop, remote: boolean) => Record<string, unknown>> = {
+  profile: (shop, remote) => ({
+    name: shop.name,
+    local: shop.local,
+    address: shop.address,
+    ...(remote ? { photoLogo: shop.logo ?? "", photoFront: shop.cover ?? "", photoExtra: shop.photos?.[0] ?? "" } : {})
+  }),
   ordering: (shop) => ({ ready: String(shop.prepMinutes), pause: !shop.open })
 };
 
+/** The signed-in business as it is now (the demo's sample business in the demo). */
+export function useBoardShop(): Shop | null {
+  return useLiveShop();
+}
+
 function useLiveShop(): Shop | null {
   const client = useMemo(() => deviceClient(ownerKey()), []);
-  useEffect(() => {
-    if (syncMode() === "remote") client.start();
-  }, [client]);
+  useEffect(() => client.start(), [client]);
   const snap = useSyncExternalStore(client.subscribe, client.getSnapshot, () => serverSnapshot);
-  return syncMode() === "remote" ? (snap.world.shops[BUSINESS] ?? null) : null;
+  return snap.world.shops[BUSINESS] ?? null;
 }
 
 interface Board {
@@ -93,7 +105,7 @@ export function useBoard() {
 export function FormBoard({ id, sync, bar = true, children, style }: { id: string; sync?: string; bar?: boolean; children: ReactNode; style?: CSSProperties }) {
   const all = settingsStore.use();
   const live = useLiveShop();
-  const fromShop = useMemo(() => (live && sync && FROM_SHOP[sync] ? FROM_SHOP[sync](live) : null), [live, sync]);
+  const fromShop = useMemo(() => (live && sync && FROM_SHOP[sync] ? FROM_SHOP[sync](live, syncMode() === "remote") : null), [live, sync]);
   const saved = useMemo(() => ({ ...(all[id] ?? {}), ...(fromShop ?? {}) }), [all, id, fromShop]);
   const editsRef = useRef<Record<string, unknown>>({});
   const [edits, setEdits] = useState<Record<string, unknown>>({});
@@ -141,11 +153,14 @@ export function FormBoard({ id, sync, bar = true, children, style }: { id: strin
     if (!form.validateAll()) return false;
     const before = saved;
     const next = { ...before, ...editsRef.current };
+    // An approved shop's name, address and other checked details go to the team first (shop.change).
+    const asked = sync === "profile" && live?.status === "APPROVED" && changed.some((k) => (CHECKED_SHOP_FIELDS as readonly string[]).includes(k));
     write(next);
     discard();
-    toast("Saved", { tone: "ok", action: { label: "Undo", onClick: () => write(before) } });
+    if (asked) toast("Sent to the VyapaarMate team to check. Customers see the new details once it's approved", { tone: "ok" });
+    else toast("Saved", { tone: "ok", action: { label: "Undo", onClick: () => write(before) } });
     return true;
-  }, [form, write, discard, saved]);
+  }, [form, write, discard, saved, sync, live, changed]);
 
   const board: Board = { save, discard, dirty, count: changed.length, set: values.set, get: values.get };
 

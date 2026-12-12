@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { Icon, PhoneScreen } from "@/ui/vm";
-import { Field } from "@/screens/join/parts/form";
-import { HolidaysRow, HoursRow, PhotoTiles } from "./parts/profile";
+import { HolidaysRow, HoursRow, PhotoTiles, ShopDetails } from "./parts/profile";
 import { ShopReach } from "./parts/shop-pin";
 import { FormBoard, SaveButton } from "./parts/settings-form";
 import { syncMode } from "@/features/sync/runtime";
@@ -37,9 +36,7 @@ export default function ScreenB41ShopProfile() {
         <SaveButton style={{ fontWeight: "600", color: "#06702a" }}>Save</SaveButton>
       </div>
       <PhotoTiles />
-      <Field name="name" label="Shop name" check="name" placeholder="Sri Sai Tiffins" type="text" autoComplete="organization" labelStyle={{ marginTop: "12px" }} style={{ height: "44px", gap: "8px" }} />
-      <Field name="local" label="Name in your language" placeholder="శ్రీ సాయి టిఫిన్స్" className="sign" labelStyle={{ marginTop: "10px" }} style={{ height: "44px", gap: "8px" }} />
-      <Field name="address" label="Address" check="address" placeholder="Shop 4, MG Road, Benz Circle, Vijayawada" type="text" autoComplete="street-address" labelStyle={{ marginTop: "10px" }} style={{ height: "44px", gap: "8px" }} />
+      <ShopDetails />
       <ShopReach />
       <p style={{ fontWeight: "600", marginTop: "14px" }}>Hours</p>
       <div style={{ marginTop: "6px" }}>
