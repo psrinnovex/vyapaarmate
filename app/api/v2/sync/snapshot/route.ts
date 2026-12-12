@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { grantFor, publicAccount, readSession, sessionActive } from "@/server/auth/session";
 import { body, HttpError, json, route } from "@/server/http";
+import { limit } from "@/server/ops/limit";
 import { snapshot } from "@/server/sync/service";
 
 const scope = z.object({
@@ -13,6 +14,7 @@ const scope = z.object({
 
 /** Everything this person may see for the businesses asked for, and where each log stands. */
 export const POST = route(async (request: Request) => {
+  limit(request, "sync.snapshot", 1, 12);
   const input = await body(request, scope);
   const grant = await grantFor(request);
   if (input.shops.includes("*") && grant.role !== "admin") throw new HttpError(403, "Only admins can load every business.");

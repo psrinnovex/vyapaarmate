@@ -35,6 +35,28 @@ export interface Stream {
   close(): void;
 }
 
+/** What the live stream tells the link (app/api/v2/sync/stream). */
+export interface StreamHandlers {
+  /** A business's log moved: pull it (older servers, or an event the server could not read). */
+  onHead: (shopId: string, seq: number) => void;
+  /** One change as this device may see it; null when nothing in it is ours (just move on). */
+  onEvent?: (shopId: string, seq: number, event: SyncEvent | null) => void;
+  /** Shop rows that changed (open, closed, renamed), for the shops directory. */
+  onDirectory?: (shopId: string, changes: Change[]) => void;
+  /** The stream is live; `heads` says where each followed business stands. */
+  onOpen: (heads?: Record<string, number>) => void;
+  /** The server may have missed changes: catch up. */
+  onResync?: () => void;
+  onError: () => void;
+}
+
+/** Something that went wrong on this device that the team should see (System health). */
+export interface LinkIssue {
+  kind: "network" | "sync" | "slow";
+  message: string;
+  place?: string;
+}
+
 export interface RemoteOptions {
   /** "" for the website (same origin), the API origin for the phone apps. */
   base: string;
@@ -42,23 +64,34 @@ export interface RemoteOptions {
   /** Bearer token for the phone apps; the website uses its cookie. */
   token?: () => string | null;
   /** Opens the live stream; defaults to EventSource where it exists. */
-  openStream?: (url: string, handlers: { onHead: (shopId: string, seq: number) => void; onOpen: () => void; onError: () => void }) => Stream;
+  openStream?: (url: string, handlers: StreamHandlers) => Stream;
   /** Told when requests start failing or work again. */
   onNetwork?: (online: boolean) => void;
   /** Told who is signed in after each load. */
   onAccount?: (account: Account | null) => void;
+  /** Told about problems worth reporting (repeated failures, server errors, a stream that keeps dropping). */
+  onIssue?: (issue: LinkIssue) => void;
+  /** Whether the screen is showing (a hidden tab or a backgrounded app skips the safety poll). */
+  visible?: () => boolean;
   fetch?: typeof fetch;
 }
 
 const BUFFER = 600;
-const POLL_MS = 30_000;
+/** How often the link checks whether it should pull without being told. */
+const TICK_MS = 15_000;
+/** With a working stream, a safety pull this often catches anything a dropped message missed. */
+const SAFETY_MS = 180_000;
+/** After a change is sent, how long to wait for the stream to bring its event before pulling. */
+const CONFIRM_WAIT_MS = 1_500;
 /** A push answered before its event arrived: the change stays pending until the event comes. */
 export const NOT_YET = Number.MAX_SAFE_INTEGER;
 
 export class RemoteError extends Error {
   constructor(
     readonly status: number,
-    message: string
+    message: string,
+    /** Seconds the server asked to wait (429). */
+    readonly retryAfter = 0
   ) {
     super(message);
   }
@@ -106,6 +139,10 @@ export class RemoteLink implements HubLink {
   private pulling: Promise<void> | null = null;
   private again = false;
   private poll: ReturnType<typeof setInterval> | null = null;
+  private streamUp = false;
+  private streamDrops = 0;
+  private lastPull = 0;
+  private failures = 0;
   /** Loads run one after another: a follow never lands in the middle of a full load. */
   private following: Promise<void> = Promise.resolve();
   private loading: Promise<unknown> = Promise.resolve();
@@ -131,11 +168,19 @@ export class RemoteLink implements HubLink {
       response = await (this.options.fetch ?? fetch)(`${this.options.base}${path}`, { method: "POST", headers, body: JSON.stringify(body), credentials: "include" });
     } catch (error) {
       this.options.onNetwork?.(false);
+      // One failure is a phone moving between towers; three in a row is worth telling the team.
+      if (++this.failures === 3) this.options.onIssue?.({ kind: "network", message: "Requests to the server keep failing", place: path });
       throw error;
     }
+    this.failures = 0;
     this.options.onNetwork?.(true);
     const data = (await response.json().catch(() => ({}))) as T & { error?: string };
-    if (!response.ok) throw new RemoteError(response.status, data.error ?? "The server did not answer.");
+    if (!response.ok) {
+      if (response.status >= 500) this.options.onIssue?.({ kind: "network", message: `The server answered ${response.status}`, place: path });
+      else if (response.status === 429) this.options.onIssue?.({ kind: "sync", message: "The server asked this device to slow down", place: path });
+      const wait = Number(response.headers.get("retry-after") ?? 0);
+      throw new RemoteError(response.status, data.error ?? "The server did not answer.", Number.isFinite(wait) ? wait : 0);
+    }
     return data;
   }
 
@@ -190,7 +235,12 @@ export class RemoteLink implements HubLink {
     for (const result of results) if (result.ok && result.shopId && !this.cursors.has(result.shopId)) unfollowed.add(result.shopId);
     // A change to a business this device did not follow yet (a new registration): load it first.
     if (unfollowed.size) await this.follow({ shops: [...unfollowed] }).catch(() => undefined);
-    this.schedulePull(0);
+    // The stream brings the events of these changes in a moment; pull only if it hasn't by then.
+    const behind = () => results.some((r) => r.ok && r.shopId && r.seq !== undefined && (this.cursors.get(r.shopId) ?? 0) < r.seq);
+    if (behind()) {
+      if (this.streamUp) setTimeout(() => behind() && this.schedulePull(0), CONFIRM_WAIT_MS);
+      else this.schedulePull(0);
+    }
     return results.map((result) => {
       if (!result.ok || !result.shopId || result.seq === undefined) return result;
       const cursor = this.cursors.get(result.shopId) ?? 0;
@@ -289,6 +339,7 @@ export class RemoteLink implements HubLink {
             out.push(...answer.events.filter((e) => e.seq > cursor));
             this.cursors.set(shopId, Math.max(cursor, answer.head));
           }
+          this.lastPull = Date.now();
           if (reset) {
             for (const listener of this.resetListeners) listener();
             return;
@@ -305,54 +356,105 @@ export class RemoteLink implements HubLink {
 
   // ---------- Live stream ----------
 
+  /** A change the stream brought: applied at once when it is the next one, else a pull fills the gap. */
+  private streamed(shopId: string, seq: number, event: SyncEvent | null) {
+    const cursor = this.cursors.get(shopId);
+    if (cursor === undefined) {
+      // An admin hears about businesses registered after loading.
+      if (this.scope.shops?.includes("*")) void this.follow({ shops: [shopId] }).then(() => this.schedulePull());
+      return;
+    }
+    if (seq <= cursor) return;
+    if (seq !== cursor + 1) {
+      this.schedulePull();
+      return;
+    }
+    this.cursors.set(shopId, seq);
+    if (event) this.emit([event]);
+  }
+
+  /** Shop rows that changed in the directory (shops this device does not follow): quietly applied. */
+  private directoryChange(shopId: string, changes: Change[]) {
+    if (this.cursors.has(shopId) || !changes.length) return;
+    this.emit([{ seq: 0, id: `dir-${shopId}-${Date.now()}`, shopId: "", kind: "sync.follow", summary: "", changes, at: Date.now(), by: "", mutationId: null }]);
+  }
+
   private openStream() {
     const all = this.scope.shops?.includes("*");
     const shops = [...this.cursors.keys()].sort();
-    const key = all ? "*" : shops.join(",");
+    const tokens = [...(this.scope.tokens ?? [])].sort().slice(0, 20);
+    const directory = !!this.scope.directory && !all;
+    const params = new URLSearchParams({ v: "2", device: this.options.device });
+    if (all) params.set("all", "1");
+    else if (shops.length) params.set("shops", shops.join(","));
+    if (tokens.length) params.set("tokens", tokens.join(","));
+    if (directory) params.set("dir", "1");
+    const key = all || shops.length || directory ? params.toString() : "";
     if (key === this.streamKey && this.stream) return;
     this.stream?.close();
     this.streamKey = key;
     this.stream = null;
+    this.streamUp = false;
     if (!key) return;
-    const url = `${this.options.base}/api/v2/sync/stream?${all ? "all=1" : `shops=${encodeURIComponent(shops.join(","))}`}`;
+    const url = `${this.options.base}/api/v2/sync/stream?${key}`;
     const open = this.options.openStream ?? browserStream;
     this.stream = open(url, {
       onHead: (shopId, seq) => {
         if (seq > (this.cursors.get(shopId) ?? 0)) this.schedulePull();
-        // An admin hears about businesses registered after loading.
         if (all && !this.cursors.has(shopId)) void this.follow({ shops: [shopId] }).then(() => this.schedulePull());
       },
-      onOpen: () => {
+      onEvent: (shopId, seq, event) => this.streamed(shopId, seq, event),
+      onDirectory: (shopId, changes) => this.directoryChange(shopId, changes),
+      onOpen: (heads) => {
+        this.streamUp = true;
+        this.streamDrops = 0;
         this.options.onNetwork?.(true);
-        this.schedulePull(0);
+        // Pull only when something moved while the stream was closed.
+        if (!heads || Object.entries(heads).some(([shopId, seq]) => seq > (this.cursors.get(shopId) ?? 0))) this.schedulePull(0);
       },
-      onError: () => this.options.onNetwork?.(false)
+      onResync: () => this.schedulePull(0),
+      onError: () => {
+        this.streamUp = false;
+        this.streamDrops += 1;
+        if (this.streamDrops === 4) this.options.onIssue?.({ kind: "sync", message: "Live updates keep dropping on this device", place: "/api/v2/sync/stream" });
+        // Streams end every few minutes and reconnect: only a second failure in a row means offline.
+        if (this.streamDrops >= 2) this.options.onNetwork?.(false);
+      }
     });
-    // Belt and braces: a slow poll in case the stream is blocked by a network in between.
-    this.poll ??= setInterval(() => this.schedulePull(0), POLL_MS);
+    // Without a working stream, pull every tick; with one, a safety pull now and then. A hidden
+    // screen doesn't pull at all (it catches up the moment it shows again).
+    this.poll ??= setInterval(() => {
+      if (this.options.visible && !this.options.visible()) return;
+      if (!this.streamUp || Date.now() - this.lastPull > SAFETY_MS) this.schedulePull(0);
+    }, TICK_MS);
   }
 
   close() {
     this.stream?.close();
     this.stream = null;
     this.streamKey = "";
+    this.streamUp = false;
     if (this.poll) clearInterval(this.poll);
     this.poll = null;
   }
 }
 
-function browserStream(url: string, handlers: { onHead: (shopId: string, seq: number) => void; onOpen: () => void; onError: () => void }): Stream {
+function browserStream(url: string, handlers: StreamHandlers): Stream {
   if (typeof EventSource === "undefined") return { close: () => undefined };
   const source = new EventSource(url, { withCredentials: true });
-  source.addEventListener("head", (event) => {
-    try {
-      const { shopId, seq } = JSON.parse((event as MessageEvent<string>).data) as { shopId: string; seq: number };
-      handlers.onHead(shopId, seq);
-    } catch {
-      // ignore a malformed message
-    }
-  });
-  source.addEventListener("ready", () => handlers.onOpen());
+  const on = (name: string, handle: (data: never) => void) =>
+    source.addEventListener(name, (event) => {
+      try {
+        handle(JSON.parse((event as MessageEvent<string>).data) as never);
+      } catch {
+        // ignore a malformed message
+      }
+    });
+  on("head", (d: { shopId: string; seq: number }) => handlers.onHead(d.shopId, d.seq));
+  on("ev", (d: { s: string; q: number; e: SyncEvent | null }) => handlers.onEvent?.(d.s, d.q, d.e));
+  on("dir", (d: { s: string; c: Change[] }) => handlers.onDirectory?.(d.s, d.c));
+  on("ready", (d: { heads?: Record<string, number> }) => handlers.onOpen(d.heads));
+  on("resync", () => handlers.onResync?.());
   source.onerror = () => handlers.onError();
   return { close: () => source.close() };
 }

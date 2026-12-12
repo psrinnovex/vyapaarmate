@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useNow, useSnapshot, useSyncEvents } from "@/features/sync/react";
-import { istDay, isFood, phonePattern, upiPattern, type Item, type Shop, type World } from "@/features/sync/model";
+import { istDay, isFood, phonePattern, upiPattern, type Item, type Shop, type TicketMessage, type World } from "@/features/sync/model";
 import { billingOf, FOUNDING_LIMIT, KIND_LABEL, LOCAL_TICKETS, SYNC_TICKET_META, type Billing, type PlanKey, type TicketMeta, type TicketStatus } from "./data";
 import { useAdmin, type AdminState } from "./store";
 
@@ -126,6 +126,10 @@ export interface TicketRow {
   assignee: string | null;
   linkedOrder: string | null;
   local: boolean;
+  /** The real conversation (synced tickets); null for the design's sample tickets. */
+  thread: TicketMessage[] | null;
+  /** The asker's device report, attached when the ticket was opened. */
+  device: string;
 }
 
 export function useTickets(): TicketRow[] {
@@ -147,8 +151,10 @@ export function useTickets(): TicketRow[] {
         at: t.at,
         meta,
         assignee: over.assignee !== undefined ? over.assignee : meta.assignee,
-        linkedOrder: over.linkedOrder ?? null,
-        local: false
+        linkedOrder: over.linkedOrder ?? t.orderId ?? null,
+        local: false,
+        thread: t.thread ?? null,
+        device: t.device ?? ""
       });
     }
     if (admin.base) {
@@ -166,7 +172,9 @@ export function useTickets(): TicketRow[] {
           meta: t.meta,
           assignee: over.assignee !== undefined ? over.assignee : t.meta.assignee,
           linkedOrder: over.linkedOrder ?? null,
-          local: true
+          local: true,
+          thread: null,
+          device: ""
         });
       }
     }

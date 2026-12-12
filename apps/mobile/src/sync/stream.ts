@@ -1,4 +1,5 @@
-import type { Stream } from "@shared/sync/remote";
+import type { Change, SyncEvent } from "@shared/sync/model";
+import type { Stream, StreamHandlers } from "@shared/sync/remote";
 
 /**
  * The live stream for React Native: server-sent events read from an XMLHttpRequest as it arrives
@@ -41,10 +42,14 @@ export function createSseParser() {
   };
 }
 
-export interface StreamHandlers {
-  onHead: (shopId: string, seq: number) => void;
-  onOpen: () => void;
-  onError: () => void;
+export type { StreamHandlers };
+
+function parsed<T>(data: string): T | null {
+  try {
+    return JSON.parse(data) as T;
+  } catch {
+    return null;
+  }
 }
 
 export interface StreamOptions {
@@ -131,14 +136,18 @@ export function openXhrStream(url: string, handlers: StreamHandlers, options: St
           if (stall) clearTimeout(stall);
           stall = null;
           stopPolling();
-          handlers.onOpen();
+          handlers.onOpen(parsed<{ heads?: Record<string, number> }>(message.data)?.heads);
+        } else if (message.event === "ev") {
+          const d = parsed<{ s: string; q: number; e: SyncEvent | null }>(message.data);
+          if (d) handlers.onEvent?.(d.s, d.q, d.e);
         } else if (message.event === "head") {
-          try {
-            const { shopId, seq } = JSON.parse(message.data) as { shopId: string; seq: number };
-            handlers.onHead(shopId, seq);
-          } catch {
-            // ignore a malformed message
-          }
+          const d = parsed<{ shopId: string; seq: number }>(message.data);
+          if (d) handlers.onHead(d.shopId, d.seq);
+        } else if (message.event === "dir") {
+          const d = parsed<{ s: string; c: Change[] }>(message.data);
+          if (d) handlers.onDirectory?.(d.s, d.c);
+        } else if (message.event === "resync") {
+          handlers.onResync?.();
         } else if (message.event === "unavailable") {
           fail();
           return;

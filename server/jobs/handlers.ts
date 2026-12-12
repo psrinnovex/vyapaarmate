@@ -71,6 +71,12 @@ async function retention() {
   await query("DELETE FROM vm.attempt WHERE at < now() - interval '1 day'");
   await query("DELETE FROM vm.reset_token WHERE expires_at < now() - interval '1 day'");
   await query("DELETE FROM vm.job WHERE status = 'done' AND done_at < now() - interval '7 days'");
+  // System health: who hit a problem (30 days), per-minute metrics (14 days), instances gone quiet.
+  await query("DELETE FROM vm.issue_hit WHERE at < now() - interval '30 days'").catch(() => undefined);
+  await query("DELETE FROM vm.metric WHERE bucket < now() - interval '14 days'").catch(() => undefined);
+  await query("DELETE FROM vm.instance WHERE seen_at < now() - interval '1 day'").catch(() => undefined);
+  // Problems nobody has hit for 90 days, and one-offs after 30, leave the list.
+  await query("DELETE FROM vm.issue WHERE (last_seen < now() - interval '90 days') OR (hits < 3 AND last_seen < now() - interval '30 days')").catch(() => undefined);
   const stale = await query<{ id: string; original_key: string }>("SELECT id, original_key FROM vm.media WHERE status IN ('pending', 'failed') AND created_at < now() - interval '1 day' LIMIT 500");
   for (const media of stale) {
     await storage().remove("private", media.original_key).catch(() => undefined);

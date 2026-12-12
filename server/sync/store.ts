@@ -61,6 +61,7 @@ export async function targetShop(db: Db, mutation: Mutation): Promise<string | n
     case "offer.active":
       return (await rowById(db, "offers", String(args.offerId)))?.shop_id ?? null;
     case "ticket.status":
+    case "ticket.reply":
       return (await rowById(db, "tickets", String(args.ticketId)))?.shop_id ?? null;
     default:
       return typeof args.shopId === "string" ? args.shopId : null;
@@ -152,6 +153,7 @@ export async function loadFor(db: Db, mutation: Mutation, shopId: string, now: n
       add(await rows(db, `${SELECT} WHERE tbl = 'customers' AND id = $1 AND shop_id = $2`, [String(args.customerId), shopId]));
       break;
     case "ticket.status":
+    case "ticket.reply":
       add(await rows(db, `${SELECT} WHERE tbl = 'tickets' AND id = $1`, [String(args.ticketId)]));
       if (shopId !== PLATFORM) await shop();
       break;

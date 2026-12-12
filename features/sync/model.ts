@@ -190,7 +190,21 @@ export interface Ticket {
   phone?: string | null;
   orderId?: string | null;
   detail?: string;
+  /** The conversation with the VyapaarMate team, oldest first (the last 60 messages). */
+  thread?: TicketMessage[];
+  /** What the asker's device reported when the ticket was opened: app, version, connection, recent problems. */
+  device?: string;
 }
+
+export interface TicketMessage {
+  by: "team" | "shop" | "customer";
+  name: string;
+  text: string;
+  at: number;
+}
+
+/** The most messages a ticket keeps; older ones drop off the start. */
+export const TICKET_THREAD_MAX = 60;
 
 /** Earlier days, for reports. `hours` counts orders by hour of day (IST). */
 export interface DayStat {
@@ -402,6 +416,10 @@ export interface MutationArgs {
   "message.remind": { shopId: string; customerId: string; text: string };
   "ticket.status": { ticketId: string; status: Ticket["status"] };
   "ticket.open": { orderId: string; subject: string; detail: string };
+  /** A business asks the VyapaarMate team for help, with its device's report attached. */
+  "ticket.ask": { shopId: string; subject: string; detail: string; device?: string };
+  /** A message on a ticket: the team, the business or the customer who opened it. */
+  "ticket.reply": { ticketId: string; text: string };
   "order.rate": { orderId: string; stars: number; tags: string[]; note: string };
 }
 
@@ -1127,6 +1145,63 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     if (!(stars >= 1 && stars <= 5)) fail("Tap a star first.");
     const rating = { stars, tags: (Array.isArray(args.tags) ? args.tags : []).map((t) => String(t).slice(0, 40)).slice(0, 8), note: String(args.note ?? "").trim().slice(0, 400), at: ctx.now };
     return { shopId: shop.id, kind: "order.rated", summary: `#${order.token} rated ${stars} of 5`, changes: [{ table: "orders", op: "patch", id: order.id, patch: { rating } }] };
+  },
+
+  "ticket.ask"(ctx, args) {
+    const shop = requireShop(ctx, args.shopId);
+    requireOwner(ctx, shop.id);
+    const subject = String(args.subject ?? "").trim().slice(0, 80);
+    const detail = String(args.detail ?? "").trim().slice(0, 1_000);
+    if (subject.length < 3) fail("Say in a few words what you need help with.");
+    const urgent = /money|payment|paid|refund|upi|not working|down|can't|cannot|stuck|error|crash|login|sign in/i.test(`${subject} ${detail}`);
+    const ticket: Ticket = {
+      id: ctx.newId("tk"),
+      shopId: shop.id,
+      from: shop.owner || shop.name,
+      subject,
+      priority: urgent ? "HIGH" : "MEDIUM",
+      status: "OPEN",
+      at: ctx.now,
+      phone: null,
+      orderId: null,
+      detail,
+      thread: [{ by: "shop", name: shop.owner || shop.name, text: detail || subject, at: ctx.now }],
+      device: String(args.device ?? "").slice(0, 1_500)
+    };
+    return { shopId: shop.id, kind: "ticket.asked", summary: `${shop.name} asked support: ${subject}`, changes: [{ table: "tickets", op: "put", id: ticket.id, row: ticket }] };
+  },
+
+  "ticket.reply"(ctx, args) {
+    const ticket = ctx.world.tickets[args.ticketId] ?? fail("This ticket no longer exists.");
+    const text = String(args.text ?? "").trim().slice(0, 1_000);
+    if (!text) fail("Write a message first.");
+    let by: TicketMessage["by"];
+    let name: string;
+    if (ctx.actor.role === "admin" || ctx.actor.role === "system") {
+      by = "team";
+      name = "VyapaarMate support";
+    } else if (ticket.shopId && ctx.actor.role === "owner" && ctx.actor.shopId === ticket.shopId) {
+      by = "shop";
+      name = ctx.world.shops[ticket.shopId]?.owner || ticket.from;
+    } else if (ticket.phone && ctx.actor.phone !== undefined && ctx.actor.phone === ticket.phone) {
+      by = "customer";
+      name = ticket.from;
+    } else if (ticket.phone && ctx.actor.role === "customer" && ctx.actor.phone === undefined) {
+      // On the customer's own device the rules run before the server knows the phone; the server checks it.
+      by = "customer";
+      name = ticket.from;
+    } else {
+      return fail("Only the team and the people on this ticket can write on it.");
+    }
+    const thread = [...(ticket.thread ?? []), { by, name, text, at: ctx.now }].slice(-TICKET_THREAD_MAX);
+    // A reply from the team waits on the asker; an answer from the asker puts it back in the team's queue.
+    const status: Ticket["status"] = by === "team" ? "WAITING" : "OPEN";
+    return {
+      shopId: ticket.shopId ?? "platform",
+      kind: "ticket.replied",
+      summary: by === "team" ? `Support replied on "${ticket.subject}"` : `${name} replied on "${ticket.subject}"`,
+      changes: [{ table: "tickets", op: "patch", id: ticket.id, patch: { thread, status } }]
+    };
   },
 
   "ticket.status"(ctx, args) {

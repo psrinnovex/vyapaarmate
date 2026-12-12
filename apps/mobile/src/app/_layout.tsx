@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Stack } from "expo-router";
+import { Stack, usePathname } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { useFonts } from "expo-font";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -8,6 +8,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { FONTS, Toaster, color } from "@/ui";
 import { SyncRoot, VARIANT, registerPushToken, useAccount, useNotificationTaps } from "@/sync";
 import { Splash } from "@/screens/splash";
+import { setScreen } from "@/sync/report";
 
 void SplashScreen.preventAutoHideAsync();
 SplashScreen.setOptions({ duration: 200, fade: true });
@@ -39,7 +40,10 @@ export default function RootLayout() {
 
 function Navigation() {
   const { loaded, account } = useAccount();
+  const path = usePathname();
   useNotificationTaps(loaded);
+  // Problems the app reports say which screen they happened on.
+  useEffect(() => setScreen(path), [path]);
   useEffect(() => {
     if (account) void registerPushToken();
   }, [account]);

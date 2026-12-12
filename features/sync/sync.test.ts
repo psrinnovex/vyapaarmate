@@ -266,3 +266,27 @@ test("a counter bill takes the next token of the day and does not ring as a new 
   const event = (hub.pull(0) ?? []).find((e) => e.mutationId === (result.ok ? result.id : ""));
   assert.equal(event?.kind, "order.billed");
 });
+
+// ---------- Support tickets ----------
+
+test("a business asks support, the team replies, the business answers: all on one ticket", () => {
+  const world = seedWorld(NOW);
+  const admin: Actor = { role: "admin", shopId: null, device: "admin-web" };
+  const asked = runMutation(world, { id: "tk1", name: "ticket.ask", args: { shopId: "s_sai", subject: "UPI not showing", detail: "Payments are not marked", device: "web, version abc" }, at: NOW }, owner, NOW);
+  assert.equal(asked.kind, "ticket.asked");
+  let next = applyChanges(world, asked.changes);
+  const ticket = next.tickets["tk_tk1"];
+  assert.equal(ticket.priority, "HIGH");
+  assert.equal(ticket.thread?.length, 1);
+  assert.equal(ticket.device, "web, version abc");
+  const reply = runMutation(next, { id: "tk2", name: "ticket.reply", args: { ticketId: ticket.id, text: "Open Money and tap Check" }, at: NOW }, admin, NOW);
+  assert.match(reply.summary, /^Support replied/);
+  next = applyChanges(next, reply.changes);
+  assert.equal(next.tickets[ticket.id].status, "WAITING");
+  assert.equal(next.tickets[ticket.id].thread?.at(-1)?.by, "team");
+  next = applyChanges(next, runMutation(next, { id: "tk3", name: "ticket.reply", args: { ticketId: ticket.id, text: "Done, thank you" }, at: NOW }, counter, NOW).changes);
+  assert.equal(next.tickets[ticket.id].status, "OPEN");
+  assert.equal(next.tickets[ticket.id].thread?.length, 3);
+  assert.throws(() => runMutation(next, { id: "tk4", name: "ticket.reply", args: { ticketId: ticket.id, text: "hi" }, at: NOW }, otherOwner, NOW), /Only the team/);
+  assert.throws(() => runMutation(next, { id: "tk5", name: "ticket.ask", args: { shopId: "s_sai", subject: "Hi", detail: "" }, at: NOW }, otherOwner, NOW), /owner/);
+});

@@ -9,10 +9,50 @@ the browser; with `NEXT_PUBLIC_SYNC_MODE=remote` it talks to this server.
 | --- | --- | --- |
 | Rules | `features/sync/model.ts` | Every change (place order, accept, price, register shop...) is a mutation. The device runs it at once for a quick answer; the server runs the same code again against Postgres and its answer is final. |
 | Store | `server/migrations/*.sql`, schema `vm` | Current rows (`vm.row`), one gap-free event log per business (`vm.event`, `vm.shop_head`), every change id seen (`vm.mutation`), accounts, sessions, codes, jobs, images. |
-| Sync API | `app/api/v2/sync/*` | `push` (run queued changes, each once), `snapshot` (what this person may see), `pull` (events after each cursor), `stream` (server-sent events: "this business's log moved"). |
+| Sync API | `app/api/v2/sync/*` | `push` (run queued changes, each once), `snapshot` (what this person may see), `pull` (events after each cursor), `stream` (server-sent events: each change as it commits, see Live sync at scale). |
 | Who sees what | `server/sync/visibility.ts` | A business's people and admins see all of it; anyone else sees menus and their own orders (by verified phone or tracking link). |
 | Sign-in | `server/auth/*`, `app/api/v2/auth/*` | Customers: phone code, or email and password. Businesses: phone code or email and password. Admins: email, password and an authenticator code (or a recovery code). Sessions are random tokens; only their SHA-256 is stored. Web uses an httpOnly cookie, the apps a bearer token. |
 | Client link | `features/sync/remote.ts` | Gives the SyncClient one local sequence over many businesses' logs, follows more as screens need them, reconnects, and keeps unsent changes in storage. |
+
+## Live sync at scale
+
+Every change commits with its event, then `pg_notify('vm_event', 'shop:seq:flags')`. Each server
+instance holds one LISTEN connection (`server/live.ts`); for every event it reads the event row
+once and hands it to each stream it serves for that business. Each stream shapes it for its viewer
+(`shapeEvent`) and sends it down as `ev`, or `{e: null}` when nothing in it is theirs, so the device
+only moves its place on. A device applies the next event at once and pulls only when it finds a
+gap.
+
+| What | Before | Now |
+| --- | --- | --- |
+| A change seen by 1,000 open phones | 1,000 pulls | 1 read per server instance, 1,000 small messages |
+| A device with a working stream | a pull every 30 s | a safety pull every 3 min; none while the screen is hidden |
+| Reconnecting every 4 minutes | always a pull | a pull only when `ready` shows a business moved |
+| After sending a change | always a pull | the stream confirms it; a pull only if it hasn't within 1.5 s |
+| A shop link that goes viral | 1 menu read per visitor | 1 read per change of that shop (cached by log position) |
+| The server is down or busy | every device retried each second | retries spread out, 1 s doubling to 30 s with jitter; 429 waits as told |
+| A change that queued no WhatsApp or push | ran the job runner anyway | no extra work |
+
+`dir=1` streams carry shop rows that changed (open, closed, renamed) to the shops directory. If an
+instance loses its database link, its streams get `resync` and catch up. Old app versions (no `v=2`)
+still get `head` and pull, so nothing breaks while people update.
+
+Per device: pushes 8/s, pulls 4/s, snapshots 1/s, stream opens 1 per 2 s (bursts allowed); ten
+times that per network address, because many phones share one on Indian mobile networks. Over the
+limit answers 429 with `Retry-After`.
+
+## System health and support
+
+| Part | Where |
+| --- | --- |
+| Devices report problems | `features/ops/report.ts` (web and apps): crashes, requests that keep failing, live updates that keep dropping, saves slower than 8 s, after-release chunk errors. Same problem once per 10 minutes with a count, at most 30 per 10 minutes, sent every 15 s or when the page hides. |
+| The server reports its own | `route()` records every 500 and counts every request per minute; jobs that fail twice or give up become issues. |
+| Stored | `vm.issue` (one row per problem, reopens by itself if a resolved one comes back), `vm.issue_hit` (who, which shop, version, 30 days), `vm.metric` (per minute, 14 days), `vm.instance` (live streams per instance). Phone numbers, emails, UPI IDs and tokens are scrubbed first. |
+| Seen | Team console, System health: apps open now, requests and failures, how fast a save reaches everyone, background work, payment callbacks, and the problems people hit with who and which shops. Admin shop pages link to their own problems. |
+| Asked | Business Help sends a real question (`ticket.ask`) with a device report; the team replies from the Support inbox (`ticket.reply`) and the business sees it live with a phone notification. Customers see replies to their order reports in Help. |
+
+`0009_vm_ops.sql` adds these tables: apply it with `scripts/db/migrate.ts`. Until then the page says
+so and nothing else is affected.
 
 ## Counter bills (walk-ins)
 

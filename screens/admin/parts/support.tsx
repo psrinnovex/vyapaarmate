@@ -58,7 +58,12 @@ function useThread(t: TicketRow | null) {
   const admin = useAdmin();
   if (!t) return { order: null, messages: [] as (Msg & { at: number })[] };
   const order = orderFor(world, t);
-  const messages = [...seedThread(t, order).map((m) => ({ ...m, at: t.at + (m.after ?? 0) * MIN })), ...(admin.thread[t.id] ?? []).map((m) => ({ ...m, at: m.at ?? 0 }))];
+  const notes = (admin.thread[t.id] ?? []).filter((m) => !t.thread || m.kind === "note").map((m) => ({ ...m, at: m.at ?? 0 }));
+  // A real ticket shows its synced conversation (the team's internal notes stay on this computer).
+  const said = t.thread
+    ? t.thread.map((m, i): Msg & { at: number } => ({ id: `th${i}`, kind: m.by === "team" ? "us" : "them", who: m.by === "team" ? m.name : m.name || t.from, text: m.text, at: m.at }))
+    : seedThread(t, order).map((m) => ({ ...m, at: t.at + (m.after ?? 0) * MIN }));
+  const messages = [...said, ...notes].sort((a, b) => a.at - b.at);
   return { order, messages };
 }
 
@@ -85,8 +90,14 @@ function useTicketActions() {
   };
   return {
     reply(t: TicketRow, text: string, resolve = false) {
-      post(t, "us", text);
-      setStatus(t, resolve ? "RESOLVED" : "WAITING");
+      if (t.local) {
+        post(t, "us", text);
+        setStatus(t, resolve ? "RESOLVED" : "WAITING");
+      } else {
+        // The reply reaches the shop or customer live, with a phone notification.
+        if (!client.mutate("ticket.reply", { ticketId: t.id, text }).ok) return;
+        if (resolve) client.mutate("ticket.status", { ticketId: t.id, status: "RESOLVED" });
+      }
       audit(resolve ? "Replied and resolved ticket" : "Replied to ticket", t.meta.ref, "ticket");
       toast(resolve ? `Reply sent to ${first(t.from)} and ${t.meta.ref} resolved.` : `Reply sent to ${first(t.from)} on ${t.meta.channel.includes("WhatsApp") ? "WhatsApp" : "the app"}.`, { tone: "ok" });
     },
@@ -271,6 +282,17 @@ function Preview({ t }: { t: TicketRow }) {
         {plan ? ` Plan: ${plan}.` : ""}
         {t.assignee && !mine ? ` Assigned to ${t.assignee}.` : ""}
       </p>
+      {t.device && (
+        <details className="panel" style={{ padding: "10px 14px", marginTop: "12px", fontSize: "14px" }}>
+          <summary style={{ cursor: "pointer", fontWeight: 600 }}>Device report from {first(t.from)}</summary>
+          <pre style={{ margin: "8px 0 0", whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontFamily: "inherit", fontSize: "13px", lineHeight: 1.5 }}>{t.device}</pre>
+          {t.shopId && (
+            <Link href={`/admin/health?shop=${encodeURIComponent(t.shopId)}`} transitionTypes={["nav-forward"]} style={{ fontSize: "13px", fontWeight: 600 }}>
+              Problems at this shop
+            </Link>
+          )}
+        </details>
+      )}
       <div style={{ display: "grid", gap: "10px", marginTop: "16px" }}>
         <Thread t={t} variant="inbox" />
       </div>

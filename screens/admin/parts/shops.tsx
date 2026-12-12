@@ -180,6 +180,7 @@ function ShopFor({ row }: { row: ShopRow }) {
         ) : (
           <Link className="btn signal sm" href={`/admin/approvals/${shop.id}`} transitionTypes={["nav-forward"]}>Review application</Link>
         )}
+        <Link className="btn out sm" href={`/admin/health?shop=${encodeURIComponent(shop.id)}`} transitionTypes={["nav-forward"]}>Problems at this shop</Link>
         <Link className="btn out sm" href="/console" transitionTypes={["nav-forward"]}>Open as shop (read only)</Link>
       </div>
       <p className="muted" style={{ fontSize: "15px", marginTop: "4px" }}>

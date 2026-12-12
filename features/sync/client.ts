@@ -47,6 +47,24 @@ export interface Snapshot {
 export type MutateResult = { ok: true; id: string } | { ok: false; error: string };
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/**
+ * How long to wait before trying again after the `n`th failure in a row: 1 s doubling to 30 s,
+ * spread by ±50% so a server coming back is not hit by every device in the same second.
+ */
+export function backoff(n: number, atLeastMs = 0) {
+  const base = Math.min(30_000, 1_000 * 2 ** Math.max(0, n - 1));
+  return Math.max(atLeastMs, Math.round(base * (0.5 + Math.random())));
+}
+
+/** The HTTP status and wait a failed request carried, if any (RemoteError on the server link). */
+function failure(error: unknown) {
+  const e = error as { status?: unknown; retryAfter?: unknown } | null;
+  return { status: typeof e?.status === "number" ? e.status : 0, waitMs: typeof e?.retryAfter === "number" ? e.retryAfter * 1000 : 0 };
+}
+
+/** The most changes sent in one request (the server takes up to 50). */
+const PUSH_BATCH = 25;
 const uid = () =>
   typeof crypto !== "undefined" && "randomUUID" in crypto
     ? crypto.randomUUID().replace(/-/g, "").slice(0, 20)
@@ -88,12 +106,20 @@ export class SyncClient {
   private snap: Snapshot;
   private store: QueueStore | null;
   private saved: Mutation[] = [];
+  private onSample: ((name: string, ms: number) => void) | null;
+  private pushFails = 0;
+  private pullFails = 0;
+  private loadFails = 0;
+  /** After a request the server could not read, changes go one at a time to find the bad one. */
+  private oneByOne = false;
+  private signInTold = false;
 
-  constructor(options: { link: HubLink; actor: Actor; latency?: () => number; store?: QueueStore }) {
+  constructor(options: { link: HubLink; actor: Actor; latency?: () => number; store?: QueueStore; onSample?: (name: string, ms: number) => void }) {
     this.link = options.link;
     this.actor = options.actor;
     this.latency = options.latency ?? (() => 70 + Math.random() * 140);
     this.store = options.store ?? null;
+    this.onSample = options.onSample ?? null;
     this.snap = { ...serverSnapshot, device: options.actor.device };
   }
 
@@ -133,10 +159,12 @@ export class SyncClient {
       this.confirmed = world;
       this.cursor = seq;
       this.sent.clear();
+      this.loadFails = 0;
       this.publish({ ready: true, status: this.online ? "live" : "offline" });
       void this.flush();
-    } catch {
-      setTimeout(() => void this.reload(), 1_000);
+    } catch (error) {
+      // A full load is the heaviest request: back off, so a struggling server can recover.
+      setTimeout(() => void this.reload(), backoff(++this.loadFails, failure(error).waitMs));
     }
   }
 
@@ -202,10 +230,11 @@ export class SyncClient {
 
   private async flush() {
     if (!this.online || this.inflight || !this.snap.ready) return;
-    const batch = this.pending.filter((m) => !this.sent.has(m.id));
+    const batch = this.pending.filter((m) => !this.sent.has(m.id)).slice(0, this.oneByOne ? 1 : PUSH_BATCH);
     if (!batch.length) return;
     this.inflight = true;
     const started = Date.now();
+    let retryIn = 0;
     try {
       await sleep(this.latency());
       if (!this.online) throw new Error("offline");
@@ -218,13 +247,36 @@ export class SyncClient {
           this.notify("error", result.error ?? "That change was not saved.");
         }
       }
+      this.pushFails = 0;
+      this.oneByOne = false;
+      this.signInTold = false;
       this.settle();
       this.publish({ lastRoundTrip: Date.now() - started });
-    } catch {
-      // Network trouble: everything stays queued and is retried.
-      setTimeout(() => void this.flush(), 1_500);
+    } catch (error) {
+      const { status, waitMs } = failure(error);
+      if (status === 401 || status === 403) {
+        // Signed out elsewhere: keep the changes and say so once; try again now and then.
+        if (!this.signInTold) this.notify("error", "Sign in again to send your saved changes.");
+        this.signInTold = true;
+        retryIn = 60_000;
+      } else if (status === 400 || status === 413) {
+        // The server could not read the request: find the change it refuses and drop only that one.
+        if (batch.length > 1) this.oneByOne = true;
+        else {
+          this.pending = this.pending.filter((m) => m.id !== batch[0].id);
+          this.notify("error", "One change could not be sent and was dropped. Make it again.");
+          this.publish({});
+        }
+      } else {
+        // Network trouble or a busy server: everything stays queued and is retried, more slowly each time.
+        retryIn = backoff(++this.pushFails, waitMs);
+      }
     } finally {
       this.inflight = false;
+    }
+    if (retryIn) {
+      setTimeout(() => void this.flush(), retryIn);
+      return;
     }
     if (this.pending.some((m) => !this.sent.has(m.id))) void this.flush();
   }
@@ -249,9 +301,10 @@ export class SyncClient {
         return;
       }
       this.apply(events);
+      this.pullFails = 0;
       if (this.online) this.update({ status: "live" });
-    } catch {
-      setTimeout(() => void this.catchUp(), 1_500);
+    } catch (error) {
+      setTimeout(() => void this.catchUp(), backoff(++this.pullFails, failure(error).waitMs));
     } finally {
       this.pulling = false;
     }
@@ -273,7 +326,7 @@ export class SyncClient {
     const now = Date.now();
     for (const [id, at] of Object.entries(this.snap.flashes)) if (now - at < 2_500) flashes[id] = at;
     const recent = [...this.snap.recent];
-    const mine = new Set(this.pending.map((m) => m.id));
+    const mine = new Map(this.pending.map((m) => [m.id, m.at]));
     const fresh: { event: SyncEvent; own: boolean }[] = [];
     for (const event of [...events].sort((a, b) => a.seq - b.seq)) {
       if (event.seq <= this.cursor) continue;
@@ -286,6 +339,8 @@ export class SyncClient {
       const own = event.mutationId !== null && mine.has(event.mutationId);
       if (event.mutationId) this.sent.set(event.mutationId, event.seq);
       if (!own) for (const change of event.changes) flashes[change.id] = now;
+      // How long this device waited for its own change to be confirmed, for System health.
+      else if (this.onSample) this.onSample("client.confirm", Math.max(0, now - (mine.get(event.mutationId!) ?? now)));
       recent.push(event);
       fresh.push({ event, own });
     }

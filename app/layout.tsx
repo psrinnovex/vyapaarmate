@@ -6,6 +6,7 @@ import { createMetadata, getSearchVerification } from "@/lib/seo";
 import { launchSingleCityRestricted } from "@/lib/launch-policy";
 import { company, getSiteOrigin, siteConfig } from "@/lib/site";
 import { KeyboardManager, Toaster } from "@/ui/vm";
+import { IssueWatch } from "@/features/ops/watch";
 import "./globals.css";
 import "./vm.css";
 
@@ -108,6 +109,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {children}
         <Toaster />
         <KeyboardManager />
+        <IssueWatch />
         <RouteAwareSpeedInsights />
       </body>
     </html>

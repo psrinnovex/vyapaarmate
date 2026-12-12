@@ -2,6 +2,8 @@ import { SyncClient, type QueueStore } from "./client";
 import { demoNet, type HubLink } from "./hub";
 import { DEMO_OWNER_SHOP } from "./seed";
 import { RemoteLink, type Account, type Scope } from "./remote";
+import { browserDevice } from "./device";
+import { webReporter } from "../ops/web-reporter";
 import type { Actor, Mutation } from "./model";
 
 /**
@@ -48,18 +50,6 @@ function actorFor(key: string): Actor {
 let remote: { link: RemoteLink; client: SyncClient } | null = null;
 const accountListeners = new Set<(account: Account | null) => void>();
 
-function browserDevice() {
-  const key = "vm.device";
-  try {
-    const saved = localStorage.getItem(key);
-    if (saved && /^[A-Za-z0-9_-]{8,40}$/.test(saved)) return saved;
-    const fresh = `web${crypto.randomUUID().replace(/-/g, "").slice(0, 20)}`;
-    localStorage.setItem(key, fresh);
-    return fresh;
-  } catch {
-    return `web${Math.random().toString(36).slice(2, 14)}`;
-  }
-}
 
 function browserQueue(device: string): QueueStore {
   const key = `vm.queue.${device}`;
@@ -90,6 +80,8 @@ function remoteDevice() {
   const link = new RemoteLink({
     base: "",
     device,
+    visible: () => document.visibilityState !== "hidden",
+    onIssue: (issue) => webReporter()?.capture(issue),
     onAccount: (account) => {
       for (const listener of accountListeners) listener(account);
     },
@@ -102,7 +94,7 @@ function remoteDevice() {
       if (!online && !retry) retry = setInterval(() => link.schedulePull(0), 4_000);
     }
   });
-  const client = new SyncClient({ link, actor: link.actor(), latency: () => 0, store: browserQueue(device) });
+  const client = new SyncClient({ link, actor: link.actor(), latency: () => 0, store: browserQueue(device), onSample: (name, ms) => webReporter()?.sample(name, ms) });
   window.addEventListener("online", () => client.setOnline(true));
   window.addEventListener("offline", () => client.setOnline(false));
   document.addEventListener("visibilitychange", () => {

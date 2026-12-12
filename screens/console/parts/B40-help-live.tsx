@@ -1,10 +1,12 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { Act, Icon, Inp, Sheet, toast } from "@/ui/vm";
-import { date } from "@/features/sync/format";
-import { setLocal, useLocal, type LocalTicket } from "./shop-ops-store";
-import { intoList, stamp, useRowNav, useSlash } from "./shop-ops";
+import { useMemo, useRef, useState } from "react";
+import { Act, Icon, Inp, Sheet, Switch, toast } from "@/ui/vm";
+import { date, time } from "@/features/sync/format";
+import { Flash, useClient, useSnapshot } from "@/features/sync/react";
+import type { Ticket } from "@/features/sync/model";
+import { webReporter } from "@/features/ops/web-reporter";
+import { intoList, OwnerSync, SHOP_ID, useRowNav, useSlash } from "./shop-ops";
 
 interface Guide {
   title: string;
@@ -35,21 +37,60 @@ const GUIDES: Guide[] = [
   }
 ];
 
-const SEED: LocalTicket[] = [
-  { id: "T-20488", subject: "Customer paid twice", at: 0, status: "Answered" },
-  { id: "T-20311", subject: "Change shop name", at: 0, status: "Closed" }
-];
-
 const rowStyle = (last: boolean) => ({ display: "flex", gap: "12px", alignItems: "center", padding: "12px 0", borderBottom: last ? 0 : "1px solid #dfe3dc", textDecoration: "none", color: "inherit" }) as const;
 
+const STATUS: Record<Ticket["status"], { text: string; cls: string }> = {
+  OPEN: { text: "With support", cls: "wait" },
+  WAITING: { text: "Replied", cls: "new" },
+  RESOLVED: { text: "Closed", cls: "" }
+};
+
+/** The browser and screen in plain words, without anything personal. */
+function deviceWords() {
+  if (typeof navigator === "undefined") return "Unknown device";
+  const ua = navigator.userAgent;
+  const browser = /Edg\//.test(ua) ? "Edge" : /SamsungBrowser/.test(ua) ? "Samsung Internet" : /Chrome\//.test(ua) ? "Chrome" : /Firefox\//.test(ua) ? "Firefox" : /Safari\//.test(ua) ? "Safari" : "A browser";
+  const os = /Android/.test(ua) ? "Android" : /iPhone|iPad/.test(ua) ? "iPhone or iPad" : /Windows/.test(ua) ? "Windows" : /Mac OS/.test(ua) ? "Mac" : /Linux/.test(ua) ? "Linux" : "another system";
+  return `${browser} on ${os}, screen ${window.innerWidth} x ${window.innerHeight}`;
+}
+
+/** What support sees with a question: device, version, connection and the last problems here. */
+function deviceReport(status: string, pending: number) {
+  const connection = (navigator as Navigator & { connection?: { effectiveType?: string } }).connection?.effectiveType;
+  const lines = [
+    `Website: ${deviceWords()}`,
+    `Version: ${(process.env.NEXT_PUBLIC_RELEASE_COMMIT ?? "local").slice(0, 12)}`,
+    `Connection: ${navigator.onLine ? "online" : "offline"}${connection ? ` (${connection})` : ""}, sync ${status}${pending ? `, ${pending} changes waiting to send` : ""}`,
+    `Page before help: ${document.referrer ? new URL(document.referrer).pathname : "not known"}`
+  ];
+  const recent = webReporter()?.recentIssues() ?? [];
+  if (recent.length) {
+    lines.push("Problems on this device:");
+    for (const issue of recent.slice(-5)) lines.push(`- ${time(issue.at)} ${issue.message}${issue.place ? ` (${issue.place})` : ""}`);
+  } else lines.push("No problems recorded on this device");
+  return lines.join("\n");
+}
+
 export function HelpLive() {
-  const local = useLocal();
+  return (
+    <OwnerSync>
+      <Help />
+    </OwnerSync>
+  );
+}
+
+function Help() {
+  const { world, status, pending } = useSnapshot();
+  const client = useClient();
   const nav = useRowNav();
   const [query, setQuery] = useState("");
   const [guide, setGuide] = useState<Guide | null>(null);
   const [chat, setChat] = useState(false);
-  const [ticket, setTicket] = useState<LocalTicket | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
+  const [attach, setAttach] = useState(true);
+  const [reply, setReply] = useState("");
   const [tried, setTried] = useState(false);
   const search = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -58,17 +99,34 @@ export function HelpLive() {
   const q = query.trim().toLowerCase();
   const match = (text: string) => !q || text.toLowerCase().includes(q);
   const guides = GUIDES.filter((g) => match(`${g.title} ${g.steps.join(" ")}`));
-  const tickets = [...local.tickets, ...SEED].filter((t) => match(`${t.id} ${t.subject}`));
+  const tickets = useMemo(
+    () =>
+      Object.values(world.tickets)
+        .filter((t) => t.shopId === SHOP_ID && !t.phone)
+        .sort((a, b) => (b.thread?.at(-1)?.at ?? b.at) - (a.thread?.at(-1)?.at ?? a.at)),
+    [world.tickets]
+  );
+  const shown = tickets.filter((t) => match(`${t.subject} ${t.thread?.map((m) => m.text).join(" ") ?? ""}`));
+  const ticket = openId ? (world.tickets[openId] ?? null) : null;
+  const subjectBad = tried && subject.trim().length < 3;
+  const messageBad = tried && message.trim().length < 5;
 
   const send = () => {
     setTried(true);
-    if (message.trim().length < 5) return;
-    const t: LocalTicket = { id: `T-${20500 + local.tickets.length + 1}`, subject: message.trim().slice(0, 60), at: stamp(), status: "Waiting" };
-    setLocal((s) => ({ tickets: [t, ...s.tickets] }));
+    if (subject.trim().length < 3 || message.trim().length < 5) return;
+    const result = client.mutate("ticket.ask", { shopId: SHOP_ID, subject: subject.trim(), detail: message.trim(), ...(attach ? { device: deviceReport(status, pending.length) } : {}) });
+    if (!result.ok) return;
     setChat(false);
+    setSubject("");
     setMessage("");
     setTried(false);
-    toast(`Sent. Support replies here as ${t.id}, usually within 30 minutes.`, { tone: "ok" });
+    setOpenId(`tk_${result.id}`);
+    toast("Sent. A person from support replies here, usually within 30 minutes", { tone: "ok" });
+  };
+
+  const answer = () => {
+    if (!ticket || !reply.trim()) return;
+    if (client.mutate("ticket.reply", { ticketId: ticket.id, text: reply.trim() }).ok) setReply("");
   };
 
   return (
@@ -82,7 +140,7 @@ export function HelpLive() {
         <span style={{ flex: "1" }}>
           <b>Chat with support</b>
           <br />
-          <span style={{ fontSize: "13px", color: "#a6ada3" }}>Telugu, Kannada, Hindi or English. A person joins when you ask.</span>
+          <span style={{ fontSize: "13px", color: "#a6ada3" }}>Telugu, Kannada, Hindi or English. A person replies here.</span>
         </span>
       </Act>
       <Inp
@@ -98,10 +156,31 @@ export function HelpLive() {
         pre={<Icon name="search" size={20} />}
       />
       <div ref={list} onKeyDown={nav}>
+        {shown.length > 0 && <p style={{ fontWeight: "600", marginTop: "16px" }}>Your questions</p>}
+        <div style={{ marginTop: "6px" }}>
+          {shown.map((t, i) => {
+            const last = t.thread?.at(-1);
+            const chip = STATUS[t.status];
+            return (
+              <div key={t.id} data-row="" tabIndex={i === 0 ? 0 : -1} role="button" aria-haspopup="dialog" onClick={() => setOpenId(t.id)} style={rowStyle(i === shown.length - 1)}>
+                <span style={{ flex: "1", fontSize: "16px", lineHeight: "1.35", minWidth: 0 }}>
+                  {t.subject}
+                  <br />
+                  <span className="muted" style={{ fontSize: "14px" }}>
+                    {last ? `${last.by === "team" ? "Support" : "You"}, ${date(last.at)} ${time(last.at)}` : `Sent ${date(t.at)}`}
+                  </span>
+                </span>
+                <Flash id={t.id}>
+                  <span className={`chip ${chip.cls}`}>{chip.text}</span>
+                </Flash>
+              </div>
+            );
+          })}
+        </div>
         {guides.length > 0 && <p style={{ fontWeight: "600", marginTop: "16px" }}>Guides</p>}
         <div style={{ marginTop: "6px" }}>
           {guides.map((g, i) => (
-            <div key={g.title} data-row="" tabIndex={i === 0 ? 0 : -1} role="button" aria-haspopup="dialog" onClick={() => setGuide(g)} style={rowStyle(i === guides.length - 1)}>
+            <div key={g.title} data-row="" tabIndex={!shown.length && i === 0 ? 0 : -1} role="button" aria-haspopup="dialog" onClick={() => setGuide(g)} style={rowStyle(i === guides.length - 1)}>
               <span style={{ flex: "1", fontSize: "16px", lineHeight: "1.35" }}>
                 {g.title}
                 <br />
@@ -112,22 +191,7 @@ export function HelpLive() {
             </div>
           ))}
         </div>
-        {tickets.length > 0 && <p style={{ fontWeight: "600", marginTop: "16px" }}>Your tickets</p>}
-        <div style={{ marginTop: "6px" }}>
-          {tickets.map((t, i) => (
-            <div key={t.id} data-row="" tabIndex={-1} role="button" aria-haspopup="dialog" onClick={() => setTicket(t)} style={rowStyle(i === tickets.length - 1)}>
-              <span style={{ flex: "1", fontSize: "16px", lineHeight: "1.35" }}>
-                {t.id} {t.subject}
-                <br />
-                <span className="muted" style={{ fontSize: "14px" }}>
-                  {t.status === "Waiting" ? "Sent, waiting for a reply" : t.status === "Answered" ? "Replied 1 h ago" : "Closed 12 Nov"}
-                </span>
-              </span>
-              <span className={`chip${t.status === "Answered" ? " new" : t.status === "Waiting" ? " wait" : ""}`}>{t.status}</span>
-            </div>
-          ))}
-        </div>
-        {!guides.length && !tickets.length && (
+        {!guides.length && !shown.length && (
           <p style={{ marginTop: 16 }}>
             Nothing matches “{query.trim()}”.{" "}
             <Act onClick={() => setChat(true)} style={{ fontWeight: 600 }}>
@@ -143,8 +207,8 @@ export function HelpLive() {
               {guide.title}
             </p>
             <ol style={{ marginTop: 12, paddingLeft: 22, display: "grid", gap: 8 }}>
-              {guide.steps.map((s) => (
-                <li key={s}>{s}</li>
+              {guide.steps.map((step) => (
+                <li key={step}>{step}</li>
               ))}
             </ol>
             <button type="button" className="btn out" style={{ width: "100%", marginTop: 8 }} onClick={() => setGuide(null)}>
@@ -153,25 +217,59 @@ export function HelpLive() {
           </>
         )}
       </Sheet>
-      <Sheet open={!!ticket} onClose={() => setTicket(null)} label={ticket ? `Ticket ${ticket.id}` : "Ticket"} dialog>
+      <Sheet open={!!ticket} onClose={() => setOpenId(null)} label={ticket ? ticket.subject : "Question"} dialog>
         {ticket && (
           <>
-            <p className="d" style={{ fontSize: 24 }}>
-              {ticket.id} {ticket.subject}
+            <p style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              <span className={`chip ${STATUS[ticket.status].cls}`}>{STATUS[ticket.status].text}</span>
+              <span className="muted" style={{ fontSize: 13 }}>
+                Sent {date(ticket.at)}
+              </span>
             </p>
-            <p className="muted" style={{ fontSize: 14, marginTop: 4 }}>
-              {ticket.at ? `Sent ${date(ticket.at)}` : "From your earlier chats"}
+            <p className="d" style={{ fontSize: 24, marginTop: 8, overflowWrap: "anywhere" }}>
+              {ticket.subject}
             </p>
-            <div className="panel" style={{ padding: 14, marginTop: 12, fontSize: 15 }}>
-              {ticket.status === "Waiting"
-                ? "We have your message. A person from support replies here, in your language."
-                : ticket.status === "Answered"
-                  ? "Support: Refund the second payment from your UPI app, then add its reference in Payments to check. Reply here if it doesn't show."
-                  : "Support: Your shop name is updated everywhere. Closing this ticket."}
+            <div style={{ display: "grid", gap: 8, marginTop: 12, maxHeight: "46dvh", overflowY: "auto" }} aria-live="polite">
+              {(ticket.thread ?? []).map((m, i) => {
+                const mine = m.by !== "team";
+                return (
+                  <div key={i} style={{ maxWidth: "88%", marginLeft: mine ? "auto" : 0, background: mine ? "#e7f8e5" : "#f2f4f0", borderRadius: 12, padding: "10px 12px" }}>
+                    <p style={{ fontSize: 12, fontWeight: 600 }} className={mine ? "leaf" : undefined}>
+                      {mine ? "You" : m.name}, {time(m.at)}
+                    </p>
+                    <p style={{ fontSize: 15, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{m.text}</p>
+                  </div>
+                );
+              })}
+              {ticket.status === "OPEN" && (
+                <p className="muted" style={{ fontSize: 13 }}>
+                  Support has your message. Their reply shows here the moment they send it
+                </p>
+              )}
             </div>
-            <button type="button" className="btn out" style={{ width: "100%", marginTop: 14 }} onClick={() => setTicket(null)}>
-              Close
-            </button>
+            <label className="lbl" style={{ marginTop: 12 }}>
+              {ticket.status === "RESOLVED" ? "Write to open it again" : "Reply"}
+              <Inp
+                multiline
+                rows={2}
+                value={reply}
+                onChange={(e) => setReply(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    answer();
+                  }
+                }}
+              />
+            </label>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 10 }}>
+              <button type="button" className="btn signal" onClick={answer} aria-disabled={!reply.trim()}>
+                Send
+              </button>
+              <button type="button" className="btn out" onClick={() => setOpenId(null)}>
+                Close
+              </button>
+            </div>
           </>
         )}
       </Sheet>
@@ -181,17 +279,35 @@ export function HelpLive() {
             Chat with support
           </p>
           <p className="muted" style={{ fontSize: 14, marginTop: 4 }}>
-            Write in Telugu, Kannada, Hindi or English. Demo: messages stay in this browser.
+            Write in Telugu, Kannada, Hindi or English
           </p>
           <label className="lbl" style={{ marginTop: 12 }}>
-            Your question
-            <Inp multiline rows={4} value={message} onChange={(e) => setMessage(e.target.value)} invalid={tried && message.trim().length < 5} aria-describedby={tried && message.trim().length < 5 ? "chat-err" : undefined} />
+            In a few words
+            <Inp type="text" value={subject} maxLength={80} placeholder="Payments not showing" onChange={(e) => setSubject(e.target.value)} invalid={subjectBad} />
           </label>
-          {tried && message.trim().length < 5 && (
-            <p className="field-error" role="alert" id="chat-err" style={{ marginTop: 6 }}>
-              Write a few words about what went wrong.
+          {subjectBad && (
+            <p className="field-error" role="alert" style={{ marginTop: 6 }}>
+              Say in a few words what you need help with
             </p>
           )}
+          <label className="lbl" style={{ marginTop: 12 }}>
+            What happened
+            <Inp multiline rows={4} value={message} maxLength={1000} onChange={(e) => setMessage(e.target.value)} invalid={messageBad} />
+          </label>
+          {messageBad && (
+            <p className="field-error" role="alert" style={{ marginTop: 6 }}>
+              Write a few words about what went wrong
+            </p>
+          )}
+          <label style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 12, fontSize: 14 }}>
+            <Switch on={attach} onChange={setAttach} label="Attach a device report" />
+            <span>
+              Attach a device report
+              <span className="muted" style={{ display: "block", fontSize: 13 }}>
+                Browser, version, connection and recent problems here; nothing personal
+              </span>
+            </span>
+          </label>
           <button type="button" className="btn signal" data-submit="" style={{ width: "100%", marginTop: 14 }} onClick={send}>
             Send
           </button>

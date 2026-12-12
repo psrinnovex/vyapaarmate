@@ -1,5 +1,7 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import type { z, ZodTypeAny } from "zod";
+import { captureServer } from "@/server/ops/issues";
+import { flushDue, flushMetrics, routeName, track } from "@/server/ops/metrics";
 
 /** Small helpers shared by the v2 API routes. */
 
@@ -34,15 +36,42 @@ export async function body<S extends ZodTypeAny>(request: Request, schema: S, li
   return parsed.data;
 }
 
-/** Wraps a route so thrown HttpErrors become JSON answers and anything else a logged 500. */
+/** Writes the counted metrics after the answer has gone, about twice a minute per instance. */
+function flushLater() {
+  if (!flushDue()) return;
+  try {
+    after(() => flushMetrics());
+  } catch {
+    void flushMetrics();
+  }
+}
+
+/**
+ * Wraps a route so thrown HttpErrors become JSON answers and anything else a logged 500. Every
+ * request is counted (vm.metric), and a 500 is recorded as an issue the team sees in System health.
+ */
 export function route<A extends unknown[]>(handler: (...args: A) => Promise<Response>) {
   return async (...args: A): Promise<Response> => {
+    const started = Date.now();
+    const request = args[0] instanceof Request ? args[0] : null;
+    const name = request ? routeName(request.method, new URL(request.url).pathname) : "api.unknown";
     try {
-      return await handler(...args);
+      const response = await handler(...args);
+      track(name, Date.now() - started, response.status >= 500);
+      return response;
     } catch (error) {
-      if (error instanceof HttpError) return json({ error: error.message, ...error.extra }, { status: error.status });
+      if (error instanceof HttpError) {
+        track(name, Date.now() - started, error.status >= 500);
+        const headers: Record<string, string> = {};
+        if (typeof error.extra.retryAfter === "number") headers["Retry-After"] = String(error.extra.retryAfter);
+        return json({ error: error.message, ...error.extra }, { status: error.status, headers });
+      }
+      track(name, Date.now() - started, true);
       console.error("[api/v2]", error);
+      captureServer(error, { place: request ? `${request.method} ${new URL(request.url).pathname}` : name, device: request?.headers.get("x-vm-device") ?? null });
       return json({ error: "Something went wrong on our side. Try again in a moment." }, { status: 500 });
+    } finally {
+      flushLater();
     }
   };
 }

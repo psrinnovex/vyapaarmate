@@ -8,6 +8,7 @@ import { API_URL, SYNC_MODE, VARIANT } from "./config";
 import { queueStore } from "./queue";
 import { deviceId, prepareStorage, session } from "./storage";
 import { kickStreams, openXhrStream } from "./stream";
+import { appReporter, startReporter } from "./report";
 
 /**
  * The app's one sync device. Remote: a RemoteLink to the VyapaarMate API with this install's
@@ -56,6 +57,7 @@ async function start(): Promise<Runtime> {
   }
   await prepareStorage();
   const [device] = await Promise.all([deviceId(), session.load()]);
+  startReporter(device);
   const known = session.token ? await session.loadAccount<Account>() : null;
   let retry: ReturnType<typeof setInterval> | null = null;
   // The link's callbacks reach the client made just after it.
@@ -67,6 +69,8 @@ async function start(): Promise<Runtime> {
       token: () => session.token,
       fetch: appFetch,
       openStream: (url, handlers) => openXhrStream(url, handlers, { headers: authHeaders, poll: () => link.schedulePull(0) }),
+      onIssue: (issue) => appReporter()?.capture(issue),
+      visible: () => AppState.currentState === "active",
       onAccount: (account) => {
         for (const listener of accountListeners) listener(account);
       },
@@ -81,10 +85,13 @@ async function start(): Promise<Runtime> {
     },
     scopeFor(known)
   );
-  const client = new SyncClient({ link, actor: link.actor(), latency: () => 0, store: queueStore(device) });
+  const client = new SyncClient({ link, actor: link.actor(), latency: () => 0, store: queueStore(device), onSample: (name, ms) => appReporter()?.sample(name, ms) });
   made.client = client;
   AppState.addEventListener("change", (state) => {
-    if (state !== "active") return;
+    if (state !== "active") {
+      void appReporter()?.flush();
+      return;
+    }
     link.schedulePull(0);
     kickStreams();
   });

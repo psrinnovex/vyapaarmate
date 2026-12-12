@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence } from "framer-motion";
 import { useState } from "react";
-import { Flash, useNow, useSnapshot } from "@/features/sync/react";
+import { Flash, useClient, useNow, useSnapshot } from "@/features/sync/react";
 import { date, inr, phone as fmtPhone, time } from "@/features/sync/format";
 import { isService, type Order, type Shop, type World } from "@/features/sync/model";
 import { Act, Icon, Inp, Sheet, Switch, toast } from "@/ui/vm";
@@ -771,8 +771,82 @@ const faqs = [
   { q: "Stop WhatsApp messages from a shop", a: "Go to Account, then Privacy and consent, and turn off updates or offers for that shop." }
 ];
 
+const TICKET_CHIP: Record<string, { text: string; cls: string }> = {
+  OPEN: { text: "With support", cls: "wait" },
+  WAITING: { text: "Replied", cls: "new" },
+  RESOLVED: { text: "Closed", cls: "" }
+};
+
+/** Real reports (signed in): their status and the team's replies arrive live; the customer can answer. */
+function SyncedTickets() {
+  const { world } = useSnapshot();
+  const client = useClient();
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [reply, setReply] = useState("");
+  const tickets = Object.values(world.tickets)
+    .filter((t) => t.phone)
+    .sort((a, b) => (b.thread?.at(-1)?.at ?? b.at) - (a.thread?.at(-1)?.at ?? a.at));
+  const ticket = openId ? (world.tickets[openId] ?? null) : null;
+  const send = () => {
+    if (!ticket || !reply.trim()) return;
+    if (client.mutate("ticket.reply", { ticketId: ticket.id, text: reply.trim() }).ok) setReply("");
+  };
+  return (
+    <>
+      {!tickets.length && <p className="muted" style={{ padding: "8px 0", fontSize: 15 }}>No tickets. Report a problem from any order and it shows here.</p>}
+      {tickets.map((t) => {
+        const last = t.thread?.at(-1);
+        const chip = TICKET_CHIP[t.status] ?? TICKET_CHIP.OPEN;
+        return (
+          <button key={t.id} type="button" className="shop-plain" onClick={() => setOpenId(t.id)} style={{ ...rowStyle, width: "100%", textAlign: "left" }}>
+            <span style={{ flex: 1, fontSize: 16, lineHeight: 1.35, minWidth: 0 }}>
+              {t.subject}
+              <br />
+              <span className="muted" style={{ fontSize: 14 }}>
+                {(t.shopId && world.shops[t.shopId]?.name) || "VyapaarMate"}, {last ? `${last.by === "team" ? "support replied" : "you wrote"} ${dayMonth(last.at)} ${time(last.at)}` : `sent ${dayMonth(t.at)} ${time(t.at)}`}
+              </span>
+            </span>
+            <Flash id={t.id}>
+              <span className={`chip ${chip.cls}`}>{chip.text}</span>
+            </Flash>
+          </button>
+        );
+      })}
+      <Sheet open={!!ticket} onClose={() => setOpenId(null)} label={ticket?.subject ?? "Ticket"}>
+        {ticket && (
+          <>
+            <p className="d" style={{ fontSize: 24 }}>
+              {ticket.subject}
+            </p>
+            <div style={{ display: "grid", gap: 8, marginTop: 12, maxHeight: "40dvh", overflowY: "auto" }} aria-live="polite">
+              {(ticket.thread?.length ? ticket.thread : [{ by: "customer" as const, name: ticket.from, text: ticket.detail || ticket.subject, at: ticket.at }]).map((m, i) => (
+                <p key={i} style={{ justifySelf: m.by === "team" ? "start" : "end", maxWidth: "85%", padding: "10px 12px", borderRadius: 12, fontSize: 15, background: m.by === "team" ? "#f2f4f0" : "#000", color: m.by === "team" ? "#000" : "#fff", whiteSpace: "pre-wrap" }}>
+                  {m.by === "team" && (
+                    <span style={{ display: "block", fontSize: 12, fontWeight: 600 }} className="leaf">
+                      VyapaarMate support, {time(m.at)}
+                    </span>
+                  )}
+                  {m.text}
+                </p>
+              ))}
+              {ticket.status === "OPEN" && <p className="muted" style={{ fontSize: 13 }}>Support has your report. Their reply shows here the moment they send it</p>}
+            </div>
+            <div style={{ display: "flex", gap: 8, marginTop: 12 }} data-enter="native">
+              <Inp value={reply} onChange={(e) => setReply(e.target.value)} onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), send())} placeholder={ticket.status === "RESOLVED" ? "Write to open it again" : "Add something"} aria-label="Your message" />
+              <button type="button" className="btn signal" onClick={send}>
+                Send
+              </button>
+            </div>
+          </>
+        )}
+      </Sheet>
+    </>
+  );
+}
+
 export function Help() {
   const { profile, loaded } = useShopState();
+  const remote = syncMode() === "remote";
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const [chat, setChat] = useState(false);
@@ -824,8 +898,9 @@ export function Help() {
       </div>
       <p style={{ fontWeight: 600, marginTop: 16 }}>Your tickets</p>
       <div style={{ marginTop: 6 }}>
-        {loaded && !profile.tickets.length && <p className="muted" style={{ padding: "8px 0", fontSize: 15 }}>No tickets. Report a problem from any order and it shows here.</p>}
-        {profile.tickets.map((t) => (
+        {remote && <SyncedTickets />}
+        {!remote && loaded && !profile.tickets.length && <p className="muted" style={{ padding: "8px 0", fontSize: 15 }}>No tickets. Report a problem from any order and it shows here.</p>}
+        {!remote && profile.tickets.map((t) => (
           <div key={t.id} style={{ ...rowStyle, borderBottom: 0 }}>
             <span style={{ flex: 1, fontSize: 16, lineHeight: 1.35 }}>
               {t.id} {t.subject}

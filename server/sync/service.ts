@@ -18,6 +18,8 @@ export interface PushResult {
   shopId?: string;
   seq?: number;
   error?: string;
+  /** Server only: how many follow-up jobs the change queued (not sent to devices). */
+  jobs?: number;
 }
 
 export function actorFor(grant: Grant): Actor {
@@ -73,6 +75,14 @@ async function record(db: PoolClient, grant: Grant, mutation: Mutation, result: 
 
 const uid = () => crypto.randomUUID().replace(/-/g, "").slice(0, 20);
 
+/**
+ * What every committed change tells the live streams: the business, its new position, and "s"
+ * when a shop row changed (open, name, logo...), so the shops directory can follow along too.
+ */
+export function notifyPayload(shopId: string, seq: number, changes: Change[]) {
+  return `${shopId}:${seq}:${changes.some((c) => c.table === "shops") ? "s" : ""}`;
+}
+
 export async function pushOne(grant: Grant, mutation: Mutation): Promise<PushResult> {
   const earlier = await recorded(pool(), grant, mutation.id);
   if (earlier) return earlier;
@@ -118,17 +128,17 @@ export async function pushOne(grant: Grant, mutation: Mutation): Promise<PushRes
           [shopId, seq, uid(), draft.kind, draft.summary, JSON.stringify(draft.changes), JSON.stringify(audience), now, grant.device, mutation.id]
         );
         await db.query("UPDATE vm.shop_head SET seq = $2 WHERE shop_id = $1", [shopId, seq]);
-        await queueFollowUps(db, draft, before, after, shopId);
+        const jobs = await queueFollowUps(db, draft, before, after, shopId);
         if (mutation.name === "shop.register" && grant.accountId) {
           // The person who registered runs it; their sessions now act for it.
           await db.query("UPDATE vm.account SET role = 'owner', shop_id = $2 WHERE id = $1 AND role IN ('owner', 'customer') AND shop_id IS NULL", [grant.accountId, shopId]);
           // Documents uploaded while registering now belong to the business, for the reviewers.
           await db.query("UPDATE vm.media SET shop_id = $2 WHERE account_id = $1 AND shop_id IS NULL AND purpose = 'document'", [grant.accountId, shopId]);
         }
-        await db.query("SELECT pg_notify('vm_event', $1)", [`${shopId}:${seq}`]);
+        await db.query("SELECT pg_notify('vm_event', $1)", [notifyPayload(shopId, seq, draft.changes)]);
         const result: PushResult = { mutationId: mutation.id, ok: true, shopId, seq };
         await record(db, grant, mutation, result);
-        return result;
+        return jobs ? { ...result, jobs } : result;
       });
     } catch (error) {
       const code = (error as { code?: string }).code;
@@ -171,9 +181,12 @@ const CUSTOMER_WORDS: Record<string, string> = {
  * Work that follows a change (WhatsApp messages, push notifications), saved in the same
  * transaction so none is lost; the job runner sends it (server/jobs).
  */
-async function queueFollowUps(db: PoolClient, draft: { kind: string; summary: string; changes: Change[] }, before: World, after: World, shopId: string) {
-  const job = (kind: string, payload: unknown, dedupe: string) =>
-    db.query("INSERT INTO vm.job (kind, shop_id, payload, dedupe) VALUES ($1, $2, $3, $4) ON CONFLICT (dedupe) DO NOTHING", [kind, shopId, JSON.stringify(payload), dedupe]);
+async function queueFollowUps(db: PoolClient, draft: { kind: string; summary: string; changes: Change[] }, before: World, after: World, shopId: string): Promise<number> {
+  let queued = 0;
+  const job = (kind: string, payload: unknown, dedupe: string) => {
+    queued += 1;
+    return db.query("INSERT INTO vm.job (kind, shop_id, payload, dedupe) VALUES ($1, $2, $3, $4) ON CONFLICT (dedupe) DO NOTHING", [kind, shopId, JSON.stringify(payload), dedupe]);
+  };
   for (const change of draft.changes) {
     if (change.table === "messages" && change.op === "put" && after.messages[change.id]?.status === "QUEUED") {
       await job("message.send", { messageId: change.id }, `message.send:${change.id}`);
@@ -181,10 +194,21 @@ async function queueFollowUps(db: PoolClient, draft: { kind: string; summary: st
   }
   // Plans: an approved shop may get a Founding 100 place (server/billing).
   if (draft.kind === "shop.approved") await job("billing.approved", { shopId }, `billing.approved:${shopId}`);
+  // Support: the asker hears about the team's reply on their phone.
+  if (draft.kind === "ticket.replied" && draft.summary.startsWith("Support replied")) {
+    const ticketChange = draft.changes.find((c) => c.table === "tickets");
+    const ticket = ticketChange ? after.tickets[ticketChange.id] : undefined;
+    if (ticket) {
+      const note = { title: "VyapaarMate support", body: `Reply on "${ticket.subject}"`, data: { kind: "support", ticketId: ticket.id } };
+      const at = ticket.thread?.length ?? 0;
+      if (ticket.phone) await job("push.send", { to: { phone: ticket.phone }, ...note }, `push:support:${ticket.id}:${at}`);
+      else if (ticket.shopId) await job("push.send", { to: { shopStaff: ticket.shopId }, ...note }, `push:support:${ticket.id}:${at}`);
+    }
+  }
   const orderChange = draft.changes.find((c) => c.table === "orders");
   const order = orderChange ? (after.orders[orderChange.id] ?? before.orders[orderChange.id]) : undefined;
   const shop = after.shops[shopId] ?? before.shops[shopId];
-  if (!order || !shop) return;
+  if (!order || !shop) return queued;
   // A cancelled order that was paid through the shop's gateway is refunded automatically.
   // (Cancelling a paid order marks it REFUNDED at once, so look at how it stood before.)
   const was = before.orders[order.id];
@@ -196,11 +220,12 @@ async function queueFollowUps(db: PoolClient, draft: { kind: string; summary: st
     await job("push.send", { to: { shopStaff: shopId }, title: `New order #${order.token}`, body: `${order.customer}, ${amount}`, data: { kind: "order", orderId: order.id } }, `push:placed:${order.id}`);
   } else if (draft.kind === "order.cancelled" && draft.summary.includes("by the customer")) {
     await job("push.send", { to: { shopStaff: shopId }, title: `#${order.token} cancelled`, body: `${order.customer} cancelled their order.`, data: { kind: "order", orderId: order.id } }, `push:cancelled:${order.id}`);
-  } else if (CUSTOMER_WORDS[draft.kind]) {
+  } else if (CUSTOMER_WORDS[draft.kind] && order.phone) {
     await job("push.send", { to: { phone: order.phone }, title: shop.name, body: `Your order #${order.token} ${CUSTOMER_WORDS[draft.kind]}`, data: { kind: "order", key: order.publicToken } }, `push:${draft.kind}:${order.id}`);
-  } else if (draft.kind === "payment.received") {
+  } else if (draft.kind === "payment.received" && order.phone) {
     await job("push.send", { to: { phone: order.phone }, title: shop.name, body: `${amount} received for order #${order.token}`, data: { kind: "order", key: order.publicToken } }, `push:paid:${order.id}`);
   }
+  return queued;
 }
 
 /**
@@ -234,7 +259,7 @@ export async function commitSystem(shopId: string, kind: string, summary: string
       [shopId, seq, uid(), kind, summary, JSON.stringify(live), JSON.stringify(live.map((c) => audienceOf(c, before, after))), Date.now(), by]
     );
     await db.query("UPDATE vm.shop_head SET seq = $2 WHERE shop_id = $1", [shopId, seq]);
-    await db.query("SELECT pg_notify('vm_event', $1)", [`${shopId}:${seq}`]);
+    await db.query("SELECT pg_notify('vm_event', $1)", [notifyPayload(shopId, seq, live)]);
     return seq;
   });
 }
@@ -262,6 +287,35 @@ export interface SnapshotResult {
 }
 
 type RowRecord = { tbl: Table; id: string; shop_id: string; data: Record<string, unknown> };
+
+/**
+ * A business's public rows (shop, sections, items, offers) are the same for every customer, so each
+ * instance keeps the last copy per business, keyed by the log position it was read at. A shop whose
+ * link goes viral costs one read per change instead of one per visitor; any change moves the
+ * position, so a stale menu is never served. The shops directory is kept for 15 seconds.
+ */
+const PUBLIC_ROWS = "SELECT tbl, id, shop_id, data FROM vm.row WHERE shop_id = $1 AND tbl IN ('shops', 'categories', 'items', 'offers')";
+const publicCache = new Map<string, { seq: number; rows: RowRecord[] }>();
+let directoryCache: { at: number; rows: RowRecord[] } | null = null;
+
+async function publicRows(db: Db, shopId: string): Promise<RowRecord[]> {
+  const { rows: head } = await db.query("SELECT seq FROM vm.shop_head WHERE shop_id = $1", [shopId]);
+  const seq = head[0] ? Number(head[0].seq) : -1;
+  const hit = publicCache.get(shopId);
+  if (hit && hit.seq === seq) return hit.rows;
+  const { rows } = await db.query(PUBLIC_ROWS, [shopId]);
+  publicCache.delete(shopId);
+  publicCache.set(shopId, { seq, rows: rows as RowRecord[] });
+  if (publicCache.size > 300) publicCache.delete(publicCache.keys().next().value as string);
+  return rows as RowRecord[];
+}
+
+async function directoryRows(db: Db): Promise<RowRecord[]> {
+  if (directoryCache && Date.now() - directoryCache.at < 15_000) return directoryCache.rows;
+  const { rows } = await db.query("SELECT tbl, id, shop_id, data FROM vm.row WHERE tbl = 'shops' AND data->>'status' = 'APPROVED'");
+  directoryCache = { at: Date.now(), rows: rows as RowRecord[] };
+  return directoryCache.rows;
+}
 
 const RECENT_DAYS = 14;
 /**
@@ -329,12 +383,10 @@ export async function snapshot(grant: Grant, scope: Scope): Promise<SnapshotResu
         );
       } else {
         follow.add(shopId);
-        await take("SELECT tbl, id, shop_id, data FROM vm.row WHERE shop_id = $1 AND tbl IN ('shops', 'categories', 'items', 'offers')", [shopId]);
+        collected.push(...(await publicRows(db, shopId)));
       }
     }
-    if (scope.directory) {
-      await take("SELECT tbl, id, shop_id, data FROM vm.row WHERE tbl = 'shops' AND data->>'status' = 'APPROVED'", []);
-    }
+    if (scope.directory) collected.push(...(await directoryRows(db)));
     const mineShops = new Set<string>();
     if (scope.mine && grant.phone) {
       const before = collected.length;
@@ -357,7 +409,7 @@ export async function snapshot(grant: Grant, scope: Scope): Promise<SnapshotResu
     for (const shopId of mineShops) {
       if (follow.has(shopId)) continue;
       follow.add(shopId);
-      await take("SELECT tbl, id, shop_id, data FROM vm.row WHERE shop_id = $1 AND tbl IN ('shops', 'categories', 'items', 'offers')", [shopId]);
+      collected.push(...(await publicRows(db, shopId)));
     }
     if (collected.length > MAX_ROWS) {
       // Never refuse to open the app: keep the rows read first (the business itself first) and log it.
@@ -466,7 +518,7 @@ export async function pull(grant: Grant, cursors: Record<string, number>): Promi
   return result;
 }
 
-type EventRow = { shop_id: string; seq: string | number; id: string; kind: string; summary: string; changes: Change[]; audience: string[]; at: string | number; by_device: string; mutation_id: string | null };
+export type EventRow = { shop_id: string; seq: string | number; id: string; kind: string; summary: string; changes: Change[]; audience: string[]; at: string | number; by_device: string; mutation_id: string | null };
 
 /** One event as a viewer receives it, or null when nothing in it is theirs and they did not make it. */
 export function shapeEvent(grant: Grant, row: EventRow): SyncEvent | null {
