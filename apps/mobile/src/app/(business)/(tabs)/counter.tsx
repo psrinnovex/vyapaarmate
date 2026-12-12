@@ -3,7 +3,7 @@ import { View } from "react-native";
 import { router } from "expo-router";
 import { count, inr } from "@shared/sync/format";
 import type { Order, Payment, World } from "@shared/sync/model";
-import { Arrive, Button, Chip, CountUp, Flash, FlashOnChange, Headline, haptic, LiveDot, Muted, Night, Num, Panel, Row, Screen, ShopBoard, Skeleton, Slip, Switch, Text, toast } from "@/ui";
+import { Arrive, Button, Chip, CountUp, Flash, FlashOnChange, Headline, haptic, Icon, LiveDot, Muted, Night, Num, Panel, Row, Screen, ShopBoard, Skeleton, Slip, Switch, Text, toast } from "@/ui";
 import { refresh, useBusinessId, useClient, useClock, useSnapshot, useSyncEvents } from "@/sync";
 import { routes } from "@/routes";
 import { counterStep, isToday, itemsText, mins, moneyToday, ordinal, payChip, shopOrders, statusChip, typeWord } from "@/screens/business/live";
@@ -89,6 +89,18 @@ export default function Counter() {
           />
         </View>
       </View>
+
+      {!shop.geo && (
+        <Panel onPress={() => router.push(routes.business.settings.profile)} accessibilityLabel="Customers nearby can't find your shop. Set its pin" style={{ marginTop: 12, paddingVertical: 10, paddingHorizontal: 12, flexDirection: "row", gap: 10, alignItems: "center", backgroundColor: "#FFF1D6" }}>
+          <Icon name="pin" size={18} />
+          <Text size={14} lh={1.5} style={{ flex: 1 }}>
+            Customers nearby can&apos;t find your shop until you set its pin
+          </Text>
+          <Text size={14} weight={600}>
+            Set pin
+          </Text>
+        </Panel>
+      )}
 
       <View style={{ flexDirection: "row", gap: 8, marginTop: 14 }}>
         <Panel style={{ flex: 1.4, paddingVertical: 10, paddingHorizontal: 12 }}>

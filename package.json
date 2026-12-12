@@ -13,7 +13,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "npm run test:sync && npm run test:security && npm run test:platform && npm run test:payments && npm run test:appointments && npm run test:chatbot && node --import tsx --test lib/business-intelligence.test.ts && node --import tsx --test lib/intelligence/ml/real-ai-intelligence.test.ts",
-    "test:sync": "node --import tsx --test features/sync/sync.test.ts features/sync/remote.test.ts features/pay/alerts.test.ts features/print/print.test.ts features/i18n/i18n.test.ts features/billing/fees.test.ts server/ops/ops.test.ts",
+    "test:sync": "node --import tsx --test features/sync/sync.test.ts features/sync/remote.test.ts features/pay/alerts.test.ts features/print/print.test.ts features/i18n/i18n.test.ts features/billing/fees.test.ts features/geo.test.ts server/ops/ops.test.ts",
     "test:appointments": "node --import tsx --test lib/appointment-scheduling.test.ts",
     "test:payments": "node --import tsx --test lib/catalog-validation.test.ts services/payment-integrity.test.ts lib/launch-policy.test.ts lib/subscription-access.test.ts lib/subscription-invoice.test.ts lib/order-tracking.test.ts lib/business-rules.test.ts lib/business-copy.test.ts lib/business-hours.test.ts lib/pilot-reporting.test.ts",
     "test:platform": "node --import tsx --test lib/platform-access.test.ts",

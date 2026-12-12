@@ -9,6 +9,7 @@ import { queueStore } from "./queue";
 import { deviceId, prepareStorage, session } from "./storage";
 import { kickStreams, openXhrStream } from "./stream";
 import { appReporter, startReporter } from "./report";
+import { loadHere, onHere } from "./here";
 
 /**
  * The app's one sync device. Remote: a RemoteLink to the VyapaarMate API with this install's
@@ -85,6 +86,9 @@ async function start(): Promise<Runtime> {
     },
     scopeFor(known)
   );
+  // The directory holds the businesses whose reach covers where this customer is (docs/reach.md).
+  void link.setNear(await loadHere());
+  onHere((here) => void link.setNear(here));
   const client = new SyncClient({ link, actor: link.actor(), latency: () => 0, store: queueStore(device), onSample: (name, ms) => appReporter()?.sample(name, ms) });
   made.client = client;
   AppState.addEventListener("change", (state) => {

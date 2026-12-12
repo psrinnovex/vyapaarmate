@@ -206,9 +206,21 @@ function Banner() {
   const shop = useSnapshot().world.shops[COUNTER_SHOP];
   const path = usePathname();
   const fees = shop?.fees;
-  if (!fees || path.startsWith("/console/money")) return null;
+  // One banner at a time: money first, then a shop that customers can't find (no pin, docs/reach.md).
+  const feeNeeded = !!fees && !path.startsWith("/console/money") && (fees.paused || ordersLeft(fees) < 5);
+  if (!feeNeeded) {
+    if (!shop || shop.geo || path.startsWith("/console/settings")) return null;
+    return (
+      <div className="fee-banner" role="status">
+        <span>Customers nearby can&apos;t find your shop until you set its pin</span>
+        <Link className="btn signal sm" href="/console/settings#shop-pin">
+          Set pin
+        </Link>
+      </div>
+    );
+  }
+  if (!fees) return null;
   const left = ordersLeft(fees);
-  if (!fees.paused && left >= 5) return null;
   return (
     <div className="fee-banner" role="status">
       <span>{fees.paused ? "Online orders are paused: your VyapaarMate balance is used up" : `VyapaarMate balance covers about ${left} more online orders`}</span>

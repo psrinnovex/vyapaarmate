@@ -23,7 +23,7 @@ export const PUBLIC = "*";
 export const BUSINESS = "";
 
 /** Shop fields only the business and admins see. */
-const PRIVATE_SHOP_FIELDS = ["reviewNote", "plan", "addons", "planEnds", "planStatus", "planClaim", "fees"] as const;
+const PRIVATE_SHOP_FIELDS = ["reviewNote", "plan", "addons", "planEnds", "planStatus", "planClaim", "fees", "geoAnchor"] as const;
 
 export function isStaffOf(grant: Grant, shopId: string) {
   return grant.role === "admin" || ((grant.role === "owner" || grant.role === "staff") && grant.shopId === shopId);

@@ -1,7 +1,8 @@
+import { MAX_REACH_KM, ROUNDING_KM, inIndia, roundNear, withinReach, type LatLng } from "@/features/geo";
 import { disputeMark, markOrder, trustOf } from "@/server/trust";
 import type { PoolClient } from "pg";
 import { applyChanges, emptyWorld, MutationError, runMutation, type Actor, type Change, type DayStat, type Mutation, type SyncEvent, type Table, type World } from "@/features/sync/model";
-import { pool, tx, type Db } from "@/server/db";
+import { pool, query, tx, type Db } from "@/server/db";
 import { parseMutation } from "./args";
 import { checkRefs } from "@/server/media/service";
 import { audienceOf, BUSINESS, isStaffOf, PUBLIC, shapeChange, shapeRow, type Grant } from "./visibility";
@@ -299,8 +300,10 @@ export interface Scope {
   shops?: string[];
   /** Businesses by their link name (/s/<slug>). */
   slugs?: string[];
-  /** Every approved business (the customer app's home and search). */
+  /** The approved businesses whose reach covers `near` (the customer app's home and search). */
   directory?: boolean;
+  /** Where the customer is, rounded to about 1 km (features/geo roundNear). No place, no directory. */
+  near?: { lat: number; lng: number } | null;
   /** The signed-in customer's own orders, across businesses, and those businesses' menus. */
   mine?: boolean;
   /** Tracking links (public order tokens) held by this viewer. */
@@ -324,7 +327,6 @@ type RowRecord = { tbl: Table; id: string; shop_id: string; data: Record<string,
  */
 const PUBLIC_ROWS = "SELECT tbl, id, shop_id, data FROM vm.row WHERE shop_id = $1 AND tbl IN ('shops', 'categories', 'items', 'offers')";
 const publicCache = new Map<string, { seq: number; rows: RowRecord[] }>();
-let directoryCache: { at: number; rows: RowRecord[] } | null = null;
 
 async function publicRows(db: Db, shopId: string): Promise<RowRecord[]> {
   const { rows: head } = await db.query("SELECT seq FROM vm.shop_head WHERE shop_id = $1", [shopId]);
@@ -338,11 +340,47 @@ async function publicRows(db: Db, shopId: string): Promise<RowRecord[]> {
   return rows as RowRecord[];
 }
 
-async function directoryRows(db: Db): Promise<RowRecord[]> {
-  if (directoryCache && Date.now() - directoryCache.at < 15_000) return directoryCache.rows;
-  const { rows } = await db.query("SELECT tbl, id, shop_id, data FROM vm.row WHERE tbl = 'shops' AND data->>'status' = 'APPROVED'");
-  directoryCache = { at: Date.now(), rows: rows as RowRecord[] };
-  return directoryCache.rows;
+/**
+ * The approved businesses whose reach covers a place (docs/reach.md): a box of MAX_REACH_KM around
+ * it from the pin index, then each shop's own reach. Customers in the same ~1 km square share one
+ * answer for 15 seconds, so a whole town opening the app costs a handful of queries.
+ */
+const nearCache = new Map<string, { at: number; rows: RowRecord[] }>();
+async function directoryNear(db: Db, near: LatLng): Promise<RowRecord[]> {
+  const here = roundNear(near);
+  const key = `${here.lat},${here.lng}`;
+  const hit = nearCache.get(key);
+  if (hit && Date.now() - hit.at < 15_000) return hit.rows;
+  const span = MAX_REACH_KM + ROUNDING_KM;
+  const dLat = span / 111;
+  const dLng = span / (111 * Math.max(0.2, Math.cos((here.lat * Math.PI) / 180)));
+  const { rows } = await db.query(
+    `SELECT tbl, id, shop_id, data FROM vm.row
+      WHERE tbl = 'shops' AND data->>'status' = 'APPROVED' AND data ? 'geo' AND jsonb_typeof(data->'geo') = 'object'
+        AND (data->'geo'->>'lat')::float8 BETWEEN $1 AND $2 AND (data->'geo'->>'lng')::float8 BETWEEN $3 AND $4`,
+    [here.lat - dLat, here.lat + dLat, here.lng - dLng, here.lng + dLng]
+  );
+  const within = (rows as RowRecord[]).filter((r) => withinReach(r.data as { geo?: LatLng; reachKm?: number }, here, ROUNDING_KM));
+  nearCache.delete(key);
+  nearCache.set(key, { at: Date.now(), rows: within });
+  if (nearCache.size > 2_000) nearCache.delete(nearCache.keys().next().value as string);
+  return within;
+}
+
+/** A shop's pin and reach, for deciding which live streams hear about it (cached 10 minutes). */
+const reachCache = new Map<string, { at: number; geo: LatLng | null; reachKm?: number }>();
+export async function shopReach(shopId: string): Promise<{ geo: LatLng | null; reachKm?: number }> {
+  const hit = reachCache.get(shopId);
+  if (hit && Date.now() - hit.at < 600_000) return hit;
+  const [row] = await query<{ data: { geo?: LatLng | null; reachKm?: number } }>("SELECT data FROM vm.row WHERE tbl = 'shops' AND id = $1", [shopId]);
+  const entry = { at: Date.now(), geo: row?.data.geo ?? null, reachKm: row?.data.reachKm };
+  reachCache.set(shopId, entry);
+  if (reachCache.size > 20_000) reachCache.delete(reachCache.keys().next().value as string);
+  return entry;
+}
+/** A shop row change moved its pin or reach: forget the cached one. */
+export function forgetReach(shopId: string) {
+  reachCache.delete(shopId);
 }
 
 const RECENT_DAYS = 14;
@@ -414,7 +452,7 @@ export async function snapshot(grant: Grant, scope: Scope): Promise<SnapshotResu
         collected.push(...(await publicRows(db, shopId)));
       }
     }
-    if (scope.directory) collected.push(...(await directoryRows(db)));
+    if (scope.directory && scope.near && inIndia(scope.near)) collected.push(...(await directoryNear(db, scope.near)));
     const mineShops = new Set<string>();
     if (scope.mine && grant.phone) {
       const before = collected.length;

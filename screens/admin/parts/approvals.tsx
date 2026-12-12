@@ -14,6 +14,7 @@ import { audit, update, useAdmin } from "./store";
 import { api } from "@/features/sync/account";
 import { documentUrl } from "@/features/media/upload";
 import { syncMode } from "@/features/sync/runtime";
+import { PinEditor } from "@/screens/console/parts/shop-pin";
 
 const DOC_NAMES: Record<string, string> = { pan: "PAN card", bank: "Bank proof", fssai: "FSSAI certificate", gst: "GST certificate", clinic: "Clinic registration", renewal: "Renewed certificate" };
 
@@ -250,6 +251,25 @@ function ReviewFor({ shop }: { shop: Shop }) {
           </table>
         </section>
         <aside style={{ flex: "1 1 300px", display: "grid", gap: "12px", alignContent: "start" }}>
+          <div className="card" style={{ padding: "14px" }}>
+            <p style={{ fontWeight: "600", marginBottom: 8 }}>Shop pin</p>
+            <PinEditor
+              who="team"
+              pin={shop.geo}
+              reach={shop.reachKm}
+              onPin={(geo) => {
+                const r = client.mutate("shop.update", { shopId: shop.id, patch: { geo } });
+                if (!r.ok) return toast(r.error, { tone: "bad" });
+                audit("Set shop pin", `${shop.name}: ${geo.lat}, ${geo.lng}`, "approval");
+                toast("Pin saved and marked as checked", { tone: "ok" });
+              }}
+              onReach={(reachKm) => {
+                const r = client.mutate("shop.update", { shopId: shop.id, patch: { reachKm } });
+                if (!r.ok) toast(r.error, { tone: "bad" });
+              }}
+            />
+            <p className="hint" style={{ marginTop: 8 }}>Open it on the map and compare with the address before approving</p>
+          </div>
           <div className="card" style={{ padding: "14px" }}>
             <p style={{ fontWeight: "600" }}>Documents</p>
             {remote && realDocs !== null && !realDocs.length && (

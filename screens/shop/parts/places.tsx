@@ -14,6 +14,8 @@ import { Arrive, Choices, Skeleton } from "./kit";
 import { DockPortal } from "./checkout";
 import { useOrderToasts } from "./order";
 import { ShopBoard } from "./shop-page";
+import { awayText, PlaceBar, useNearShops } from "./near";
+import { MAX_REACH_KM } from "@/features/geo";
 import { setProfile, startCart, ticketId, useShopState } from "./store";
 
 const back = { width: 44, height: 44, display: "flex", alignItems: "center", justifyContent: "center", marginLeft: -10, color: "inherit" } as const;
@@ -48,16 +50,18 @@ export function FindShops() {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState(0);
   const [openOnly, setOpenOnly] = useState(true);
+  // Only the shops whose reach covers this customer (docs/reach.md), nearest first.
+  const near = useNearShops(world);
   const shops = useMemo(() => {
     const q = query.trim().toLowerCase();
     const kinds = filters[filter].kinds;
-    return Object.values(world.shops)
-      .filter((s) => s.status === "APPROVED")
-      .filter((s) => !kinds.length || kinds.includes(s.kind))
-      .filter((s) => !openOnly || s.open)
-      .filter((s) => !q || [s.name, s.local, s.area, s.city, kindWord[s.kind]].some((t) => t.toLowerCase().includes(q)))
-      .sort((a, b) => Number(b.open) - Number(a.open) || a.name.localeCompare(b.name));
-  }, [world.shops, query, filter, openOnly]);
+    return near.shops
+      .filter(({ shop: s }) => !kinds.length || kinds.includes(s.kind))
+      .filter(({ shop: s }) => !openOnly || s.open)
+      .filter(({ shop: s }) => !q || [s.name, s.local, s.area, s.city, kindWord[s.kind]].some((t) => t.toLowerCase().includes(q)))
+      .sort((a, b) => Number(b.shop.open) - Number(a.shop.open) || (a.km ?? 99) - (b.km ?? 99) || a.shop.name.localeCompare(b.shop.name));
+  }, [near.shops, query, filter, openOnly]);
+  const placeKnown = !!near.here;
   return (
     <>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
@@ -81,6 +85,7 @@ export function FindShops() {
       <h1 className="d" style={{ fontSize: 34, marginTop: 18 }}>
         Find a shop
       </h1>
+      <PlaceBar world={world} />
       <Inp
         value={query}
         onChange={(e) => setQuery(e.target.value)}
@@ -97,13 +102,18 @@ export function FindShops() {
       </p>
       <div style={{ display: "grid", gap: 12, marginTop: 12 }} aria-live="polite">
         {!ready && [0, 1, 2].map((i) => <Skeleton key={i} h={92} />)}
-        {ready && !shops.length && (
+        {ready && placeKnown && !near.shops.length && (
+          <p className="panel" style={{ padding: "14px 16px", fontSize: 15, lineHeight: 1.5 }}>
+            No shops on VyapaarMate reach {near.here?.label === "Your location" ? "your location" : near.here?.label} yet. Each shop serves customers within {MAX_REACH_KM} km or less. A shop&apos;s own link or QR opens from anywhere.
+          </p>
+        )}
+        {ready && near.shops.length > 0 && !shops.length && (
           <p className="panel" style={{ padding: "14px 16px", fontSize: 15 }}>
-            No shops match. Try another name or area{openOnly ? ", or turn off Open now" : ""}.
+            No shops match. Try another name{openOnly ? ", or turn off Open now" : ""}.
           </p>
         )}
         <AnimatePresence initial={false}>
-          {shops.map((shop) => {
+          {shops.map(({ shop, km }) => {
             const line = statusLine(shop, now, ready ? queueOf(world, shop.id, now).waiting.length : 0);
             return (
               <Arrive key={shop.id} id={shop.id}>
@@ -114,6 +124,7 @@ export function FindShops() {
                     <br />
                     <span className="muted">
                       {shop.area}, {shop.city}
+                      {km !== null && placeKnown ? `, ${awayText(km)}` : ""}
                     </span>
                     <br />
                     <Flash id={shop.id}>

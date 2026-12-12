@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { Pressable, View, type TextInput } from "react-native";
-import { Chip, Field, Headline, haptic, Icon, Muted, Screen, ShopBoard, Text } from "@/ui";
+import { Chip, Field, Headline, haptic, Icon, Muted, Screen, ShopBoard, Text, toast } from "@/ui";
+import { PinCard } from "@/screens/business/pin";
 import { routes } from "@/routes";
 import { CHECKS } from "@/screens/business/checks";
 import { DockButton, InlineHead } from "@/screens/business/forms";
@@ -34,6 +35,11 @@ export default function RegisterShop() {
     if (first) {
       haptic.error();
       refs[first]?.current?.focus();
+      return;
+    }
+    if (!d.geo) {
+      haptic.error();
+      toast("Set your shop's pin, so customers nearby can find you", { tone: "bad", ms: 4500 });
       return;
     }
     goStep(d.kind === "clinic" ? routes.business.join.legalClinic : routes.business.join.legal);
@@ -100,7 +106,7 @@ export default function RegisterShop() {
           autoComplete="street-address"
           textContentType="fullStreetAddress"
           next={pinRef}
-          hint="Drop the pin on the map on the next screen if the address is not exact"
+          hint="Customers see this address"
           error={show("address")}
         />
         <Field
@@ -126,6 +132,10 @@ export default function RegisterShop() {
           onSubmitEditing={submit}
           error={show("hours")}
         />
+        <Text weight={600} style={{ marginTop: 4 }}>
+          Shop pin
+        </Text>
+        <PinCard pin={d.geo} reach={d.reachKm} onPin={(geo) => joinStore.set({ geo })} onReach={(reachKm) => joinStore.set({ reachKm })} />
       </View>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginTop: 16 }} accessibilityLabel="Your signboard preview">
         <ShopBoard local={d.shopLocal.trim()} name={d.shopName.trim() || "Your shop"} script={scriptOf(d.shopLocal)} size={15} localSize={16} style={{ maxWidth: "70%" }} />

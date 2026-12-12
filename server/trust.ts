@@ -31,10 +31,25 @@ export async function trustOf(phone: string | null | undefined, db?: PoolClient)
 /** Records what happened to an order the customer made through VyapaarMate. */
 export async function markOrder(db: PoolClient, phone: string, orderId: string, shopId: string, kind: "done" | "no_show" | "late_cancel") {
   if (!phone) return;
-  await db.query("INSERT INTO vm.customer_mark (phone, order_id, shop_id, kind) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING", [phone, orderId, shopId, kind]);
+  await guarded(db, "INSERT INTO vm.customer_mark (phone, order_id, shop_id, kind) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING", [phone, orderId, shopId, kind]);
 }
 
 /** The customer says they collected it: the strike stops counting while the team looks. */
 export async function disputeMark(db: PoolClient, orderId: string) {
-  await db.query("UPDATE vm.customer_mark SET disputed = true WHERE order_id = $1 AND kind = 'no_show'", [orderId]);
+  await guarded(db, "UPDATE vm.customer_mark SET disputed = true WHERE order_id = $1 AND kind = 'no_show'", [orderId]);
+}
+
+/**
+ * Runs inside the order's own transaction behind a savepoint: if the record can't be written (for
+ * example, the code went live before the database update 0011), the order still goes through.
+ */
+async function guarded(db: PoolClient, sql: string, params: unknown[]) {
+  await db.query("SAVEPOINT vm_mark");
+  try {
+    await db.query(sql, params);
+    await db.query("RELEASE SAVEPOINT vm_mark");
+  } catch (error) {
+    await db.query("ROLLBACK TO SAVEPOINT vm_mark");
+    console.error("[trust] mark not saved", (error as Error).message);
+  }
 }

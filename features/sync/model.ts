@@ -8,6 +8,7 @@
  */
 
 import { customerFee, type FeeState, type OrderSource } from "../billing/fees";
+import { DEFAULT_REACH_KM, MAX_REACH_KM, OWNER_MOVE_KM, distanceKm, inIndia } from "../geo";
 import { limitsWith, type PlanId } from "../billing/plans";
 
 export type Paise = number;
@@ -59,6 +60,12 @@ export interface Shop {
   counterPay?: "all" | "known" | "off";
   /** Orders above this are paid when ordering, not at the counter (0: no limit). */
   counterMax?: Paise;
+  /** The shop's pin, set by the owner at the shop; customers within reachKm discover it. */
+  geo?: { lat: number; lng: number } | null;
+  /** How far away customers can discover the shop, 1 to 15 km (features/geo). */
+  reachKm?: number;
+  /** The pin as the team checked it; the owner may fine-tune within OWNER_MOVE_KM of it (private). */
+  geoAnchor?: { lat: number; lng: number } | null;
   owner: string;
   legalName: string;
   address: string;
@@ -520,11 +527,13 @@ export type EditableShopField =
   | "cover"
   | "photos"
   | "counterPay"
-  | "counterMax";
+  | "counterMax"
+  | "geo"
+  | "reachKm";
 
 export const EDITABLE_SHOP_FIELDS: readonly EditableShopField[] = [
   "name", "local", "tagline", "area", "city", "phone", "upi", "hours", "legalName", "address", "gstin", "fssai",
-  "prepMinutes", "delivery", "deliveryFee", "plan", "logo", "cover", "photos", "counterPay", "counterMax"
+  "prepMinutes", "delivery", "deliveryFee", "plan", "logo", "cover", "photos", "counterPay", "counterMax", "geo", "reachKm"
 ];
 
 export interface RegisterShopArgs {
@@ -544,6 +553,9 @@ export interface RegisterShopArgs {
   upi: string;
   /** The plan the owner asked for at sign-up (paid plans are bought at checkout); not applied. */
   plan?: Plan;
+  /** Where the shop is (the team checks it before approving) and how far its customers come from. */
+  geo?: { lat: number; lng: number } | null;
+  reachKm?: number;
 }
 
 type Mutator<N extends MutationName> = (ctx: MutatorContext, args: MutationArgs[N]) => EventDraft;
@@ -1175,8 +1187,26 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     if (isFood(shop.kind) && patch.fssai !== undefined && !patch.fssai.trim()) fail("Food businesses must show their FSSAI licence number.");
     if (patch.prepMinutes !== undefined && (patch.prepMinutes < 5 || patch.prepMinutes > 180)) fail("Preparation time must be between 5 and 180 minutes.");
     if (patch.counterPay !== undefined && !["all", "known", "off"].includes(patch.counterPay)) fail("Choose who can pay at the counter.");
+    // The pin decides which customers find the shop (docs/reach.md). Owners fine-tune it; moving it
+    // to another area (and its customers) is a new address, which the team checks.
+    const team = ctx.actor.role === "admin" || ctx.actor.role === "system";
+    const extra: Record<string, unknown> = {};
+    if (patch.geo === null && !team) fail("A shop needs its pin, so customers nearby can find it.");
+    if (patch.geo) {
+      const g = { lat: Math.round(Number(patch.geo.lat) * 1e5) / 1e5, lng: Math.round(Number(patch.geo.lng) * 1e5) / 1e5 };
+      if (!inIndia(g)) fail("That place isn't in India. Stand at the shop and try again.");
+      const anchor = shop.geoAnchor;
+      if (!team && shop.status === "APPROVED" && anchor && distanceKm(anchor, g) > OWNER_MOVE_KM)
+        fail(`The pin can move up to ${OWNER_MOVE_KM} km from where the team checked it. Moved to a new address? Ask in Help and the team moves it.`);
+      patch.geo = g;
+      if (team) extra.geoAnchor = g;
+      else if (shop.status === "APPROVED" && !anchor) extra.geoAnchor = g;
+    }
+    if (patch.reachKm !== undefined && !(Number.isInteger(patch.reachKm) && patch.reachKm >= 1 && patch.reachKm <= MAX_REACH_KM)) fail(`Reach is 1 to ${MAX_REACH_KM} km.`);
     if (patch.counterMax !== undefined && (!Number.isInteger(patch.counterMax) || patch.counterMax < 0 || patch.counterMax > 10_000_000)) fail("Enter an amount up to ₹1,00,000, or 0 for no limit.");
-    return { shopId: shop.id, kind: "shop.updated", summary: `${shop.name} details updated`, changes: [{ table: "shops", op: "patch", id: shop.id, patch: patch as Record<string, unknown> }] };
+    const moved = patch.geo && shop.geo ? distanceKm(shop.geo, patch.geo) : 0;
+    const summary = patch.geo ? (shop.geo ? `${shop.name} moved its pin ${moved < 1 ? `${Math.round(moved * 1000)} m` : `${moved.toFixed(1)} km`}` : `${shop.name} set its pin`) : `${shop.name} details updated`;
+    return { shopId: shop.id, kind: patch.geo ? "shop.pinned" : "shop.updated", summary, changes: [{ table: "shops", op: "patch", id: shop.id, patch: { ...(patch as Record<string, unknown>), ...extra } }] };
   },
 
   "shop.register"(ctx, args) {
@@ -1188,6 +1218,10 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     if (args.legalName.trim().length < 2) fail("Add the legal name on your bank account or GST.");
     if (args.address.trim().length < 10) fail("Add the full shop address customers can visit.");
     if (isFood(args.kind) && !fssaiPattern.test(args.fssai.trim())) fail("Food businesses need a 14-digit FSSAI licence or registration number.");
+    const geo = args.geo ? { lat: Math.round(Number(args.geo.lat) * 1e5) / 1e5, lng: Math.round(Number(args.geo.lng) * 1e5) / 1e5 } : null;
+    if (geo && !inIndia(geo)) fail("That pin isn't in India. Stand at the shop and try again.");
+    const reachKm = args.reachKm ?? DEFAULT_REACH_KM;
+    if (!(Number.isInteger(reachKm) && reachKm >= 1 && reachKm <= MAX_REACH_KM)) fail(`Reach is 1 to ${MAX_REACH_KM} km.`);
     const slugBase = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
     const taken = Object.values(ctx.world.shops).some((s) => s.slug === slugBase);
     const shop: Shop = {
@@ -1218,7 +1252,9 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
       delivery: false,
       deliveryFee: 0,
       createdAt: ctx.now,
-      reviewNote: ""
+      reviewNote: "",
+      geo,
+      reachKm
     };
     const first: Category = { id: ctx.newId("k"), shopId: shop.id, name: isService(args.kind) ? "Services" : "Menu", sort: 1 };
     return {
@@ -1237,11 +1273,15 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     const shop = requireShop(ctx, args.shopId);
     if (shop.status === args.decision) fail(`${shop.name} is already ${args.decision === "APPROVED" ? "approved" : "rejected"}.`);
     if (args.decision === "REJECTED" && !(args.note ?? "").trim()) fail("Say what the shop needs to fix.");
+    // Customers find a shop by its pin: the team checks it against the address before listing.
+    if (args.decision === "APPROVED" && !shop.geo) fail("Set the shop's pin first, so customers nearby can find it.");
+    const patch: Record<string, unknown> = { status: args.decision, reviewNote: (args.note ?? "").trim(), open: args.decision === "APPROVED" };
+    if (args.decision === "APPROVED") patch.geoAnchor = shop.geo;
     return {
       shopId: shop.id,
       kind: `shop.${args.decision.toLowerCase()}`,
       summary: args.decision === "APPROVED" ? `${shop.name} approved and listed` : `${shop.name} sent back: ${(args.note ?? "").trim()}`,
-      changes: [{ table: "shops", op: "patch", id: shop.id, patch: { status: args.decision, reviewNote: (args.note ?? "").trim(), open: args.decision === "APPROVED" } }]
+      changes: [{ table: "shops", op: "patch", id: shop.id, patch }]
     };
   },
 

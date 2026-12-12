@@ -3,6 +3,7 @@
 export { useSnapshot, useClient, useWorld, useSyncEvents, useNow } from "@shared/sync/react";
 export { API_URL, SYNC_MODE, VARIANT, MEDIA_BASE, type Variant } from "./config";
 export { SyncRoot } from "./provider";
+export { useHere, saveHere, loadHere, type Here } from "./here";
 export { follow, restartSync, refresh, scopeFor, authHeaders, startRuntime, remoteLink } from "./runtime";
 export {
   useAccount,

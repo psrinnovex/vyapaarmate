@@ -110,14 +110,6 @@ export function PhotoTiles() {
   );
 }
 
-export function MapAct() {
-  return (
-    <Act style={{ fontWeight: "600" }} onClick={() => toast("Dropping the map pin works in the phone app. Customers see the address as written.", { tone: "info", ms: 4500 })}>
-      Map
-    </Act>
-  );
-}
-
 /** Mon to Sat hours: shown from the page's answers, edited in a sheet, saved with the page. */
 export function HoursRow({ name, label, defaultValue, editable = true }: { name: string; label: string; defaultValue: string; editable?: boolean }) {
   const board = useBoard();

@@ -34,7 +34,9 @@ const shopPatch = z
     cover: imageId,
     photos: z.array(z.string().max(80)).max(8),
     counterPay: z.enum(["all", "known", "off"]),
-    counterMax: paise
+    counterMax: paise,
+    geo: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).strict().nullable(),
+    reachKm: z.number().int().min(1).max(15)
   })
   .partial()
   .strict();
@@ -117,7 +119,9 @@ export const argSchemas: { [N in MutationName]: z.ZodType } = {
       fssai: text(14),
       upi: text(260),
       // Ignored: every shop starts on Free (older apps sent STARTER).
-      plan: z.enum(["FREE", "GROWTH", "PRO", "STARTER"]).optional()
+      plan: z.enum(["FREE", "GROWTH", "PRO", "STARTER"]).optional(),
+      geo: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).strict().nullable().optional(),
+      reachKm: z.number().int().min(1).max(15).optional()
     })
     .strict(),
   "shop.review": z.object({ shopId: id, decision: z.enum(["APPROVED", "REJECTED"]), note: text(300).optional() }).strict(),

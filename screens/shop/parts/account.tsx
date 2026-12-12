@@ -259,8 +259,9 @@ function shopLine(world: World, shop: Shop, now: number) {
 
 export function SavedShops() {
   const snap = useSnapshot();
-  useFollow({ directory: true });
   const { profile, loaded } = useShopState();
+  // Saved shops load by id, so they stay here even outside the shop's reach.
+  useFollow(loaded && profile.saved.length ? { shops: profile.saved.slice(0, 20) } : null);
   const now = useNow(60_000);
   if (!snap.ready || !loaded) return <Loading />;
   const shops = profile.saved.map((id) => snap.world.shops[id]).filter(Boolean);

@@ -3,14 +3,16 @@ import { View, type TextInput } from "react-native";
 import * as Location from "expo-location";
 import { router, useLocalSearchParams } from "expo-router";
 import { Button, Chip, Clay, color, Field, haptic, Headline, Icon, Panel, Screen, Text, toast } from "@/ui";
-import { prefs } from "@/sync";
+import { API_URL, prefs, saveHere } from "@/sync";
+import { inIndia, MAX_REACH_KM, type LatLng } from "@shared/geo";
 import { routes } from "@/routes";
 import { goBack } from "@/screens/customer/kit";
 
 /**
- * CA04 See shops near you first: asks for location while the app is open, turns it into the
- * area's name (saved on the phone as prefs "area"; Home shows it, Search puts its shops first),
- * or lets the customer type the area. First run goes on to CA05.
+ * CA04 See shops near you: asks for location while the app is open, or lets the customer type the
+ * area (turned into a place by the phone's own geocoder, else by the areas shops are in). The place
+ * stays on the phone; Home and Search show the shops whose reach covers it (docs/reach.md). First
+ * run goes on to CA05.
  */
 export default function LocationScreen() {
   const { first } = useLocalSearchParams<{ first?: string }>();
@@ -36,12 +38,18 @@ export default function LocationScreen() {
         return;
       }
       const at = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-      const [place] = await Location.reverseGeocodeAsync(at.coords);
-      const name = [place?.district || place?.subregion || place?.name, place?.city].filter(Boolean).join(", ");
-      if (!name) throw new Error("no place");
-      await prefs.set("area", name);
+      const spot = { lat: at.coords.latitude, lng: at.coords.longitude };
+      if (!inIndia(spot)) {
+        haptic.warning();
+        toast("VyapaarMate works in India for now. Type your area instead.", { tone: "info" });
+        setTyping(true);
+        return;
+      }
+      const [place] = await Location.reverseGeocodeAsync(at.coords).catch(() => []);
+      const name = [place?.district || place?.subregion || place?.name, place?.city].filter(Boolean).join(", ") || "Your location";
+      await saveHere({ ...spot, label: name, at: Date.now(), how: "gps" });
       haptic.success();
-      toast(`Area: ${name}`, { tone: "ok" });
+      toast(`Showing shops near ${name}`, { tone: "ok" });
       next();
     } catch {
       haptic.error();
@@ -52,16 +60,28 @@ export default function LocationScreen() {
     }
   };
 
-  const save = () => {
+  const save = async () => {
     const name = area.trim().replace(/\s+/g, " ");
     if (name.length < 3) {
       haptic.error();
       toast("Type your area, like Benz Circle, Vijayawada", { tone: "info" });
       return;
     }
-    void prefs.set("area", name);
-    toast(`Area: ${name}`, { tone: "ok" });
-    next();
+    setBusy(true);
+    try {
+      const spot = await placeOf(name);
+      if (!spot) {
+        haptic.error();
+        toast("We couldn't find that area. Try the nearest town, or allow location.", { tone: "bad" });
+        return;
+      }
+      await saveHere({ ...spot, label: name, at: Date.now(), how: "area" });
+      haptic.success();
+      toast(`Showing shops near ${name}`, { tone: "ok" });
+      next();
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -87,9 +107,9 @@ export default function LocationScreen() {
         <Chip style={{ position: "absolute", left: 60, bottom: 28, backgroundColor: color.paper }}>Care Clinic</Chip>
       </View>
       <Headline size={32} style={{ marginTop: 24 }}>
-        See shops near you first
+        See shops near you
       </Headline>
-      <Text style={{ marginTop: 8 }}>We use your location only while the app is open, to find your area and show its shops first. Shops never see it.</Text>
+      <Text style={{ marginTop: 8 }}>Each shop serves customers within {MAX_REACH_KM} km or less, so we show the ones that reach you. Your location is used only while the app is open and stays on this phone.</Text>
       <Panel style={{ paddingVertical: 12, paddingHorizontal: 16, marginTop: 16, flexDirection: "row", gap: 12 }}>
         <Icon name="info" size={18} style={{ marginTop: 2 }} />
         <Text size={14} lh={1.5} style={{ flex: 1 }}>
@@ -106,10 +126,10 @@ export default function LocationScreen() {
           autoComplete="postal-address-locality"
           textContentType="sublocality"
           returnKeyType="done"
-          onSubmitEditing={save}
+          onSubmitEditing={() => void save()}
           post={
             area.trim() ? (
-              <Button size="sm" tone="ghost" onPress={save} style={{ marginRight: -12 }}>
+              <Button size="sm" tone="ghost" onPress={() => void save()} style={{ marginRight: -12 }}>
                 Save
               </Button>
             ) : undefined
@@ -119,4 +139,23 @@ export default function LocationScreen() {
       )}
     </Screen>
   );
+}
+
+/** A typed area as a place: the phone's geocoder first, then the areas shops on VyapaarMate are in. */
+async function placeOf(name: string): Promise<LatLng | null> {
+  try {
+    const found = await Location.geocodeAsync(`${name}, India`);
+    const hit = found.map((f) => ({ lat: f.latitude, lng: f.longitude })).find(inIndia);
+    if (hit) return hit;
+  } catch {
+    // No geocoder on this phone: ask VyapaarMate below.
+  }
+  try {
+    const r = await fetch(`${API_URL}/api/v2/areas?q=${encodeURIComponent(name.split(",")[0].trim())}`);
+    const body = (await r.json()) as { areas?: { lat: number; lng: number }[] };
+    const first = body.areas?.[0];
+    return first && inIndia(first) ? { lat: first.lat, lng: first.lng } : null;
+  } catch {
+    return null;
+  }
 }

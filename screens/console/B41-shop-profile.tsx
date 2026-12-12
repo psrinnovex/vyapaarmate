@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { Icon, PhoneScreen } from "@/ui/vm";
 import { Field } from "@/screens/join/parts/form";
-import { HolidaysRow, HoursRow, MapAct, PhotoTiles } from "./parts/profile";
+import { HolidaysRow, HoursRow, PhotoTiles } from "./parts/profile";
+import { ShopReach } from "./parts/shop-pin";
 import { FormBoard, SaveButton } from "./parts/settings-form";
 
 /** B41 Shop profile and hours */
@@ -34,7 +35,8 @@ export default function ScreenB41ShopProfile() {
       <PhotoTiles />
       <Field name="name" label="Shop name" check="name" defaultValue="Sri Sai Tiffins" type="text" autoComplete="organization" labelStyle={{ marginTop: "12px" }} style={{ height: "44px", gap: "8px" }} />
       <Field name="local" label="Name in your language" defaultValue="శ్రీ సాయి టిఫిన్స్" className="sign" labelStyle={{ marginTop: "10px" }} style={{ height: "44px", gap: "8px" }} />
-      <Field name="address" label="Address" check="address" defaultValue="Shop 4, MG Road, Benz Circle, Vijayawada" type="text" autoComplete="street-address" labelStyle={{ marginTop: "10px" }} style={{ height: "44px", gap: "8px" }} post={<MapAct />} />
+      <Field name="address" label="Address" check="address" defaultValue="Shop 4, MG Road, Benz Circle, Vijayawada" type="text" autoComplete="street-address" labelStyle={{ marginTop: "10px" }} style={{ height: "44px", gap: "8px" }} />
+      <ShopReach />
       <p style={{ fontWeight: "600", marginTop: "14px" }}>Hours</p>
       <div style={{ marginTop: "6px" }}>
         <div

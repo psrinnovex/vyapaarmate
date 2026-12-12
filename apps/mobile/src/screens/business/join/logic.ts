@@ -78,6 +78,9 @@ export interface JoinData {
   returnTo: "plan" | null;
   /** Real data: a paid plan chosen at sign-up is paid once the business exists (B08 after B09). */
   payAfterRegister: boolean;
+  /** The shop's pin and how far its customers come from (docs/reach.md). */
+  geo: { lat: number; lng: number } | null;
+  reachKm: number;
   payment: PlanPayment | null;
   failReason: string;
   agreeSeller: boolean;
@@ -160,6 +163,8 @@ export const DEMO_JOIN: JoinData = {
   menuAdded: 0,
   phoneOtp: null,
   emailOtp: null,
+  geo: { lat: 16.4995, lng: 80.6564 },
+  reachKm: 10,
 };
 
 /** A real registration starts empty. */
@@ -180,6 +185,7 @@ export const REAL_JOIN: JoinData = {
   fssaiTo: "",
   upi: "",
   docs: { pan: null, bank: null, fssai: null, gst: null, clinic: null },
+  geo: null,
   billingAddress: "",
   agreeSeller: false,
   agreeData: false,
@@ -225,6 +231,8 @@ export function registerArgs(d: JoinData): RegisterShopArgs {
     fssai: isFoodKind(d.kind) ? d.fssai.replace(/\D/g, "") : "",
     upi: d.upi,
     plan: d.plan === "free" ? "FREE" : "PRO",
+    geo: d.geo ?? null,
+    reachKm: d.reachKm ?? 10,
   };
 }
 

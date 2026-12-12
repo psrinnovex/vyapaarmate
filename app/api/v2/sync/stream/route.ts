@@ -5,8 +5,9 @@ import { HttpError } from "@/server/http";
 import { live, type LiveListener } from "@/server/live";
 import { limit } from "@/server/ops/limit";
 import { flushDue, flushMetrics, track } from "@/server/ops/metrics";
-import { shapeEvent } from "@/server/sync/service";
+import { forgetReach, shapeEvent, shopReach } from "@/server/sync/service";
 import { PUBLIC, shapeChange } from "@/server/sync/visibility";
+import { ROUNDING_KM, inIndia, roundNear, withinReach } from "@/features/geo";
 
 /**
  * Server-sent events, the live half of sync.
@@ -47,7 +48,10 @@ export async function GET(request: Request) {
   const v2 = url.searchParams.get("v") === "2";
   const shops = [...new Set((url.searchParams.get("shops") ?? "").split(",").filter(Boolean))].slice(0, 50);
   const all = url.searchParams.get("all") === "1" && grant.role === "admin";
-  const directory = v2 && url.searchParams.get("dir") === "1";
+  // The directory stream carries only businesses whose reach covers where the customer is.
+  const nearParam = (url.searchParams.get("near") ?? "").split(",").map(Number);
+  const near = nearParam.length === 2 && inIndia({ lat: nearParam[0], lng: nearParam[1] }) ? roundNear({ lat: nearParam[0], lng: nearParam[1] }) : null;
+  const directory = v2 && url.searchParams.get("dir") === "1" && !!near;
   const tokens = (url.searchParams.get("tokens") ?? "").split(",").filter((t) => /^[a-z0-9]{6,40}$/.test(t)).slice(0, 20);
   if (tokens.length) {
     const rows = await query<{ id: string }>("SELECT id FROM vm.row WHERE tbl = 'orders' AND data->>'publicToken' = ANY($1::text[])", [tokens]).catch(() => []);
@@ -83,9 +87,14 @@ export async function GET(request: Request) {
             send(`event: ev\ndata: ${json({ s: shopId, q: seq, e: shapeEvent(grant, row) })}\n\n`);
             return;
           }
-          if (directory) {
+          if (directory && near) {
             const changes = row.changes.filter((c) => c.table === "shops").map((c) => shapeChange(grant, shopId, c, PUBLIC)).filter((c): c is Change => c !== null);
-            if (changes.length) send(`event: dir\ndata: ${json({ s: shopId, c: changes })}\n\n`);
+            if (!changes.length) return;
+            const moved = changes.some((c) => c.op !== "patch" || "geo" in c.patch || "reachKm" in c.patch || "status" in c.patch);
+            if (moved) forgetReach(shopId);
+            void shopReach(shopId).then((r) => {
+              if (withinReach(r, near, ROUNDING_KM)) send(`event: dir\ndata: ${json({ s: shopId, c: changes })}\n\n`);
+            });
           }
         },
         drop() {

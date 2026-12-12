@@ -4,6 +4,7 @@ import { useRef, useState, type KeyboardEvent } from "react";
 import { Act, Icon, PhoneScreen, Sheet, toast } from "@/ui/vm";
 import { bankFor, CHECKS } from "./checks";
 import { Field, FormProvider, RadioRows, SwitchField, useLocalForm } from "./form";
+import { PinEditor } from "@/screens/console/parts/shop-pin";
 import { InlineHead, isFoodKind, joinStore, KINDS, legalNameOf, TitleHead, upiNameOf, useJoinForm, useStepNav, type Kind } from "./join";
 
 function ContinueDock({ onClick, label = "Continue" }: { onClick: () => void; label?: string }) {
@@ -56,7 +57,13 @@ export function ShopStep() {
   const { data, form } = useJoinForm();
   const go = useStepNav();
   const submit = () => {
-    if (form.validateAll()) go(joinStore.get().kind === "clinic" ? "/join/legal/clinic" : "/join/legal");
+    if (!form.validateAll()) return;
+    if (!joinStore.get().geo) {
+      toast("Set your shop's pin, so customers nearby can find you", { tone: "bad", ms: 4500 });
+      document.getElementById("shop-pin")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+    go(joinStore.get().kind === "clinic" ? "/join/legal/clinic" : "/join/legal");
   };
   return (
     <FormProvider form={form}>
@@ -80,9 +87,13 @@ export function ShopStep() {
             autoComplete="street-address"
             style={{ gap: "8px" }}
             pre={<Icon name="pin" size={18} />}
-            hint="Drop the pin on the map on the next screen if the address is not exact"
+            hint="Customers see this address"
           />
           <Field name="pincode" label="Pincode" check="pincode" type="text" inputMode="numeric" autoComplete="postal-code" maxLength={6} transform="digits" style={{ maxWidth: "200px" }} />
+          <div className="lbl" id="shop-pin" style={{ marginTop: "6px" }}>
+            Shop pin
+            <PinEditor who="join" pin={data.geo} reach={data.reachKm} onPin={(geo) => joinStore.set({ geo })} onReach={(reachKm) => joinStore.set({ reachKm })} />
+          </div>
           <Field name="hours" label="Opening hours" check="required" type="text" />
         </div>
         <div className="board" style={{ marginTop: "14px", maxWidth: "100%" }} aria-label="Your signboard preview">

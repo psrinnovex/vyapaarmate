@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
 import { Platform, Pressable, View, type TextInput } from "react-native";
 import { Act, Button, color, Field, haptic, Icon, Muted, Panel, Photo, Screen, Sheet, Text, toast, UploadVeil } from "@/ui";
-import { pickPhoto, SYNC_MODE, useBusinessId, usePhotoUpload } from "@/sync";
+import { pickPhoto, SYNC_MODE, useBusinessId, useClient, usePhotoUpload, useSnapshot } from "@/sync";
+import { PinCard } from "@/screens/business/pin";
 import { routes } from "@/routes";
 import { CHECKS } from "@/screens/business/checks";
 import { SettingRow, TitleHead } from "@/screens/business/forms";
@@ -79,16 +80,13 @@ export default function ShopProfile() {
         autoComplete="street-address"
         returnKeyType="done"
         onSubmitEditing={() => board.dirty && board.save()}
-        post={
-          <Text size={16}>
-            <Act weight={600} onPress={() => toast("Customers see the address as written. Dropping a map pin comes later.", { tone: "info", ms: 4500 })}>
-              Map
-            </Act>
-          </Text>
-        }
         error={tried ? CHECKS.address(address) : null}
         style={{ marginTop: 12 }}
       />
+      <Text weight={600} style={{ marginTop: 16, marginBottom: 8 }}>
+        Where customers find you
+      </Text>
+      <ShopPin />
       <Text weight={600} style={{ marginTop: 16 }}>
         Hours
       </Text>
@@ -311,4 +309,21 @@ function HolidaysRow({ board }: { board: Board }) {
       </Sheet>
     </>
   );
+}
+
+/** The pin and reach, saved at once with shop.update (docs/reach.md). */
+function ShopPin() {
+  const shopId = useBusinessId();
+  const shop = useSnapshot().world.shops[shopId ?? ""];
+  const client = useClient();
+  if (!shop) return null;
+  const save = (patch: { geo?: { lat: number; lng: number }; reachKm?: number }, done: string) => {
+    const r = client.mutate("shop.update", { shopId: shop.id, patch });
+    if (r.ok) toast(done, { tone: "ok" });
+    else {
+      haptic.error();
+      toast(r.error, { tone: "bad", ms: 5000 });
+    }
+  };
+  return <PinCard pin={shop.geo} reach={shop.reachKm} onPin={(geo) => save({ geo }, "Pin saved")} onReach={(reachKm) => save({ reachKm }, `Reach ${reachKm} km`)} />;
 }

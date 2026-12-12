@@ -5,6 +5,7 @@ import { RemoteLink, type Account, type Scope } from "./remote";
 import { browserDevice } from "./device";
 import { webReporter } from "../ops/web-reporter";
 import type { Actor, Mutation } from "./model";
+import { onHere, readHere } from "./here";
 
 /**
  * Devices in this browser.
@@ -100,6 +101,9 @@ function remoteDevice() {
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") link.schedulePull(0);
   });
+  // The directory holds the businesses whose reach covers where this customer is (docs/reach.md).
+  void link.setNear(readHere());
+  onHere((here) => void link.setNear(here));
   remote = { link, client };
   return remote;
 }

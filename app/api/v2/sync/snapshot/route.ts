@@ -8,6 +8,7 @@ const scope = z.object({
   shops: z.array(z.string().max(80)).max(50).default([]),
   slugs: z.array(z.string().max(80)).max(20).default([]),
   directory: z.boolean().default(false),
+  near: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).nullable().optional(),
   mine: z.boolean().default(false),
   tokens: z.array(z.string().max(40)).max(20).default([])
 });

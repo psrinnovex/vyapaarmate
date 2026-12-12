@@ -100,6 +100,9 @@ export interface JoinData {
   ready: Record<string, boolean>;
   menuText: string;
   menuAdded: number;
+  /** The shop's pin and how far its customers come from (docs/reach.md). */
+  geo: { lat: number; lng: number } | null;
+  reachKm: number;
   /** Real sign-in: the codes the server sent (and, in development, what they are). */
   phoneOtp?: { otpId: string; devCode?: string } | null;
   emailOtp?: { otpId: string; devCode?: string } | null;
@@ -160,7 +163,9 @@ const DEMO_JOIN: JoinData = {
   worldStatus: null,
   ready: { menu: true, hours: true, upi: true, whatsapp: true, qr: false, staff: false, test: false },
   menuText: "Idli 2 pcs 40\nMasala dosa 80\nGhee podi dosa 90\nPesarattu 70\nFilter coffee 25",
-  menuAdded: 0
+  menuAdded: 0,
+  geo: { lat: 16.4995, lng: 80.6564 },
+  reachKm: 10
 };
 
 /** The demo starts filled in with Sri Sai Tiffins; a real registration starts empty. */
@@ -187,7 +192,8 @@ export const JOIN_DEFAULTS: JoinData =
         agreeSeller: false,
         agreeData: false,
         ready: { menu: false, hours: false, upi: false, whatsapp: false, qr: false, staff: false, test: false },
-        menuText: ""
+        menuText: "",
+        geo: null
       }
     : DEMO_JOIN;
 
@@ -328,7 +334,9 @@ export function registerShop(d: JoinData): { ok: true; shopId: string } | { ok: 
     gstin: d.gst === "none" || d.kind === "clinic" ? "" : d.gstin,
     fssai: isFoodKind(d.kind) ? d.fssai.replace(/\D/g, "") : "",
     upi: d.upi,
-    plan: d.plan === "free" ? "FREE" : "PRO"
+    plan: d.plan === "free" ? "FREE" : "PRO",
+    geo: d.geo,
+    reachKm: d.reachKm
   });
   return result.ok ? { ok: true, shopId: `s_${result.id}` } : { ok: false, error: result.error };
 }

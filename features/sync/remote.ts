@@ -1,3 +1,4 @@
+import { inIndia, roundNear, type LatLng } from "../geo";
 import { emptyWorld, type Actor, type Change, type Mutation, type SyncEvent, type Table, type World } from "./model";
 import type { HubLink, PushResult } from "./hub";
 
@@ -18,6 +19,8 @@ export interface Scope {
   /** Businesses by link name (/s/<slug>), resolved by the server. */
   slugs?: string[];
   directory?: boolean;
+  /** Set by the link from setNear, never by screens: where the directory is looked up from. */
+  near?: LatLng | null;
   mine?: boolean;
   tokens?: string[];
 }
@@ -128,6 +131,7 @@ function putsOf(world: World): Change[] {
 
 export class RemoteLink implements HubLink {
   private scope: Scope;
+  private near: LatLng | null = null;
   private cursors = new Map<string, number>();
   private local = 0;
   private buffer: SyncEvent[] = [];
@@ -199,7 +203,7 @@ export class RemoteLink implements HubLink {
   }
 
   private async load(): Promise<{ world: World; seq: number; actor?: Actor }> {
-    const result = await this.call<{ world: World; heads: Record<string, number>; account: Account | null }>("/api/v2/sync/snapshot", this.scope);
+    const result = await this.call<{ world: World; heads: Record<string, number>; account: Account | null }>("/api/v2/sync/snapshot", { ...this.scope, near: this.near });
     this.cursors = new Map(Object.entries(result.heads));
     this.account = result.account;
     this.options.onAccount?.(result.account);
@@ -270,6 +274,7 @@ export class RemoteLink implements HubLink {
         shops: (part.shops ?? []).filter((id) => !this.scope.shops?.includes(id)),
         slugs: (part.slugs ?? []).filter((slug) => !this.scope.slugs?.includes(slug)),
         directory: part.directory && !this.scope.directory,
+        near: this.near,
         mine: part.mine && !this.scope.mine,
         tokens: (part.tokens ?? []).filter((t) => !this.scope.tokens?.includes(t))
       };
@@ -281,6 +286,31 @@ export class RemoteLink implements HubLink {
       this.emit([{ seq: 0, id: `follow-${this.local + 1}`, shopId: "", kind: "sync.follow", summary: "", changes: putsOf(result.world), at: Date.now(), by: "", mutationId: null }]);
       this.openStream();
       // Resolve after the client has applied the rows (it receives on the next task).
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    return this.following;
+  }
+
+  /**
+   * Where this customer is, rounded to about 1 km before it leaves the device (features/geo). The
+   * directory then holds the businesses whose reach covers that place; a new place loads its shops
+   * and moves the live stream. Shops loaded for an earlier place stay, and screens filter by reach.
+   */
+  setNear(place: LatLng | null) {
+    const next = place && inIndia(place) ? roundNear(place) : null;
+    if (next?.lat === this.near?.lat && next?.lng === this.near?.lng) return Promise.resolve();
+    this.near = next;
+    this.following = this.following.catch(() => undefined).then(async () => {
+      await this.loading;
+      // Not started, or a full load is queued: that load sends the new place.
+      if (!this.listeners.size || this.helloWaiting) return;
+      if (!this.scope.directory || !this.near) {
+        this.openStream();
+        return;
+      }
+      const result = await this.call<{ world: World; heads: Record<string, number> }>("/api/v2/sync/snapshot", { directory: true, near: this.near });
+      this.emit([{ seq: 0, id: `near-${this.local + 1}-${Date.now()}`, shopId: "", kind: "sync.follow", summary: "", changes: putsOf(result.world), at: Date.now(), by: "", mutationId: null }]);
+      this.openStream();
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     return this.following;
@@ -383,12 +413,15 @@ export class RemoteLink implements HubLink {
     const all = this.scope.shops?.includes("*");
     const shops = [...this.cursors.keys()].sort();
     const tokens = [...(this.scope.tokens ?? [])].sort().slice(0, 20);
-    const directory = !!this.scope.directory && !all;
+    const directory = !!this.scope.directory && !!this.near && !all;
     const params = new URLSearchParams({ v: "2", device: this.options.device });
     if (all) params.set("all", "1");
     else if (shops.length) params.set("shops", shops.join(","));
     if (tokens.length) params.set("tokens", tokens.join(","));
-    if (directory) params.set("dir", "1");
+    if (directory && this.near) {
+      params.set("dir", "1");
+      params.set("near", `${this.near.lat},${this.near.lng}`);
+    }
     const key = all || shops.length || directory ? params.toString() : "";
     if (key === this.streamKey && this.stream) return;
     this.stream?.close();

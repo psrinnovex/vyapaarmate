@@ -1,5 +1,6 @@
 "use client";
 
+import { distanceKm, kmText, reachOf } from "@/features/geo";
 import { useEffect, useMemo, useState } from "react";
 import { useNow, useSnapshot, useSyncEvents } from "@/features/sync/react";
 import { istDay, isFood, phonePattern, upiPattern, type Item, type Shop, type TicketMessage, type World } from "@/features/sync/model";
@@ -99,7 +100,8 @@ export function checksFor(shop: Shop, items: Item[]): Check[] {
     food
       ? { name: "FSSAI", gave: `${shop.fssai}, registration certificate uploaded`, result: { text: "Expiry date missing", tone: "wait" } }
       : { name: "FSSAI", gave: "Not a food business", result: { text: "Nothing to check", tone: "" } },
-    { name: "Address", gave: `${shop.address}; map pin matches`, result: { text: "Passed", tone: "ok" } },
+    { name: "Address", gave: shop.address, result: shop.address.trim().length >= 10 ? { text: "Given", tone: "ok" } : { text: "Too short", tone: "bad" } },
+    pinCheck(shop),
     {
       name: "Menu",
       gave: `${items.length} ${items.length === 1 ? "item" : "items"}${food ? (marked === items.length ? ", veg marks set" : `, ${items.length - marked} without a veg mark`) : ""}`,
@@ -108,6 +110,20 @@ export function checksFor(shop: Shop, items: Item[]): Check[] {
   ];
   if (shop.kind === "clinic") checks.push({ name: "Doctors", gave: "Registration number for each doctor", result: { text: "Check on the council's site", tone: "wait" } });
   return checks;
+}
+
+/**
+ * The shop's pin decides which customers find it (docs/reach.md). The team opens it on a map and
+ * compares it with the address before approving; an owner's later move shows here until checked.
+ */
+export function pinCheck(shop: Shop): Check {
+  if (!shop.geo) return { name: "Shop pin", gave: "No pin yet", result: { text: "Set the pin", tone: "bad" } };
+  const at = `${shop.geo.lat.toFixed(5)}, ${shop.geo.lng.toFixed(5)}, reach ${reachOf(shop)} km`;
+  if (!shop.geoAnchor) return { name: "Shop pin", gave: at, result: { text: "Check it on the map", tone: "wait" } };
+  const moved = distanceKm(shop.geoAnchor, shop.geo);
+  return moved > 0.05
+    ? { name: "Shop pin", gave: at, result: { text: `Moved ${kmText(moved)} since checked`, tone: "wait" } }
+    : { name: "Shop pin", gave: at, result: { text: "Checked", tone: "ok" } };
 }
 
 export const missing = (checks: Check[]) => checks.filter((c) => c.result.tone === "wait" || c.result.tone === "bad");

@@ -4,7 +4,8 @@ import { router, useFocusEffect } from "expo-router";
 import { inr } from "@shared/sync/format";
 import type { Order, Shop, World } from "@shared/sync/model";
 import { Arrive, Button, Card, Clay, color, Flash, Headline, Icon, LiveDot, Night, Num, Panel, Screen, ShopBoard, Skeleton, Text, type ClayName } from "@/ui";
-import { prefs, refresh, useAccount, useFollow, useSnapshot } from "@/sync";
+import { prefs, refresh, SYNC_MODE, useAccount, useFollow, useHere, useSnapshot } from "@/sync";
+import { distanceKm, MAX_REACH_KM, withinReach, type LatLng } from "@shared/geo";
 import { routes } from "@/routes";
 import { isActive, linesText, liveWords, ordersOf } from "@/screens/customer/words";
 
@@ -35,7 +36,8 @@ export default function Home() {
     }, []),
   );
 
-  const data = useMemo(() => homeData(snap.world, account?.phone ?? null), [snap.world, account?.phone]);
+  const here = useHere();
+  const data = useMemo(() => homeData(snap.world, account?.phone ?? null, here ?? null), [snap.world, account?.phone, here]);
   const place = area ?? (data.latestShop ? `${data.latestShop.area}, ${data.latestShop.city}` : null);
 
   return (
@@ -94,8 +96,15 @@ export default function Home() {
       </View>
 
       <Headline size={20} style={{ marginTop: 20 }}>
-        Your regular shops
+        {data.anyOrders ? "Your regular shops" : "Shops near you"}
       </Headline>
+      {ready && !data.regular.length && (
+        <Panel onPress={() => router.push(routes.customer.location)} accessibilityLabel={here ? "No shops reach this area yet. Change area" : "Choose your area to see shops near you"} style={{ marginTop: 10, paddingVertical: 12, paddingHorizontal: 14 }}>
+          <Text size={14} lh={1.5}>
+            {here ? `No shops on VyapaarMate reach ${here.label} yet. Each shop serves customers within ${MAX_REACH_KM} km or less. A shop's QR opens from anywhere.` : "Choose your area, or allow location, to see the shops that reach you"}
+          </Text>
+        </Panel>
+      )}
       {ready ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginTop: 10, marginHorizontal: -18 }} contentContainerStyle={{ gap: 10, paddingHorizontal: 18 }}>
           {data.regular.map((shop) => (
@@ -140,14 +149,17 @@ export default function Home() {
   );
 }
 
-function homeData(world: World, phone: string | null) {
+function homeData(world: World, phone: string | null, here: LatLng | null) {
   const mine = ordersOf(world, phone);
   const live = mine.find(isActive) ?? null;
   const again = mine.find((o) => o.status === "DELIVERED") ?? null;
   const counts = new Map<string, number>();
   for (const o of mine) counts.set(o.shopId, (counts.get(o.shopId) ?? 0) + 1);
-  const listed = Object.values(world.shops).filter((s) => s.status === "APPROVED");
-  const regular = [...listed].sort((a, b) => (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0) || a.createdAt - b.createdAt).slice(0, 8);
+  // Shops this customer already orders from, wherever they are, then the ones whose reach covers
+  // them (docs/reach.md), nearest first. Sample mode without a place shows every sample shop.
+  const listed = Object.values(world.shops).filter((s) => s.status === "APPROVED" && (counts.has(s.id) || (here ? withinReach(s, here) : SYNC_MODE !== "remote")));
+  const away = (s: Shop) => (here && s.geo ? distanceKm(s.geo, here) : 99);
+  const regular = [...listed].sort((a, b) => (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0) || away(a) - away(b) || a.createdAt - b.createdAt).slice(0, 8);
   return {
     live,
     liveShop: live ? (world.shops[live.shopId] ?? null) : null,
@@ -155,6 +167,7 @@ function homeData(world: World, phone: string | null) {
     againShop: again ? (world.shops[again.shopId] ?? null) : null,
     latestShop: mine[0] ? (world.shops[mine[0].shopId] ?? null) : null,
     regular,
+    anyOrders: counts.size > 0,
   };
 }
 

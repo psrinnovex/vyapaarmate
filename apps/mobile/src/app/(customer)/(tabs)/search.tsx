@@ -4,7 +4,8 @@ import { router, useLocalSearchParams } from "expo-router";
 import { inr } from "@shared/sync/format";
 import { isService, type Item, type Shop, type ShopKind, type World } from "@shared/sync/model";
 import { ChipFilter, Clay, color, Field, Flash, FoodMark, Icon, IconButton, Num, Panel, Photo, Screen, Seg, ShopBoard, Skeleton, Text, type ClayName } from "@/ui";
-import { prefs, refresh, useClock, useFollow, useSnapshot } from "@/sync";
+import { prefs, refresh, SYNC_MODE, useClock, useFollow, useHere, useSnapshot } from "@/sync";
+import { distanceKm, withinReach } from "@shared/geo";
 import { routes } from "@/routes";
 import { itemSlug, kindWord, openLine, queueOf } from "@/screens/customer/data";
 
@@ -44,7 +45,15 @@ export default function Search() {
   const [kind, setKind] = useState(0);
   const [area, setArea] = useState<string | null>(null);
   const field = useRef<TextInput>(null);
-  const listed = useMemo(() => Object.values(snap.world.shops).filter((s) => s.status === "APPROVED"), [snap.world.shops]);
+  // Only the shops whose reach covers this customer (docs/reach.md); sample mode without a place shows all.
+  const here = useHere();
+  const listed = useMemo(
+    () =>
+      Object.values(snap.world.shops)
+        .filter((s) => s.status === "APPROVED" && (here ? withinReach(s, here) : SYNC_MODE !== "remote"))
+        .sort((a, b) => (here && a.geo && b.geo ? distanceKm(a.geo, here) - distanceKm(b.geo, here) : 0)),
+    [snap.world.shops, here],
+  );
   const directory = useFollow({ directory: true });
   // Dishes need the menus: the first 20 shops of the directory.
   const menus = useFollow(listed.length ? { shops: listed.slice(0, 20).map((s) => s.id) } : null);
@@ -165,8 +174,10 @@ export default function Search() {
       ) : q || kind > 0 ? (
         <View style={{ gap: 12, marginTop: 16 }}>
           {!shops.length ? (
-            <Panel style={{ paddingVertical: 16, paddingHorizontal: 16 }}>
-              <Text size={15}>No shops match. Try another name or area.</Text>
+            <Panel onPress={listed.length ? undefined : () => router.push(routes.customer.location)} style={{ paddingVertical: 16, paddingHorizontal: 16 }}>
+              <Text size={15} lh={1.5}>
+                {listed.length ? "No shops match. Try another name." : here ? `No shops on VyapaarMate reach ${here.label} yet. Tap to change area.` : "Choose your area to see the shops that reach you."}
+              </Text>
             </Panel>
           ) : (
             shops.map((shop) => <ShopCard key={shop.id} shop={shop} line={statusLine(snap.world, shop, now)} />)

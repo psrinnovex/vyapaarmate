@@ -10,7 +10,8 @@ import { ago, date, phone as fmtPhone } from "@/features/sync/format";
 import { isFood, type ShopKind } from "@/features/sync/model";
 import { COMPLAINTS, KIND_LABEL, PLAN_LABEL, REPORTS, seedHistory, type PlanKey } from "./data";
 import { Arrive, Chip, ChoiceSheet, Confirm, dm, downloadCsv, enterSends, KV, Num, Row, Rows, useRowNav } from "./kit";
-import { SHOP_STATE, useDirectory, useReady, type ShopRow, type ShopState } from "./live";
+import { pinCheck, SHOP_STATE, useDirectory, useReady, type ShopRow, type ShopState } from "./live";
+import { PinEditor } from "@/screens/console/parts/shop-pin";
 import { audit, newId, update, useAdmin } from "./store";
 
 type SortKey = "name" | "kind" | "city" | "plan" | "status" | "last";
@@ -166,6 +167,7 @@ function ShopFor({ row }: { row: ShopRow }) {
     setNote("");
   };
 
+  const pin = pinCheck(shop);
   const planWord = billing.plan === "founding" ? "Pro" : PLAN_LABEL[billing.plan];
   const planSub = billing.plan === "founding" ? `Founding, free till ${billing.next}` : billing.plan === "free" ? "No charge" : billing.state.text === "Active" ? `renews ${billing.next}${billing.amount.includes("AutoPay") ? ", AutoPay" : ""}` : billing.state.text;
 
@@ -222,6 +224,44 @@ function ShopFor({ row }: { row: ShopRow }) {
             <KV k="FSSAI">{isFood(shop.kind) ? shop.fssai || "Missing" : "Not a food business"}</KV>
             <KV k="UPI ID">{shop.upi}, name matched</KV>
             <KV k="Cashfree">Not connected</KV>
+            <KV k="Shop pin">
+              {pin.gave}. <span className={`chip ${pin.result.tone}`}>{pin.result.text}</span>
+            </KV>
+          </div>
+          <div className="card" style={{ padding: "14px", marginTop: "14px" }}>
+            <p style={{ fontWeight: "600", marginBottom: 8 }}>Pin and reach</p>
+            <PinEditor
+              who="team"
+              pin={shop.geo}
+              reach={shop.reachKm}
+              onPin={(geo) => {
+                const r = client.mutate("shop.update", { shopId: shop.id, patch: { geo } });
+                if (!r.ok) return toast(r.error, { tone: "bad" });
+                addNote(`Pin set to ${geo.lat}, ${geo.lng}`);
+                audit("Set shop pin", `${shop.name}: ${geo.lat}, ${geo.lng}`, "shop");
+                toast("Pin saved and marked as checked", { tone: "ok" });
+              }}
+              onReach={(reachKm) => {
+                const r = client.mutate("shop.update", { shopId: shop.id, patch: { reachKm } });
+                if (!r.ok) toast(r.error, { tone: "bad" });
+              }}
+            />
+            {shop.geo && shop.geoAnchor && pin.result.tone === "wait" && (
+              <button
+                type="button"
+                className="btn out sm"
+                style={{ marginTop: 10 }}
+                onClick={() => {
+                  const geo = shop.geo!;
+                  const r = client.mutate("shop.update", { shopId: shop.id, patch: { geo } });
+                  if (!r.ok) return toast(r.error, { tone: "bad" });
+                  addNote("Pin move checked");
+                  audit("Checked pin move", shop.name, "shop");
+                }}
+              >
+                The new pin is right
+              </button>
+            )}
           </div>
         </section>
         <section style={{ flex: "1 1 360px", minWidth: "0" }}>
