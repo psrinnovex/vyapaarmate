@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Icon } from "@/ui/vm";
 
@@ -198,7 +198,7 @@ export function LegalPage({ head, sections, foot }: { head: ReactNode; sections:
 }
 
 /** Phones and tablets: the section picker under the header. */
-function Picker({ sections, active, choose, pickRef }: { sections: LegalSection[]; active: number; choose: (i: number) => void; pickRef: React.RefObject<HTMLDivElement | null> }) {
+function Picker({ sections, active, choose, pickRef }: { sections: LegalSection[]; active: number; choose: (i: number) => void; pickRef: RefObject<HTMLDivElement | null> }) {
   const [open, setOpen] = useState(false);
   const listId = useId();
   const reduce = useReducedMotion();

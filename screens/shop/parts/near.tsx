@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { areasOf, distanceKm, matchAreas, MAX_REACH_KM, withinReach, type Area } from "@/features/geo";
-import { locationAllowed, readPosition, saveHere, useHere, type Here } from "@/features/sync/here";
+import { locationAllowed, readPosition, saveHere, type Here } from "@/features/sync/here";
+import { useHere } from "@/features/sync/use-here";
 import { syncMode } from "@/features/sync/runtime";
 import type { Shop, World } from "@/features/sync/model";
 import { Icon, Inp, Sheet, toast } from "@/ui/vm";

@@ -1,9 +1,10 @@
-import { useSyncExternalStore } from "react";
 import { inIndia, type LatLng } from "../geo";
 
 /**
  * Where this customer is, kept on this browser only (localStorage). The sync link sends the
  * server a rounded copy to find the shops whose reach covers it (features/geo, docs/reach.md).
+ * No React here: the sync runtime imports this and is itself imported by server components; the
+ * hook lives in ./use-here.
  */
 export interface Here extends LatLng {
   /** "Benz Circle, Vijayawada", or "Your location" from the phone's GPS. */
@@ -64,10 +65,6 @@ export function onHere(listener: (here: Here | null) => void) {
     listeners.delete(listener);
     if (typeof window !== "undefined") window.removeEventListener("storage", storage);
   };
-}
-
-export function useHere(): Here | null {
-  return useSyncExternalStore(onHere, readHere, () => null);
 }
 
 /** This browser's position, once; a plain message when it can't be read. */
