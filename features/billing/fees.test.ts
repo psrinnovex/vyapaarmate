@@ -38,4 +38,10 @@ test("one missed order is forgiven; two mean paying ahead until three are collec
   assert.equal(judge([...two, { kind: "done", at: t(4) }, { kind: "done", at: t(5) }]).payAtCounter, false);
   assert.equal(judge([...two, { kind: "done", at: t(4) }, { kind: "done", at: t(5) }, { kind: "done", at: t(6) }]).payAtCounter, true);
   assert.equal(judge([{ kind: "late_cancel", at: t(1) }, { kind: "late_cancel", at: t(2) }, { kind: "late_cancel", at: t(3) }, { kind: "late_cancel", at: t(4) }]).strikes, 2);
+  // Pay-at-counter orders cancelled again and again: three cancels make a strike.
+  const cancels = (k: number) => Array.from({ length: k }, (_, i) => ({ kind: "cancel", at: t(i + 1) }));
+  assert.equal(judge(cancels(2)).strikes, 0);
+  assert.equal(judge(cancels(3)).strikes, 1);
+  assert.equal(judge(cancels(6)).payAtCounter, false);
+  assert.equal(judge([...cancels(3), { kind: "no_show", at: t(7) }]).payAtCounter, false);
 });

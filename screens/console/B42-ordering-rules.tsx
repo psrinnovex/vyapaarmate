@@ -88,6 +88,15 @@ export default function ScreenB42OrderingRules() {
         <SwitchField name="takeOrdersForLater" defaultOn label="Take orders for later today" />
       </div>
       <CounterPayRules />
+      <div style={{ display: "flex", gap: "12px", alignItems: "center", padding: "12px 0", borderBottom: "1px solid #dfe3dc", color: "inherit" }}>
+        <span style={{ flex: "1", fontSize: "16px", lineHeight: "1.35" }}>
+          <b style={{ fontWeight: "600" }}>Customers can cancel</b>
+          <br />
+          <span className="muted" style={{ fontSize: "14px" }}>
+            Until you accept the order. After that they call you
+          </span>
+        </span>
+      </div>
       <div style={{ display: "flex", gap: "12px", alignItems: "center", padding: "12px 0", textDecoration: "none", color: "inherit" }}>
         <span style={{ flex: "1", fontSize: "16px", lineHeight: "1.35" }}>
           <b style={{ fontWeight: "600" }}>Pause new orders</b>

@@ -985,11 +985,14 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
       if (!ctx.actor.phone || ctx.actor.phone !== order.phone) fail("Only the person who placed this order can cancel it.");
       const booking = isService(shop.kind);
       const early = order.status === "NEW" || (booking && order.status === "ACCEPTED" && order.slot !== null && order.slot - ctx.now > 2 * 60 * 60 * 1000);
-      // A customer who can't come is better told than silent: an unpaid order can still be
-      // cancelled after the shop accepts it, and it counts as a late cancel (not for clinics).
+      // An order the shop has accepted is being made: cancelling it then would leave the shop with
+      // the food, so the customer calls the shop instead (docs/fees-and-trust.md).
+      if (!early && !booking) fail("The shop has already accepted this order. Call them to change it.");
+      // A booking close to its time: an unpaid one can still be cancelled (better than not coming)
+      // and counts as a late cancel; clinics take a patient's cancel at any time.
       const unpaid = order.pay === "PENDING" && order.status !== "DELIVERED" && order.status !== "CANCELLED";
       if (!early && !(unpaid && shop.kind === "clinic")) {
-        if (!unpaid) fail(booking ? "This booking is less than two hours away. Call the shop to change it." : "The shop has already accepted this order. Call them to change it.");
+        if (!unpaid) fail("This booking is less than two hours away. Call the shop to change it.");
         late = true;
       }
     } else {

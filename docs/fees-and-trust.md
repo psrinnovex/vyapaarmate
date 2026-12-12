@@ -47,7 +47,8 @@ allowed only when:
 
 1. The customer verified their phone (every online order already needs it).
 2. Their record across every shop allows it (`judge` in `features/billing/trust.ts`): a missed
-   order is a strike; two late cancels make one; one strike in 90 days is forgiven; with two or more
+   order is a strike; two late cancels make one; three pay-at-counter orders the customer cancelled
+   before the shop accepted them make one (database update 0013); one strike in 90 days is forgiven; with two or more
    they pay by UPI when ordering until three orders after the last strike were collected, or the 90
    days pass. The server decides this when the order is placed; the device can't fake it.
 3. The shop's own rule allows it (Ordering rules, Pay at the counter): everyone, regulars only
@@ -67,11 +68,16 @@ collected stop paying at the counter for a while.
 
 ### Cancelling
 
-- Free until the shop accepts; bookings free until two hours before; clinic appointments any time.
-- After that, an **unpaid** order can still be cancelled from its page ("Can't come? Cancel the
-  order"): telling the shop is better than not coming, so it stays open, marked late (half a strike).
-- Paid orders after acceptance: the customer calls the shop; if the shop cancels, the whole amount
-  goes back, the ₹5 too, and the fees are given back.
+- Orders: free until the shop accepts. Once accepted, the shop is making it, so the customer can't
+  cancel from the app, paid or not (owner's decision, Dec 2026); they call the shop, which can cancel with a
+  reason. With "Accept orders by itself" on, orders are accepted the moment they are placed.
+- Bookings: free until two hours before; an **unpaid** booking can still be cancelled after that
+  (telling the salon is better than not coming), marked late (half a strike). Clinic appointments
+  any time.
+- When the shop cancels a paid order, the whole amount goes back, the ₹5 too, and the fees are given
+  back: online (gateway) payments are refunded automatically; UPI paid straight to the shop is sent
+  back by the owner from their UPI app ("Open UPI app to refund"), and the refund's reference is kept
+  in Payments check so the customer can trace it.
 - Shops cancel with a reason; cancelled orders never take fees.
 
 ## Clinics
@@ -88,6 +94,8 @@ collected stop paying at the counter for a while.
 | Risk | What stops it |
 | --- | --- |
 | Customer orders, picks pay at counter, never comes | Verified phone, strikes across all shops, shop's rule and limit, easy cancel instead |
+| Customer cancels after the shop started making it | No customer cancel once the shop accepts; they call the shop |
+| Customer places and cancels pay-at-counter orders again and again | Every three such cancels are a strike, so repeat cancellers pay by UPI when ordering |
 | Shop marks a collected order "not collected" to skip fees | Only after 30 minutes, customer is told and can say "I collected it", which takes the fees and opens a ticket; the team sees shops with many disputes |
 | Shop never marks orders done to skip fees | Fees are also taken when an order is paid; unpaid ones left open keep counting as open orders against the balance |
 | Shop enters online customers as counter bills | Customers who order online create app orders themselves; counter bills need the customer at the counter |

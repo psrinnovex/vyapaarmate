@@ -779,7 +779,9 @@ export function PayScreen({ orderParam }: { orderParam?: string }) {
             <p className="muted" style={{ fontSize: 13, marginTop: 8, textAlign: "center" }}>
               {shop.kind === "clinic"
                 ? "Can't come? Cancel from your booking, any time"
-                : `Can't come? Cancel from your ${isService(shop.kind) ? "booking" : "order"} page. ${isService(shop.kind) ? "Bookings missed" : "Orders not collected"} without cancelling stop paying at the counter for a while`}
+                : isService(shop.kind)
+                  ? "Can't come? Cancel from your booking page. Bookings missed without cancelling stop paying at the counter for a while"
+                  : `You can cancel until ${shop.name} accepts the order. Orders not collected stop paying at the counter for a while`}
               {"warn" in counterPay && counterPay.warn ? ". One recent order wasn't collected" : ""}
             </p>
           )}

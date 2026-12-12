@@ -2,11 +2,10 @@ import { useState } from "react";
 import { Chip, Field, haptic, Screen, Text, toast } from "@/ui";
 import { routes } from "@/routes";
 import { CHECKS } from "@/screens/business/checks";
-import { SelectField, SettingRow, SwitchRow, TitleHead } from "@/screens/business/forms";
+import { SettingRow, SwitchRow, TitleHead } from "@/screens/business/forms";
 import { LeaveGuard, SaveBar, useBoard, useShop } from "@/screens/business/settings/board";
 
-const DEFAULTS = { pickup: true, eatHere: true, ready: "12", acceptOrdersByItself: false, takeOrdersForLater: true, cancel: "Until you accept the order", pause: false };
-const CANCEL = ["Until you accept the order", "Within 2 minutes of ordering", "Never: they call the shop"];
+const DEFAULTS = { pickup: true, eatHere: true, ready: "12", acceptOrdersByItself: false, takeOrdersForLater: true, pause: false };
 
 /**
  * B42 Ordering rules: saved with the bar, on the shop (shop.update and shop.open), so customers order
@@ -62,7 +61,7 @@ export default function OrderingRules() {
       <Text weight={600} style={{ marginTop: 16 }}>
         Cancelling
       </Text>
-      <SelectField label="Customers can cancel" value={board.get<string>("cancel")} options={CANCEL} onChange={(v) => board.set("cancel", v)} style={{ marginTop: 8 }} />
+      <SettingRow title="Customers can cancel" sub="Until you accept the order. After that they call you" />
       <SwitchRow title="Pause new orders" sub="Turn on when the kitchen is full" divider={false} {...sw("pause")} />
       <LeaveGuard board={board} />
     </Screen>

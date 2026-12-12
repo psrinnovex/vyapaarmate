@@ -391,23 +391,27 @@ test("not collected: only for unpaid orders, 30 minutes after ready; the custome
   assert.throws(() => runMutation(world, { id: "n8", name: "order.dispute", args: { orderId: id }, at: later }, ravi, later), /already has this/);
 });
 
-test("an unpaid order can still be cancelled after the shop starts on it, marked late; a paid one can't", () => {
+test("a customer cancels an order only until the shop accepts it, paid or not", () => {
   let world = seedWorld(NOW);
   const item = Object.values(world.items).find((i) => i.shopId === "s_sai" && i.available && i.stock === null)!;
   const ravi: Actor = { ...customer, phone: "9876501234" };
-  const place = (method: "CASH" | "UPI", id: string) => {
+  const place = (method: "CASH" | "UPI", id: string, accept = true) => {
     const r = runMutation(world, { id, name: "order.place", args: { shopId: "s_sai", customer: { name: "Ravi Kumar", phone: "9876501234", updates: false, offers: false }, type: "PICKUP", lines: [{ itemId: item.id, qty: 1 }], method }, at: NOW }, ravi, NOW);
     world = applyChanges(world, r.changes);
     const orderId = (r.changes.find((c) => c.table === "orders") as { id: string }).id;
-    world = applyChanges(world, runMutation(world, { id: `${id}a`, name: "order.status", args: { orderId, status: "ACCEPTED" }, at: NOW }, owner, NOW).changes);
+    if (accept) world = applyChanges(world, runMutation(world, { id: `${id}a`, name: "order.status", args: { orderId, status: "ACCEPTED" }, at: NOW }, owner, NOW).changes);
     return orderId;
   };
+  // Once the shop has started on it, the shop would lose the food: the customer calls instead.
   const unpaid = place("CASH", "l1");
-  const cancelled = runMutation(world, { id: "l2", name: "order.cancel", args: { orderId: unpaid, reason: "Can't come" }, at: NOW }, ravi, NOW);
-  world = applyChanges(world, cancelled.changes);
-  assert.equal(world.orders[unpaid].status, "CANCELLED");
-  assert.equal(world.orders[unpaid].lateCancel, true);
+  assert.throws(() => runMutation(world, { id: "l2", name: "order.cancel", args: { orderId: unpaid, reason: "Can't come" }, at: NOW }, ravi, NOW), /Call them/);
   const paid = place("UPI", "l3");
   world = applyChanges(world, runMutation(world, { id: "l4", name: "payment.record", args: { orderId: paid, method: "UPI" }, at: NOW }, owner, NOW).changes);
   assert.throws(() => runMutation(world, { id: "l5", name: "order.cancel", args: { orderId: paid, reason: "Changed mind" }, at: NOW }, ravi, NOW), /Call them/);
+  // Before the shop accepts, cancelling costs no one anything and is not marked late.
+  const waiting = place("CASH", "l6", false);
+  world = applyChanges(world, runMutation(world, { id: "l7", name: "order.cancel", args: { orderId: waiting, reason: "Ordered twice" }, at: NOW }, ravi, NOW).changes);
+  assert.equal(world.orders[waiting].status, "CANCELLED");
+  assert.notEqual(world.orders[waiting].lateCancel, true);
 });
+
