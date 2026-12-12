@@ -4,7 +4,10 @@
  *   VM_DATABASE_URL=postgres://... npx tsx scripts/db/migrate.ts
  *
  * Each file runs in its own transaction and is recorded in vm_migrations.applied, so re-running
- * is safe. Never run against production by hand: deploys run it (see scripts/vercel-build.mjs).
+ * is safe; a file that fails is rolled back and the ones after it wait. With --check it only lists
+ * what is applied and what is waiting, and changes nothing. The deploy does not run these (the
+ * Vercel build applies only the older app's Prisma migrations): the owner runs them once per
+ * update, for example with _update/Apply database updates.cmd on the laptop.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -21,9 +24,20 @@ const files = readdirSync(dir)
   .filter((f) => /^\d{4}_.+\.sql$/.test(f))
   .sort();
 
+const check = process.argv.includes("--check");
+
 async function main() {
   const client = new Client({ connectionString: url });
   await client.connect();
+  const where = (() => {
+    try {
+      const u = new URL(url!);
+      return `${u.hostname}${u.port ? `:${u.port}` : ""}${u.pathname}`;
+    } catch {
+      return "the database";
+    }
+  })();
+  console.log(`connected to ${where}`);
   await client.query("CREATE SCHEMA IF NOT EXISTS vm_migrations");
   await client.query(
     "CREATE TABLE IF NOT EXISTS vm_migrations.applied (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())",
@@ -36,6 +50,13 @@ async function main() {
         (r) => r.name as string,
       ),
     );
+    const waiting = files.filter((f) => !done.has(f));
+    console.log(`already applied: ${files.filter((f) => done.has(f)).join(", ") || "none"}`);
+    console.log(`waiting: ${waiting.join(", ") || "none"}`);
+    if (check || !waiting.length) {
+      if (!waiting.length) console.log("nothing to apply");
+      return;
+    }
     for (const file of files) {
       if (done.has(file)) continue;
       const sql = readFileSync(join(dir, file), "utf8");
