@@ -35,7 +35,7 @@ export function PinEditor({
       .catch((error: Error) => toast(error.message, { tone: "bad", ms: 5000 }))
       .finally(() => setBusy(false));
   };
-  const usePaste = () => {
+  const applyPaste = () => {
     const p = parsePin(paste);
     if (!p) {
       toast("Paste a Google Maps link to the shop, or numbers like 16.4995, 80.6564", { tone: "bad", ms: 5000 });
@@ -87,11 +87,11 @@ export function PinEditor({
           <Inp
             value={paste}
             onChange={(e) => setPaste(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && usePaste()}
+            onKeyDown={(e) => e.key === "Enter" && applyPaste()}
             placeholder="16.4995, 80.6564"
             aria-label="Google Maps link or numbers"
             post={
-              <button type="button" className="btn ghost sm" onClick={usePaste} style={{ marginRight: -8 }}>
+              <button type="button" className="btn ghost sm" onClick={applyPaste} style={{ marginRight: -8 }}>
                 Use
               </button>
             }

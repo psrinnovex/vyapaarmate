@@ -40,7 +40,7 @@ export function PinCard({ pin, reach, onPin, onReach }: { pin: LatLng | null | u
     }
   };
 
-  const usePaste = () => {
+  const applyPaste = () => {
     const p = parsePin(paste);
     if (!p) {
       haptic.error();
@@ -84,10 +84,10 @@ export function PinCard({ pin, reach, onPin, onReach }: { pin: LatLng | null | u
           autoCapitalize="none"
           autoCorrect={false}
           returnKeyType="done"
-          onSubmitEditing={usePaste}
+          onSubmitEditing={applyPaste}
           hint="In Google Maps, long-press the shop, then share or copy the link"
           post={
-            <Button size="sm" tone="ghost" onPress={usePaste} style={{ marginRight: -12 }}>
+            <Button size="sm" tone="ghost" onPress={applyPaste} style={{ marginRight: -12 }}>
               Use
             </Button>
           }
