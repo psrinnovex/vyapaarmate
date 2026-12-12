@@ -5,7 +5,7 @@
  * Anything not here comes from the shared translation cache (server/i18n), or stays in English.
  * Brand words (UPI, WhatsApp, GST, QR) stay as people say them.
  */
-type Row = [string, string, string, string, string, string, string, string];
+export type Row = [string, string, string, string, string, string, string, string];
 
 export const DICT: Record<string, Row> = {
   // Business console menu

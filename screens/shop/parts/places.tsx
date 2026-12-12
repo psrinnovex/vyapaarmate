@@ -16,6 +16,7 @@ import { useOrderToasts } from "./order";
 import { ShopBoard } from "./shop-page";
 import { awayText, PlaceBar, useNearShops } from "./near";
 import { MAX_REACH_KM } from "@/features/geo";
+import { LangMenu } from "@/features/i18n/picker";
 import { setProfile, startCart, ticketId, useShopState } from "./store";
 
 const back = { width: 44, height: 44, display: "flex", alignItems: "center", justifyContent: "center", marginLeft: -10, color: "inherit" } as const;
@@ -71,6 +72,7 @@ export function FindShops() {
             VyapaarMate
           </span>
         </Link>
+        <LangMenu iconOnly className="join-lang" />
         {loaded && profile.signedIn ? (
           <Link className="btn ghost sm" href="/me" transitionTypes={["nav-forward"]}>
             <Icon name="user" size={18} />

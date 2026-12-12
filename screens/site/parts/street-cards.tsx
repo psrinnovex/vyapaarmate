@@ -85,7 +85,7 @@ export function StreetCard({ s, open, onOpen, onClose }: { s: StreetKind; open: 
             </span>
           </span>
           <span className="sf-counter">
-            <span className="sf-name">
+            <span className="sf-name" translate="no">
               <span className="sf-local" lang={s.lang}>
                 {s.local}
               </span>

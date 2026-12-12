@@ -253,7 +253,10 @@ function LivePanel() {
   return (
     <>
       <p style={{ display: "flex", gap: "10px", alignItems: "center", color: "#a6ada3" }}>
-        <span className="live"></span>Live at {data.shop?.name ?? "Sri Sai Tiffins"} right now
+        <span className="live"></span>
+        <span>
+          <span translate="no">{data.shop?.name ?? "Sri Sai Tiffins"}</span>, live right now
+        </span>
       </p>
       <div style={{ background: "#fff", color: "#000", borderRadius: "16px", padding: "16px", maxWidth: "420px", minHeight: 122 }} aria-live="polite">
         {latest ? (

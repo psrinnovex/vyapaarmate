@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Icon, Sheet } from "@/ui/vm";
 import { COMPANY, grievanceLine } from "@/features/company";
+import { LangMenu, LangPicker, LangRow } from "@/features/i18n/picker";
 
 const NAV = [
   { id: "day", label: "How it works" },
@@ -79,6 +80,7 @@ export function SiteHeader() {
             </a>
           ))}
         </nav>
+        <LangMenu className="site-nav-wide" />
         <Link className="btn ghost sm site-nav-wide" href="/console/sign-in">
           Sign in
         </Link>
@@ -90,6 +92,13 @@ export function SiteHeader() {
         </button>
       </div>
       <Sheet open={open} onClose={() => setOpen(false)} label="Menu">
+        {/* On a phone the language sits first in the menu, each in its own script. */}
+        <div style={{ marginBottom: 12 }}>
+          <p className="muted" style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>
+            Language
+          </p>
+          <LangPicker compact />
+        </div>
         <nav aria-label="Main" style={{ display: "grid", gap: 2 }}>
           {NAV.map((n) => (
             <a key={n.id} href={href(n.id)} onClick={() => setOpen(false)} className="d" style={{ fontSize: 24, padding: "12px 4px", textDecoration: "none", borderBottom: "1px solid #dfe3dc" }}>
@@ -119,6 +128,9 @@ export function SiteHeader() {
           .site-header-row { height: 60px !important; padding: 0 16px !important; gap: 8px !important; }
           .site-header-row .site-demo { margin-left: auto; }
         }
+        @media (max-width: 374px) {
+          .site-header-row .site-demo { padding: 0 12px; }
+        }
       `}</style>
     </header>
   );
@@ -136,14 +148,14 @@ export function SiteFooter() {
     <footer className="vm" style={{ borderTop: "1px solid #dfe3dc" }}>
       <div style={{ maxWidth: 1240, margin: "0 auto", padding: "56px 24px", display: "flex", flexWrap: "wrap", gap: 40, fontSize: 15 }}>
         <div style={{ flex: "1 1 280px", display: "grid", gap: 12, alignContent: "start" }}>
-          <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <span style={{ display: "flex", alignItems: "center", gap: 10 }} translate="no">
             <img src="/brand/mark-on-light.webp" alt="" style={{ width: 32, height: 32 }} />
             <b className="d" style={{ fontSize: 20 }}>
               VyapaarMate
             </b>
           </span>
           <p className="muted">
-            PSHR INNOVEX PRIVATE LIMITED
+            <span translate="no">PSHR INNOVEX PRIVATE LIMITED</span>
             {(COMPANY.office || COMPANY.cin) && (
               <>
                 <br />
@@ -168,6 +180,11 @@ export function SiteFooter() {
             ))}
           </div>
         ))}
+      </div>
+      <div style={{ maxWidth: 1240, margin: "0 auto", padding: "0 24px 40px" }}>
+        <div style={{ borderTop: "1px solid #dfe3dc", paddingTop: 20 }}>
+          <LangRow />
+        </div>
       </div>
     </footer>
   );

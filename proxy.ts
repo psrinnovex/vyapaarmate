@@ -149,6 +149,10 @@ export async function proxy(request: NextRequest) {
   const v2 = process.env.NEXT_PUBLIC_SYNC_MODE === "remote";
   const isProtectedPage = !demoPages && (isDashboardPath || (isAdminPath && !v2) || isSupportPath || isUserPath);
 
+  // The team console is for the team only. On the public site (Vercel production) it opens only
+  // with real data and a team sign-in (NEXT_PUBLIC_SYNC_MODE=remote); its sample stays on previews.
+  if (isAdminPath && !v2 && process.env.VERCEL_ENV === "production") return redirectToPath(request, "/");
+
   const cors = corsHeaders(request);
   if (cors && request.method === "OPTIONS") return new NextResponse(null, { status: 204, headers: cors });
   const unsafeApiResponse = protectUnsafeApiRequest(request);

@@ -306,3 +306,41 @@ kbd.key { display: inline-flex; align-items: center; justify-content: center; mi
 .fee-banner span { flex: 1; }
 @media (max-width: 899px) { .console-shell .fee-banner { top: calc(64px + env(safe-area-inset-top)); } }
 @media print { .fee-banner { display: none; } }
+
+/* Language button and list (features/i18n/picker LangMenu, LangRow). The list keeps each language in its own script. */
+.lang-menu { position: relative; display: inline-flex; }
+.lang-btn { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border: 1px solid #dfe3dc; border-radius: 8px; background: #fff; color: #000; font: inherit; font-size: 15px; font-weight: 500; line-height: 1; cursor: pointer; white-space: nowrap;
+  transition: border-color var(--t2) var(--ease), background-color var(--t2) var(--ease); -webkit-tap-highlight-color: transparent; }
+.lang-btn:hover { border-color: #000; }
+.lang-btn[aria-expanded="true"] { border-color: #000; background: #f2f4f0; }
+.lang-btn.icon { width: 44px; height: 44px; padding: 0; justify-content: center; border-color: transparent; background: none; }
+.lang-btn.icon:hover, .lang-btn.icon[aria-expanded="true"] { border-color: transparent; background: #f2f4f0; }
+.lang-pop { position: absolute; top: calc(100% + 8px); right: 0; z-index: 70; width: 248px; max-height: min(468px, calc(100dvh - 96px)); overflow: auto; padding: 6px; border-radius: 12px; background: #fff; color: #000;
+  box-shadow: 0 0 0 1px rgba(0,0,0,.08), 0 16px 40px -12px rgba(0,0,0,.28); transform-origin: top right; animation: lang-in var(--t2) var(--ease) both; }
+.lang-pop.start { left: 0; right: auto; transform-origin: top left; }
+.lang-pop button { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 8px; width: 100%; min-height: 44px; padding: 6px 12px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.lang-pop button:hover, .lang-pop button:focus-visible { background: #f2f4f0; outline: none; }
+.lang-pop button[aria-checked="true"] { background: #eaf7ec; }
+.lang-pop .lang-name { font-size: 16px; font-weight: 600; line-height: 1.3; }
+.lang-pop .lang-en { grid-column: 1; font-size: 13px; color: #5d645b; line-height: 1.2; }
+.lang-pop .lang-on { grid-column: 2; grid-row: 1 / span 2; color: #12891a; }
+.lang-menu.night .lang-btn { background: transparent; color: #fff; border-color: rgba(255,255,255,.24); }
+@keyframes lang-in { from { opacity: 0; transform: translateY(-4px) scale(.98); } to { opacity: 1; transform: none; } }
+.lang-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 2px; color: #5d645b; }
+.lang-row svg { margin-right: 6px; }
+.lang-row button { min-height: 36px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: #000; font: inherit; font-size: 15px; cursor: pointer; }
+.lang-row button:hover { background: #f2f4f0; }
+.lang-row button[aria-pressed="true"] { background: #000; color: #fff; }
+@media (prefers-reduced-motion: reduce) { .lang-pop { animation: none; } }
+
+/* Indian scripts carry marks above and below the line: more room between lines, no tight tracking. */
+:is(:lang(hi), :lang(te), :lang(ta), :lang(kn), :lang(ml), :lang(mr), :lang(bn), :lang(gu)) .d { line-height: 1.28; letter-spacing: 0; }
+:is(:lang(hi), :lang(te), :lang(ta), :lang(kn), :lang(ml), :lang(mr), :lang(bn), :lang(gu)) .btn { line-height: 1.3; }
+
+/* A visit in an Indian language waits for its words (LangWatch) instead of flashing English; never longer than 1.6 s. */
+html[data-lang-wait] body { opacity: 0; animation: vm-lang-show 0s linear 1.6s forwards; }
+@keyframes vm-lang-show { to { opacity: 1; } }
+/* A language button at the end of a brand row (join, business sign-in, find a shop). */
+.lang-menu.join-lang { margin-left: auto; }
+/* A long word in an Indian script never runs off the screen: it wraps, as a last resort, inside the word. */
+:is(:lang(hi), :lang(te), :lang(ta), :lang(kn), :lang(ml), :lang(mr), :lang(bn), :lang(gu)) :is(.d, h1, h2, h3, p, li, span, button, a) { overflow-wrap: break-word; }

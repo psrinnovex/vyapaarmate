@@ -60,9 +60,8 @@ export function Hero() {
       <div className="s-hero-copy">
         <p className="s-hero-eyebrow">
           <span className="live still" />
-          <span>
-            Now onboarding <span className="only-wide">shops in </span>Bengaluru and Andhra Pradesh
-          </span>
+          <span className="only-wide">Now onboarding shops in Bengaluru and Andhra Pradesh</span>
+          <span className="only-narrow">Now onboarding in Bengaluru and Andhra Pradesh</span>
         </p>
         <h1 className="d">
           {LINES.map((l) => (

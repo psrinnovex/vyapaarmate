@@ -400,3 +400,11 @@ body:has(.site-header[data-hidden="true"]) .s-legal-pick { top: 0; }
   .s-legal-sec { display: block !important; opacity: 1 !important; transform: none !important; animation: none !important; margin-top: 20px; }
   .s-legal-num { position: static !important; -webkit-text-stroke: 0 !important; color: #000 !important; font-size: 13px !important; }
 }
+
+/* Indian scripts have longer words and taller letters: the hero headline sizes down so each line fits, even on a 360 px phone. */
+:is(:lang(hi), :lang(te), :lang(ta), :lang(kn), :lang(ml), :lang(mr), :lang(bn), :lang(gu)) .s-hero h1 { font-size: clamp(40px, 5vw, 72px); font-stretch: 100%; line-height: 1.2; }
+@media (max-width: 899px) {
+  :is(:lang(hi), :lang(te), :lang(ta), :lang(kn), :lang(ml), :lang(mr), :lang(bn), :lang(gu)) .s-hero h1 { font-size: clamp(30px, 9.4vw, 44px); }
+}
+/* On a legal page in another language: the translated words are for reading, the English applies. */
+.s-legal-lang { margin-top: 16px; padding: 10px 14px; border-radius: 8px; background: #f2f4f0; color: #3f463d; font-size: 14px; line-height: 1.45; max-width: 62ch; }

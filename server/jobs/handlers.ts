@@ -109,5 +109,10 @@ export const handlers: Record<string, (job: Job) => Promise<void>> = {
     await (await import("@/server/billing/fees")).syncOrderFees(String(job.payload.shopId), null);
   },
   "billing.sync": async (job) => (await import("@/server/billing/service")).syncShop(String(job.payload.shopId)),
+  // Translations for every screen, made before anyone asks (server/i18n); carries on in the next run if time runs out.
+  "i18n.fill": async () => {
+    const { left } = await (await import("@/server/i18n/translate")).fillCatalog({ deadlineMs: 35_000 });
+    if (left > 0) await (await import("./queue")).enqueue("i18n.fill", {}, { dedupe: `i18n.fill:${Date.now()}`, delaySeconds: 30 });
+  },
   "fees.sync": async (job) => void (await (await import("@/server/billing/fees")).syncOrderFees(String(job.payload.shopId), job.payload.orderId ? String(job.payload.orderId) : null))
 };

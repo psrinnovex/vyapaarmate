@@ -8,6 +8,7 @@ import { Field, FieldError, FormProvider, TickField } from "./form";
 import { BackLink, joinStore, StepBar, useJoinForm, useStepNav } from "./join";
 import { confirmCode, confirmEmailCode, requestCode, requestEmailCode } from "@/features/sync/account";
 import { syncMode } from "@/features/sync/runtime";
+import { LangMenu } from "@/features/i18n/picker";
 
 const DEMO_PHONE_CODE = "481920";
 const DEMO_EMAIL_CODE = "370415";
@@ -60,12 +61,13 @@ export function AccountStep() {
           </div>
         }
       >
-        <span style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
           <img src="/brand/mark-on-light.webp" alt="" style={{ width: "32px", height: "32px" }} />
           <span className="d" style={{ fontSize: "20px", fontStretch: "110%" }}>
             VyapaarMate
           </span>
-        </span>
+          <LangMenu className="join-lang" />
+        </div>
         <p className="muted" style={{ fontSize: "14px", fontWeight: "600", marginTop: "22px" }}>
           Step 1 of 8
         </p>
@@ -99,19 +101,19 @@ export function AccountStep() {
             I am 18 or older.
           </TickField>
           <TickField name="agree" required="Tick this to agree before you continue.">
-            I agree to the{" "}
+            {/* Whole words around the links, so the sentence reads right in every language. */}
+            I agree to:{" "}
             <Link style={{ fontWeight: "600" }} href="/terms" transitionTypes={["nav-forward"]}>
               Terms
             </Link>
-            , the{" "}
+            ,{" "}
             <Link style={{ fontWeight: "600" }} href="/seller-agreement" transitionTypes={["nav-forward"]}>
               Seller agreement
-            </Link>{" "}
-            and the{" "}
+            </Link>
+            ,{" "}
             <Link style={{ fontWeight: "600" }} href="/privacy" transitionTypes={["nav-forward"]}>
               Privacy notice
             </Link>
-            .
           </TickField>
         </div>
       </PhoneScreen>

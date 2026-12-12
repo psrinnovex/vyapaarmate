@@ -97,13 +97,38 @@ copies, a UPI QR on unpaid bills and the bill's last line.
 Every web screen switches live between English, Hindi, Telugu, Tamil, Kannada, Malayalam, Marathi,
 Bengali and Gujarati (`features/i18n`). The screens stay written in English; `engine.ts` swaps the
 words on the page as they appear, after React has drawn it, and keeps each node's English so React's
-updates and the next switch work. Text marked `translate="no"` (shop names, people) is left alone.
-Words come from the hand-checked dictionary (`dict.ts`), then the shared cache
-(`GET /api/v2/i18n?lang=te`, one CDN-cached response per language), then for a phrase nobody has
-asked for yet, one request that translates it once for everyone with Bhashini
-(`BHASHINI_API_KEY`). Only phrases in `features/i18n/catalog.json` (the screens' own English, made by
-`node scripts/i18n/catalog.mjs`) are ever sent, so names, notes and numbers never leave the app.
-Desktop Chrome's on-device translator fills the rest there. The phone apps keep English for now.
+updates and the next switch work. Text marked `translate="no"` (shop names, people, signboards) and
+the names in `KEEP` (VyapaarMate, WhatsApp, UPI) are left alone. Numbers stay as they are: a phrase
+such as `{0} to {1}` matches "60 to 70" and each language puts the numbers where it says them.
+
+Where people choose: the language button in the website header (and the first block of the phone
+menu, and a row in the footer), on joining, on business sign-in, on Find a shop, in the console's
+side panel and Settings, and on each shop's page (its own language, one tap). The choice is kept on
+the device (`vm.lang` and the `vm_lang` cookie). A returning visitor's page waits up to 1.6 s for its
+words instead of flashing English (the early script in `app/layout.tsx`).
+
+Words come from, best first:
+
+1. The hand-checked dictionaries: `dict.ts` (the most used app screens) and `dict-site.ts` with
+   `site/*.ts` (the website's header, footer, home, demo and plans). Each row has all eight
+   languages. `npx tsx scripts/i18n/words.ts` writes them to `words/<lang>.json`, the one small file
+   (about 14 KB gzipped) a browser loads when someone picks that language; nobody on English loads
+   any. `i18n.test.ts` fails if the files are stale or a row is missing a language or a number.
+2. The shared cache (`GET /api/v2/i18n?lang=te`, one CDN-cached response per language, from
+   `vm.translation`, migration 0010).
+3. For a phrase nobody has asked for yet, one request that translates it once for everyone with
+   Bhashini (`BHASHINI_API_KEY`) or Google Cloud Translation (`GOOGLE_CLOUD_TRANSLATION_API_KEY`).
+   Only phrases in `catalog.json` (the screens' own English, made by `node scripts/i18n/catalog.mjs`)
+   are ever sent, so names, notes and numbers never leave the app, and never one the dictionaries
+   already have. The daily job (`i18n.fill`) translates the rest of the catalog ahead of anyone
+   asking, a batch at a time.
+
+Cost guards: a paid service is called only while `vm.translation` answers, so no phrase is paid for
+twice, and each server stops for the day after `TRANSLATE_MAX_CHARS_DAY` characters (default
+300,000). The whole catalog in all eight languages is about 750,000 characters, once; Google's first
+500,000 a month are free. Desktop Chrome's on-device translator fills anything still missing there.
+Legal pages are translated the same way for reading; the English text is the one that applies. The
+phone apps keep English for now.
 
 ## Counter bills (walk-ins)
 

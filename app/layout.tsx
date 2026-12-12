@@ -102,9 +102,15 @@ export const viewport: Viewport = {
   colorScheme: "light"
 };
 
+const LANG_WAIT = `try{var l=localStorage.getItem("vm.lang");if(/^(hi|te|ta|kn|ml|mr|bn|gu)$/.test(l||"")){document.documentElement.setAttribute("data-lang-wait","");document.documentElement.lang=l}}catch(e){}`;
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang={siteConfig.language} className={fontVariables}>
+    <html lang={siteConfig.language} className={fontVariables} suppressHydrationWarning>
+      <head>
+        {/* A visit in an Indian language waits for its words instead of flashing English (LangWatch shows the page). */}
+        <script dangerouslySetInnerHTML={{ __html: LANG_WAIT }} />
+      </head>
       <body>
         <MarketingTags />
         {children}

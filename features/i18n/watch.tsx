@@ -95,11 +95,13 @@ export function LangWatch() {
       if (!timer) timer = window.setTimeout(() => void flush(), 600);
     };
 
-    const switchTo = (next: Lang) => {
+    const switchTo = async (next: Lang) => {
       lang = next;
       queue.clear();
-      apply(next);
-      if (next === "en") return;
+      const done = await apply(next);
+      // The early script in the root layout hid the page until its words were in place.
+      document.documentElement.removeAttribute("data-lang-wait");
+      if (!done || next === "en") return;
       learn(saved(next), next);
       if (!fetched.has(next)) {
         fetched.add(next);
@@ -115,20 +117,22 @@ export function LangWatch() {
       }
     };
 
-    // After the page has been drawn and React has taken it over, never during.
+    // After the page has been drawn and React has taken it over, never during. A visit in an
+    // Indian language starts at once (the page is waiting for it); English waits for a quiet moment.
     const begin = () => {
       start(miss);
-      if (lang !== "en") switchTo(lang);
+      if (lang !== "en") void switchTo(lang);
     };
     const idle = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
-    const handle = idle ? idle(begin, { timeout: 600 }) : window.setTimeout(begin, 200);
+    const waiting = lang !== "en";
+    const handle = waiting ? (begin(), 0) : idle ? idle(begin, { timeout: 600 }) : window.setTimeout(begin, 200);
     const stop = onLang(() => {
       const next = getLang();
-      if (next !== lang) switchTo(next);
+      if (next !== lang) void switchTo(next);
     });
     return () => {
       stop();
-      if (!idle) window.clearTimeout(handle);
+      if (!idle && !waiting) window.clearTimeout(handle);
       if (timer) window.clearTimeout(timer);
     };
   }, []);

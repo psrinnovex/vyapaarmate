@@ -214,10 +214,18 @@ export function DemoLive() {
       <span className="live" data-state={dotState(owner.snap.status)} style={{ width: 8, height: 8 }} />
       {owner.snap.ready && shop ? (
         <>
-          <span>
-            {shop.name} is {shop.open ? "open" : "closed"}: <b className="num" style={{ color: "#000", fontSize: 17 }}>{today.length}</b> orders today,{" "}
-            <b className="num" style={{ color: "#000", fontSize: 17 }}>{inr(money)}</b> paid{last ? `, latest #${last.token} from ${last.customer}` : ""}.
+          {/* Whole phrases, so each one reads right in every language; the customer's name stays as typed. */}
+          <span style={{ color: "#000", fontWeight: 600 }}>
+            {shop.name} {shop.open ? "is open" : "is closed"}
           </span>
+          <span>{today.length === 1 ? "1 order today" : `${today.length} orders today`}</span>
+          <span>{inr(money)} paid</span>
+          {last && (
+            <span>
+              Latest #{last.token},{" "}
+              <span translate="no">{last.customer}</span>
+            </span>
+          )}
           <Act style={{ fontWeight: 600 }} onClick={() => resetDemo()}>
             Start the sample shop over
           </Act>

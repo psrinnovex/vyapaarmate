@@ -227,7 +227,7 @@ function WaitingInner() {
       )}
       {!approved && !changes && syncMode() !== "remote" && (
         <p className="muted" style={{ fontSize: "13px", marginTop: "14px" }}>
-          Demo: the team can review this in the team console, Approvals. Or play the team here:{" "}
+          Demo: play the team here and{" "}
           <Act style={{ fontWeight: 600 }} onClick={() => !asking && void demo("approve")} aria-busy={asking === "approve"}>
             approve it
           </Act>{" "}
@@ -235,7 +235,6 @@ function WaitingInner() {
           <Act style={{ fontWeight: 600 }} onClick={() => !asking && void demo("changes")} aria-busy={asking === "changes"}>
             ask for changes
           </Act>
-          .
         </p>
       )}
     </PhoneScreen>

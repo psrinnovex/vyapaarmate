@@ -1,22 +1,14 @@
 "use client";
 
-import { useState } from "react";
-import { ChipFilter, toast } from "@/ui/vm";
+import { toast } from "@/ui/vm";
+import { LangMenu } from "@/features/i18n/picker";
 
-const LANGS = ["English", "తెలుగు", "ಕನ್ನಡ", "हिन्दी"];
-
-/** The language chips on legal pages. Only English is ready; the others say so plainly. */
+/** The language on legal pages: the site's own choice, so the page reads in it (the English applies; LegalPage says so). */
 export function LangChips() {
-  const [i, setI] = useState(0);
   return (
-    <>
-      <ChipFilter label="Language" index={i} onChange={setI} items={LANGS.map((label) => ({ label }))} style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 18 }} />
-      {i > 0 && (
-        <p className="chip wait s-wchip s-success" role="status" style={{ marginTop: 10 }}>
-          The {LANGS[i]} version is being translated and checked by a lawyer. Showing English until then.
-        </p>
-      )}
-    </>
+    <div style={{ marginTop: 18 }}>
+      <LangMenu align="start" />
+    </div>
   );
 }
 

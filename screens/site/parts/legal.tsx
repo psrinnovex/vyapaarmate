@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Icon } from "@/ui/vm";
+import { useLang } from "@/features/i18n/store";
 
 export interface LegalSection {
   /** The anchor (#s0); links to /privacy#s4 open that section. */
@@ -33,6 +34,7 @@ export function LegalPage({ head, sections, foot }: { head: ReactNode; sections:
   const body = useRef<HTMLDivElement>(null);
   const pick = useRef<HTMLDivElement>(null);
   const reduce = useReducedMotion();
+  const lang = useLang();
   const n = sections.length;
 
   // Open the section the address names (#s4), and follow in-page links to other sections.
@@ -154,7 +156,14 @@ export function LegalPage({ head, sections, foot }: { head: ReactNode; sections:
       </aside>
 
       <article className="s-legal-doc">
-        <header className="s-legal-head">{head}</header>
+        <header className="s-legal-head">
+          {head}
+          {lang !== "en" && (
+            <p className="s-legal-lang" role="note">
+              This page is translated for easy reading. The English version is the one that applies
+            </p>
+          )}
+        </header>
         <Picker sections={sections} active={active} choose={choose} pickRef={pick} />
         <div className="s-legal-body" ref={body}>
           {sections.map((s, i) => (
