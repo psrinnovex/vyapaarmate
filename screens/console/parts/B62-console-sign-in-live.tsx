@@ -8,6 +8,7 @@ import { cleanPhone, phonePattern } from "@/features/sync/model";
 import { confirmCode, passwordSignIn, requestCode, requestReset } from "@/features/sync/account";
 import { SyncProvider } from "@/features/sync/react";
 import { syncMode } from "@/features/sync/runtime";
+import { typedMobile } from "@/screens/join/parts/checks";
 import { Count, Wash, firstName, paidToday, useShopData } from "./shop-ops";
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -197,12 +198,11 @@ export function SignInForm() {
             <Inp
               id="signin-phone"
               value={mobile}
-              onChange={(e) => setMobile(e.target.value.replace(/[^\d\s+]/g, ""))}
+              onChange={(e) => setMobile(typedMobile(e.target.value))}
               type="tel"
               inputMode="tel"
               autoComplete="tel-national"
               placeholder="98765 43210"
-              maxLength={14}
               invalid={tried && !!phoneErr}
               aria-describedby={tried && phoneErr ? "phone-err" : undefined}
               style={{ height: "48px", gap: "8px" }}

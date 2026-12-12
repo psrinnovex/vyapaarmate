@@ -8,7 +8,8 @@ export type { TrustRecord };
  * Whether a customer may order and pay at the counter, from what they did with such orders at any
  * shop on VyapaarMate, keyed by their verified phone (docs/fees-and-trust.md):
  * - a missed order (marked not collected 30 minutes after it was ready, or a booking 15 minutes
- *   after its time) is a strike; two late cancels count as one;
+ *   after its time) is a strike; two late cancels count as one, and so do three pay-at-counter
+ *   orders the customer cancelled before the shop accepted them (database update 0013);
  * - one strike in 90 days is forgiven (anyone can miss once);
  * - two or more mean paying by UPI when ordering, until three orders after the last strike were
  *   collected, or the 90 days pass;
@@ -29,7 +30,7 @@ export async function trustOf(phone: string | null | undefined, db?: PoolClient)
 }
 
 /** Records what happened to an order the customer made through VyapaarMate. */
-export async function markOrder(db: PoolClient, phone: string, orderId: string, shopId: string, kind: "done" | "no_show" | "late_cancel") {
+export async function markOrder(db: PoolClient, phone: string, orderId: string, shopId: string, kind: "done" | "no_show" | "late_cancel" | "cancel") {
   if (!phone) return;
   await guarded(db, "INSERT INTO vm.customer_mark (phone, order_id, shop_id, kind) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING", [phone, orderId, shopId, kind]);
 }

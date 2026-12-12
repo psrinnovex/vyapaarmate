@@ -8,8 +8,9 @@ import { Act, Icon, Inp, Sheet, Switch, toast } from "@/ui/vm";
 import { useClient, useSnapshot } from "@/features/sync/react";
 import { date, inr, phone as phoneText, time, weekday } from "@/features/sync/format";
 import { cleanPhone, phonePattern, type Order, type World } from "@/features/sync/model";
-import { Connecting, FlashOnChange, SALON_SHOP, findOrder, useClock, useKeys } from "./live";
+import { COUNTER_SHOP, Connecting, FlashOnChange, SALON_SHOP, findOrder, useClock, useKeys } from "./live";
 import { useLocal } from "./local-store";
+import { typedMobile } from "@/screens/join/parts/checks";
 import {
   DAYS,
   DAY_WORD,
@@ -124,7 +125,7 @@ function WalkIn({ open, onClose, world, salon, now }: { open: boolean; onClose: 
         </label>
         <label className="lbl">
           Mobile number
-          <Inp ref={phoneRef} type="tel" inputMode="tel" pre={<span className="muted">+91</span>} value={phone} invalid={!!errors.phone} onChange={(e) => setPhone(e.target.value)} onBlur={() => phone && check("phone")} />
+          <Inp ref={phoneRef} type="tel" inputMode="tel" autoComplete="off" placeholder="98765 43210" pre={<span className="muted">+91</span>} value={phone} invalid={!!errors.phone} onChange={(e) => setPhone(typedMobile(e.target.value))} onBlur={() => phone && check("phone")} />
           {errors.phone && (
             <span className="field-error" role="alert">
               {errors.phone}
@@ -178,6 +179,28 @@ function WalkIn({ open, onClose, world, salon, now }: { open: boolean; onClose: 
 }
 
 // ---------- B20 bookings calendar ----------
+
+/**
+ * Bookings belong to salons and clinics. Any other business (a tiffin shop, a bakery) sees what it
+ * has instead, never another shop's calendar.
+ */
+export function BookingsOnly({ children }: { children: React.ReactNode }) {
+  const world = useSnapshot().world;
+  const shop = world.shops[COUNTER_SHOP];
+  if (!shop) return <Connecting />;
+  if (shop.kind === "salon" || shop.kind === "clinic") return <>{children}</>;
+  return (
+    <div style={{ maxWidth: 560 }}>
+      <h1 className="d" style={{ fontSize: "32px" }}>
+        Bookings
+      </h1>
+      <p style={{ marginTop: "10px" }}>{shop.name} takes orders, not bookings. Bookings with a time and a person are for salons and clinics</p>
+      <Link className="btn signal" href="/console/orders" style={{ marginTop: "16px" }}>
+        Go to orders
+      </Link>
+    </div>
+  );
+}
 
 export function BookingsCalendar() {
   const { world, ready } = useSnapshot();

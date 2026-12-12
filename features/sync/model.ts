@@ -77,10 +77,25 @@ export interface Shop {
   deliveryFee: Paise;
   createdAt: number;
   reviewNote: string;
+  /**
+   * New name, address or other checked details an approved shop asked for (CHECKED_SHOP_FIELDS):
+   * they go live only once the VyapaarMate team approves them. Private to the business and the team.
+   */
+  pendingChange?: ShopChange | null;
   /** Image ids (see server/media): the shop's logo, its cover photo and up to 8 more photos. */
   logo?: string | null;
   cover?: string | null;
   photos?: string[];
+  /** Sunday's hours when they differ from `hours`, or "Closed"; missing means the same as other days. */
+  hoursSun?: string;
+  /** Days the shop is shut (YYYY-MM-DD, India); customers can't order or book for them. */
+  holidays?: string[];
+  /** Ordering rules (B42). Pickup, eat here and orders for later today are on unless turned off. */
+  pickup?: boolean;
+  dineIn?: boolean;
+  laterToday?: boolean;
+  /** New orders from customers are accepted at once; they still ring at the counter. */
+  autoAccept?: boolean;
 }
 
 export interface PlanClaim {
@@ -117,6 +132,13 @@ export interface Item {
   /** Image id of the item's photo (see server/media). */
   photo?: string | null;
   description?: string;
+  /** More sections the item shows in, besides its own (`categoryId`), like a combo also under Breakfast. */
+  alsoIn?: string[];
+}
+
+/** Whether an item shows in a section: its own, or one it is also listed in. */
+export function inSection(item: Pick<Item, "categoryId" | "alsoIn">, categoryId: string) {
+  return item.categoryId === categoryId || !!item.alsoIn?.includes(categoryId);
 }
 
 export interface Customer {
@@ -381,6 +403,15 @@ export function istHour(at: number) {
   return new Date(at + IST_OFFSET_MS).getUTCHours();
 }
 
+/** Orders for later today can be up to this far ahead (B42 "Up to 3 hours ahead"). */
+export const LATER_TODAY_MS = 3 * 60 * 60 * 1000;
+
+/** The shop is shut all day: a holiday the owner added, or a Sunday it closes on. */
+export function closedOn(shop: Pick<Shop, "holidays" | "hoursSun">, at: number) {
+  if (shop.holidays?.includes(istDay(at))) return true;
+  return new Date(at + IST_OFFSET_MS).getUTCDay() === 0 && /^closed$/i.test(shop.hoursSun?.trim() ?? "");
+}
+
 export const phonePattern = /^[6-9]\d{9}$/;
 export const upiPattern = /^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z]{2,64}$/;
 export const fssaiPattern = /^\d{14}$/;
@@ -476,8 +507,12 @@ export interface MutationArgs {
   "item.available": { itemId: string; available: boolean };
   "item.price": { itemId: string; price: Paise };
   "item.stock": { itemId: string; stock: number | null };
-  "item.add": { shopId: string; categoryId: string; name: string; price: Paise; food?: FoodType; minutes?: number; photo?: string | null; description?: string };
-  "item.update": { itemId: string; patch: Partial<Pick<Item, "name" | "categoryId" | "food" | "minutes" | "photo" | "description">> };
+  "item.add": { shopId: string; categoryId: string; name: string; price: Paise; food?: FoodType; minutes?: number; photo?: string | null; description?: string; alsoIn?: string[] };
+  "item.update": { itemId: string; patch: Partial<Pick<Item, "name" | "categoryId" | "food" | "minutes" | "photo" | "description" | "alsoIn">> };
+  "category.add": { shopId: string; name: string };
+  "category.update": { categoryId: string; name: string };
+  "category.order": { shopId: string; ids: string[] };
+  "category.remove": { categoryId: string };
   "item.remove": { itemId: string };
   "shop.open": { shopId: string; open: boolean };
   "shop.update": { shopId: string; patch: Partial<Pick<Shop, EditableShopField>> };
@@ -485,6 +520,8 @@ export interface MutationArgs {
   "shop.review": { shopId: string; decision: "APPROVED" | "REJECTED"; note?: string };
   /** The owner sends a shop the team sent back ("Needs changes") for review again. */
   "shop.resubmit": { shopId: string; legalName?: string };
+  /** The team approves or declines an approved shop's asked-for details; the owner can withdraw them. */
+  "shop.change": { shopId: string; decision: "APPROVED" | "REJECTED" | "WITHDRAWN"; note?: string; /** The request's `at` the team looked at */ at?: number };
   "offer.active": { offerId: string; active: boolean };
   "offer.add": { shopId: string; code: string; title: string; percent: number; minOrder: Paise };
   "message.remind": { shopId: string; customerId: string; text: string };
@@ -529,12 +566,35 @@ export type EditableShopField =
   | "counterPay"
   | "counterMax"
   | "geo"
-  | "reachKm";
+  | "reachKm"
+  | "hoursSun"
+  | "holidays"
+  | "pickup"
+  | "dineIn"
+  | "laterToday"
+  | "autoAccept";
 
 export const EDITABLE_SHOP_FIELDS: readonly EditableShopField[] = [
   "name", "local", "tagline", "area", "city", "phone", "upi", "hours", "legalName", "address", "gstin", "fssai",
-  "prepMinutes", "delivery", "deliveryFee", "plan", "logo", "cover", "photos", "counterPay", "counterMax", "geo", "reachKm"
+  "prepMinutes", "delivery", "deliveryFee", "plan", "logo", "cover", "photos", "counterPay", "counterMax", "geo", "reachKm",
+  "hoursSun", "holidays", "pickup", "dineIn", "laterToday", "autoAccept"
 ];
+
+/**
+ * Details customers and the law rely on: once a shop is approved, a change to any of these waits for
+ * the VyapaarMate team (shop.change), the way the first registration did. Everything else (hours,
+ * photos, ordering rules) changes at once.
+ */
+export const CHECKED_SHOP_FIELDS = ["name", "local", "legalName", "address", "area", "city", "phone", "upi", "gstin", "fssai"] as const;
+export type CheckedShopField = (typeof CHECKED_SHOP_FIELDS)[number];
+
+export interface ShopChange {
+  patch: Partial<Pick<Shop, CheckedShopField>>;
+  at: number;
+  /** The team's note when it declined the last request (shown to the owner until the next one). */
+  note?: string;
+  declined?: boolean;
+}
 
 export interface RegisterShopArgs {
   name: string;
@@ -648,6 +708,24 @@ export function timeIST(at: number) {
   return new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true }).format(at);
 }
 
+/** A section's name, checked: 2 to 40 letters, not the same as another section of the shop. */
+function sectionName(ctx: MutatorContext, shopId: string, raw: string, self: string | null) {
+  const name = String(raw ?? "").trim();
+  if (name.length < 2) fail("Name the section, like Evening specials.");
+  if (name.length > 40) fail("Keep the section name under 40 letters.");
+  const taken = Object.values(ctx.world.categories).some((c) => c.shopId === shopId && c.id !== self && c.name.toLowerCase() === name.toLowerCase());
+  if (taken) fail(`${name} is already a section.`);
+  return name;
+}
+
+/** The extra sections an item shows in: the shop's own, without its main one or repeats. */
+function otherSections(ctx: MutatorContext, shopId: string, own: string, list: string[] | undefined) {
+  if (list === undefined) return [];
+  if (!Array.isArray(list) || list.length > 10) fail("An item can be in up to 10 more sections.");
+  for (const id of list) if (ctx.world.categories[id]?.shopId !== shopId) fail("Choose sections from your own menu.");
+  return [...new Set(list.map(String))].filter((id) => id !== own);
+}
+
 function messagePut(ctx: MutatorContext, shopId: string, customer: Customer, orderId: string | null, kind: Message["kind"], text: string, part: string): Change {
   const message: Message = { id: ctx.newId("m", part), shopId, customerId: customer.id, orderId, kind, text, status: "QUEUED", at: ctx.now };
   return { table: "messages", op: "put", id: message.id, row: message };
@@ -673,6 +751,16 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     if (!Array.isArray(args.lines) || !args.lines.length) fail("Your cart is empty.");
     if (args.lines.length > 60) fail("That is too many different items for one order.");
     if (args.type === "DELIVERY" && !shop.delivery) fail(`${shop.name} does not deliver. Choose pickup.`);
+    if (closedOn(shop, args.slot ?? ctx.now)) fail(args.slot ? `${shop.name} is closed that day. Choose another day.` : `${shop.name} is closed today. Try again on another day.`);
+    // The owner's ordering rules (B42) bind customers; the counter can still take any order.
+    if (asCustomer) {
+      if (args.type === "PICKUP" && shop.pickup === false) fail(`${shop.name} isn't taking pickup orders right now. Choose eat here.`);
+      if (args.type === "DINE_IN" && shop.dineIn === false) fail(`Eat here is off at ${shop.name} right now. Choose pickup.`);
+      if (!isService(shop.kind) && args.slot) {
+        if (shop.laterToday === false) fail(`${shop.name} isn't taking orders for later today. Order for now.`);
+        if (args.slot - ctx.now > LATER_TODAY_MS + 5 * 60_000) fail("Orders for later can be up to 3 hours ahead. Choose an earlier time.");
+      }
+    }
     // The business's VyapaarMate balance can't cover more orders: online orders wait for a top-up.
     if (asCustomer && shop.fees?.paused) fail(`${shop.name} isn't taking orders through VyapaarMate right now. Call or visit the shop.`);
 
@@ -728,6 +816,8 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     changes.push({ table: "customers", op: "put", id: customer.id, row: customer });
 
     const token = todaysNextToken(ctx.world, shop.id, ctx.now);
+    // "Accept orders by itself": the customer hears at once; the order still rings at the counter.
+    const accepted = asCustomer && shop.autoAccept === true;
     const order: Order = {
       id: ctx.newId("o"),
       shopId: shop.id,
@@ -744,12 +834,12 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
       deliveryFee,
       total,
       offerCode,
-      status: "NEW",
+      status: accepted ? "ACCEPTED" : "NEW",
       pay: "PENDING",
       method: args.method,
       note: (args.note ?? "").trim().slice(0, 240),
       slot: args.slot ?? null,
-      steps: [{ status: "NEW", at: ctx.now }],
+      steps: accepted ? [{ status: "NEW", at: ctx.now }, { status: "ACCEPTED", at: ctx.now }] : [{ status: "NEW", at: ctx.now }],
       cancelReason: "",
       source,
       ...(platformFee ? { platformFee } : {}),
@@ -757,6 +847,8 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
       updatedAt: ctx.now
     };
     changes.push({ table: "orders", op: "put", id: order.id, row: order });
+    const acceptedText = accepted ? updateText(shop, order, "ACCEPTED") : null;
+    if (acceptedText && customer.updates) changes.push(messagePut(ctx, shop.id, customer, order.id, "update", acceptedText, "accepted"));
     const what = isService(shop.kind) ? "booking" : "order";
     return { shopId: shop.id, kind: "order.placed", summary: `New ${what} #${token} from ${name}, ${inr(total)}`, changes };
   },
@@ -922,11 +1014,14 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
       if (!ctx.actor.phone || ctx.actor.phone !== order.phone) fail("Only the person who placed this order can cancel it.");
       const booking = isService(shop.kind);
       const early = order.status === "NEW" || (booking && order.status === "ACCEPTED" && order.slot !== null && order.slot - ctx.now > 2 * 60 * 60 * 1000);
-      // A customer who can't come is better told than silent: an unpaid order can still be
-      // cancelled after the shop accepts it, and it counts as a late cancel (not for clinics).
+      // An order the shop has accepted is being made: cancelling it then would leave the shop with
+      // the food, so the customer calls the shop instead (docs/fees-and-trust.md).
+      if (!early && !booking) fail("The shop has already accepted this order. Call them to change it.");
+      // A booking close to its time: an unpaid one can still be cancelled (better than not coming)
+      // and counts as a late cancel; clinics take a patient's cancel at any time.
       const unpaid = order.pay === "PENDING" && order.status !== "DELIVERED" && order.status !== "CANCELLED";
       if (!early && !(unpaid && shop.kind === "clinic")) {
-        if (!unpaid) fail(booking ? "This booking is less than two hours away. Call the shop to change it." : "The shop has already accepted this order. Call them to change it.");
+        if (!unpaid) fail("This booking is less than two hours away. Call the shop to change it.");
         late = true;
       }
     } else {
@@ -1113,6 +1208,8 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     if (args.minutes) item.minutes = args.minutes;
     if (args.photo) item.photo = args.photo;
     if (args.description?.trim()) item.description = args.description.trim().slice(0, 300);
+    const alsoIn = otherSections(ctx, shop.id, args.categoryId, args.alsoIn);
+    if (alsoIn.length) item.alsoIn = alsoIn;
     return { shopId: shop.id, kind: "item.added", summary: `${name} added at ${inr(args.price)}`, changes: [{ table: "items", op: "put", id: item.id, row: item }] };
   },
 
@@ -1144,8 +1241,56 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     }
     if (p.photo !== undefined) patch.photo = p.photo ? String(p.photo).slice(0, 80) : null;
     if (p.description !== undefined) patch.description = String(p.description).trim().slice(0, 300);
+    if (p.alsoIn !== undefined || patch.categoryId !== undefined) {
+      const own = String(patch.categoryId ?? item.categoryId);
+      patch.alsoIn = otherSections(ctx, item.shopId, own, p.alsoIn ?? item.alsoIn);
+    }
     if (!Object.keys(patch).length) fail("Nothing changed.");
     return { shopId: item.shopId, kind: "item.updated", summary: `${String(patch.name ?? item.name)} updated`, changes: [{ table: "items", op: "patch", id: item.id, patch }] };
+  },
+
+  "category.add"(ctx, args) {
+    const shop = requireShop(ctx, args.shopId);
+    requireOwner(ctx, shop.id);
+    const name = sectionName(ctx, shop.id, args.name, null);
+    const mine = Object.values(ctx.world.categories).filter((c) => c.shopId === shop.id);
+    if (mine.length >= 40) fail("A menu can have up to 40 sections.");
+    const category: Category = { id: ctx.newId("k"), shopId: shop.id, name, sort: Math.max(0, ...mine.map((c) => c.sort)) + 1 };
+    return { shopId: shop.id, kind: "category.added", summary: `${name} added to the menu`, changes: [{ table: "categories", op: "put", id: category.id, row: category }] };
+  },
+
+  "category.update"(ctx, args) {
+    const category = ctx.world.categories[args.categoryId] ?? fail("This section no longer exists.");
+    requireOwner(ctx, category.shopId);
+    const name = sectionName(ctx, category.shopId, args.name, category.id);
+    if (name === category.name) fail("Nothing changed.");
+    return { shopId: category.shopId, kind: "category.updated", summary: `${category.name} renamed to ${name}`, changes: [{ table: "categories", op: "patch", id: category.id, patch: { name } }] };
+  },
+
+  "category.order"(ctx, args) {
+    const shop = requireShop(ctx, args.shopId);
+    requireOwner(ctx, shop.id);
+    const mine = new Set(Object.values(ctx.world.categories).filter((c) => c.shopId === shop.id).map((c) => c.id));
+    const ids = [...new Set(args.ids)].filter((id) => mine.has(id));
+    // sections the list left out keep their place after the ones it names
+    const rest = [...mine].filter((id) => !ids.includes(id)).sort((a, b) => ctx.world.categories[a].sort - ctx.world.categories[b].sort);
+    const changes: Change[] = [...ids, ...rest]
+      .map((id, i) => ({ id, sort: i + 1 }))
+      .filter(({ id, sort }) => ctx.world.categories[id].sort !== sort)
+      .map(({ id, sort }) => ({ table: "categories", op: "patch", id, patch: { sort } }));
+    if (!changes.length) fail("Nothing changed.");
+    return { shopId: shop.id, kind: "category.ordered", summary: "Menu sections reordered", changes };
+  },
+
+  "category.remove"(ctx, args) {
+    const category = ctx.world.categories[args.categoryId] ?? fail("This section no longer exists.");
+    requireOwner(ctx, category.shopId);
+    const items = Object.values(ctx.world.items).filter((i) => i.shopId === category.shopId);
+    const own = items.filter((i) => i.categoryId === category.id).length;
+    if (own) fail(`${category.name} still has ${own === 1 ? "an item" : `${own} items`}. Move ${own === 1 ? "it" : "them"} to another section first.`);
+    const changes: Change[] = [{ table: "categories", op: "del", id: category.id }];
+    for (const i of items) if (i.alsoIn?.includes(category.id)) changes.push({ table: "items", op: "patch", id: i.id, patch: { alsoIn: i.alsoIn.filter((k) => k !== category.id) } });
+    return { shopId: category.shopId, kind: "category.removed", summary: `${category.name} removed from the menu`, changes };
   },
 
   "item.remove"(ctx, args) {
@@ -1204,9 +1349,46 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     }
     if (patch.reachKm !== undefined && !(Number.isInteger(patch.reachKm) && patch.reachKm >= 1 && patch.reachKm <= MAX_REACH_KM)) fail(`Reach is 1 to ${MAX_REACH_KM} km.`);
     if (patch.counterMax !== undefined && (!Number.isInteger(patch.counterMax) || patch.counterMax < 0 || patch.counterMax > 10_000_000)) fail("Enter an amount up to ₹1,00,000, or 0 for no limit.");
+    if (patch.holidays !== undefined) {
+      if (!Array.isArray(patch.holidays) || patch.holidays.length > 60) fail("A shop can mark up to 60 holidays.");
+      patch.holidays = [...new Set(patch.holidays.map(String).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort();
+    }
+    if (patch.hoursSun !== undefined) patch.hoursSun = String(patch.hoursSun).trim().slice(0, 80);
+    // Customers need one way to order: pickup, or eat here at a tiffin centre.
+    if (patch.pickup !== undefined || patch.dineIn !== undefined) {
+      const pickup = patch.pickup ?? shop.pickup ?? true;
+      const dineIn = shop.kind === "tiffin" && (patch.dineIn ?? shop.dineIn ?? true);
+      if (!isService(shop.kind) && !pickup && !dineIn && !shop.delivery) fail("Keep pickup or eat here on, so customers can order.");
+    }
+    // An approved shop's name, address and other checked details wait for the team (shop.change).
+    const held: Partial<Pick<Shop, CheckedShopField>> = {};
+    if (!team && shop.status === "APPROVED")
+      for (const key of CHECKED_SHOP_FIELDS) {
+        if (!(key in patch)) continue;
+        const value = (patch as Record<string, unknown>)[key];
+        delete (patch as Record<string, unknown>)[key];
+        if (String(value ?? "").trim() !== String(shop[key] ?? "").trim()) (held as Record<string, unknown>)[key] = typeof value === "string" ? value.trim() : value;
+      }
+    const asked = Object.keys(held).length > 0;
+    if (asked) {
+      const before = shop.pendingChange && !shop.pendingChange.declined ? shop.pendingChange.patch : {};
+      extra.pendingChange = { patch: { ...before, ...held }, at: ctx.now } satisfies ShopChange;
+    }
+    if (!Object.keys(patch).length && !asked) fail("Nothing changed.");
     const moved = patch.geo && shop.geo ? distanceKm(shop.geo, patch.geo) : 0;
-    const summary = patch.geo ? (shop.geo ? `${shop.name} moved its pin ${moved < 1 ? `${Math.round(moved * 1000)} m` : `${moved.toFixed(1)} km`}` : `${shop.name} set its pin`) : `${shop.name} details updated`;
-    return { shopId: shop.id, kind: patch.geo ? "shop.pinned" : "shop.updated", summary, changes: [{ table: "shops", op: "patch", id: shop.id, patch: { ...(patch as Record<string, unknown>), ...extra } }] };
+    const summary = patch.geo
+      ? shop.geo
+        ? `${shop.name} moved its pin ${moved < 1 ? `${Math.round(moved * 1000)} m` : `${moved.toFixed(1)} km`}`
+        : `${shop.name} set its pin`
+      : asked
+        ? `${shop.name} asked the team to check new details`
+        : `${shop.name} details updated`;
+    return {
+      shopId: shop.id,
+      kind: patch.geo ? "shop.pinned" : asked ? "shop.change.asked" : "shop.updated",
+      summary,
+      changes: [{ table: "shops", op: "patch", id: shop.id, patch: { ...(patch as Record<string, unknown>), ...extra } }]
+    };
   },
 
   "shop.register"(ctx, args) {
@@ -1282,6 +1464,34 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
       kind: `shop.${args.decision.toLowerCase()}`,
       summary: args.decision === "APPROVED" ? `${shop.name} approved and listed` : `${shop.name} sent back: ${(args.note ?? "").trim()}`,
       changes: [{ table: "shops", op: "patch", id: shop.id, patch }]
+    };
+  },
+
+  "shop.change"(ctx, args) {
+    const shop = requireShop(ctx, args.shopId);
+    const team = ctx.actor.role === "admin" || ctx.actor.role === "system";
+    const pending = shop.pendingChange && !shop.pendingChange.declined ? shop.pendingChange : fail(`${shop.name} has no change waiting.`);
+    if (args.decision === "WITHDRAWN") {
+      requireOwner(ctx, shop.id);
+      return { shopId: shop.id, kind: "shop.change.withdrawn", summary: `${shop.name} withdrew its asked-for change`, changes: [{ table: "shops", op: "patch", id: shop.id, patch: { pendingChange: null } }] };
+    }
+    if (!team) fail("Only the VyapaarMate team can approve a change to a shop's details.");
+    if (args.at !== undefined && args.at !== pending.at) fail(`${shop.name} changed its request since you opened it. Look at it again.`);
+    if (args.decision === "REJECTED") {
+      const note = (args.note ?? "").trim();
+      if (!note) fail("Say why, so the shop can fix it.");
+      return {
+        shopId: shop.id,
+        kind: "shop.change.rejected",
+        summary: `${shop.name}'s change declined: ${note}`,
+        changes: [{ table: "shops", op: "patch", id: shop.id, patch: { pendingChange: { ...pending, declined: true, note } } }]
+      };
+    }
+    return {
+      shopId: shop.id,
+      kind: "shop.change.approved",
+      summary: `${shop.name}'s new details approved`,
+      changes: [{ table: "shops", op: "patch", id: shop.id, patch: { ...pending.patch, pendingChange: null } }]
     };
   },
 

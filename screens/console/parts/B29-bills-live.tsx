@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { Icon, Sheet, toast } from "@/ui/vm";
+import { useMemo, useRef, useState } from "react";
+import { Icon, Pager, Sheet, toast, usePaged } from "@/ui/vm";
 import { date, inr, phone } from "@/features/sync/format";
 import { IST_OFFSET_MS, type Order, type Shop } from "@/features/sync/model";
 import { OwnerSync, downloadCsv, useRowNav, useShopData } from "./shop-ops";
@@ -78,6 +78,8 @@ function Bills() {
   }, [data, prefix]);
 
   const shown = all.filter((b) => months[month] && monthKey(b.at) === months[month].key && (type === 0 || (type === 1 ? b.type === "Tax invoice" : b.type === "Credit note")));
+  const paged = usePaged(shown, 25, `${month}-${type}`);
+  const listTop = useRef<HTMLDivElement>(null);
   const invoices = shown.filter((b) => b.type === "Tax invoice");
   const taxable = invoices.reduce((s, b) => s + b.order.subtotal - b.order.discount, 0);
   const gst = invoices.reduce((s, b) => s + b.order.gst, 0);
@@ -117,7 +119,7 @@ function Bills() {
       </div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: "20px", marginTop: "20px" }}>
         <section style={{ flex: "1 1 320px", minWidth: "0" }}>
-          <div style={{ overflowX: "auto", marginTop: "0px" }}>
+          <div ref={listTop} style={{ overflowX: "auto", marginTop: "0px" }}>
             <table className="tbl" style={{ minWidth: "620px" }}>
               <thead>
                 <tr>
@@ -130,7 +132,7 @@ function Bills() {
                 </tr>
               </thead>
               <tbody onKeyDown={nav}>
-                {shown.map((b, i) => (
+                {paged.rows.map((b, i) => (
                   <tr key={b.no} data-row="" tabIndex={i === 0 ? 0 : -1} onClick={() => setOpen(b)} aria-label={`${b.type} ${b.no}, ${b.customer}, ${inr(b.amount)}. Enter to open.`}>
                     <td>
                       <span className="num" style={{ fontSize: "16px" }}>
@@ -170,6 +172,7 @@ function Bills() {
               </tbody>
             </table>
           </div>
+          <Pager paged={paged} label="bills" top={listTop} />
         </section>
         <section style={{ flex: "1 1 320px", minWidth: "0" }}>
           <div className="panel" style={{ padding: "18px" }}>

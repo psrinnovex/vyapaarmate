@@ -182,8 +182,10 @@ html[data-kb="open"] .phone-dock .tabbar { display: none; }
 
 /* Sheets */
 .sheet-backdrop { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.42); }
-.sheet-panel { position: fixed; left: 0; right: 0; bottom: 0; z-index: 61; margin: 0 auto; max-width: 560px; max-height: calc(92dvh - var(--kb)); overflow: auto; background: #fff; border-radius: 22px 22px 0 0; padding: 10px 20px calc(28px + env(safe-area-inset-bottom)); transform: translateY(calc(var(--kb) * -1)); overscroll-behavior: contain; scroll-padding: 16px 0 24px; }
-html[data-kb="open"] .sheet-panel { padding-bottom: 16px; }
+/* A sheet rides on the phone keyboard with `bottom` (framer-motion owns its transform for the slide),
+   and is never taller than what the keyboard leaves, so its last field and button stay in view. */
+.sheet-panel { position: fixed; left: 0; right: 0; bottom: 0; z-index: 61; margin: 0 auto; max-width: 560px; max-height: calc(92dvh - var(--kb)); overflow: auto; background: #fff; border-radius: 22px 22px 0 0; padding: 10px 20px calc(28px + env(safe-area-inset-bottom)); overscroll-behavior: contain; scroll-padding: 16px 0 24px; transition: bottom 220ms var(--ease), max-height 220ms var(--ease); }
+html[data-kb="open"] .sheet-panel:not(.as-dialog) { bottom: var(--kb); max-height: calc(100dvh - var(--kb) - 24px); padding-bottom: 16px; }
 .sheet-grip { width: 44px; height: 5px; border-radius: 3px; background: #dfe3dc; margin: 0 auto 14px; touch-action: none; cursor: grab; }
 @media (min-width: 900px) {
   .sheet-panel.as-dialog { bottom: auto; top: 50%; border-radius: 18px; padding: 24px; width: min(560px, 92vw); left: 50%; right: auto; }
@@ -344,3 +346,38 @@ html[data-lang-wait] body { opacity: 0; animation: vm-lang-show 0s linear 1.6s f
 .lang-menu.join-lang { margin-left: auto; }
 /* A long word in an Indian script never runs off the screen: it wraps, as a last resort, inside the word. */
 :is(:lang(hi), :lang(te), :lang(ta), :lang(kn), :lang(ml), :lang(mr), :lang(bn), :lang(gu)) :is(.d, h1, h2, h3, p, li, span, button, a) { overflow-wrap: break-word; }
+
+/* Tables on phones (ui/vm/table.tsx TableFit labels each cell): a row becomes a small card, the first
+   cell its title and every other cell "label  value" under it, so nothing runs off the right edge. */
+@media (max-width: 599px) {
+  .tbl[data-fit] { min-width: 0 !important; width: 100% !important; }
+  .tbl[data-fit] thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .tbl[data-fit], .tbl[data-fit] tbody, .tbl[data-fit] tfoot, .tbl[data-fit] tr { display: block; }
+  .tbl[data-fit] tr { padding: 12px 0; border-bottom: 1px solid #dfe3dc; }
+  .tbl[data-fit] td { display: block; padding: 3px 0; border: 0; text-align: right !important; white-space: normal; overflow-wrap: anywhere; }
+  .tbl[data-fit] td::before { content: attr(data-label); float: left; margin-right: 16px; color: #5b6259; font-family: var(--font-instrument), Arial, sans-serif; font-stretch: 100%; font-size: 14px; font-weight: 400; line-height: 1.7; text-align: left; }
+  .tbl[data-fit] td::after { content: ""; display: table; clear: both; }
+  .tbl[data-fit] td:first-child { text-align: left !important; padding-bottom: 6px; }
+  .tbl[data-fit] td:first-child::before, .tbl[data-fit] td[data-label=""]::before { content: none; }
+  .tbl[data-fit] td:empty { display: none; }
+  .tbl[data-fit] td[colspan] { text-align: left !important; }
+}
+
+/* Page numbers under long lists (ui/vm/table.tsx Pager). */
+.pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; }
+.pager-count { font-size: 14px; }
+.pager-nums { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.pager-btn, .pager-num { min-width: 44px; height: 44px; padding: 0 12px; border: 1px solid #dfe3dc; border-radius: 8px; background: #fff; color: #000; font: inherit; font-size: 15px; font-weight: 500; cursor: pointer; transition: border-color var(--t2) var(--ease), background-color var(--t2) var(--ease); }
+.pager-btn:hover:not(:disabled), .pager-num:hover { border-color: #000; }
+.pager-btn:disabled { opacity: .4; cursor: default; }
+.pager-num.on { background: #000; color: #fff; border-color: #000; }
+.pager-gap { padding: 0 4px; color: #5b6259; }
+@media (max-width: 599px) {
+  .pager { justify-content: center; }
+  .pager-count { width: 100%; text-align: center; }
+}
+
+/* A checked, locked field (Shop profile after approval, the local-language name): reads as fixed text. */
+.inp:has(> input[readonly]), .inp:has(> textarea[readonly]) { background: #f2f4f0; border-color: #f2f4f0; color: #2b3029; }
+.inp:has(> input[readonly]) > svg, .inp:has(> textarea[readonly]) > svg { color: #5b6259; }
+.inp:has(> input[readonly]):focus-within { border-color: #dfe3dc; box-shadow: none; }

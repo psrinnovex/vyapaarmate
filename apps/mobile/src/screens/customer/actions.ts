@@ -3,7 +3,7 @@ import { demoNet } from "@shared/sync/hub";
 import { cleanPhone, isService, type Order, type PayMethod, type Shop } from "@shared/sync/model";
 import { requestCode, SYNC_MODE } from "@/sync";
 import { routes } from "@/routes";
-import { canCancel } from "./data";
+import { canCancel, cartType } from "./data";
 import { clearCart, getShopState, setCheckout, setProfile, update, type Cart, type Purpose, type Verify } from "./store";
 
 /**
@@ -33,7 +33,7 @@ export function placeOrder(client: SyncClient, shop: Shop, cart: Cart, method: P
   const { checkout } = getShopState();
   const world = client.getSnapshot().world;
   const notes = cart.lines.filter((l) => l.note?.trim()).map((l) => `${world.items[l.itemId]?.name ?? "Item"}: ${l.note?.trim()}`);
-  const type = cart.type ?? (isService(shop.kind) ? "SERVICE_AT_LOCATION" : "PICKUP");
+  const type = cartType(shop, cart.type);
   const address = type === "DELIVERY" && checkout.address.trim() ? `Deliver to: ${checkout.address.trim()}` : "";
   const note = [address, checkout.note.trim(), ...notes].filter(Boolean).join(". ");
   const result = client.mutate("order.place", {

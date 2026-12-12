@@ -8,6 +8,13 @@ import { DockButton, InlineHead } from "@/screens/business/forms";
 import { KINDS } from "@/screens/business/join/logic";
 import { JoinLoading, useJoinLoaded } from "@/screens/business/join/parts";
 import { goStep, joinStore, useJoin } from "@/screens/business/join/store";
+import { transliterate, type SignScript } from "@shared/i18n/translit";
+
+const SIGN_SCRIPTS: { id: SignScript; label: string }[] = [
+  { id: "te", label: "Telugu" },
+  { id: "kn", label: "Kannada" },
+  { id: "hi", label: "Hindi" },
+];
 
 /** B03 Your shop: names, kind, address, pincode and hours, with the signboard drawn as it is typed. */
 export default function RegisterShop() {
@@ -19,6 +26,7 @@ export default function RegisterShop() {
   const pinRef = useRef<TextInput>(null);
   const hoursRef = useRef<TextInput>(null);
   if (!loaded) return <JoinLoading />;
+  const script: SignScript = d.signScript ?? (/[\u0C80-\u0CFF]/.test(d.shopLocal) ? "kn" : /[\u0900-\u097F]/.test(d.shopLocal) ? "hi" : "te");
 
   const errors = {
     shopName: d.shopName.trim().length < 2 ? "Add your shop's name." : null,
@@ -55,21 +63,57 @@ export default function RegisterShop() {
         <Field
           label="Shop name in English" placeholder="Sri Sai Tiffins"
           value={d.shopName}
-          onChangeText={(shopName) => joinStore.set({ shopName })}
+          onChangeText={(shopName) => joinStore.set({ shopName, ...(d.localByHand ? {} : { shopLocal: transliterate(shopName, script) }) })}
           autoComplete="organization"
           textContentType="organizationName"
           autoCapitalize="words"
           next={localRef}
           error={show("shopName")}
         />
+        <View style={{ gap: 8 }}>
+          <Text size={15} weight={600} lh={1.4}>
+            Signboard language
+          </Text>
+          <View accessibilityRole="radiogroup" accessibilityLabel="Signboard language" style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            {SIGN_SCRIPTS.map((x) => {
+              const on = x.id === script;
+              return (
+                <Pressable
+                  key={x.id}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: on }}
+                  onPress={() => {
+                    if (on) return;
+                    haptic.select();
+                    joinStore.set({ signScript: x.id, ...(d.localByHand ? {} : { shopLocal: transliterate(d.shopName, x.id) }) });
+                  }}
+                  hitSlop={4}
+                >
+                  <Chip tone={on ? "ink" : "plain"} height={36} size={14} style={{ paddingHorizontal: 12 }}>
+                    {x.label}
+                  </Chip>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
         <Field
           ref={localRef}
-          label="Shop name in your language (optional)" placeholder="శ్రీ సాయి టిఫిన్స్"
+          label={`Shop name in ${SIGN_SCRIPTS.find((x) => x.id === script)?.label}`}
+          placeholder={transliterate("Sri Sai Tiffins", script)}
           value={d.shopLocal}
+          editable={!!d.localByHand}
           onChangeText={(shopLocal) => joinStore.set({ shopLocal })}
           next={addressRef}
-          hint="Shown on your signboard: Telugu, Kannada, Hindi or any language"
+          hint={d.localByHand ? "Type it the way your signboard spells it" : "Written for you from the English name. Tap Fix the spelling to change it"}
         />
+        {!d.localByHand && (
+          <Pressable accessibilityRole="button" onPress={() => joinStore.set({ localByHand: true })} hitSlop={8}>
+            <Text size={15} weight={600} style={{ textDecorationLine: "underline" }}>
+              Fix the spelling
+            </Text>
+          </Pressable>
+        )}
         <View style={{ gap: 8 }}>
           <Text size={15} weight={600} lh={1.4}>
             What kind of shop?

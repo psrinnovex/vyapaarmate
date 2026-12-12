@@ -6,12 +6,13 @@ import { Act, Icon, Inp, Photo, Qr, Sheet, ShopLogo, Switch, toast, useShortcuts
 import { useClient, useSnapshot } from "@/features/sync/react";
 import { syncMode } from "@/features/sync/runtime";
 import { date, inr, phone as phoneText, time } from "@/features/sync/format";
-import { cleanPhone, COUNTER_MAX_QTY, isFood, isService, phonePattern, type CounterBillArgs, type Item, type Order, type Shop } from "@/features/sync/model";
+import { cleanPhone, COUNTER_MAX_QTY, inSection, isFood, isService, phonePattern, type CounterBillArgs, type Item, type Order, type Shop } from "@/features/sync/model";
 import { Stepper } from "@/screens/shop/parts/kit";
 import { COUNTER_SHOP, Connecting, useWide } from "./live";
 import { useLogoOf } from "./settings-store";
 import { autoKitchen, printBill } from "@/features/print/shop";
 import { printSettings } from "@/features/print/web";
+import { typedMobile } from "@/screens/join/parts/checks";
 
 type BillType = CounterBillArgs["type"];
 
@@ -286,14 +287,14 @@ export function NewBill() {
   const sections = useMemo(
     () =>
       Object.values(world.categories)
-        .filter((c) => c.shopId === COUNTER_SHOP && items.some((i) => i.categoryId === c.id))
+        .filter((c) => c.shopId === COUNTER_SHOP && items.some((i) => inSection(i, c.id)))
         .sort((a, b) => a.sort - b.sort),
     [world.categories, items]
   );
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     return items
-      .filter((i) => (!section || i.categoryId === section) && (!q || i.name.toLowerCase().includes(q)))
+      .filter((i) => (!section || inSection(i, section)) && (!q || i.name.toLowerCase().includes(q)))
       .sort((a, b) => Number(b.available) - Number(a.available) || b.sold - a.sold || a.name.localeCompare(b.name));
   }, [items, query, section]);
 
@@ -426,7 +427,7 @@ export function NewBill() {
         </label>
         <label className="lbl" style={{ fontSize: 14 }}>
           Mobile (optional)
-          <Inp type="tel" inputMode="tel" autoComplete="off" value={phone} invalid={phoneBad} onChange={(e) => setPhone(e.target.value)} pre={<span className="muted" style={{ marginRight: 6 }}>+91</span>} style={{ height: 44 }} />
+          <Inp type="tel" inputMode="tel" autoComplete="off" placeholder="98765 43210" value={phone} invalid={phoneBad} onChange={(e) => setPhone(typedMobile(e.target.value))} pre={<span className="muted" style={{ marginRight: 6 }}>+91</span>} style={{ height: 44 }} />
         </label>
       </div>
       {phoneBad && (

@@ -5,13 +5,14 @@
  */
 import { Client } from "pg";
 import { databaseUrl } from "../../server/db";
+import { pgConfig } from "../../server/db-url";
 import { enqueue } from "../../server/jobs/queue";
 import { runJobs } from "../../server/jobs/run";
 
 let wake: () => void = () => undefined;
 
 async function main() {
-  const listener = new Client({ connectionString: process.env.VM_DATABASE_DIRECT_URL || databaseUrl() });
+  const listener = new Client(pgConfig(process.env.VM_DATABASE_DIRECT_URL || databaseUrl()));
   await listener.connect();
   await listener.query("LISTEN vm_job");
   listener.on("notification", () => wake());

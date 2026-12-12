@@ -1,6 +1,7 @@
 import { customerFee } from "@shared/billing/fees";
 import { inr, time } from "@shared/sync/format";
-import { cleanPhone, isService, IST_OFFSET_MS, phonePattern, type Category, type Item, type Order, type OrderStatus, type OrderType, type Shop, type ShopKind, type World } from "@shared/sync/model";
+import { dayHours } from "@shared/hours";
+import { cleanPhone, inSection, isService, IST_OFFSET_MS, LATER_TODAY_MS, phonePattern, type Category, type Item, type Order, type OrderStatus, type OrderType, type Shop, type ShopKind, type World } from "@shared/sync/model";
 import { stepWord } from "./words";
 
 /**
@@ -27,7 +28,7 @@ export function categoriesOf(world: World, shopId: string): Category[] {
 
 export function itemsOf(world: World, shopId: string, categoryId?: string): Item[] {
   return Object.values(world.items)
-    .filter((i) => i.shopId === shopId && (!categoryId || i.categoryId === categoryId))
+    .filter((i) => i.shopId === shopId && (!categoryId || inSection(i, categoryId)))
     .sort((a, b) => a.id.localeCompare(b.id, "en", { numeric: true }));
 }
 
@@ -67,10 +68,18 @@ export const kindWord: Record<ShopKind, string> = {
 /** Order types this shop offers, in the order the cart shows them. */
 export function orderTypes(shop: Shop): { type: OrderType; label: string }[] {
   if (isService(shop.kind)) return [{ type: "SERVICE_AT_LOCATION", label: shop.kind === "clinic" ? "At the clinic" : "At the salon" }];
-  const list: { type: OrderType; label: string }[] = [{ type: "PICKUP", label: "Pickup" }];
-  if (shop.kind === "tiffin") list.push({ type: "DINE_IN", label: "Eat here" });
+  // The owner's ordering rules (B42); pickup stays when nothing else is on, as the server keeps one way.
+  const list: { type: OrderType; label: string }[] = [];
+  if (shop.pickup !== false) list.push({ type: "PICKUP", label: "Pickup" });
+  if (shop.kind === "tiffin" && shop.dineIn !== false) list.push({ type: "DINE_IN", label: "Eat here" });
   if (shop.delivery) list.push({ type: "DELIVERY", label: "Delivery" });
-  return list;
+  return list.length ? list : [{ type: "PICKUP", label: "Pickup" }];
+}
+
+/** The cart's way of ordering: the customer's pick while the shop still takes it, else the shop's first way */
+export function cartType(shop: Shop, chosen: OrderType | null | undefined): OrderType {
+  const types = orderTypes(shop);
+  return types.find((t) => t.type === chosen)?.type ?? types[0].type;
 }
 
 /** "Pickup, dine-in" */
@@ -145,7 +154,9 @@ export function clock(minutes: number, withPeriod = true) {
 export function openLine(shop: Shop, now: number) {
   if (shop.status !== "APPROVED") return { open: false, text: "Not taking orders yet" };
   if (!shop.open) return { open: false, text: "Closed now" };
-  const ranges = parseHours(shop.hours);
+  const today = now ? dayHours(shop, now) : shop.hours;
+  if (!today) return { open: false, text: "Closed today" };
+  const ranges = parseHours(today);
   const nowMin = now ? minutesOfDayIST(now) : 0;
   const current = ranges.find((r) => nowMin >= r.from && nowMin < r.to) ?? ranges[ranges.length - 1];
   return { open: true, text: current ? `Open till ${clock(current.to)}` : "Open now" };
@@ -251,12 +262,13 @@ export function quote(world: World, shop: Shop, lines: CartLine[], type: OrderTy
 
 /** Times a "Later today" pickup can be ready: every 15 minutes inside today's hours, after the kitchen's time. */
 export function laterOptions(shop: Shop, now: number) {
-  if (!now) return [] as number[];
+  // The owner can turn orders for later off (B42); they go up to 3 hours ahead.
+  if (!now || shop.laterToday === false) return [] as number[];
   const day = istDayOf(now);
   const earliest = minutesOfDayIST(now + shop.prepMinutes * 60_000) + 15;
   const out: number[] = [];
-  for (const r of parseHours(shop.hours)) for (let m = Math.ceil(Math.max(r.from, earliest) / 15) * 15; m <= r.to - 15; m += 15) out.push(atIST(day, m));
-  return out;
+  for (const r of parseHours(dayHours(shop, now))) for (let m = Math.ceil(Math.max(r.from, earliest) / 15) * 15; m <= r.to - 15; m += 15) out.push(atIST(day, m));
+  return out.filter((at) => at - now <= LATER_TODAY_MS);
 }
 
 export function readyAtTime(shop: Shop, order: Order) {
@@ -303,7 +315,8 @@ export function slotsFor(world: World, shop: Shop, day: string, duration: number
     .filter((o) => o.shopId === shop.id && o.slot && o.id !== skip && o.status !== "CANCELLED" && o.status !== "DELIVERED")
     .map((o) => ({ from: o.slot as number, to: (o.slot as number) + bookingMinutes(world, o) * 60_000 }));
   const out: Slot[] = [];
-  for (const r of parseHours(shop.hours)) {
+  // that day's hours: Sunday's own, or none on a holiday
+  for (const r of parseHours(dayHours(shop, atIST(day, 12 * 60)))) {
     for (let m = r.from; m + duration <= r.to; m += step) {
       const at = atIST(day, m);
       const end = at + duration * 60_000;

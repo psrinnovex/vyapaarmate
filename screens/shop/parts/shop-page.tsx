@@ -9,7 +9,7 @@ import { inr, plural } from "@/features/sync/format";
 import type { Item, Shop } from "@/features/sync/model";
 import { Act, Icon, Inp, Photo, Sheet, ShopMark, toast, useShortcuts } from "@/ui/vm";
 import { ReadIn } from "@/features/i18n/picker";
-import { categoriesOf, itemSlug, itemsOf, itemByKey, openLine, quote, typesChip } from "./data";
+import { cartType, categoriesOf, itemSlug, itemsOf, itemByKey, openLine, quote, typesChip } from "./data";
 import { useCatalog, useFound, useShop } from "./hooks";
 import { Skeleton, Stepper } from "./kit";
 import { getShopState, setCart, setProfile, setQty, startCart, useShopState } from "./store";
@@ -195,7 +195,16 @@ export function ShopMenu({ slug }: { slug: string }) {
           </span>
         </div>
         {shop.cover && <Photo value={shop.cover} alt={`${shop.name}, from outside`} ratio="16 / 9" sizes="(max-width: 480px) 100vw, 440px" priority style={{ borderRadius: 16, marginTop: 6 }} />}
-        <ShopBoard shop={shop} style={{ marginTop: shop.cover ? 12 : 6 }} />
+        {!!shop.photos?.length && (
+          <div aria-label={`More photos of ${shop.name}`} role="list" style={{ display: "flex", gap: 8, marginTop: 8, overflowX: "auto" }}>
+            {shop.photos.map((p, i) => (
+              <div role="listitem" key={p} style={{ flex: "0 0 auto", width: 112 }}>
+                <Photo value={p} alt={`${shop.name}, photo ${i + 2}`} ratio="1 / 1" sizes="112px" style={{ borderRadius: 12 }} />
+              </div>
+            ))}
+          </div>
+        )}
+        <ShopBoard shop={shop} style={{ marginTop: shop.cover || shop.photos?.length ? 12 : 6 }} />
         <p style={{ fontSize: 15, marginTop: 12 }}>
           {shop.tagline ? `${shop.tagline}. ` : ""}
           {shop.area}, {shop.city}.
@@ -383,7 +392,7 @@ export function CartBar({ slug }: { slug: string }) {
   const { world, shop } = useShop(slug);
   const { cart } = useShopState();
   const reduce = useReducedMotion();
-  const q = shop && cart.shopId === shop.id ? quote(world, shop, cart.lines, cart.type ?? "PICKUP", "") : null;
+  const q = shop && cart.shopId === shop.id ? quote(world, shop, cart.lines, cartType(shop, cart.type), "") : null;
   return (
     <AnimatePresence initial={false}>
       {q && q.count > 0 && (

@@ -43,21 +43,19 @@ export function useShopData() {
     const items = Object.values(world.items)
       .filter((i) => i.shopId === BUSINESS)
       .map((i) => (local.items[i.id]?.name ? { ...i, name: local.items[i.id].name as string } : i));
+    // Sections live on the shop (names and order, as customers see them). Sections made on this
+    // device before that stay here, at the end, until the owner adds them to the menu.
     const synced = Object.values(world.categories)
       .filter((c) => c.shopId === BUSINESS)
-      .map((c) => ({ ...c, name: local.sectionNames[c.id] ?? c.name, local: false }));
+      .map((c) => ({ ...c, local: false }));
     const extra = local.newSections.map((s, i) => ({ id: s.id, shopId: BUSINESS, name: local.sectionNames[s.id] ?? s.name, sort: 1000 + i, local: true }));
-    const rank = (id: string, sort: number) => {
-      const at = local.sectionOrder.indexOf(id);
-      return at === -1 ? 500 + sort : at;
-    };
-    const sections: (Category & { local: boolean })[] = [...synced, ...extra].sort((a, b) => rank(a.id, a.sort) - rank(b.id, b.sort));
+    const sections: (Category & { local: boolean })[] = [...synced, ...extra].sort((a, b) => a.sort - b.sort);
     const orders = Object.values(world.orders).filter((o) => o.shopId === BUSINESS);
     const todays = orders.filter((o) => today && istDay(o.createdAt) === today);
     const payments = Object.values(world.payments).filter((p) => p.shopId === BUSINESS);
     const customers = Object.values(world.customers).filter((c) => c.shopId === BUSINESS);
     return { ready: ready && !!shop && !!now, shop, items, sections, orders, todays, payments, customers, now, today, world };
-  }, [world, ready, local.items, local.sectionNames, local.newSections, local.sectionOrder, now]);
+  }, [world, ready, local.items, local.sectionNames, local.newSections, now]);
 }
 
 export type ShopData = ReturnType<typeof useShopData>;

@@ -135,7 +135,7 @@ export function FindShops() {
                       </span>
                     </Flash>
                   </span>
-                  {shop.cover && <Photo value={shop.cover} alt="" ratio="1 / 1" sizes="64px" style={{ width: 64, height: 64, borderRadius: 12, flexShrink: 0 }} />}
+                  {(shop.cover || shop.logo) && <Photo value={(shop.cover || shop.logo) as string} alt="" ratio="1 / 1" sizes="64px" style={{ width: 64, height: 64, borderRadius: 12, flexShrink: 0 }} />}
                 </Link>
               </Arrive>
             );

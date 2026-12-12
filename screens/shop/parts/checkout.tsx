@@ -7,16 +7,18 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useClient, useNow, useSnapshot } from "@/features/sync/react";
 import { inr, phone as fmtPhone, plural, time } from "@/features/sync/format";
-import { UTR_PATTERN, cleanPhone, isService, phonePattern, type Order, type Shop, type World } from "@/features/sync/model";
+import { dayHours } from "@/features/hours";
+import { LATER_TODAY_MS, UTR_PATTERN, cleanPhone, isService, phonePattern, type Order, type OrderType, type Shop, type World } from "@/features/sync/model";
 import { Act, Icon, Inp, Otp, Qr, Seg, Tick, toast } from "@/ui/vm";
 import { confirmCode, deleteAccount, signedInPhone, useFollow } from "@/features/sync/account";
 import { syncMode } from "@/features/sync/runtime";
-import { istDayOf, linesText, minutesOfDayIST, orderByKey, orderKey, orderTypes, parseHours, quote, shortDate, typePhrase, atIST } from "./data";
+import { cartType, istDayOf, linesText, minutesOfDayIST, orderByKey, orderKey, orderTypes, parseHours, quote, shortDate, typePhrase, atIST } from "./data";
 import { claimPaid, doneHref, placeOrder } from "./hooks";
 import { Arrive, FieldError, Skeleton, Stepper } from "./kit";
 import { FoodMark } from "./shop-page";
 import { getShopState, sendCode, setCart, setCheckout, setQty, update, useShopState, type Purpose } from "./store";
 import { billing } from "@/features/billing/client";
+import { typedMobile } from "@/screens/join/parts/checks";
 
 const back = { width: 44, height: 44, display: "flex", alignItems: "center", justifyContent: "center", marginLeft: -10, color: "inherit" } as const;
 
@@ -61,14 +63,14 @@ function useTarget(orderParam?: string) {
   const usable = order && order.pay === "PENDING" && order.status !== "CANCELLED" ? order : null;
   const shop = usable ? world.shops[usable.shopId] : state.cart.shopId ? world.shops[state.cart.shopId] : null;
   const cart = state.cart;
-  const q = shop && !usable && cart.shopId === shop.id && cart.lines.length ? quote(world, shop, cart.lines, cart.type ?? orderTypes(shop)[0].type, cart.offerCode) : null;
+  const q = shop && !usable && cart.shopId === shop.id && cart.lines.length ? quote(world, shop, cart.lines, cartType(shop, cart.type), cart.offerCode) : null;
   return { ready, world, shop: shop ?? null, order: usable, q, cart, checkout: state.checkout, profile: state.profile };
 }
 
-function whenText(shop: Shop, cart: { slot: number | null; later: number | null; queue: boolean; type: string | null }, now: number) {
+function whenText(shop: Shop, cart: { slot: number | null; later: number | null; queue: boolean; type: OrderType | null }, now: number) {
   if (isService(shop.kind)) return cart.queue ? "today's queue" : cart.slot ? `${shortDate(cart.slot)}, ${time(cart.slot)}` : "a time to choose";
   void now;
-  return cart.later ? `${typePhrase((cart.type ?? "PICKUP") as never)} at ${time(cart.later)}` : `${typePhrase((cart.type ?? "PICKUP") as never)} now`;
+  return cart.later ? `${typePhrase(cartType(shop, cart.type))} at ${time(cart.later)}` : `${typePhrase(cartType(shop, cart.type))} now`;
 }
 
 // ---------- C05 Cart ----------
@@ -81,16 +83,17 @@ export function CartScreen() {
   if (!shop || !q || !q.count) return <Empty title="Your cart is empty" text="Pick a shop and add something. Your cart stays here even if you close this page." />;
   const service = isService(shop.kind);
   const types = orderTypes(shop);
-  const type = cart.type ?? types[0].type;
+  const type = cartType(shop, cart.type);
   const offer = Object.values(world.offers).find((o) => o.shopId === shop.id && o.active);
   const prepAt = now + shop.prepMinutes * 60_000;
   const laterOptions = (() => {
-    if (!now) return [] as number[];
+    // The owner can turn orders for later off (B42); they go up to 3 hours ahead, within today's hours.
+    if (!now || shop.laterToday === false) return [] as number[];
     const day = istDayOf(now);
     const earliest = minutesOfDayIST(prepAt) + 15;
     const out: number[] = [];
-    for (const r of parseHours(shop.hours)) for (let m = Math.ceil(Math.max(r.from, earliest) / 15) * 15; m <= r.to - 15; m += 15) out.push(atIST(day, m));
-    return out;
+    for (const r of parseHours(dayHours(shop, now))) for (let m = Math.ceil(Math.max(r.from, earliest) / 15) * 15; m <= r.to - 15; m += 15) out.push(atIST(day, m));
+    return out.filter((at) => at - now <= LATER_TODAY_MS);
   })();
   return (
     <>
@@ -141,6 +144,12 @@ export function CartScreen() {
         </p>
       ) : (
         <>
+          {types.length === 1 && types[0].type !== "PICKUP" && (
+            <p style={{ fontSize: 15, marginTop: 18 }}>
+              <b style={{ fontWeight: 600 }}>{types[0].label}</b>
+              <span className="muted">, the only way {shop.name} takes orders right now</span>
+            </p>
+          )}
           {types.length > 1 && (
             <>
               <p style={{ fontWeight: 600, fontSize: 15, marginTop: 18 }}>How do you want it?</p>
@@ -181,7 +190,7 @@ export function CartScreen() {
               <b>Later today</b>
               <br />
               <span className="muted" style={{ fontSize: 13 }}>
-                {cart.later ? time(cart.later) : laterOptions.length ? "Pick a time" : "Closing soon"}
+                {cart.later ? time(cart.later) : laterOptions.length ? "Pick a time" : shop.laterToday === false ? "Not taken here" : "Closing soon"}
               </span>
             </button>
           </div>
@@ -341,12 +350,12 @@ export function DetailsForm() {
     const c = getShopState().checkout;
     const p = getShopState().profile;
     if (!c.name && p.name) setCheckout({ name: p.name });
-    if (!c.phone && (p.verified || p.phone)) setCheckout({ phone: p.verified || p.phone });
+    if (!c.phone && (p.verified || p.phone)) setCheckout({ phone: typedMobile(p.verified || p.phone) });
     if (p.signedIn && !c.adult) setCheckout({ adult: true });
   }, [ready]);
   if (!ready) return <Skeleton h={300} style={{ marginTop: 20 }} />;
   if (!shop || !q || !q.count) return <Empty title="Nothing to check out" text="Your cart is empty. Add something from a shop first." />;
-  const delivery = (cart.type ?? "PICKUP") === "DELIVERY";
+  const delivery = cartType(shop, cart.type) === "DELIVERY";
   const errors = checkDetails(checkout, delivery);
   const show = (k: keyof Errors) => ((tried || touched[k]) && errors[k]) || null;
   const submit = () => {
@@ -396,7 +405,7 @@ export function DetailsForm() {
               refs.current.phone = el as HTMLInputElement;
             }}
             value={checkout.phone}
-            onChange={(e) => setCheckout({ phone: e.target.value.replace(/[^\d\s+]/g, "").slice(0, 16) })}
+            onChange={(e) => setCheckout({ phone: typedMobile(e.target.value) })}
             onBlur={blur("phone")}
             type="tel"
             inputMode="tel"
@@ -770,7 +779,9 @@ export function PayScreen({ orderParam }: { orderParam?: string }) {
             <p className="muted" style={{ fontSize: 13, marginTop: 8, textAlign: "center" }}>
               {shop.kind === "clinic"
                 ? "Can't come? Cancel from your booking, any time"
-                : `Can't come? Cancel from your ${isService(shop.kind) ? "booking" : "order"} page. ${isService(shop.kind) ? "Bookings missed" : "Orders not collected"} without cancelling stop paying at the counter for a while`}
+                : isService(shop.kind)
+                  ? "Can't come? Cancel from your booking page. Bookings missed without cancelling stop paying at the counter for a while"
+                  : `You can cancel until ${shop.name} accepts the order. Orders not collected stop paying at the counter for a while`}
               {"warn" in counterPay && counterPay.warn ? ". One recent order wasn't collected" : ""}
             </p>
           )}

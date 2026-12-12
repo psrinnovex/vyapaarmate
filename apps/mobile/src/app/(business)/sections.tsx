@@ -3,12 +3,13 @@ import { Pressable, View, type TextInput } from "react-native";
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming, type SharedValue } from "react-native-reanimated";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { plural } from "@shared/sync/format";
+import { inSection } from "@shared/sync/model";
 import { Button, color, Field, haptic, Icon, Muted, motion, radius, Screen, Skeleton, Text, toast, useReduceMotion } from "@/ui";
-import { useBusinessId, useSnapshot } from "@/sync";
+import { useBusinessId, useClient, useSnapshot } from "@/sync";
 import { routes } from "@/routes";
 import { TitleBar } from "@/screens/business/parts";
 import { moveId, sectionError, sectionsOf } from "@/screens/business/ops";
-import { readOps, setOps, useOps } from "@/screens/business/ops-store";
+import { setOps, useOps } from "@/screens/business/ops-store";
 
 const ROW = 52;
 const GAP = 8;
@@ -17,20 +18,27 @@ const STEP = ROW + GAP;
 /**
  * B25 Sections: drag a section (press and hold, then move) to change the order customers see;
  * rename with the pencil; add a new one at the end. Screen readers move sections with the
- * Move up / Move down actions. Kept on this phone, as the website keeps them in the browser.
+ * Move up / Move down actions. Saved on the shop, so every device and customer sees them.
  */
 export default function Sections() {
   const shopId = useBusinessId();
   const { world, ready } = useSnapshot();
   const ops = useOps(shopId);
+  const client = useClient();
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const field = useRef<TextInput>(null);
   const sections = shopId ? sectionsOf(world, shopId, ops) : [];
   const ids = sections.map((s) => s.id);
-  const counts = (id: string) => Object.values(world.items).filter((i) => i.categoryId === id).length;
+  const counts = (id: string) => Object.values(world.items).filter((i) => inSection(i, id)).length;
 
-  const saveOrder = (next: string[]) => shopId && setOps(shopId, () => ({ sectionOrder: next }));
+  const saveOrder = (next: string[]) => {
+    if (!shopId) return false;
+    const synced = next.filter((id) => !sections.find((s) => s.id === id)?.local);
+    const r = client.mutate("category.order", { shopId, ids: synced });
+    if (!r.ok && r.error !== "Nothing changed.") toast(r.error, { tone: "bad" });
+    return r.ok;
+  };
 
   const add = () => {
     if (!shopId) return;
@@ -45,23 +53,25 @@ export default function Sections() {
       field.current?.focus();
       return;
     }
-    const id = `k_local_${Date.now().toString(36)}`;
-    setOps(shopId, (s) => ({ newSections: [...s.newSections, { id, name: clean }], sectionOrder: [...ids, id] }));
+    const r = client.mutate("category.add", { shopId, name: clean });
+    if (!r.ok) {
+      setError(r.error);
+      haptic.error();
+      return;
+    }
+    const id = `k_${r.id}`;
     setName("");
     haptic.success();
-    toast(`${clean} added`, {
-      tone: "ok",
-      action: { label: "Undo", onPress: () => setOps(shopId, (s) => ({ newSections: s.newSections.filter((n) => n.id !== id), sectionOrder: s.sectionOrder.filter((n) => n !== id) })) },
-    });
+    toast(`${clean} added`, { tone: "ok", action: { label: "Undo", onPress: () => client.mutate("category.remove", { categoryId: id }) } });
   };
 
   const moved = (id: string, to: number) => {
     if (!shopId) return;
-    const from = readOps(shopId).sectionOrder;
+    const from = ids;
     const at = ids.indexOf(id);
     if (at === to || at < 0) return;
     const next = moveId(ids, id, to - at);
-    saveOrder(next);
+    if (!saveOrder(next)) return;
     const section = sections[at];
     toast(`${section.name} moved`, { tone: "ok", action: { label: "Undo", onPress: () => saveOrder(from) } });
   };
@@ -91,10 +101,16 @@ export default function Sections() {
           sections={sections.map((s) => ({ id: s.id, name: s.name, count: counts(s.id) }))}
           onMove={moved}
           onRename={(id, next) => {
-            const old = sections.find((s) => s.id === id)?.name ?? "";
+            const section = sections.find((s) => s.id === id);
+            const old = section?.name ?? "";
             if (next === old) return;
-            setOps(shopId, (s) => ({ sectionNames: { ...s.sectionNames, [id]: next } }));
-            toast(`Renamed to ${next}`, { tone: "ok", action: { label: "Undo", onPress: () => setOps(shopId, (s) => ({ sectionNames: { ...s.sectionNames, [id]: old } })) } });
+            const rename = (to: string) => {
+              if (section?.local) return setOps(shopId, (s) => ({ sectionNames: { ...s.sectionNames, [id]: to } })), true;
+              const r = client.mutate("category.update", { categoryId: id, name: to });
+              if (!r.ok) toast(r.error, { tone: "bad" });
+              return r.ok;
+            };
+            if (rename(next)) toast(`Renamed to ${next}`, { tone: "ok", action: { label: "Undo", onPress: () => rename(old) } });
           }}
         />
       )}

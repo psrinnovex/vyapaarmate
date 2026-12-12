@@ -5,8 +5,9 @@ import { cleanPhone, isService } from "@shared/sync/model";
 import { Act, Button, ErrorText, Field, FieldPrefix, haptic, Screen, Text, Tick, toast } from "@/ui";
 import { useAccount, useUpdateRequired } from "@/sync";
 import { routes } from "@/routes";
+import { formatPhoneInput } from "@/screens/customer/account-data";
 import { sendCode } from "@/screens/customer/actions";
-import { checkDetails, type DetailErrors as Errors } from "@/screens/customer/data";
+import { cartType, checkDetails, type DetailErrors as Errors } from "@/screens/customer/data";
 import { useTarget } from "@/screens/customer/hooks";
 import { Empty, Loading, TitleBar } from "@/screens/customer/kit";
 import { getShopState, setCheckout } from "@/screens/customer/store";
@@ -52,7 +53,7 @@ export default function Details() {
     );
 
   const service = isService(shop.kind);
-  const delivery = (cart.type ?? "PICKUP") === "DELIVERY";
+  const delivery = cartType(shop, cart.type) === "DELIVERY";
   const errors = checkDetails(checkout, delivery);
   const show = (k: keyof Errors) => ((tried || touched[k]) && errors[k]) || null;
   const blur = (k: string) => () => setTouched((t) => ({ ...t, [k]: true }));
@@ -105,7 +106,7 @@ export default function Details() {
           ref={phoneRef}
           label="Mobile number"
           value={checkout.phone}
-          onChangeText={(value) => setCheckout({ phone: value.replace(/[^\d\s+]/g, "").slice(0, 16) })}
+          onChangeText={(value) => setCheckout({ phone: formatPhoneInput(value) })}
           onBlur={blur("phone")}
           keyboardType="phone-pad"
           autoComplete="tel-national"

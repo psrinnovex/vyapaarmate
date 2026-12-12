@@ -36,7 +36,13 @@ const shopPatch = z
     counterPay: z.enum(["all", "known", "off"]),
     counterMax: paise,
     geo: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).strict().nullable(),
-    reachKm: z.number().int().min(1).max(15)
+    reachKm: z.number().int().min(1).max(15),
+    hoursSun: text(80),
+    holidays: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).max(60),
+    pickup: z.boolean(),
+    dineIn: z.boolean(),
+    laterToday: z.boolean(),
+    autoAccept: z.boolean()
   })
   .partial()
   .strict();
@@ -87,19 +93,24 @@ export const argSchemas: { [N in MutationName]: z.ZodType } = {
       food: z.enum(["VEG", "NON_VEG", "EGG"]).optional(),
       minutes: z.number().int().min(0).max(600).optional(),
       photo: imageId.optional(),
-      description: text(300).optional()
+      description: text(300).optional(),
+      alsoIn: z.array(id).max(10).optional()
     })
     .strict(),
   "item.update": z
     .object({
       itemId: id,
       patch: z
-        .object({ name: text(80), categoryId: id, food: z.enum(["VEG", "NON_VEG", "EGG"]), minutes: z.number().int().min(0).max(600), photo: imageId, description: text(300) })
+        .object({ name: text(80), categoryId: id, food: z.enum(["VEG", "NON_VEG", "EGG"]), minutes: z.number().int().min(0).max(600), photo: imageId, description: text(300), alsoIn: z.array(id).max(10) })
         .partial()
         .strict()
     })
     .strict(),
   "item.remove": z.object({ itemId: id }).strict(),
+  "category.add": z.object({ shopId: id, name: text(40) }).strict(),
+  "category.update": z.object({ categoryId: id, name: text(40) }).strict(),
+  "category.order": z.object({ shopId: id, ids: z.array(id).max(60) }).strict(),
+  "category.remove": z.object({ categoryId: id }).strict(),
   "shop.open": z.object({ shopId: id, open: z.boolean() }).strict(),
   "shop.update": z.object({ shopId: id, patch: shopPatch }).strict(),
   "shop.register": z
@@ -126,6 +137,7 @@ export const argSchemas: { [N in MutationName]: z.ZodType } = {
     .strict(),
   "shop.review": z.object({ shopId: id, decision: z.enum(["APPROVED", "REJECTED"]), note: text(300).optional() }).strict(),
   "shop.resubmit": z.object({ shopId: id, legalName: text(200).optional() }).strict(),
+  "shop.change": z.object({ shopId: id, decision: z.enum(["APPROVED", "REJECTED", "WITHDRAWN"]), note: text(300).optional(), at: z.number().int().nonnegative().optional() }).strict(),
   "offer.active": z.object({ offerId: id, active: z.boolean() }).strict(),
   "offer.add": z.object({ shopId: id, code: text(24), title: text(80), percent: z.number().int().min(1).max(90), minOrder: paise }).strict(),
   "message.remind": z.object({ shopId: id, customerId: id, text: text(500) }).strict(),

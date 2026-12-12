@@ -56,6 +56,10 @@ export interface JoinData {
   emailOk: boolean;
   shopName: string;
   shopLocal: string;
+  /** The signboard script the local-language name is written in. */
+  signScript?: "te" | "kn" | "hi";
+  /** The owner typed the local-language name themselves instead of the one written for them. */
+  localByHand?: boolean;
   kind: Kind;
   address: string;
   pincode: string;
@@ -356,7 +360,7 @@ export function registerShop(d: JoinData): { ok: true; shopId: string } | { ok: 
   const result = client.mutate("shop.register", {
     name: d.shopName,
     local: d.shopLocal,
-    script: scriptOf(d.shopLocal),
+    script: d.signScript ?? scriptOf(d.shopLocal),
     kind: KIND_MAP[d.kind],
     area: parts.length > 1 ? parts[parts.length - 2] : parts[0] ?? "",
     city: parts[parts.length - 1] ?? "",

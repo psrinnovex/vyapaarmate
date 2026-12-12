@@ -13,6 +13,29 @@ export function cleanMobile(v: string) {
   return d.length === 12 && d.startsWith("91") ? d.slice(2) : d.length === 11 && d.startsWith("0") ? d.slice(1) : d;
 }
 
+/** "MM/YYYY" from the month and year lists; a half pick stays as "03/" or "/2028" so the check can say what is missing */
+export function monthValue(month: string, year: string) {
+  return month && year ? `${month.padStart(2, "0")}/${year}` : month ? `${month.padStart(2, "0")}/` : year ? `/${year}` : "";
+}
+
+/** The month (1 to 12, as text) and year in a whole or half-picked "MM/YYYY" */
+export function monthParts(value: string) {
+  const m = value.match(/^\s*(\d{1,2})\s*\//);
+  const y = value.match(/\/\s*(\d{4})\s*$/);
+  return { month: m ? String(Number(m[1])) : "", year: y ? y[1] : "" };
+}
+
+/**
+ * A mobile number as it is typed: digits only, a pasted +91 or 0 dropped, at most 10 digits,
+ * grouped 5 and 5 ("98765 43210") the way it is printed on a card.
+ */
+export function typedMobile(v: string) {
+  const t = v.trim();
+  const all = digits(t.startsWith("+91") ? t.slice(3) : t).replace(/^0+/, "");
+  const d = (all.length > 10 ? cleanMobile(all) : all).slice(0, 10);
+  return d.length > 5 ? `${d.slice(0, 5)} ${d.slice(5)}` : d;
+}
+
 export const CHECKS: Record<string, Check> = {
   name: (v) => (v.trim().length < 2 ? "Add the full name." : null),
   required: (v) => (!v.trim() ? "Fill this in to continue." : null),

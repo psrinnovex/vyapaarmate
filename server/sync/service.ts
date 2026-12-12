@@ -224,6 +224,8 @@ async function queueFollowUps(db: PoolClient, draft: { kind: string; summary: st
       if (order.status === "DELIVERED" && was?.status !== "DELIVERED") await markOrder(db, order.phone, order.id, shopId, "done");
       if (draft.kind === "order.noshow") await markOrder(db, order.phone, order.id, shopId, "no_show");
       if (order.lateCancel && !was?.lateCancel) await markOrder(db, order.phone, order.id, shopId, "late_cancel");
+      // Pay-at-counter orders placed and cancelled again and again (server/trust.ts).
+      else if (draft.kind === "order.cancelled" && draft.summary.includes("by the customer") && was?.method === "CASH" && was.pay === "PENDING") await markOrder(db, order.phone, order.id, shopId, "cancel");
     }
     if (draft.kind === "order.disputed") await disputeMark(db, order.id);
   }

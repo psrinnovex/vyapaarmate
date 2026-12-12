@@ -6,7 +6,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useRef, useState, type KeyboardEvent } from "react";
 import { Icon, Inp, Photo, Switch, toast } from "@/ui/vm";
 import { inr } from "@/features/sync/format";
-import type { Item } from "@/features/sync/model";
+import { inSection, type Item } from "@/features/sync/model";
 import { OwnerSync, Wash, intoList, slug, useMutate, useRowNav, useShopData, useSlash } from "./shop-ops";
 
 export function MenuLive() {
@@ -83,7 +83,7 @@ function Menu() {
       ) : (
         <div ref={list} onKeyDown={onKey} key={q}>
           {data.sections.map((section) => {
-            const items = shown.filter((i) => i.categoryId === section.id);
+            const items = shown.filter((i) => inSection(i, section.id));
             if (!items.length) return null;
             return (
               <section key={section.id} aria-label={section.name}>

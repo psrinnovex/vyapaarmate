@@ -7,3 +7,4 @@ export { Sheet, SheetScreen, Toaster, toast, ShortcutHelp } from "./overlays";
 export { PageTransition, PhoneScreen, ConsoleMain, SitePage, Screen, Responsive, CustomerTabs } from "./screens";
 export { Photo, ShopLogo, ShopMark } from "./photo";
 export { usePhotoUpload, UploadVeil } from "./upload";
+export { TableFit, usePaged, Pager } from "./table";

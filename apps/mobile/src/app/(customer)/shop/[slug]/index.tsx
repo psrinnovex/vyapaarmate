@@ -9,7 +9,7 @@ import { isService, type Item, type Shop } from "@shared/sync/model";
 import { Act, Button, Chip, color, motion, Field, Flash, FoodMark, haptic, Icon, IconButton, LiveDot, Num, Panel, Photo, Screen, ShopBoard, Skeleton, Text, toast } from "@/ui";
 import { API_URL, refresh, useClock } from "@/sync";
 import { routes } from "@/routes";
-import { categoriesOf, itemSlug, itemsOf, openLine, quote, typesChip } from "@/screens/customer/data";
+import { cartType, categoriesOf, itemSlug, itemsOf, openLine, quote, typesChip } from "@/screens/customer/data";
 import { useShop } from "@/screens/customer/hooks";
 import { useAdder } from "@/screens/customer/adder";
 import { BarButton, Empty, goBack, Stepper } from "@/screens/customer/kit";
@@ -75,7 +75,7 @@ function ShopMenu({ slug }: { slug: string }) {
     [sections],
   );
 
-  const q = shop && cart.shopId === shop.id ? quote(world, shop, cart.lines, cart.type ?? "PICKUP", "") : null;
+  const q = shop && cart.shopId === shop.id ? quote(world, shop, cart.lines, cartType(shop, cart.type), "") : null;
   const dock =
     q && q.count > 0 ? (
       <Animated.View entering={SlideInDown.duration(motion.t3)} exiting={SlideOutDown.duration(motion.t2)}>
@@ -175,7 +175,14 @@ function ShopMenu({ slug }: { slug: string }) {
             </View>
           </View>
           {shop.cover ? <Photo value={shop.cover} alt={`${shop.name}, from outside`} ratio={16 / 9} priority radius={16} style={{ marginTop: 8 }} /> : null}
-          <ShopBoard shop={shop} size={24} localSize={24} style={{ marginTop: shop.cover ? 12 : 8, alignSelf: "flex-start" }} />
+          {shop.photos?.length ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityLabel={`More photos of ${shop.name}`} contentContainerStyle={{ gap: 8 }} style={{ marginTop: 8 }}>
+              {shop.photos.map((p, i) => (
+                <Photo key={p} value={p} alt={`${shop.name}, photo ${i + 2}`} ratio={1} radius={12} style={{ width: 112 }} />
+              ))}
+            </ScrollView>
+          ) : null}
+          <ShopBoard shop={shop} size={24} localSize={24} style={{ marginTop: shop.cover || shop.photos?.length ? 12 : 8, alignSelf: "flex-start" }} />
           <Text size={15} style={{ marginTop: 12 }}>
             {shop.tagline ? `${shop.tagline}. ` : ""}
             {shop.area}, {shop.city}.

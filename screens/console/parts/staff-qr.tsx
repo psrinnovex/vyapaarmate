@@ -215,6 +215,9 @@ export function StaffPeople() {
                   }}
                   type="tel"
                   inputMode="tel"
+                  autoComplete="off"
+                  transform="mobile"
+                  placeholder="98765 43210"
                   pre={<span className="muted" style={{ marginRight: "8px" }}>+91</span>}
                   hint="Cashiers and receptionists can skip this: they get a PIN for the counter screen"
                 />

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Icon, Inp, Sheet, toast, useShortcuts } from "@/ui/vm";
+import { Icon, Inp, Pager, Sheet, toast, usePaged, useShortcuts } from "@/ui/vm";
 import { useClient, useNow, useSnapshot } from "@/features/sync/react";
 import { ago, phone as fmtPhone } from "@/features/sync/format";
 import type { Shop } from "@/features/sync/model";
@@ -71,8 +71,10 @@ export function ApprovalsBoard() {
     .filter((r) => !needle || [r.shop.name, r.shop.owner, r.shop.city, r.shop.area].some((t) => t.toLowerCase().includes(needle)) || (digits.length >= 3 && r.shop.phone.includes(digits)))
     .sort((a, b) => (newest ? b.shop.createdAt - a.shop.createdAt : a.shop.createdAt - b.shop.createdAt));
 
-  const open = (i: number) => rows[i] && router.push(`/admin/approvals/${rows[i].shop.id}`, { transitionTypes: ["nav-forward"] });
-  const [active, setActive] = useRowNav(rows.length, open, !pick);
+  const paged = usePaged(rows, 25, `${city}|${kind}|${clinics}|${needle}|${newest}`);
+  const view = paged.rows;
+  const open = (i: number) => view[i] && router.push(`/admin/approvals/${view[i].shop.id}`, { transitionTypes: ["nav-forward"] });
+  const [active, setActive] = useRowNav(view.length, open, !pick);
 
   const waiting = queue.filter((r) => r.shop.status === "PENDING");
   const oldest = waiting.reduce<Shop | null>((o, r) => (!o || r.shop.createdAt < o.createdAt ? r.shop : o), null);
@@ -121,6 +123,21 @@ export function ApprovalsBoard() {
         <Chip on={kind !== "all"} onClick={() => setPick("kind")}>{kind === "all" ? "All kinds" : KIND_LABEL[kind as Shop["kind"]]}</Chip>
         <Chip on={clinics} onClick={() => setClinics((v) => !v)}>Clinics need a doctor check</Chip>
       </div>
+      {(() => {
+        const asked = Object.values(world.shops).filter((x) => x.pendingChange && !x.pendingChange.declined);
+        return asked.length ? (
+          <section className="panel" aria-label="Detail changes to check" style={{ padding: "12px 16px", marginTop: "14px" }}>
+            <p style={{ fontWeight: 600 }}>Approved shops asking to change their details: {asked.length}</p>
+            <p style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginTop: "6px" }}>
+              {asked.map((x) => (
+                <Link key={x.id} className="chip wait" href={`/admin/shops/${x.slug}`} transitionTypes={["nav-forward"]}>
+                  {x.name}
+                </Link>
+              ))}
+            </p>
+          </section>
+        ) : null;
+      })()}
       <div style={{ overflowX: "auto", marginTop: "14px" }}>
         <table className="tbl" style={{ minWidth: "900px" }}>
           <thead>
@@ -128,7 +145,7 @@ export function ApprovalsBoard() {
           </thead>
           <tbody>
             <Rows ready={ready}>
-              {rows.map((r, i) => {
+              {view.map((r, i) => {
                 const status = r.shop.status === "REJECTED" ? { text: "Sent back", tone: "bad" } : r.missing.length ? { text: `Missing ${r.missing.length}`, tone: "wait" } : { text: "Ready", tone: "ok" };
                 const what = r.shop.status === "REJECTED" ? r.shop.reviewNote || "Changes asked" : r.missing.length ? r.missing.map((m) => SHORT[m.name] ?? m.name).join(", ") : "Nothing";
                 return (
@@ -147,6 +164,7 @@ export function ApprovalsBoard() {
             )}
           </tbody>
         </table>
+        <Pager paged={paged} label="shops waiting" />
       </div>
       <ChoiceSheet open={pick === "city"} onClose={() => setPick(null)} title="City" value={city} onPick={setCity} options={[{ value: "all", label: "All cities" }, ...cities.map((c) => ({ value: c, label: c }))]} />
       <ChoiceSheet open={pick === "kind"} onClose={() => setPick(null)} title="Kind of shop" value={kind} onPick={setKind} options={[{ value: "all", label: "All kinds" }, ...kinds.map((k) => ({ value: k, label: KIND_LABEL[k] }))]} />

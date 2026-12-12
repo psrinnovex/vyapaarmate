@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence } from "framer-motion";
 import { useMemo, useState } from "react";
-import { Icon, Inp, toast } from "@/ui/vm";
+import { Icon, Inp, Pager, toast, usePaged } from "@/ui/vm";
 import { useClient, useNow, useSnapshot } from "@/features/sync/react";
 import { ago, date, phone as fmtPhone } from "@/features/sync/format";
 import { isFood, type ShopKind } from "@/features/sync/model";
@@ -55,8 +55,10 @@ export function ShopsBoard() {
       });
   }, [all, status, city, kind, plan, needle, digits, sort]);
 
-  const open = (i: number) => rows[i] && router.push(`/admin/shops/${rows[i].shop.slug}`, { transitionTypes: ["nav-forward"] });
-  const [active, setActive] = useRowNav(rows.length, open, !pick);
+  const paged = usePaged(rows, 25, `${status}|${city}|${kind}|${plan}|${needle}|${sort.key}|${sort.desc}`);
+  const view = paged.rows;
+  const open = (i: number) => view[i] && router.push(`/admin/shops/${view[i].shop.slug}`, { transitionTypes: ["nav-forward"] });
+  const [active, setActive] = useRowNav(view.length, open, !pick);
   const cities = [...new Set(all.map((r) => r.shop.city))].sort();
   const kinds = [...new Set(all.map((r) => r.shop.kind))].sort();
 
@@ -99,7 +101,7 @@ export function ShopsBoard() {
           </thead>
           <tbody>
             <Rows ready={ready}>
-              {rows.map((r, i) => (
+              {view.map((r, i) => (
                 <Row key={r.shop.id} sig={`${r.state}|${r.lastOrderAt}|${r.billing.plan}`} active={i === active} index={i} onClick={() => setActive(i)}>
                   <td><Link style={{ fontWeight: "600" }} href={`/admin/shops/${r.shop.slug}`} transitionTypes={["nav-forward"]}>{r.shop.name}</Link><br /><span className="muted" style={{ fontSize: "13px" }}>{r.shop.owner}</span></td>
                   <td>{KIND_LABEL[r.shop.kind]}</td>
@@ -113,6 +115,7 @@ export function ShopsBoard() {
             {ready && !rows.length && <tr><td colSpan={6} className="muted">No shop matches. Clear the search or a filter.</td></tr>}
           </tbody>
         </table>
+        <Pager paged={paged} label="shops" />
       </div>
       <ChoiceSheet open={pick === "city"} onClose={() => setPick(null)} title="City" value={city} onPick={setCity} options={[{ value: "all", label: "All cities" }, ...cities.map((c) => ({ value: c, label: c }))]} />
       <ChoiceSheet open={pick === "kind"} onClose={() => setPick(null)} title="Kind of shop" value={kind} onPick={setKind} options={[{ value: "all", label: "All kinds" }, ...kinds.map((k) => ({ value: k, label: KIND_LABEL[k] }))]} />
@@ -188,6 +191,7 @@ function ShopFor({ row }: { row: ShopRow }) {
       <p className="muted" style={{ fontSize: "15px", marginTop: "4px" }}>
         {KIND_LABEL[shop.kind]}, {shop.area}, {shop.city}. Owner {shop.owner}, {fmtPhone(shop.phone)}. Joined {date(shop.createdAt)}.
       </p>
+      <ChangeWaiting shopId={shop.id} />
       <AnimatePresence initial={false}>
         {suspended && (
           <Arrive key="banner" className="panel" style={{ padding: "14px 16px", marginTop: "14px", background: "#fde7e7", color: "#7a1212" }}>
@@ -320,3 +324,45 @@ export function ShopDetail({ slug }: { slug: string }) {
   return <ShopFor key={row.shop.id} row={row} />;
 }
 
+
+const CHANGE_LABEL: Record<string, string> = { name: "Shop name", local: "Name in its language", legalName: "Legal name", address: "Address", area: "Area", city: "City", phone: "Phone", upi: "UPI ID", gstin: "GSTIN", fssai: "FSSAI" };
+
+/** New details an approved shop asked for: the team checks them against the documents and approves or declines. */
+function ChangeWaiting({ shopId }: { shopId: string }) {
+  const client = useClient();
+  const shop = useSnapshot().world.shops[shopId];
+  const [note, setNote] = useState("");
+  const change = shop?.pendingChange;
+  if (!shop || !change || change.declined) return null;
+  const decide = (decision: "APPROVED" | "REJECTED") => {
+    const res = client.mutate("shop.change", { shopId, decision, at: change.at, ...(decision === "REJECTED" ? { note: note.trim() } : {}) });
+    if (!res.ok) return void toast(res.error, { tone: "bad" });
+    audit(decision === "APPROVED" ? "Approved shop details" : "Declined shop details", `Shop: ${shop.name}`, "shop");
+    toast(decision === "APPROVED" ? `${shop.name}'s new details are live` : `${shop.name} was told why`, { tone: "ok" });
+    setNote("");
+  };
+  return (
+    <section className="panel" aria-label="Change waiting" style={{ padding: "14px 16px", marginTop: "14px", display: "grid", gap: "8px" }}>
+      <p style={{ fontWeight: 600 }}>Asked to change {dm(change.at)}</p>
+      <table className="tbl">
+        <thead>
+          <tr><th>Detail</th><th>Now</th><th>Asked for</th></tr>
+        </thead>
+        <tbody>
+          {Object.entries(change.patch).map(([k, v]) => (
+            <tr key={k}>
+              <td>{CHANGE_LABEL[k] ?? k}</td>
+              <td className="muted">{String((shop as unknown as Record<string, unknown>)[k] ?? "")}</td>
+              <td><b>{String(v)}</b></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <Inp value={note} onChange={(e) => setNote(e.target.value)} placeholder="Why it can't go live (needed to decline)" aria-label="Reason for declining" />
+      <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+        <button type="button" className="btn signal sm" onClick={() => decide("APPROVED")}>Approve the new details</button>
+        <button type="button" className="btn out sm" disabled={!note.trim()} onClick={() => decide("REJECTED")}>Decline</button>
+      </div>
+    </section>
+  );
+}

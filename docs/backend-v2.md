@@ -226,6 +226,8 @@ python3 scripts/qa/remote_flow.py                              # two people in t
 | --- | --- |
 | `VM_DATABASE_URL` | Postgres for the `vm` schema (falls back to `DATABASE_URL`). |
 | `VM_DATABASE_DIRECT_URL` | A direct (session) connection for the live stream's LISTEN, when `VM_DATABASE_URL` is a transaction pooler. |
+| `VM_MIGRATE_ON_DEPLOY` | `1` makes each Production build apply the waiting v2 database updates (`server/migrations`) before building, over `VM_DATABASE_DIRECT_URL`, else `VM_DATABASE_URL`, else `DIRECT_URL` (when v2 shares the main database). A transaction pooler URL (port 6543) stops the build: set `VM_DATABASE_DIRECT_URL` then. Off by default: then they are applied by hand with `scripts/db/migrate.ts`. |
+| `VM_DATABASE_CA` | Supabase's CA certificate (Database settings, SSL configuration, Download certificate), as PEM text or with `\n` for line breaks. Needed with Supabase: node-postgres checks the certificate for `sslmode=require`, and Supabase's is signed by its own CA, so without this the v2 server, live stream, job worker and `scripts/db/migrate.ts` fail with "self-signed certificate in certificate chain". With it the connection stays encrypted and verified (`server/db-url.ts`). |
 | `VM_AUTH_SECRET` | Pepper for one-time codes. |
 | `VM_OTP_DRIVER` | `log` (development) or `whatsapp` (authentication template). |
 | `VM_EMAIL_DRIVER` | `log` or `resend` (with `RESEND_API_KEY`, `VM_EMAIL_FROM`). |

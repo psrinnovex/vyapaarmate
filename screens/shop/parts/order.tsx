@@ -310,7 +310,7 @@ export function Track({ orderKey: key }: { orderKey: string }) {
       <div style={{ display: "grid", gap: 12, justifyItems: "center", marginTop: 18, fontSize: 15, fontWeight: 600 }}>
         {canCancel(order, false, Date.now()) && (
           <Link href={`/o/${key}/cancel`} transitionTypes={["nav-forward"]} style={{ color: "#c21f1f" }}>
-            {order.status === "NEW" ? "Cancel order" : "Can't come? Cancel the order"}
+            Cancel order
           </Link>
         )}
         {order.status === "DELIVERED" && shop.kind !== "clinic" && (
@@ -355,12 +355,15 @@ function icsFile(shop: Shop, order: Order, minutes: number) {
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
-/** Customers may cancel a booking until two hours before it (or while the shop hasn't confirmed). */
+/**
+ * Orders can be cancelled until the shop accepts them; after that the food is being made, so the
+ * customer calls the shop. Bookings until two hours before (or while the shop hasn't confirmed);
+ * an unpaid booking stays cancellable later (better than not coming) and is marked late.
+ */
 export function canCancel(order: Order, service: boolean, now: number) {
   if (!isActive(order)) return false;
   if (!lateCancel(order, service, now)) return true;
-  // Not paid yet: cancelling late is still better than not coming, so it stays open (marked late).
-  return order.pay === "PENDING";
+  return service && order.pay === "PENDING";
 }
 
 /** Cancelling now is late: the shop has accepted (or a booking is under two hours away). */

@@ -29,6 +29,8 @@ const SHOP_ITEMS: Item[] = [
   { key: "settings", icon: "settings", label: "Settings", href: "/console/settings", match: ["/console/settings", "/console/staff$", "/console/more"], keys: "g s" }
 ];
 
+const shopItems = (books: boolean) => (books ? SHOP_ITEMS : SHOP_ITEMS.filter((it) => it.key !== "bookings"));
+
 const ADMIN_ITEMS: Item[] = [
   { key: "overview", icon: "chart", label: "Overview", href: "/admin", match: ["/admin$"], keys: "g h" },
   { key: "approvals", icon: "shield", label: "Approvals", href: "/admin/approvals", match: ["/admin/approvals"], keys: "g a" },
@@ -116,6 +118,8 @@ interface Who {
   /** The shop's logo and front photo, shown beside its name. */
   logo: string | null;
   cover: string | null;
+  /** Salons and clinics take bookings; other shops don't see Bookings in the menu. */
+  books: boolean;
 }
 const DEMO_PERSON = "Venkata Ramana, owner";
 
@@ -125,7 +129,8 @@ function LiveWho({ children }: { children: (who: Who) => ReactNode }) {
   // In the demo a logo picked in Shop profile stays on this device, so the header reads it there.
   const shop = useLogoOf(useSnapshot().world.shops[BUSINESS], remote);
   const person = remote ? (account ? `${account.name}, ${account.role === "owner" ? "owner" : "staff"}` : "") : DEMO_PERSON;
-  return <>{children({ name: shop?.name ?? "", local: shop?.local ?? "", script: shop?.script ?? null, person, logo: shop?.logo ?? null, cover: shop?.cover ?? null })}</>;
+  const books = shop?.kind === "salon" || shop?.kind === "clinic";
+  return <>{children({ name: shop?.name ?? "", local: shop?.local ?? "", script: shop?.script ?? null, person, logo: shop?.logo ?? null, cover: shop?.cover ?? null, books })}</>;
 }
 
 /** The signed-in business and person (the demo's sample business before sign-in). */
@@ -154,7 +159,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
             </div>
           )}
         </WhoIs>
-        <SideLinks items={SHOP_ITEMS} active={active} />
+        <WhoIs>{(who) => <SideLinks items={shopItems(who.books)} active={active} />}</WhoIs>
         <div style={{ marginTop: "auto", background: "#fff", borderRadius: 12, padding: 12, fontSize: 14 }}>
           <p className="muted" style={{ fontSize: 12 }}>
             Signed in
@@ -189,7 +194,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
       </nav>
       <Sheet open={open} onClose={() => setOpen(false)} label="Console menu">
         <nav className="side" style={{ display: "grid", gap: 2 }} aria-label="Console">
-          <SideLinks items={SHOP_ITEMS} active={active} onPick={() => setOpen(false)} />
+          <WhoIs>{(who) => <SideLinks items={shopItems(who.books)} active={active} onPick={() => setOpen(false)} />}</WhoIs>
         </nav>
       </Sheet>
       <ShortcutHelp

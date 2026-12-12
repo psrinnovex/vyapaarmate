@@ -9,6 +9,7 @@ import { inr, time } from "@/features/sync/format";
 import { cleanPhone, phonePattern, type Order } from "@/features/sync/model";
 import { chime, CLINIC_SHOP, Connecting, FlashOnChange, Money, isToday, mins, moneyToday, stepAt, useClock, useKeys, useListKeys, useScrollHighlight, useUnlockSound } from "./live";
 import { useLocal } from "./local-store";
+import { typedMobile } from "@/screens/join/parts/checks";
 import { clinicStore, clinicToken, doctorOnDuty, queueOf, type Doctor } from "./clinic";
 
 const SPRING = { type: "spring" as const, stiffness: 380, damping: 39 };
@@ -82,7 +83,7 @@ function ClinicWalkIn({ open, onClose }: { open: boolean; onClose: () => void })
         </label>
         <label className="lbl">
           Mobile number
-          <Inp ref={phoneRef} type="tel" inputMode="tel" pre={<span className="muted">+91</span>} value={phone} invalid={!!err.phone} onChange={(e) => setPhone(e.target.value)} onBlur={() => phone && setErr({ ...err, phone: phoneErr() })} />
+          <Inp ref={phoneRef} type="tel" inputMode="tel" autoComplete="off" placeholder="98765 43210" pre={<span className="muted">+91</span>} value={phone} invalid={!!err.phone} onChange={(e) => setPhone(typedMobile(e.target.value))} onBlur={() => phone && setErr({ ...err, phone: phoneErr() })} />
           {err.phone && (
             <span className="field-error" role="alert">
               {err.phone}

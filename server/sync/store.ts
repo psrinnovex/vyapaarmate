@@ -62,6 +62,9 @@ export async function targetShop(db: Db, mutation: Mutation): Promise<string | n
     case "item.update":
     case "item.remove":
       return (await rowById(db, "items", String(args.itemId)))?.shop_id ?? null;
+    case "category.update":
+    case "category.remove":
+      return (await rowById(db, "categories", String(args.categoryId)))?.shop_id ?? null;
     case "offer.active":
       return (await rowById(db, "offers", String(args.offerId)))?.shop_id ?? null;
     case "ticket.status":
@@ -143,6 +146,13 @@ export async function loadFor(db: Db, mutation: Mutation, shopId: string, now: n
       break;
     case "item.add":
     case "item.update":
+      await shop();
+      await tables(["categories", "items"]);
+      break;
+    case "category.add":
+    case "category.update":
+    case "category.order":
+    case "category.remove":
       await shop();
       await tables(["categories", "items"]);
       break;

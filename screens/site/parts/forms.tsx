@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { cleanPhone, phonePattern } from "@/features/sync/model";
 import { Icon, Inp, Otp, Tick } from "@/ui/vm";
+import { typedMobile } from "@/screens/join/parts/checks";
 
 type Rules<K extends string> = Record<K, (value: string, all: Record<K, string>) => string | null>;
 
@@ -161,7 +162,7 @@ export function ContactForm() {
         </label>
         <label className="lbl">
           Mobile number
-          <Inp {...phone.props} type="tel" inputMode="tel" autoComplete="tel-national" required style={{ height: 48, gap: 8 }} />
+          <Inp {...phone.props} onChange={(e) => f.set("phone", typedMobile(e.target.value))} placeholder="98765 43210" type="tel" inputMode="tel" autoComplete="tel-national" required style={{ height: 48, gap: 8 }} pre={<span style={{ fontWeight: 600, paddingRight: 10, borderRight: "1px solid #dfe3dc" }}>+91</span>} />
           <FieldError id="phone" error={phone.error} />
         </label>
         <label className="lbl">
@@ -262,6 +263,7 @@ export function ComplaintForm() {
       <label className="lbl" style={{ marginTop: 14 }}>
         Your mobile number
         <Inp {...phone.props}
+          onChange={(e) => f.set("phone", typedMobile(e.target.value))}
           placeholder="98765 43210"
           type="tel"
           inputMode="tel"
@@ -362,6 +364,7 @@ export function DeleteAccount() {
           <label className="lbl" style={{ marginTop: 24 }}>
             Mobile number on the account
             <Inp {...phone.props}
+              onChange={(e) => f.set("phone", typedMobile(e.target.value))}
               placeholder="98765 43210"
               type="tel"
               inputMode="tel"

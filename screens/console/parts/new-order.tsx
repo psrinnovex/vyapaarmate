@@ -116,6 +116,13 @@ export function useNewOrderAlert(shopId = COUNTER_SHOP) {
       // Only customers' orders ring; counter sales and walk-ins added here do not.
       if (own || event.kind !== "order.placed" || event.shopId !== shopId || !event.by.startsWith("customer")) return;
       const id = newOrderId(event.changes);
+      // "Accept orders by itself": the order comes in accepted, so it rings once instead of waiting.
+      const row = event.changes.find((c) => c.table === "orders" && c.op === "put" && c.id === id) as { row?: Order } | undefined;
+      if (row?.row?.status === "ACCEPTED") {
+        chime("order");
+        toast(`Order #${row.row.token} from ${row.row.customer} accepted by itself`, { tone: "ok" });
+        return;
+      }
       if (id) setQueue((q) => (q.includes(id) ? q : [...q, id]));
     },
     [shopId]

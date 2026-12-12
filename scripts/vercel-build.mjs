@@ -97,6 +97,41 @@ function runNodeCli(relativePath, args, label) {
   if (result.status !== 0) fail(`${label} failed with exit code ${result.status ?? "unknown"}.`);
 }
 
+/**
+ * The v2 database updates (server/migrations, schema vm), once each, in order, as
+ * `scripts/db/migrate.ts` applies them by hand. Only when the owner turns it on with
+ * VM_MIGRATE_ON_DEPLOY=1 in Vercel's Production settings; otherwise they stay a manual step.
+ * Uses the direct (session) connection: the update takes a lock the transaction pooler can't hold.
+ */
+/** Supabase's transaction pooler (port 6543, or pgbouncer=true) drops session locks between statements */
+function transactionPooler(url) {
+  try {
+    const u = new URL(url);
+    return u.port === "6543" || u.searchParams.get("pgbouncer") === "true";
+  } catch {
+    return false;
+  }
+}
+
+function applyV2Updates() {
+  if (process.env.VM_MIGRATE_ON_DEPLOY?.trim() !== "1") {
+    console.log("[production-build] v2 database updates not applied here (VM_MIGRATE_ON_DEPLOY is not 1).");
+    return;
+  }
+  // The same database the v2 server uses (server/db.ts): DIRECT_URL only when v2 shares the main DATABASE_URL.
+  const own = process.env.VM_DATABASE_URL?.trim();
+  const direct = process.env.VM_DATABASE_DIRECT_URL?.trim() || (own ? own : process.env.DIRECT_URL?.trim() || process.env.DATABASE_URL?.trim());
+  if (!direct) fail("VM_MIGRATE_ON_DEPLOY is on, but there is no VM_DATABASE_DIRECT_URL, VM_DATABASE_URL or DIRECT_URL to apply the v2 updates with.");
+  if (transactionPooler(direct)) fail("VM_MIGRATE_ON_DEPLOY is on, but the v2 database URL is a transaction pooler (port 6543), which can't hold the update lock. Set VM_DATABASE_DIRECT_URL to the direct or session connection (port 5432).");
+  console.log("[production-build] Applying v2 database updates (server/migrations).");
+  const result = spawnSync(process.execPath, ["--import", "tsx", resolve("scripts/db/migrate.ts")], {
+    env: { ...process.env, VM_DATABASE_URL: direct },
+    stdio: "inherit"
+  });
+  if (result.error) fail(`v2 database updates could not start: ${result.error.message}`);
+  if (result.status !== 0) fail(`v2 database updates failed with exit code ${result.status ?? "unknown"}.`);
+}
+
 const vercelEnvironment = process.env.VERCEL_TARGET_ENV?.trim() || process.env.VERCEL_ENV?.trim() || "";
 const isVercelBuild = process.env.VERCEL === "1" || Boolean(vercelEnvironment);
 if (isVercelBuild && !["production", "preview", "development"].includes(vercelEnvironment)) {
@@ -114,6 +149,7 @@ if (isVercelProduction) {
   console.log("[production-build] Database target verified; applying committed Prisma migrations.");
   runNodeCli("node_modules/prisma/build/index.js", ["migrate", "deploy"], "Prisma migration deployment");
   migrationGate = "passed";
+  applyV2Updates();
 }
 
 process.env.NEXT_PUBLIC_PRODUCTION_MIGRATION_GATE = migrationGate;

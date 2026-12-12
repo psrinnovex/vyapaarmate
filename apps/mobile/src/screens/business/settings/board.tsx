@@ -40,21 +40,43 @@ type ShopSync = {
 /** Saved settings that are the shop's own fields (others see them at once), as the website's settings-form.tsx maps them. */
 export const SHOP_SYNC: Record<"profile" | "ordering", ShopSync> = {
   profile: {
-    from: (shop) => ({ name: shop.name, local: shop.local, address: shop.address, photoFront: shop.cover ?? "", photoExtra: shop.photos?.[0] ?? "" }),
+    from: (shop) => ({
+      name: shop.name,
+      local: shop.local,
+      address: shop.address,
+      hoursWeek: shop.hours,
+      hoursSun: shop.hoursSun ?? "",
+      holidays: shop.holidays ?? [],
+      photoFront: shop.cover ?? "",
+      photoExtra: shop.photos?.[0] ?? "",
+    }),
     // Uploaded photos (stored refs) go on the shop; a demo's on-phone pictures stay on the phone.
     to: (v) => ({
       patch: {
         name: String(v.name),
         local: String(v.local),
         address: String(v.address),
+        // Hours and holidays are what customers order by, so they live on the shop
+        ...(typeof v.hoursWeek === "string" && v.hoursWeek.trim() ? { hours: v.hoursWeek } : {}),
+        ...(Array.isArray(v.holidays) ? { holidays: v.holidays.map(String) } : {}),
         ...(v.photoFront === "" || parseRef(String(v.photoFront)) ? { cover: v.photoFront ? String(v.photoFront) : null } : {}),
         ...(v.photoExtra === "" || parseRef(String(v.photoExtra)) ? { photos: v.photoExtra ? [String(v.photoExtra)] : [] } : {}),
       },
     }),
   },
   ordering: {
-    from: (shop) => ({ ready: String(shop.prepMinutes), pause: !shop.open }),
-    to: (v) => ({ patch: { prepMinutes: parseInt(String(v.ready), 10) }, open: !v.pause }),
+    from: (shop) => ({
+      ready: String(shop.prepMinutes),
+      pause: !shop.open,
+      pickup: shop.pickup !== false,
+      eatHere: shop.dineIn !== false,
+      takeOrdersForLater: shop.laterToday !== false,
+      acceptOrdersByItself: shop.autoAccept === true,
+    }),
+    to: (v) => ({
+      patch: { prepMinutes: parseInt(String(v.ready), 10), pickup: !!v.pickup, dineIn: !!v.eatHere, laterToday: !!v.takeOrdersForLater, autoAccept: !!v.acceptOrdersByItself },
+      open: !v.pause,
+    }),
   },
 };
 

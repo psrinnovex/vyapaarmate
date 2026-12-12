@@ -1,5 +1,6 @@
 import { Client } from "pg";
 import { databaseUrl, pool } from "./db";
+import { pgConfig } from "./db-url";
 import type { EventRow } from "./sync/service";
 
 /**
@@ -69,7 +70,7 @@ class LiveHub {
   private async connect() {
     if (this.client) return;
     this.connecting ??= (async () => {
-      const client = new Client({ connectionString: process.env.VM_DATABASE_DIRECT_URL || databaseUrl() });
+      const client = new Client(pgConfig(process.env.VM_DATABASE_DIRECT_URL || databaseUrl()));
       client.on("notification", (message) => this.notified(message.payload ?? ""));
       const drop = () => {
         if (this.client !== client) return;

@@ -5,6 +5,7 @@ import { pickPhoto, SYNC_MODE, useBusinessId, useClient, usePhotoUpload, useSnap
 import { PinCard } from "@/screens/business/pin";
 import { routes } from "@/routes";
 import { CHECKS } from "@/screens/business/checks";
+import { hoursText, rangesOf } from "@shared/hours";
 import { SettingRow, TitleHead } from "@/screens/business/forms";
 import { LeaveGuard, useBoard, type Board } from "@/screens/business/settings/board";
 
@@ -14,8 +15,8 @@ const DEFAULTS = {
   address: "Shop 4, MG Road, Benz Circle, Vijayawada",
   photoFront: "",
   photoExtra: "",
-  hoursWeek: "6:30 to 11:30 am, 5:30 to 10 pm",
-  hoursSun: "6:30 am to 12 noon",
+  hoursWeek: "6:30 am to 11:30 am, 5:30 pm to 10:00 pm",
+  hoursSun: "",
   holidays: ["2026-12-25"],
 };
 
@@ -91,7 +92,7 @@ export default function ShopProfile() {
         Hours
       </Text>
       <View style={{ marginTop: 4 }}>
-        <HoursRow board={board} name="hoursWeek" label="Mon to Sat" />
+        <HoursRow board={board} name="hoursWeek" label="Usual hours" />
         <HoursRow board={board} name="hoursSun" label="Sunday" editable={false} />
         <HolidaysRow board={board} />
       </View>
@@ -188,7 +189,7 @@ function PhotoTiles({ board }: { board: Board }) {
   );
 }
 
-/** Mon to Sat hours: shown from the page's answers, edited in a sheet, saved with the page. */
+/** Opening hours: shown from the page's answers, edited in a sheet, saved with the page (on the shop). */
 function HoursRow({ board, name, label, editable = true }: { board: Board; name: string; label: string; editable?: boolean }) {
   const value = board.get<string>(name);
   const [open, setOpen] = useState(false);
@@ -196,11 +197,13 @@ function HoursRow({ board, name, label, editable = true }: { board: Board; name:
   const [evening, setEvening] = useState("");
   const [tried, setTried] = useState(false);
   const eveningRef = useRef<TextInput>(null);
-  const problem = morning.trim().length < 3 ? "Write the hours, like 6:30 to 11:30 am." : null;
+  // Saved the way customers' screens read them ("6:30 am to 11:30 am"), whatever the spelling typed
+  const ranges = rangesOf(evening.trim() ? `${morning}, ${evening}` : morning);
+  const problem = ranges.length < (evening.trim() ? 2 : 1) || ranges.some(([a, b]) => b <= a) ? "Write the times like 6:30 am to 11:30 am" : null;
   const done = () => {
     setTried(true);
     if (problem) return haptic.error();
-    board.set(name, evening.trim() ? `${morning.trim()}, ${evening.trim()}` : morning.trim());
+    board.set(name, hoursText(ranges));
     setOpen(false);
   };
   return (
@@ -208,7 +211,7 @@ function HoursRow({ board, name, label, editable = true }: { board: Board; name:
       <SettingRow
         title={label}
         bold={false}
-        sub={value}
+        sub={value || (name === "hoursSun" ? "Same as usual hours" : "Not set yet")}
         right={
           editable ? (
             <Text>
@@ -229,8 +232,8 @@ function HoursRow({ board, name, label, editable = true }: { board: Board; name:
       />
       <Sheet open={open} onClose={() => setOpen(false)} label={`${label} hours`} title={label}>
         <View style={{ gap: 12 }}>
-          <Field label="Open" value={morning} onChangeText={setMorning} placeholder="6:30 to 11:30 am" next={eveningRef} error={tried ? problem : null} />
-          <Field ref={eveningRef} label="Open again (optional)" value={evening} onChangeText={setEvening} placeholder="5:30 to 10 pm" returnKeyType="done" onSubmitEditing={done} />
+          <Field label="Open" value={morning} onChangeText={setMorning} placeholder="6:30 am to 11:30 am" next={eveningRef} error={tried ? problem : null} />
+          <Field ref={eveningRef} label="Open again (optional)" value={evening} onChangeText={setEvening} placeholder="5:30 pm to 10:00 pm" returnKeyType="done" onSubmitEditing={done} />
           <Button size="lg" full onPress={done}>
             Done
           </Button>

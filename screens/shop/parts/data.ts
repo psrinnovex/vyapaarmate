@@ -6,7 +6,8 @@ import { customerFee } from "@/features/billing/fees";
  */
 import { seedWorld } from "@/features/sync/seed";
 import { inr, time } from "@/features/sync/format";
-import { isService, IST_OFFSET_MS, type Category, type Item, type Order, type OrderStatus, type OrderType, type Shop, type ShopKind, type World } from "@/features/sync/model";
+import { dayHours } from "@/features/hours";
+import { inSection, isService, IST_OFFSET_MS, type Category, type Item, type Order, type OrderStatus, type OrderType, type Shop, type ShopKind, type World } from "@/features/sync/model";
 
 /** Shops, sections and items as the seed starts them: what the server can know about a shop. */
 let seedCache: World | null = null;
@@ -33,7 +34,7 @@ export function categoriesOf(world: World, shopId: string): Category[] {
 
 export function itemsOf(world: World, shopId: string, categoryId?: string): Item[] {
   return Object.values(world.items)
-    .filter((i) => i.shopId === shopId && (!categoryId || i.categoryId === categoryId))
+    .filter((i) => i.shopId === shopId && (!categoryId || inSection(i, categoryId)))
     .sort((a, b) => a.id.localeCompare(b.id, "en", { numeric: true }));
 }
 
@@ -78,10 +79,18 @@ export const kindShort: Record<ShopKind, string> = {
 /** Order types this shop offers, in the order the cart shows them. */
 export function orderTypes(shop: Shop): { type: OrderType; label: string }[] {
   if (isService(shop.kind)) return [{ type: "SERVICE_AT_LOCATION", label: shop.kind === "clinic" ? "At the clinic" : "At the salon" }];
-  const list: { type: OrderType; label: string }[] = [{ type: "PICKUP", label: "Pickup" }];
-  if (shop.kind === "tiffin") list.push({ type: "DINE_IN", label: "Eat here" });
+  // The owner's ordering rules (B42); pickup stays when nothing else is on, as the server keeps one way.
+  const list: { type: OrderType; label: string }[] = [];
+  if (shop.pickup !== false) list.push({ type: "PICKUP", label: "Pickup" });
+  if (shop.kind === "tiffin" && shop.dineIn !== false) list.push({ type: "DINE_IN", label: "Eat here" });
   if (shop.delivery) list.push({ type: "DELIVERY", label: "Delivery" });
-  return list;
+  return list.length ? list : [{ type: "PICKUP", label: "Pickup" }];
+}
+
+/** The cart's way of ordering: the customer's pick while the shop still takes it, else the shop's first way */
+export function cartType(shop: Shop, chosen: OrderType | null | undefined): OrderType {
+  const types = orderTypes(shop);
+  return types.find((t) => t.type === chosen)?.type ?? types[0].type;
 }
 
 export function typesChip(shop: Shop) {
@@ -155,7 +164,9 @@ export function clock(minutes: number, withPeriod = true) {
 export function openLine(shop: Shop, now: number) {
   if (shop.status !== "APPROVED") return { open: false, text: "Not taking orders yet" };
   if (!shop.open) return { open: false, text: "Closed now" };
-  const ranges = parseHours(shop.hours);
+  const today = now ? dayHours(shop, now) : shop.hours;
+  if (!today) return { open: false, text: "Closed today" };
+  const ranges = parseHours(today);
   const nowMin = now ? minutesOfDayIST(now) : 0;
   const current = ranges.find((r) => nowMin >= r.from && nowMin < r.to) ?? ranges[ranges.length - 1];
   return { open: true, text: current ? `Open till ${clock(current.to)}` : "Open now" };

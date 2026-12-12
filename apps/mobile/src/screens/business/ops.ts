@@ -68,15 +68,13 @@ export type Section = { id: string; name: string; sort: number; local: boolean }
 
 /** Sections in the owner's order, with names and new sections kept on this phone. */
 export function sectionsOf(world: World, shopId: string, local: { sectionOrder: string[]; sectionNames: Record<string, string>; newSections: { id: string; name: string }[] }): Section[] {
+  // Sections live on the shop (names and order, as customers see them); ones made on this phone
+  // before that stay here, at the end, until the owner adds them to the menu.
   const synced = Object.values(world.categories)
     .filter((c) => c.shopId === shopId)
-    .map((c) => ({ id: c.id, name: local.sectionNames[c.id] ?? c.name, sort: c.sort, local: false }));
+    .map((c) => ({ id: c.id, name: c.name, sort: c.sort, local: false }));
   const extra = local.newSections.map((s, i) => ({ id: s.id, name: local.sectionNames[s.id] ?? s.name, sort: 1000 + i, local: true }));
-  const rank = (id: string, sort: number) => {
-    const at = local.sectionOrder.indexOf(id);
-    return at === -1 ? 500 + sort : at;
-  };
-  return [...synced, ...extra].sort((a, b) => rank(a.id, a.sort) - rank(b.id, b.sort));
+  return [...synced, ...extra].sort((a, b) => a.sort - b.sort);
 }
 
 export const isOut = (item: Pick<Item, "available" | "stock">) => !item.available || item.stock === 0;
