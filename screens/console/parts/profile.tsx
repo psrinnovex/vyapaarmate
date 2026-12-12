@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Act, Icon, Photo, Seg, SEG_STYLE, Sheet, toast, UploadVeil, usePhotoUpload } from "@/ui/vm";
 import { ownerKey, syncMode } from "@/features/sync/runtime";
 import { BUSINESS } from "@/features/sync/business";
@@ -253,9 +253,11 @@ export function ShopDetails() {
   const pending = shop?.pendingChange ?? null;
   // Once a change is sent, the fields lock again while the team checks it.
   const askedAt = pending?.at;
-  useEffect(() => {
+  const [seenAt, setSeenAt] = useState(askedAt);
+  if (askedAt !== seenAt) {
+    setSeenAt(askedAt);
     if (askedAt) setEditing(false);
-  }, [askedAt]);
+  }
   const field = { labelStyle: { marginTop: "10px" }, style: { height: "44px", gap: "8px" } } as const;
   const lock = locked ? <Icon name="lock" size={16} /> : undefined;
 
