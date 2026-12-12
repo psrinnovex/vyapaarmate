@@ -8,11 +8,11 @@ import { createPortal } from "react-dom";
 import { useClient, useNow, useSnapshot } from "@/features/sync/react";
 import { inr, phone as fmtPhone, plural, time } from "@/features/sync/format";
 import { dayHours } from "@/features/hours";
-import { LATER_TODAY_MS, UTR_PATTERN, cleanPhone, isService, phonePattern, type Order, type Shop, type World } from "@/features/sync/model";
+import { LATER_TODAY_MS, UTR_PATTERN, cleanPhone, isService, phonePattern, type Order, type OrderType, type Shop, type World } from "@/features/sync/model";
 import { Act, Icon, Inp, Otp, Qr, Seg, Tick, toast } from "@/ui/vm";
 import { confirmCode, deleteAccount, signedInPhone, useFollow } from "@/features/sync/account";
 import { syncMode } from "@/features/sync/runtime";
-import { istDayOf, linesText, minutesOfDayIST, orderByKey, orderKey, orderTypes, parseHours, quote, shortDate, typePhrase, atIST } from "./data";
+import { cartType, istDayOf, linesText, minutesOfDayIST, orderByKey, orderKey, orderTypes, parseHours, quote, shortDate, typePhrase, atIST } from "./data";
 import { claimPaid, doneHref, placeOrder } from "./hooks";
 import { Arrive, FieldError, Skeleton, Stepper } from "./kit";
 import { FoodMark } from "./shop-page";
@@ -63,14 +63,14 @@ function useTarget(orderParam?: string) {
   const usable = order && order.pay === "PENDING" && order.status !== "CANCELLED" ? order : null;
   const shop = usable ? world.shops[usable.shopId] : state.cart.shopId ? world.shops[state.cart.shopId] : null;
   const cart = state.cart;
-  const q = shop && !usable && cart.shopId === shop.id && cart.lines.length ? quote(world, shop, cart.lines, cart.type ?? orderTypes(shop)[0].type, cart.offerCode) : null;
+  const q = shop && !usable && cart.shopId === shop.id && cart.lines.length ? quote(world, shop, cart.lines, cartType(shop, cart.type), cart.offerCode) : null;
   return { ready, world, shop: shop ?? null, order: usable, q, cart, checkout: state.checkout, profile: state.profile };
 }
 
-function whenText(shop: Shop, cart: { slot: number | null; later: number | null; queue: boolean; type: string | null }, now: number) {
+function whenText(shop: Shop, cart: { slot: number | null; later: number | null; queue: boolean; type: OrderType | null }, now: number) {
   if (isService(shop.kind)) return cart.queue ? "today's queue" : cart.slot ? `${shortDate(cart.slot)}, ${time(cart.slot)}` : "a time to choose";
   void now;
-  return cart.later ? `${typePhrase((cart.type ?? "PICKUP") as never)} at ${time(cart.later)}` : `${typePhrase((cart.type ?? "PICKUP") as never)} now`;
+  return cart.later ? `${typePhrase(cartType(shop, cart.type))} at ${time(cart.later)}` : `${typePhrase(cartType(shop, cart.type))} now`;
 }
 
 // ---------- C05 Cart ----------
@@ -83,7 +83,7 @@ export function CartScreen() {
   if (!shop || !q || !q.count) return <Empty title="Your cart is empty" text="Pick a shop and add something. Your cart stays here even if you close this page." />;
   const service = isService(shop.kind);
   const types = orderTypes(shop);
-  const type = cart.type ?? types[0].type;
+  const type = cartType(shop, cart.type);
   const offer = Object.values(world.offers).find((o) => o.shopId === shop.id && o.active);
   const prepAt = now + shop.prepMinutes * 60_000;
   const laterOptions = (() => {
@@ -355,7 +355,7 @@ export function DetailsForm() {
   }, [ready]);
   if (!ready) return <Skeleton h={300} style={{ marginTop: 20 }} />;
   if (!shop || !q || !q.count) return <Empty title="Nothing to check out" text="Your cart is empty. Add something from a shop first." />;
-  const delivery = (cart.type ?? "PICKUP") === "DELIVERY";
+  const delivery = cartType(shop, cart.type) === "DELIVERY";
   const errors = checkDetails(checkout, delivery);
   const show = (k: keyof Errors) => ((tried || touched[k]) && errors[k]) || null;
   const submit = () => {

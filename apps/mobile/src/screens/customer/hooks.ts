@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { cleanPhone, type Order, type OrderStatus, type Shop } from "@shared/sync/model";
 import { toast } from "@/ui";
 import { useAccount, useFollow, useSnapshot, useSyncEvents } from "@/sync";
-import { orderByKey, orderTypes, quote, shopBySlug } from "./data";
+import { cartType, orderByKey, quote, shopBySlug } from "./data";
 import { useShopState } from "./store";
 import { stepWord } from "./words";
 
@@ -68,7 +68,7 @@ export function useTarget(orderParam?: string) {
   const order = found && found.pay === "PENDING" && found.status !== "CANCELLED" ? found : null;
   const shop = (order ? world.shops[order.shopId] : state.cart.shopId ? world.shops[state.cart.shopId] : null) ?? null;
   const cart = state.cart;
-  const q = shop && !order && cart.shopId === shop.id && cart.lines.length ? quote(world, shop, cart.lines, cart.type ?? orderTypes(shop)[0].type, cart.offerCode) : null;
+  const q = shop && !order && cart.shopId === shop.id && cart.lines.length ? quote(world, shop, cart.lines, cartType(shop, cart.type), cart.offerCode) : null;
   return { ready, world, shop, order, found, q, cart, checkout: state.checkout, profile: state.profile, verify: state.verify };
 }
 

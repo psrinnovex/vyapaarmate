@@ -9,7 +9,7 @@ import type { Scope } from "@/features/sync/remote";
 import { useAccount, useFollow } from "@/features/sync/account";
 import { cleanPhone, emptyWorld, type Order, type PayMethod, type Shop, type World } from "@/features/sync/model";
 import { toast } from "@/ui/vm";
-import { orderByKey, seedCatalog, shopBySlug } from "./data";
+import { cartType, orderByKey, seedCatalog, shopBySlug } from "./data";
 import { clearCart, getShopState, setCheckout, setProfile, useShopState, type Cart } from "./store";
 
 const EMPTY = emptyWorld();
@@ -145,7 +145,7 @@ export async function cancelByCustomer(order: Order, reason: string, booking = f
 export function placeOrder(client: SyncClient, shop: Shop, cart: Cart, method: PayMethod, paid: boolean): { ok: true; key: string; id: string } | { ok: false; error: string } {
   const { checkout } = getShopState();
   const notes = cart.lines.filter((l) => l.note?.trim()).map((l) => `${client.getSnapshot().world.items[l.itemId]?.name ?? "Item"}: ${l.note?.trim()}`);
-  const type = cart.type ?? (shop.kind === "salon" || shop.kind === "clinic" ? "SERVICE_AT_LOCATION" : "PICKUP");
+  const type = cartType(shop, cart.type);
   const address = type === "DELIVERY" && checkout.address.trim() ? `Deliver to: ${checkout.address.trim()}` : "";
   const note = [address, checkout.note.trim(), ...notes].filter(Boolean).join(". ");
   const result = client.mutate("order.place", {

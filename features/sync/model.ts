@@ -521,7 +521,7 @@ export interface MutationArgs {
   /** The owner sends a shop the team sent back ("Needs changes") for review again. */
   "shop.resubmit": { shopId: string; legalName?: string };
   /** The team approves or declines an approved shop's asked-for details; the owner can withdraw them. */
-  "shop.change": { shopId: string; decision: "APPROVED" | "REJECTED" | "WITHDRAWN"; note?: string };
+  "shop.change": { shopId: string; decision: "APPROVED" | "REJECTED" | "WITHDRAWN"; note?: string; /** The request's `at` the team looked at */ at?: number };
   "offer.active": { offerId: string; active: boolean };
   "offer.add": { shopId: string; code: string; title: string; percent: number; minOrder: Paise };
   "message.remind": { shopId: string; customerId: string; text: string };
@@ -1476,6 +1476,7 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
       return { shopId: shop.id, kind: "shop.change.withdrawn", summary: `${shop.name} withdrew its asked-for change`, changes: [{ table: "shops", op: "patch", id: shop.id, patch: { pendingChange: null } }] };
     }
     if (!team) fail("Only the VyapaarMate team can approve a change to a shop's details.");
+    if (args.at !== undefined && args.at !== pending.at) fail(`${shop.name} changed its request since you opened it. Look at it again.`);
     if (args.decision === "REJECTED") {
       const note = (args.note ?? "").trim();
       if (!note) fail("Say why, so the shop can fix it.");

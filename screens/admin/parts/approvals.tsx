@@ -71,7 +71,7 @@ export function ApprovalsBoard() {
     .filter((r) => !needle || [r.shop.name, r.shop.owner, r.shop.city, r.shop.area].some((t) => t.toLowerCase().includes(needle)) || (digits.length >= 3 && r.shop.phone.includes(digits)))
     .sort((a, b) => (newest ? b.shop.createdAt - a.shop.createdAt : a.shop.createdAt - b.shop.createdAt));
 
-  const paged = usePaged(rows, 25);
+  const paged = usePaged(rows, 25, `${city}|${kind}|${clinics}|${needle}|${newest}`);
   const view = paged.rows;
   const open = (i: number) => view[i] && router.push(`/admin/approvals/${view[i].shop.id}`, { transitionTypes: ["nav-forward"] });
   const [active, setActive] = useRowNav(view.length, open, !pick);

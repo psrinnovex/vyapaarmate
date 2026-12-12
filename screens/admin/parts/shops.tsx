@@ -55,7 +55,7 @@ export function ShopsBoard() {
       });
   }, [all, status, city, kind, plan, needle, digits, sort]);
 
-  const paged = usePaged(rows, 25);
+  const paged = usePaged(rows, 25, `${status}|${city}|${kind}|${plan}|${needle}|${sort.key}|${sort.desc}`);
   const view = paged.rows;
   const open = (i: number) => view[i] && router.push(`/admin/shops/${view[i].shop.slug}`, { transitionTypes: ["nav-forward"] });
   const [active, setActive] = useRowNav(view.length, open, !pick);
@@ -335,7 +335,7 @@ function ChangeWaiting({ shopId }: { shopId: string }) {
   const change = shop?.pendingChange;
   if (!shop || !change || change.declined) return null;
   const decide = (decision: "APPROVED" | "REJECTED") => {
-    const res = client.mutate("shop.change", { shopId, decision, ...(decision === "REJECTED" ? { note: note.trim() } : {}) });
+    const res = client.mutate("shop.change", { shopId, decision, at: change.at, ...(decision === "REJECTED" ? { note: note.trim() } : {}) });
     if (!res.ok) return void toast(res.error, { tone: "bad" });
     audit(decision === "APPROVED" ? "Approved shop details" : "Declined shop details", `Shop: ${shop.name}`, "shop");
     toast(decision === "APPROVED" ? `${shop.name}'s new details are live` : `${shop.name} was told why`, { tone: "ok" });

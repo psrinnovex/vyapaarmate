@@ -9,7 +9,7 @@ import { inr, plural } from "@/features/sync/format";
 import type { Item, Shop } from "@/features/sync/model";
 import { Act, Icon, Inp, Photo, Sheet, ShopMark, toast, useShortcuts } from "@/ui/vm";
 import { ReadIn } from "@/features/i18n/picker";
-import { categoriesOf, itemSlug, itemsOf, itemByKey, openLine, quote, typesChip } from "./data";
+import { cartType, categoriesOf, itemSlug, itemsOf, itemByKey, openLine, quote, typesChip } from "./data";
 import { useCatalog, useFound, useShop } from "./hooks";
 import { Skeleton, Stepper } from "./kit";
 import { getShopState, setCart, setProfile, setQty, startCart, useShopState } from "./store";
@@ -392,7 +392,7 @@ export function CartBar({ slug }: { slug: string }) {
   const { world, shop } = useShop(slug);
   const { cart } = useShopState();
   const reduce = useReducedMotion();
-  const q = shop && cart.shopId === shop.id ? quote(world, shop, cart.lines, cart.type ?? "PICKUP", "") : null;
+  const q = shop && cart.shopId === shop.id ? quote(world, shop, cart.lines, cartType(shop, cart.type), "") : null;
   return (
     <AnimatePresence initial={false}>
       {q && q.count > 0 && (

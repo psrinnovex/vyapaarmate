@@ -6,7 +6,7 @@ import { cleanPhone, isService, phonePattern } from "@shared/sync/model";
 import { Button, color, Icon, Night, Num, Panel, Rule, Screen, Text } from "@/ui";
 import { SYNC_MODE, useClient } from "@/sync";
 import { routes } from "@/routes";
-import { linesList, orderKey, shortDate, typePhrase } from "@/screens/customer/data";
+import { cartType, linesList, orderKey, shortDate, typePhrase } from "@/screens/customer/data";
 import { doneHref, placeOrder } from "@/screens/customer/actions";
 import { useTarget } from "@/screens/customer/hooks";
 import { Empty, Loading, TitleBar } from "@/screens/customer/kit";
@@ -51,8 +51,8 @@ export default function Pay() {
         ? `${shortDate(cart.slot)}, ${time(cart.slot)}`
         : "a time to choose"
     : cart.later
-      ? `${typePhrase(cart.type ?? "PICKUP")} at ${time(cart.later)}`
-      : `${typePhrase(cart.type ?? "PICKUP")} now`;
+      ? `${typePhrase(cartType(shop, cart.type))} at ${time(cart.later)}`
+      : `${typePhrase(cartType(shop, cart.type))} now`;
   const summary = order
     ? `${service ? "Booking" : "Order"} #${order.token}, ${linesList(order.lines, 2)}`
     : q

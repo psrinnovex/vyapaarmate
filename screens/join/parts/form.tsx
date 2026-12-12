@@ -18,7 +18,7 @@ import {
 } from "react";
 import { Act, Icon, Inp, Seg, Sheet, Switch, Tick } from "@/ui/vm";
 import { hoursText, rangesOf } from "@/features/hours";
-import { CHECKS, typedMobile, type Check } from "./checks";
+import { CHECKS, monthParts, monthValue, typedMobile, type Check } from "./checks";
 
 // ---------- the form registry ----------
 
@@ -243,9 +243,7 @@ export function MonthField({ name, label, check: given, hint, years = 15, labelS
   const box = useRef<HTMLSpanElement>(null);
   const raw = String(form.values.get(name) ?? "");
   form.values.def?.(name, "");
-  const m = raw.match(/(\d{1,2})\s*\/\s*(\d{4})/);
-  const month = m ? String(Number(m[1])) : "";
-  const year = m ? m[2] : "";
+  const { month, year } = monthParts(raw);
   const first = new Date().getFullYear();
   const list = Array.from({ length: years }, (_, i) => String(first + i));
   if (year && !list.includes(year)) list.unshift(year);
@@ -256,8 +254,7 @@ export function MonthField({ name, label, check: given, hint, years = 15, labelS
     () => box.current
   );
   const pick = (mm: string, yyyy: string) => {
-    // a half-picked date stays as typed so the check can say what is missing
-    const v = mm && yyyy ? `${mm.padStart(2, "0")}/${yyyy}` : mm ? `${mm.padStart(2, "0")}/` : yyyy ? `/${yyyy}` : "";
+    const v = monthValue(mm, yyyy);
     form.values.set(name, v);
     if (error || (mm && yyyy)) setError(check?.(v) ?? null);
   };

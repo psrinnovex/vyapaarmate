@@ -7,7 +7,7 @@ import { isService, type Shop } from "@shared/sync/model";
 import { Act, arrive, Button, Chip, color, ErrorText, FoodMark, haptic, Num, Panel, Screen, Seg, Text, toast } from "@/ui";
 import { refresh, useClock, useSnapshot } from "@/sync";
 import { routes } from "@/routes";
-import { laterOptions, orderByKey, orderTypes, shortDate, type Quote } from "@/screens/customer/data";
+import { cartType, laterOptions, orderByKey, orderTypes, shortDate, type Quote } from "@/screens/customer/data";
 import { useTarget } from "@/screens/customer/hooks";
 import { Empty, Loading, Stepper, TitleBar } from "@/screens/customer/kit";
 import { getShopState, setCart, setQty, startCart } from "@/screens/customer/store";
@@ -53,7 +53,7 @@ export default function Cart() {
 
   const service = isService(shop.kind);
   const types = orderTypes(shop);
-  const type = cart.type ?? types[0].type;
+  const type = cartType(shop, cart.type);
   const offer = Object.values(world.offers).find((o) => o.shopId === shop.id && o.active);
   const prepAt = now + shop.prepMinutes * 60_000;
   const options = laterOptions(shop, now);

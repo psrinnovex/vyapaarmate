@@ -87,6 +87,12 @@ export function orderTypes(shop: Shop): { type: OrderType; label: string }[] {
   return list.length ? list : [{ type: "PICKUP", label: "Pickup" }];
 }
 
+/** The cart's way of ordering: the customer's pick while the shop still takes it, else the shop's first way */
+export function cartType(shop: Shop, chosen: OrderType | null | undefined): OrderType {
+  const types = orderTypes(shop);
+  return types.find((t) => t.type === chosen)?.type ?? types[0].type;
+}
+
 export function typesChip(shop: Shop) {
   return orderTypes(shop)
     .map((t) => (t.type === "DINE_IN" ? "dine-in" : t.label.toLowerCase()))

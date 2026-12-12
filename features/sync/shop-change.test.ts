@@ -54,3 +54,14 @@ test("a shop still waiting for approval edits its details directly; unchanged va
   assert.equal(world.shops[pending.id].name, "New Name Stores");
   assert.throws(() => run(world, owner, "shop.update", { shopId: "s_sai", patch: { name: world.shops.s_sai.name } }), /Nothing changed/);
 });
+
+test("the team approves only the request it looked at, not one the owner replaced since", () => {
+  let world = seedWorld(NOW);
+  const at = (t: number) => (m: Mutation) => applyChanges(world, runMutation(world, { ...m, at: t }, m.name === "shop.change" ? admin : owner, t).changes);
+  world = at(NOW)({ id: "c1", name: "shop.update", args: { shopId: "s_sai", patch: { name: "Sri Sai Meals" } }, at: NOW } as Mutation);
+  const seen = world.shops.s_sai.pendingChange!.at;
+  world = at(NOW + 60_000)({ id: "c2", name: "shop.update", args: { shopId: "s_sai", patch: { name: "Sai Tiffins and Meals" } }, at: NOW } as Mutation);
+  assert.throws(() => at(NOW + 90_000)({ id: "c3", name: "shop.change", args: { shopId: "s_sai", decision: "APPROVED", at: seen }, at: NOW } as Mutation), /changed its request/);
+  world = at(NOW + 120_000)({ id: "c4", name: "shop.change", args: { shopId: "s_sai", decision: "APPROVED", at: world.shops.s_sai.pendingChange!.at }, at: NOW } as Mutation);
+  assert.equal(world.shops.s_sai.name, "Sai Tiffins and Meals");
+});

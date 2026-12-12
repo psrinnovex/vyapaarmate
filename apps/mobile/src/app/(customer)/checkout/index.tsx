@@ -7,7 +7,7 @@ import { useAccount, useUpdateRequired } from "@/sync";
 import { routes } from "@/routes";
 import { formatPhoneInput } from "@/screens/customer/account-data";
 import { sendCode } from "@/screens/customer/actions";
-import { checkDetails, type DetailErrors as Errors } from "@/screens/customer/data";
+import { cartType, checkDetails, type DetailErrors as Errors } from "@/screens/customer/data";
 import { useTarget } from "@/screens/customer/hooks";
 import { Empty, Loading, TitleBar } from "@/screens/customer/kit";
 import { getShopState, setCheckout } from "@/screens/customer/store";
@@ -53,7 +53,7 @@ export default function Details() {
     );
 
   const service = isService(shop.kind);
-  const delivery = (cart.type ?? "PICKUP") === "DELIVERY";
+  const delivery = cartType(shop, cart.type) === "DELIVERY";
   const errors = checkDetails(checkout, delivery);
   const show = (k: keyof Errors) => ((tried || touched[k]) && errors[k]) || null;
   const blur = (k: string) => () => setTouched((t) => ({ ...t, [k]: true }));

@@ -9,7 +9,7 @@ import { isService, type Item, type Shop } from "@shared/sync/model";
 import { Act, Button, Chip, color, motion, Field, Flash, FoodMark, haptic, Icon, IconButton, LiveDot, Num, Panel, Photo, Screen, ShopBoard, Skeleton, Text, toast } from "@/ui";
 import { API_URL, refresh, useClock } from "@/sync";
 import { routes } from "@/routes";
-import { categoriesOf, itemSlug, itemsOf, openLine, quote, typesChip } from "@/screens/customer/data";
+import { cartType, categoriesOf, itemSlug, itemsOf, openLine, quote, typesChip } from "@/screens/customer/data";
 import { useShop } from "@/screens/customer/hooks";
 import { useAdder } from "@/screens/customer/adder";
 import { BarButton, Empty, goBack, Stepper } from "@/screens/customer/kit";
@@ -75,7 +75,7 @@ function ShopMenu({ slug }: { slug: string }) {
     [sections],
   );
 
-  const q = shop && cart.shopId === shop.id ? quote(world, shop, cart.lines, cart.type ?? "PICKUP", "") : null;
+  const q = shop && cart.shopId === shop.id ? quote(world, shop, cart.lines, cartType(shop, cart.type), "") : null;
   const dock =
     q && q.count > 0 ? (
       <Animated.View entering={SlideInDown.duration(motion.t3)} exiting={SlideOutDown.duration(motion.t2)}>

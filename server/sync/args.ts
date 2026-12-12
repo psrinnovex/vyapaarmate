@@ -137,7 +137,7 @@ export const argSchemas: { [N in MutationName]: z.ZodType } = {
     .strict(),
   "shop.review": z.object({ shopId: id, decision: z.enum(["APPROVED", "REJECTED"]), note: text(300).optional() }).strict(),
   "shop.resubmit": z.object({ shopId: id, legalName: text(200).optional() }).strict(),
-  "shop.change": z.object({ shopId: id, decision: z.enum(["APPROVED", "REJECTED", "WITHDRAWN"]), note: text(300).optional() }).strict(),
+  "shop.change": z.object({ shopId: id, decision: z.enum(["APPROVED", "REJECTED", "WITHDRAWN"]), note: text(300).optional(), at: z.number().int().nonnegative().optional() }).strict(),
   "offer.active": z.object({ offerId: id, active: z.boolean() }).strict(),
   "offer.add": z.object({ shopId: id, code: text(24), title: text(80), percent: z.number().int().min(1).max(90), minOrder: paise }).strict(),
   "message.remind": z.object({ shopId: id, customerId: id, text: text(500) }).strict(),
