@@ -3,7 +3,7 @@ import { Pressable, View } from "react-native";
 import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 import { router } from "expo-router";
 import { inr } from "@shared/sync/format";
-import type { Item } from "@shared/sync/model";
+import { inSection, type Item } from "@shared/sync/model";
 import { arrive, Button, color, Field, FlashOnChange, FoodMark, Headline, Icon, Muted, Num, Photo, Screen, Skeleton, Switch, Text, toast, useReduceMotion } from "@/ui";
 import { refresh, SYNC_MODE, useBusinessId, useClient, useSnapshot } from "@/sync";
 import { routes } from "@/routes";
@@ -75,7 +75,7 @@ export default function MenuTab() {
       ) : (
         <LayoutAnimationConfig skipEntering>
           {sections.map((section) => {
-            const list = shown.filter((i) => i.categoryId === section.id);
+            const list = shown.filter((i) => inSection(i, section.id));
             if (!list.length) return null;
             return (
               <View key={section.id} accessibilityLabel={section.name}>

@@ -7,7 +7,7 @@ import { customerFee } from "@/features/billing/fees";
 import { seedWorld } from "@/features/sync/seed";
 import { inr, time } from "@/features/sync/format";
 import { dayHours } from "@/features/hours";
-import { isService, IST_OFFSET_MS, type Category, type Item, type Order, type OrderStatus, type OrderType, type Shop, type ShopKind, type World } from "@/features/sync/model";
+import { inSection, isService, IST_OFFSET_MS, type Category, type Item, type Order, type OrderStatus, type OrderType, type Shop, type ShopKind, type World } from "@/features/sync/model";
 
 /** Shops, sections and items as the seed starts them: what the server can know about a shop. */
 let seedCache: World | null = null;
@@ -34,7 +34,7 @@ export function categoriesOf(world: World, shopId: string): Category[] {
 
 export function itemsOf(world: World, shopId: string, categoryId?: string): Item[] {
   return Object.values(world.items)
-    .filter((i) => i.shopId === shopId && (!categoryId || i.categoryId === categoryId))
+    .filter((i) => i.shopId === shopId && (!categoryId || inSection(i, categoryId)))
     .sort((a, b) => a.id.localeCompare(b.id, "en", { numeric: true }));
 }
 

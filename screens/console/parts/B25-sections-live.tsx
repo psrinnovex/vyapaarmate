@@ -5,7 +5,10 @@ import { Reorder, useDragControls } from "framer-motion";
 import { useRef, useState, type KeyboardEvent } from "react";
 import { Icon, Inp, PhoneScreen, toast } from "@/ui/vm";
 import { plural } from "@/features/sync/format";
-import { readLocal, setLocal } from "./shop-ops-store";
+import { useClient } from "@/features/sync/react";
+import { inSection } from "@/features/sync/model";
+import { BUSINESS } from "@/features/sync/business";
+import { setLocal } from "./shop-ops-store";
 import { OwnerSync, focusRow, useShopData } from "./shop-ops";
 
 export function SectionsLive() {
@@ -16,17 +19,33 @@ export function SectionsLive() {
   );
 }
 
-function saveOrder(ids: string[]) {
-  setLocal(() => ({ sectionOrder: ids }));
-}
-
 function Sections() {
   const data = useShopData();
+  const client = useClient();
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const [said, setSaid] = useState("");
+  // the order while dragging; it is saved on the shop when the drag ends
+  const [dragged, setDragged] = useState<string[] | null>(null);
   const field = useRef<HTMLInputElement>(null);
-  const ids = data.sections.map((s) => s.id);
+  const ids = dragged ?? data.sections.map((s) => s.id);
+  const shown = dragged ? dragged.map((id) => data.sections.find((s) => s.id === id)).filter((s) => !!s) : data.sections;
+
+  /** Sections on the shop, in this order: every device and customer sees it. */
+  const saveOrder = (next: string[]) => {
+    const synced = next.filter((id) => !data.sections.find((s) => s.id === id)?.local);
+    const r = client.mutate("category.order", { shopId: BUSINESS, ids: synced });
+    if (!r.ok && r.error !== "Nothing changed.") toast(r.error, { tone: "bad" });
+    return r.ok;
+  };
+
+  /** A section made on this device before sections were saved on the shop. */
+  const promote = (id: string, sectionName: string) => {
+    const r = client.mutate("category.add", { shopId: BUSINESS, name: sectionName });
+    if (!r.ok) return toast(r.error, { tone: "bad" });
+    setLocal((s) => ({ newSections: s.newSections.filter((n) => n.id !== id) }));
+    toast(`${sectionName} is on your menu now`, { tone: "ok" });
+  };
 
   const add = () => {
     const clean = name.trim();
@@ -37,11 +56,15 @@ function Sections() {
       field.current?.focus();
       return;
     }
-    const id = `k_local_${Date.now().toString(36)}`;
-    setLocal((s) => ({ newSections: [...s.newSections, { id, name: clean }], sectionOrder: [...ids, id] }));
+    const r = client.mutate("category.add", { shopId: BUSINESS, name: clean });
+    if (!r.ok) {
+      setError(r.error);
+      return;
+    }
+    const id = `k_${r.id}`;
     setName("");
     setSaid(`${clean} added at the end.`);
-    toast(`${clean} added`, { tone: "ok", action: { label: "Undo", onClick: () => setLocal((s) => ({ newSections: s.newSections.filter((n) => n.id !== id), sectionOrder: s.sectionOrder.filter((n) => n !== id) })) } });
+    toast(`${clean} added`, { tone: "ok", action: { label: "Undo", onClick: () => client.mutate("category.remove", { categoryId: id }) } });
   };
 
   const move = (id: string, by: number) => {
@@ -51,7 +74,7 @@ function Sections() {
     const next = [...ids];
     next.splice(at, 1);
     next.splice(to, 0, id);
-    saveOrder(next);
+    if (!saveOrder(next)) return;
     const section = data.sections[at];
     setSaid(`${section.name} moved to ${to + 1} of ${ids.length}.`);
   };
@@ -118,15 +141,38 @@ function Sections() {
               as="div"
               axis="y"
               values={ids}
-              onReorder={saveOrder}
+              onReorder={setDragged}
               style={{ listStyle: "none", padding: 0, margin: 0 }}
             >
-              {data.sections.map((s, i) => (
-                <Row key={s.id} id={s.id} name={s.name} count={data.items.filter((it) => it.categoryId === s.id).length} first={i === 0} index={i} total={ids.length} onMoved={(from) => {
-                  const now = readLocal().sectionOrder;
-                  toast(`${s.name} moved`, { tone: "ok", action: { label: "Undo", onClick: () => saveOrder(from) } });
-                  setSaid(`${s.name} moved to ${now.indexOf(s.id) + 1} of ${ids.length}.`);
-                }} />
+              {shown.map((s, i) => (
+                <Row
+                  key={s.id}
+                  id={s.id}
+                  name={s.name}
+                  local={s.local}
+                  count={data.items.filter((it) => inSection(it, s.id)).length}
+                  first={i === 0}
+                  index={i}
+                  total={ids.length}
+                  onPromote={() => promote(s.id, s.name)}
+                  onRename={(next) => {
+                    if (s.local) {
+                      setLocal((l) => ({ sectionNames: { ...l.sectionNames, [s.id]: next } }));
+                      return true;
+                    }
+                    const r = client.mutate("category.update", { categoryId: s.id, name: next });
+                    if (!r.ok && r.error !== "Nothing changed.") toast(r.error, { tone: "bad" });
+                    return r.ok;
+                  }}
+                  onMoved={() => {
+                    const from = data.sections.map((x) => x.id);
+                    const to = dragged ?? from;
+                    setDragged(null);
+                    if (to.join() === from.join() || !saveOrder(to)) return;
+                    toast(`${s.name} moved`, { tone: "ok", action: { label: "Undo", onClick: () => saveOrder(from) } });
+                    setSaid(`${s.name} moved to ${to.indexOf(s.id) + 1} of ${ids.length}.`);
+                  }}
+                />
               ))}
             </Reorder.Group>
           </div>
@@ -157,12 +203,11 @@ function Sections() {
   );
 }
 
-function Row({ id, name, count, first, index, total, onMoved }: { id: string; name: string; count: number; first: boolean; index: number; total: number; onMoved: (from: string[]) => void }) {
+function Row({ id, name, local, count, first, index, total, onMoved, onRename, onPromote }: { id: string; name: string; local: boolean; count: number; first: boolean; index: number; total: number; onMoved: () => void; onRename: (name: string) => boolean; onPromote: () => void }) {
   const controls = useDragControls();
   const [dragging, setDragging] = useState(false);
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(name);
-  const from = useRef<string[]>([]);
   const rowRef = useRef<HTMLDivElement>(null);
 
   const rename = () => {
@@ -171,9 +216,8 @@ function Row({ id, name, count, first, index, total, onMoved }: { id: string; na
       toast("A section needs a name of 2 letters or more", { tone: "bad" });
       return;
     }
-    setLocal((s) => ({ sectionNames: { ...s.sectionNames, [id]: clean } }));
     setEditing(false);
-    if (clean !== name) toast(`Renamed to ${clean}`, { tone: "ok", action: { label: "Undo", onClick: () => setLocal((s) => ({ sectionNames: { ...s.sectionNames, [id]: name } })) } });
+    if (clean !== name && onRename(clean)) toast(`Renamed to ${clean}`, { tone: "ok", action: { label: "Undo", onClick: () => onRename(name) } });
     requestAnimationFrame(() => rowRef.current?.focus());
   };
 
@@ -190,13 +234,10 @@ function Row({ id, name, count, first, index, total, onMoved }: { id: string; na
       tabIndex={first ? 0 : -1}
       aria-label={`${name}, ${plural(count, "item")}, position ${index + 1} of ${total}`}
       aria-roledescription="Movable section"
-      onDragStart={() => {
-        from.current = readLocal().sectionOrder.length ? readLocal().sectionOrder : [];
-        setDragging(true);
-      }}
+      onDragStart={() => setDragging(true)}
       onDragEnd={() => {
         setDragging(false);
-        onMoved(from.current);
+        onMoved();
       }}
       className={dragging ? "slip" : "card"}
       style={{
@@ -240,9 +281,15 @@ function Row({ id, name, count, first, index, total, onMoved }: { id: string; na
       ) : (
         <b style={{ flex: "1", minWidth: 0 }}>{name}</b>
       )}
-      <span className="muted" style={{ fontSize: "14px" }}>
-        {plural(count, "item")}
-      </span>
+      {local ? (
+        <button type="button" className="btn out sm" onClick={onPromote} title="Only on this device so far">
+          Add to menu
+        </button>
+      ) : (
+        <span className="muted" style={{ fontSize: "14px" }}>
+          {plural(count, "item")}
+        </span>
+      )}
       {!dragging && (
         <button type="button" data-edit="" tabIndex={-1} aria-label={`Rename ${name}`} title="Rename (Enter)" onClick={() => { setText(name); setEditing(true); }} style={{ border: 0, background: "transparent", padding: 4, margin: -4, display: "flex", color: "inherit" }}>
           <Icon name="edit" size={18} />

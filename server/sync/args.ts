@@ -93,19 +93,24 @@ export const argSchemas: { [N in MutationName]: z.ZodType } = {
       food: z.enum(["VEG", "NON_VEG", "EGG"]).optional(),
       minutes: z.number().int().min(0).max(600).optional(),
       photo: imageId.optional(),
-      description: text(300).optional()
+      description: text(300).optional(),
+      alsoIn: z.array(id).max(10).optional()
     })
     .strict(),
   "item.update": z
     .object({
       itemId: id,
       patch: z
-        .object({ name: text(80), categoryId: id, food: z.enum(["VEG", "NON_VEG", "EGG"]), minutes: z.number().int().min(0).max(600), photo: imageId, description: text(300) })
+        .object({ name: text(80), categoryId: id, food: z.enum(["VEG", "NON_VEG", "EGG"]), minutes: z.number().int().min(0).max(600), photo: imageId, description: text(300), alsoIn: z.array(id).max(10) })
         .partial()
         .strict()
     })
     .strict(),
   "item.remove": z.object({ itemId: id }).strict(),
+  "category.add": z.object({ shopId: id, name: text(40) }).strict(),
+  "category.update": z.object({ categoryId: id, name: text(40) }).strict(),
+  "category.order": z.object({ shopId: id, ids: z.array(id).max(60) }).strict(),
+  "category.remove": z.object({ categoryId: id }).strict(),
   "shop.open": z.object({ shopId: id, open: z.boolean() }).strict(),
   "shop.update": z.object({ shopId: id, patch: shopPatch }).strict(),
   "shop.register": z

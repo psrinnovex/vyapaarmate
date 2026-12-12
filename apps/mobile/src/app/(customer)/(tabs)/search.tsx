@@ -234,7 +234,7 @@ function ShopCard({ shop, line }: { shop: Shop; line: { ok: boolean; text: strin
           </Text>
         </Flash>
       </View>
-      {shop.cover ? <Photo value={shop.cover} alt="" ratio={1} radius={8} style={{ width: 64, height: 64 }} /> : null}
+      {shop.cover || shop.logo ? <Photo value={(shop.cover || shop.logo) as string} alt="" ratio={1} radius={8} style={{ width: 64, height: 64 }} /> : null}
     </Pressable>
   );
 }

@@ -195,7 +195,16 @@ export function ShopMenu({ slug }: { slug: string }) {
           </span>
         </div>
         {shop.cover && <Photo value={shop.cover} alt={`${shop.name}, from outside`} ratio="16 / 9" sizes="(max-width: 480px) 100vw, 440px" priority style={{ borderRadius: 16, marginTop: 6 }} />}
-        <ShopBoard shop={shop} style={{ marginTop: shop.cover ? 12 : 6 }} />
+        {!!shop.photos?.length && (
+          <div aria-label={`More photos of ${shop.name}`} role="list" style={{ display: "flex", gap: 8, marginTop: 8, overflowX: "auto" }}>
+            {shop.photos.map((p, i) => (
+              <div role="listitem" key={p} style={{ flex: "0 0 auto", width: 112 }}>
+                <Photo value={p} alt={`${shop.name}, photo ${i + 2}`} ratio="1 / 1" sizes="112px" style={{ borderRadius: 12 }} />
+              </div>
+            ))}
+          </div>
+        )}
+        <ShopBoard shop={shop} style={{ marginTop: shop.cover || shop.photos?.length ? 12 : 6 }} />
         <p style={{ fontSize: 15, marginTop: 12 }}>
           {shop.tagline ? `${shop.tagline}. ` : ""}
           {shop.area}, {shop.city}.

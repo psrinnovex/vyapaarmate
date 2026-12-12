@@ -92,7 +92,9 @@ function Editor({ item, extra, data }: { item: Item | null; extra: ItemExtra; da
   const [name, setName] = useState(item?.name ?? "");
   const [localName, setLocalName] = useState(extra.local ?? "");
   const [foodIndex, setFoodIndex] = useState(Math.max(0, FOODS.indexOf(extra.food ?? item?.food ?? "VEG")));
-  const [section, setSection] = useState(0);
+  // Every section the item shows in; the first is its own (categoryId), the rest `alsoIn`.
+  const [chosen, setChosen] = useState<string[]>(() => (item ? [item.categoryId, ...(item.alsoIn ?? [])] : syncedSections[0] ? [syncedSections[0].id] : []));
+  const toggleSection = (id: string) => setChosen((c) => (c.includes(id) ? (c.length > 1 ? c.filter((x) => x !== id) : c) : [...c, id]));
   const [price, setPrice] = useState(item ? rupeesText(item.price) : "");
   const [stock, setStock] = useState(item?.stock === null || !item ? "" : String(item.stock));
   const [gst, setGst] = useState(`${extra.gstPercent ?? data.shop.gstBps / 100}%`);
@@ -166,10 +168,11 @@ function Editor({ item, extra, data }: { item: Item | null; extra: ItemExtra; da
     }
     if (photoUpload.state.status === "uploading") return toast("Wait a moment: the photo is still uploading", { tone: "info" });
     const nextExtra: ItemExtra = { local: localName.trim(), food: food ? FOODS[foodIndex] : undefined, gstPercent: gstNum, hsn: hsn.trim(), options, photo: remote ? undefined : photo || undefined };
+    const sections = chosen.filter((id) => syncedSections.some((s) => s.id === id));
     if (!item) {
-      const categoryId = syncedSections[section]?.id;
+      const categoryId = sections[0];
       if (!categoryId) return toast("Add a section first, from Sections", { tone: "bad" });
-      const added = client.mutate("item.add", { shopId: SHOP_ID, categoryId, name: cleanName, price: paise as number, food: food ? FOODS[foodIndex] : undefined, ...(remote && photo ? { photo } : {}) });
+      const added = client.mutate("item.add", { shopId: SHOP_ID, categoryId, name: cleanName, price: paise as number, food: food ? FOODS[foodIndex] : undefined, ...(sections.length > 1 ? { alsoIn: sections.slice(1) } : {}), ...(remote && photo ? { photo } : {}) });
       if (!added.ok) return toast(added.error, { tone: "bad" });
       const id = `i_${added.id}`;
       if (stockNum !== null) client.mutate("item.stock", { itemId: id, stock: stockNum });
@@ -182,6 +185,11 @@ function Editor({ item, extra, data }: { item: Item | null; extra: ItemExtra; da
     const synced = data.world.items[item.id];
     if (paise !== synced.price && !client.mutate("item.price", { itemId: item.id, price: paise as number }).ok) return toast("The price was not saved. Try again.", { tone: "bad" });
     if (stockNum !== synced.stock) client.mutate("item.stock", { itemId: item.id, stock: stockNum });
+    // Sections are the shop's, in the demo too: customers see the item under each of them.
+    if (sections.length && [synced.categoryId, ...(synced.alsoIn ?? [])].join() !== sections.join()) {
+      const moved = client.mutate("item.update", { itemId: item.id, patch: { categoryId: sections[0], alsoIn: sections.slice(1) } });
+      if (!moved.ok) return toast(moved.error, { tone: "bad" });
+    }
     if (remote) {
       // Name, mark and photo live on the item for everyone (the demo keeps them on this device).
       const patch: Record<string, unknown> = {};
@@ -263,18 +271,26 @@ function Editor({ item, extra, data }: { item: Item | null; extra: ItemExtra; da
           </label>
         </div>
       </div>
-      {!item && syncedSections.length > 1 && (
-        <Seg
-          index={section}
-          onChange={setSection}
-          label="Section"
-          style={{ display: "flex", padding: "4px", background: "#f2f4f0", borderRadius: "10px", marginTop: "14px", fontSize: "15px" }}
-          onStyle={{ flex: "1", textAlign: "center", padding: "8px 12px", borderRadius: "7px", textDecoration: "none", fontWeight: "600", background: "#fff" }}
-          offStyle={{ flex: "1", textAlign: "center", padding: "8px 12px", borderRadius: "7px", textDecoration: "none", fontWeight: "600", color: "#5b6259" }}
-          items={syncedSections.map((s) => (
-            <Fragment key={s.id}>{s.name}</Fragment>
-          ))}
-        />
+      {syncedSections.length > 1 && (
+        <div style={{ marginTop: "14px" }}>
+          <p style={{ fontWeight: 600, fontSize: "15px" }} id="item-sections">
+            Sections
+          </p>
+          <div role="group" aria-labelledby="item-sections" style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginTop: "8px" }}>
+            {syncedSections.map((s) => {
+              const on = chosen.includes(s.id);
+              return (
+                <button key={s.id} type="button" aria-pressed={on} className={`chip${on ? " ink" : ""}`} onClick={() => toggleSection(s.id)} style={{ minHeight: "36px", padding: "0 12px", fontSize: "14px" }}>
+                  {s.name}
+                  {on && chosen[0] === s.id && chosen.length > 1 ? ", main" : ""}
+                </button>
+              );
+            })}
+          </div>
+          <span className="hint" style={{ display: "block", marginTop: "6px", fontSize: "13px" }}>
+            Pick every section it shows in, like a combo under Breakfast and Combos
+          </span>
+        </div>
       )}
       {food && (
         <Seg

@@ -132,6 +132,13 @@ export interface Item {
   /** Image id of the item's photo (see server/media). */
   photo?: string | null;
   description?: string;
+  /** More sections the item shows in, besides its own (`categoryId`), like a combo also under Breakfast. */
+  alsoIn?: string[];
+}
+
+/** Whether an item shows in a section: its own, or one it is also listed in. */
+export function inSection(item: Pick<Item, "categoryId" | "alsoIn">, categoryId: string) {
+  return item.categoryId === categoryId || !!item.alsoIn?.includes(categoryId);
 }
 
 export interface Customer {
@@ -500,8 +507,12 @@ export interface MutationArgs {
   "item.available": { itemId: string; available: boolean };
   "item.price": { itemId: string; price: Paise };
   "item.stock": { itemId: string; stock: number | null };
-  "item.add": { shopId: string; categoryId: string; name: string; price: Paise; food?: FoodType; minutes?: number; photo?: string | null; description?: string };
-  "item.update": { itemId: string; patch: Partial<Pick<Item, "name" | "categoryId" | "food" | "minutes" | "photo" | "description">> };
+  "item.add": { shopId: string; categoryId: string; name: string; price: Paise; food?: FoodType; minutes?: number; photo?: string | null; description?: string; alsoIn?: string[] };
+  "item.update": { itemId: string; patch: Partial<Pick<Item, "name" | "categoryId" | "food" | "minutes" | "photo" | "description" | "alsoIn">> };
+  "category.add": { shopId: string; name: string };
+  "category.update": { categoryId: string; name: string };
+  "category.order": { shopId: string; ids: string[] };
+  "category.remove": { categoryId: string };
   "item.remove": { itemId: string };
   "shop.open": { shopId: string; open: boolean };
   "shop.update": { shopId: string; patch: Partial<Pick<Shop, EditableShopField>> };
@@ -695,6 +706,24 @@ function updateText(shop: Shop, order: Order, status: OrderStatus, reason?: stri
 
 export function timeIST(at: number) {
   return new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true }).format(at);
+}
+
+/** A section's name, checked: 2 to 40 letters, not the same as another section of the shop. */
+function sectionName(ctx: MutatorContext, shopId: string, raw: string, self: string | null) {
+  const name = String(raw ?? "").trim();
+  if (name.length < 2) fail("Name the section, like Evening specials.");
+  if (name.length > 40) fail("Keep the section name under 40 letters.");
+  const taken = Object.values(ctx.world.categories).some((c) => c.shopId === shopId && c.id !== self && c.name.toLowerCase() === name.toLowerCase());
+  if (taken) fail(`${name} is already a section.`);
+  return name;
+}
+
+/** The extra sections an item shows in: the shop's own, without its main one or repeats. */
+function otherSections(ctx: MutatorContext, shopId: string, own: string, list: string[] | undefined) {
+  if (list === undefined) return [];
+  if (!Array.isArray(list) || list.length > 10) fail("An item can be in up to 10 more sections.");
+  for (const id of list) if (ctx.world.categories[id]?.shopId !== shopId) fail("Choose sections from your own menu.");
+  return [...new Set(list.map(String))].filter((id) => id !== own);
 }
 
 function messagePut(ctx: MutatorContext, shopId: string, customer: Customer, orderId: string | null, kind: Message["kind"], text: string, part: string): Change {
@@ -1179,6 +1208,8 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     if (args.minutes) item.minutes = args.minutes;
     if (args.photo) item.photo = args.photo;
     if (args.description?.trim()) item.description = args.description.trim().slice(0, 300);
+    const alsoIn = otherSections(ctx, shop.id, args.categoryId, args.alsoIn);
+    if (alsoIn.length) item.alsoIn = alsoIn;
     return { shopId: shop.id, kind: "item.added", summary: `${name} added at ${inr(args.price)}`, changes: [{ table: "items", op: "put", id: item.id, row: item }] };
   },
 
@@ -1210,8 +1241,56 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     }
     if (p.photo !== undefined) patch.photo = p.photo ? String(p.photo).slice(0, 80) : null;
     if (p.description !== undefined) patch.description = String(p.description).trim().slice(0, 300);
+    if (p.alsoIn !== undefined || patch.categoryId !== undefined) {
+      const own = String(patch.categoryId ?? item.categoryId);
+      patch.alsoIn = otherSections(ctx, item.shopId, own, p.alsoIn ?? item.alsoIn);
+    }
     if (!Object.keys(patch).length) fail("Nothing changed.");
     return { shopId: item.shopId, kind: "item.updated", summary: `${String(patch.name ?? item.name)} updated`, changes: [{ table: "items", op: "patch", id: item.id, patch }] };
+  },
+
+  "category.add"(ctx, args) {
+    const shop = requireShop(ctx, args.shopId);
+    requireOwner(ctx, shop.id);
+    const name = sectionName(ctx, shop.id, args.name, null);
+    const mine = Object.values(ctx.world.categories).filter((c) => c.shopId === shop.id);
+    if (mine.length >= 40) fail("A menu can have up to 40 sections.");
+    const category: Category = { id: ctx.newId("k"), shopId: shop.id, name, sort: Math.max(0, ...mine.map((c) => c.sort)) + 1 };
+    return { shopId: shop.id, kind: "category.added", summary: `${name} added to the menu`, changes: [{ table: "categories", op: "put", id: category.id, row: category }] };
+  },
+
+  "category.update"(ctx, args) {
+    const category = ctx.world.categories[args.categoryId] ?? fail("This section no longer exists.");
+    requireOwner(ctx, category.shopId);
+    const name = sectionName(ctx, category.shopId, args.name, category.id);
+    if (name === category.name) fail("Nothing changed.");
+    return { shopId: category.shopId, kind: "category.updated", summary: `${category.name} renamed to ${name}`, changes: [{ table: "categories", op: "patch", id: category.id, patch: { name } }] };
+  },
+
+  "category.order"(ctx, args) {
+    const shop = requireShop(ctx, args.shopId);
+    requireOwner(ctx, shop.id);
+    const mine = new Set(Object.values(ctx.world.categories).filter((c) => c.shopId === shop.id).map((c) => c.id));
+    const ids = [...new Set(args.ids)].filter((id) => mine.has(id));
+    // sections the list left out keep their place after the ones it names
+    const rest = [...mine].filter((id) => !ids.includes(id)).sort((a, b) => ctx.world.categories[a].sort - ctx.world.categories[b].sort);
+    const changes: Change[] = [...ids, ...rest]
+      .map((id, i) => ({ id, sort: i + 1 }))
+      .filter(({ id, sort }) => ctx.world.categories[id].sort !== sort)
+      .map(({ id, sort }) => ({ table: "categories", op: "patch", id, patch: { sort } }));
+    if (!changes.length) fail("Nothing changed.");
+    return { shopId: shop.id, kind: "category.ordered", summary: "Menu sections reordered", changes };
+  },
+
+  "category.remove"(ctx, args) {
+    const category = ctx.world.categories[args.categoryId] ?? fail("This section no longer exists.");
+    requireOwner(ctx, category.shopId);
+    const items = Object.values(ctx.world.items).filter((i) => i.shopId === category.shopId);
+    const own = items.filter((i) => i.categoryId === category.id).length;
+    if (own) fail(`${category.name} still has ${own === 1 ? "an item" : `${own} items`}. Move ${own === 1 ? "it" : "them"} to another section first.`);
+    const changes: Change[] = [{ table: "categories", op: "del", id: category.id }];
+    for (const i of items) if (i.alsoIn?.includes(category.id)) changes.push({ table: "items", op: "patch", id: i.id, patch: { alsoIn: i.alsoIn.filter((k) => k !== category.id) } });
+    return { shopId: category.shopId, kind: "category.removed", summary: `${category.name} removed from the menu`, changes };
   },
 
   "item.remove"(ctx, args) {

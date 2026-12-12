@@ -1,7 +1,7 @@
 import { customerFee } from "@shared/billing/fees";
 import { inr, time } from "@shared/sync/format";
 import { dayHours } from "@shared/hours";
-import { cleanPhone, isService, IST_OFFSET_MS, LATER_TODAY_MS, phonePattern, type Category, type Item, type Order, type OrderStatus, type OrderType, type Shop, type ShopKind, type World } from "@shared/sync/model";
+import { cleanPhone, inSection, isService, IST_OFFSET_MS, LATER_TODAY_MS, phonePattern, type Category, type Item, type Order, type OrderStatus, type OrderType, type Shop, type ShopKind, type World } from "@shared/sync/model";
 import { stepWord } from "./words";
 
 /**
@@ -28,7 +28,7 @@ export function categoriesOf(world: World, shopId: string): Category[] {
 
 export function itemsOf(world: World, shopId: string, categoryId?: string): Item[] {
   return Object.values(world.items)
-    .filter((i) => i.shopId === shopId && (!categoryId || i.categoryId === categoryId))
+    .filter((i) => i.shopId === shopId && (!categoryId || inSection(i, categoryId)))
     .sort((a, b) => a.id.localeCompare(b.id, "en", { numeric: true }));
 }
 

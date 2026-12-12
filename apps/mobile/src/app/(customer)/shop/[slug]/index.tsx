@@ -175,7 +175,14 @@ function ShopMenu({ slug }: { slug: string }) {
             </View>
           </View>
           {shop.cover ? <Photo value={shop.cover} alt={`${shop.name}, from outside`} ratio={16 / 9} priority radius={16} style={{ marginTop: 8 }} /> : null}
-          <ShopBoard shop={shop} size={24} localSize={24} style={{ marginTop: shop.cover ? 12 : 8, alignSelf: "flex-start" }} />
+          {shop.photos?.length ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityLabel={`More photos of ${shop.name}`} contentContainerStyle={{ gap: 8 }} style={{ marginTop: 8 }}>
+              {shop.photos.map((p, i) => (
+                <Photo key={p} value={p} alt={`${shop.name}, photo ${i + 2}`} ratio={1} radius={12} style={{ width: 112 }} />
+              ))}
+            </ScrollView>
+          ) : null}
+          <ShopBoard shop={shop} size={24} localSize={24} style={{ marginTop: shop.cover || shop.photos?.length ? 12 : 8, alignSelf: "flex-start" }} />
           <Text size={15} style={{ marginTop: 12 }}>
             {shop.tagline ? `${shop.tagline}. ` : ""}
             {shop.area}, {shop.city}.
