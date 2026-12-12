@@ -81,7 +81,9 @@ export function statusChip(order: Pick<Order, "status" | "type">): { cls: string
   }
 }
 
-export function payChip(order: Pick<Order, "pay" | "method">): { cls: string; text: string } {
+export function payChip(order: Pick<Order, "pay" | "method" | "claim">): { cls: string; text: string } {
+  if (order.pay === "PENDING" && order.claim?.open) return { cls: "chip new", text: "Says paid, check UPI" };
+  if (order.pay === "PENDING" && order.claim) return { cls: "chip bad", text: "UPI not received" };
   if (order.pay === "COMPLETED") return order.method === "UPI" ? { cls: "chip ok", text: "UPI confirmed" } : order.method === "ONLINE" ? { cls: "chip ok", text: "Paid online" } : { cls: "chip ok", text: "Cash" };
   if (order.pay === "REFUNDED") return { cls: "chip bad", text: "Refunded" };
   if (order.pay === "FAILED") return { cls: "chip bad", text: "Payment failed" };

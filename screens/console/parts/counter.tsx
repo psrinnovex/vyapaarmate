@@ -32,6 +32,8 @@ import {
 import { useNewOrderAlert } from "./new-order";
 import { ShopSign } from "./shop-sign";
 import { syncMode } from "@/features/sync/runtime";
+import { autoKitchen, printBill } from "@/features/print/shop";
+import { printSettings } from "@/features/print/web";
 
 const SPRING = { type: "spring" as const, stiffness: 380, damping: 39 };
 const byOld = (a: Order, b: Order) => a.createdAt - b.createdAt;
@@ -215,7 +217,12 @@ function CounterSale({ world }: { world: World }) {
       done: true
     });
     if (!placed.ok) return;
-    toast(`${inr(total)} ${method === "CASH" ? "cash" : "UPI"} sale saved`, { tone: "ok" });
+    const sold = client.getSnapshot().world.orders[`o_${placed.id}`];
+    toast(`${inr(total)} ${method === "CASH" ? "cash" : "UPI"} sale saved`, { tone: "ok", ...(sold ? { action: { label: "Print", onClick: () => void printBill(sold, shop, client.getSnapshot().world) } } : {}) });
+    if (sold) {
+      if (printSettings().autoBill) void printBill(sold, shop, client.getSnapshot().world);
+      autoKitchen(sold, shop);
+    }
     setCart({});
     setQr(false);
   };

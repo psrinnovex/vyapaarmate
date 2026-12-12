@@ -199,6 +199,19 @@ async function recordAtShop(shopId: string, orderId: string) {
   return { ok: false as const, error: "That order is not waiting for payment." };
 }
 
+/**
+ * The customer says they paid the shop's UPI ID, with the 12-digit UPI reference when they have it.
+ * The money went straight to the shop, so the shop checks its UPI app and taps Received; the order
+ * page shows each step live. In the demo the simulated payment arrives instead.
+ */
+export function claimPaid(client: SyncClient, orderId: string, ref: string) {
+  if (syncMode() !== "remote") return payHeld(client, orderId);
+  const r = deviceClient("customer").mutate("payment.claim", { orderId, ...(ref ? { ref } : {}) });
+  if (!r.ok) return r;
+  setCheckout({ held: null, failedAt: null });
+  return { ok: true as const, id: orderId };
+}
+
 /** Pays an order already at the shop: in the demo the simulated payment arrives; with real money the shop confirms it. */
 export function payHeld(client: SyncClient, orderId: string) {
   void client;

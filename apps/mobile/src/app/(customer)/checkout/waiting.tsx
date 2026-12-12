@@ -55,6 +55,8 @@ export default function Waiting() {
     if (held && held.pay === "PENDING") {
       done.current = true;
       payHeld(held.id, held.shopId);
+      // Real money: the shop is told at once to check its UPI app (payment.claim); it taps Received.
+      if (remote && !held.claim?.open) client.mutate("payment.claim", { orderId: held.id });
       // Real money: the shop's confirmation (not this tap) marks it paid; the order screen shows when.
       toast(remote ? `Thanks. ${shop.name} confirms your ${inr(held.total)} when it reaches them.` : `${inr(held.total)} paid to ${shop.name}`, { tone: "ok", ms: remote ? 4500 : undefined });
       if (!remote) haptic.success();

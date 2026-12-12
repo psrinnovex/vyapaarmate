@@ -47,6 +47,8 @@ export interface Shop {
   planStatus?: "active" | "trialing" | "past_due";
   /** Customers can pay online through the shop's own gateway (Pro), verified automatically. */
   autoConfirm?: boolean;
+  /** A plan payment the owner made straight to VyapaarMate, while the team checks it (server/billing/direct). */
+  planClaim?: PlanClaim | null;
   owner: string;
   legalName: string;
   address: string;
@@ -62,6 +64,17 @@ export interface Shop {
   logo?: string | null;
   cover?: string | null;
   photos?: string[];
+}
+
+export interface PlanClaim {
+  id: string;
+  amount: Paise;
+  via: "upi" | "bank" | "cash" | "cheque";
+  ref: string;
+  at: number;
+  status: "open" | "confirmed" | "rejected";
+  /** Why the team couldn't find it (rejected). */
+  reason?: string;
 }
 
 export interface Category {
@@ -137,9 +150,29 @@ export interface Order {
   cancelReason: string;
   /** The customer's rating once the order is done (shops see it; clinics are never rated). */
   rating?: { stars: number; tags: string[]; note: string; at: number } | null;
+  /**
+   * The customer says they paid the shop's UPI ID (with the UPI reference, the UTR, when they gave
+   * it). The money went straight to the shop, so the shop confirms it (payment.record) or says it
+   * hasn't arrived (payment.unconfirmed). Cleared when either happens.
+   */
+  claim?: PayClaim | null;
   createdAt: number;
   updatedAt: number;
 }
+
+export interface PayClaim {
+  at: number;
+  /** The 12-digit UPI reference (UTR) from the payer's UPI app, or "" when not given. */
+  ref: string;
+  amount: Paise;
+  /** True while the shop has yet to check; false once the shop said it hasn't arrived. */
+  open: boolean;
+  /** How many times the shop said it hadn't arrived (the customer can say paid again after that). */
+  tries: number;
+}
+
+/** UPI references (UTR / RRN) are 12 digits. */
+export const UTR_PATTERN = /^\d{12}$/;
 
 export interface Payment {
   id: string;
@@ -152,8 +185,11 @@ export interface Payment {
   ref: string;
   payer: string;
   at: number;
-  /** "gateway": verified by the shop's payment gateway; otherwise confirmed by the shop. */
-  via?: "shop" | "gateway";
+  /**
+   * "gateway": verified by the shop's payment gateway; "alert": matched to a payment alert on the
+   * shop's own phone (its UPI or bank app); otherwise confirmed by a tap at the shop.
+   */
+  via?: "shop" | "gateway" | "alert";
 }
 
 export interface Message {
@@ -398,7 +434,9 @@ export interface MutationArgs {
   "order.counter": CounterBillArgs;
   "order.status": { orderId: string; status: OrderStatus; reason?: string };
   "order.cancel": { orderId: string; reason: string };
-  "payment.record": { orderId: string; method: PayMethod; ref?: string };
+  "payment.record": { orderId: string; method: PayMethod; ref?: string; via?: "shop" | "alert" };
+  "payment.claim": { orderId: string; ref?: string };
+  "payment.unconfirmed": { orderId: string; note?: string };
   "item.available": { itemId: string; available: boolean };
   "item.price": { itemId: string; price: Paise };
   "item.stock": { itemId: string; stock: number | null };
@@ -847,17 +885,53 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
       amount: order.total,
       method: args.method,
       status: "COMPLETED",
-      ref: args.ref ?? (args.method === "UPI" ? `DEMO${String(ctx.now).slice(-8)}` : "Cash at counter"),
+      ref: args.ref?.trim() || (args.method === "UPI" ? order.claim?.ref || `DEMO${String(ctx.now).slice(-8)}` : "Cash at counter"),
       payer: order.customer,
-      at: ctx.now
+      at: ctx.now,
+      ...(args.via === "alert" ? { via: "alert" as const } : {})
     };
     const changes: Change[] = [
       { table: "payments", op: "put", id: payment.id, row: payment },
-      { table: "orders", op: "patch", id: order.id, patch: { pay: "COMPLETED", method: args.method, updatedAt: ctx.now } }
+      { table: "orders", op: "patch", id: order.id, patch: { pay: "COMPLETED", method: args.method, updatedAt: ctx.now, ...(order.claim ? { claim: null } : {}) } }
     ];
     const customer = ctx.world.customers[order.customerId];
     if (customer?.updates) changes.push(messagePut(ctx, shop.id, customer, order.id, "update", `${shop.name}: ${inr(order.total)} received for order #${order.token}. Thank you.`, "paid"));
     return { shopId: shop.id, kind: "payment.received", summary: `${inr(order.total)} received by ${args.method === "UPI" ? "UPI" : args.method === "ONLINE" ? "online payment" : "cash"} for #${order.token}`, changes };
+  },
+
+  "payment.claim"(ctx, args) {
+    const order = ctx.world.orders[args.orderId] ?? fail("This order no longer exists.");
+    const shop = requireShop(ctx, order.shopId);
+    if (!actsAsCustomer(ctx, shop.id)) fail("The customer says when they have paid; the shop taps Received.");
+    if (ctx.actor.phone !== undefined && ctx.actor.phone !== order.phone) fail("Only the person who placed this order can say it is paid.");
+    if (order.pay === "COMPLETED") fail(`${shop.name} has already received this payment.`);
+    if (order.status === "CANCELLED") fail("This order was cancelled, so there is nothing to pay.");
+    const ref = String(args.ref ?? "").replace(/\s+/g, "");
+    if (ref && !UTR_PATTERN.test(ref)) fail("The UPI reference is the 12-digit number in your UPI app's payment details.");
+    const prev = order.claim;
+    if (prev?.open && prev.ref === (ref || prev.ref) && ctx.now - prev.at < 60_000) fail(`${shop.name} has your message. They confirm when the money shows in their UPI app.`);
+    const claim: PayClaim = { at: ctx.now, ref: ref || prev?.ref || "", amount: order.total, open: true, tries: prev?.tries ?? 0 };
+    return {
+      shopId: shop.id,
+      kind: "payment.claimed",
+      summary: `#${order.token} says paid ${inr(order.total)} by UPI${claim.ref ? `, reference ending ${claim.ref.slice(-4)}` : ""}`,
+      changes: [{ table: "orders", op: "patch", id: order.id, patch: { claim, method: "UPI", updatedAt: ctx.now } }]
+    };
+  },
+
+  "payment.unconfirmed"(ctx, args) {
+    const order = ctx.world.orders[args.orderId] ?? fail("This order no longer exists.");
+    const shop = requireShop(ctx, order.shopId);
+    requireOwner(ctx, shop.id);
+    if (order.pay === "COMPLETED") fail(`Order #${order.token} is already paid.`);
+    if (!order.claim?.open) fail(`Nobody is waiting on a check for order #${order.token}.`);
+    const changes: Change[] = [{ table: "orders", op: "patch", id: order.id, patch: { claim: { ...order.claim, open: false, tries: order.claim.tries + 1 }, updatedAt: ctx.now } }];
+    const customer = ctx.world.customers[order.customerId];
+    const note = String(args.note ?? "").trim().slice(0, 160);
+    if (customer?.updates) {
+      changes.push(messagePut(ctx, shop.id, customer, order.id, "update", `${shop.name}: ${inr(order.total)} for order #${order.token} hasn't reached us yet.${note ? ` ${note}` : ""} Check your UPI app, or pay at the counter.`, "unpaid"));
+    }
+    return { shopId: shop.id, kind: "payment.unconfirmed", summary: `#${order.token}: ${inr(order.total)} not received yet`, changes };
   },
 
   "item.available"(ctx, args) {

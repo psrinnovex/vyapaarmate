@@ -107,7 +107,7 @@ const ms = (d: Date | null | undefined) => (d ? new Date(d).getTime() : null);
 const newId = (prefix: string) => `${prefix}_${randomBytes(8).toString("hex")}`;
 const toUpper = (plan: PlanId) => plan.toUpperCase() as "FREE" | "GROWTH" | "PRO";
 
-function cleanAddons(addons: Addons | null | undefined): Addons {
+export function cleanAddons(addons: Addons | null | undefined): Addons {
   const out: Addons = {};
   for (const key of Object.keys(ADDON_PRICE) as Addon[]) {
     const n = Math.max(0, Math.min(50, Math.floor(Number(addons?.[key] ?? 0))));
@@ -150,7 +150,7 @@ export function requireBilling(grant: Grant, shopId: string) {
 const foundingPrice = (sub: Sub, now: number) => Boolean(sub.founding && sub.price_lock_until && now < ms(sub.price_lock_until)!);
 
 /** What one period of a plan costs, before GST. */
-function periodBase(plan: PaidPlan, cycle: Cycle, addons: Addons, sub: Sub, now: number) {
+export function periodBase(plan: PaidPlan, cycle: Cycle, addons: Addons, sub: Sub, now: number) {
   return planPrice(plan, cycle, { foundingLocked: foundingPrice(sub, now) }) + addonsPrice(addons, cycle);
 }
 
@@ -506,12 +506,14 @@ export async function syncShop(shopId: string) {
   const [row] = await query<{ data: Record<string, unknown> }>("SELECT data FROM vm.row WHERE tbl = 'shops' AND id = $1", [shopId]);
   if (!row) return;
   const { autoConfirmOn } = await import("@/server/payments/orders");
+  const { claimOnShop } = await import("./direct");
   const patch = {
     plan: toUpper(sub.plan),
     addons: cleanAddons(sub.plan === "free" ? {} : sub.addons),
     planEnds: sub.plan === "free" ? null : ms(sub.period_end),
     planStatus: sub.status,
-    autoConfirm: await autoConfirmOn(shopId)
+    autoConfirm: await autoConfirmOn(shopId),
+    planClaim: await claimOnShop(shopId)
   };
   const data = row.data;
   const same = (Object.keys(patch) as (keyof typeof patch)[]).every((k) => JSON.stringify(data[k] ?? null) === JSON.stringify(patch[k] ?? null));
@@ -562,7 +564,8 @@ export async function summary(grant: Grant, shopId: string) {
     payments: {
       provider: providerName(),
       test: providerName() === "sandbox"
-    }
+    },
+    direct: await (await import("./direct")).directSummary(shopId, sub, now)
   };
 }
 

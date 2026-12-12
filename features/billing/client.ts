@@ -24,6 +24,12 @@ export interface BillingSummary {
   limits: Limits;
   invoices: { id: string; number: string; kind: "invoice" | "credit"; issuedAt: number; total: number }[];
   payments: { provider: "sandbox" | "cashfree"; test: boolean };
+  /** Paying VyapaarMate directly (UPI, bank transfer), checked by the team (server/billing/direct). */
+  direct?: {
+    payee: { name: string; upi: string | null; bank: { account: string; ifsc: string; bank: string } | null; phone: string | null };
+    prices: { plan: PaidPlan; cycle: Cycle; total: number }[];
+    claim: { id: string; amount: number; via: string; ref: string; at: number; status: "open" | "confirmed" | "rejected"; reason?: string } | null;
+  };
 }
 
 export interface Quote {
@@ -68,6 +74,8 @@ export const billing = {
   account: () => call<{ status: "none" | "onboarding" | "active" | "suspended" | "disconnected"; autoConfirm: boolean }>("/api/v2/payments/account"),
   connect: (returnTo?: string) => call<{ url: string }>("/api/v2/payments/account", { body: { returnTo } }),
   disconnect: () => call<{ status: string; autoConfirm: boolean }>("/api/v2/payments/account", { method: "DELETE" }),
+  claim: (input: { plan: PaidPlan; cycle: Cycle; periods: number; amountPaise: number; via: "upi" | "bank" | "cheque"; ref: string; note?: string }) =>
+    call<{ id: string; status: "open" }>("/api/v2/billing/claim", { body: input }),
   payOrder: (orderId: string, key?: string | null, returnTo?: string) => call<{ id: string; url: string }>("/api/v2/payments/order", { body: { orderId, key, returnTo } })
 };
 

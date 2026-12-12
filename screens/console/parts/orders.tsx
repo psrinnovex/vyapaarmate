@@ -30,6 +30,7 @@ import {
   useScrollHighlight
 } from "./live";
 import { useNewOrderAlert } from "./new-order";
+import { printBill, printKitchen } from "@/features/print/shop";
 
 const SPRING = { type: "spring" as const, stiffness: 380, damping: 39 };
 
@@ -351,14 +352,26 @@ export function OrderBody() {
             {inr(order.total)}
           </span>
         </p>
+        {order.pay === "PENDING" && order.status !== "CANCELLED" && order.claim && (
+          <p className={order.claim.open ? "" : "muted"} style={{ fontSize: 14 }}>
+            {order.claim.open
+              ? `${order.customer} says they paid${order.claim.ref ? `, UPI reference ${order.claim.ref}` : ""}. Check your UPI app first`
+              : "You said it hasn't arrived. The customer was told"}
+          </p>
+        )}
         {order.pay === "PENDING" && order.status !== "CANCELLED" && (
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+          <div style={{ display: "grid", gridTemplateColumns: order.claim?.open ? "1fr 1fr 1fr" : "1fr 1fr", gap: 8 }}>
             <button type="button" className="btn out sm" onClick={() => client.mutate("payment.record", { orderId: order.id, method: "CASH" }).ok && toast(`${inr(order.total)} cash taken for #${order.token}`, { tone: "ok" })}>
               Cash received
             </button>
-            <button type="button" className="btn out sm" onClick={() => client.mutate("payment.record", { orderId: order.id, method: "UPI" }).ok && toast(`${inr(order.total)} UPI received for #${order.token}`, { tone: "ok" })}>
+            <button type="button" className="btn out sm" onClick={() => client.mutate("payment.record", { orderId: order.id, method: "UPI", ...(order.claim?.ref ? { ref: order.claim.ref } : {}) }).ok && toast(`${inr(order.total)} UPI received for #${order.token}`, { tone: "ok" })}>
               UPI received
             </button>
+            {order.claim?.open && (
+              <button type="button" className="btn ghost sm" onClick={() => client.mutate("payment.unconfirmed", { orderId: order.id }).ok && toast(`${order.customer} is told it hasn't arrived`, { tone: "info" })}>
+                Not yet
+              </button>
+            )}
           </div>
         )}
         <hr className="rule" />
@@ -405,6 +418,7 @@ export function OrderDock() {
     c: () => order && (order.status === "CANCELLED" || order.status === "DELIVERED" ? undefined : router.push(`/console/orders/${order.id}/cancel`))
   });
   if (!order) return null;
+  const shop = world.shops[order.shopId];
   const done = order.status === "DELIVERED" || order.status === "CANCELLED";
   return (
     <div style={{ display: "grid", gap: "8px" }}>
@@ -418,7 +432,7 @@ export function OrderDock() {
         </Link>
       )}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: "8px" }}>
-        <button type="button" className="btn out sm" onClick={() => window.print()} title="Print the bill">
+        <button type="button" className="btn out sm" onClick={() => shop && void printBill(order, shop, world)} title="Print the bill">
           <Icon name="print" size={16} />
           Print
         </button>
@@ -443,6 +457,11 @@ export function OrderDock() {
           </Link>
         )}
       </div>
+      {shop && order.status !== "CANCELLED" && (
+        <button type="button" className="btn ghost sm" onClick={() => void printKitchen(order, shop, true)}>
+          Print kitchen ticket
+        </button>
+      )}
     </div>
   );
 }

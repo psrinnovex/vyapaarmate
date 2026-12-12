@@ -106,3 +106,56 @@ export function ShopLogo({
     ) : null;
   return <Photo value={value} alt="" ratio="1 / 1" sizes={`${size}px`} style={{ ...box, border: "1px solid #dfe3dc" }} fallback={fallback} />;
 }
+
+/**
+ * A shop's logo with its name beside it in plain black text: the local-script name on top when
+ * there is one, then the English name. Where a logo stands, the name is not set on a second black
+ * board next to it; shops without a logo keep their signboard (ShopBoard).
+ */
+export function ShopMark({
+  shop,
+  size = 15,
+  logo,
+  cover = false,
+  monogram = false,
+  oneLine = false,
+  sub,
+  style
+}: {
+  shop: { name?: string; local?: string | null; script?: string | null; logo?: string | null; cover?: string | null } | null | undefined;
+  /** Font size of the name in px. */
+  size?: number;
+  /** Logo size in px; by default it matches the height of the name. */
+  logo?: number;
+  cover?: boolean;
+  monogram?: boolean;
+  /** Only the English name, cut with an ellipsis (top bars). */
+  oneLine?: boolean;
+  /** A muted line under the name (kind, area). */
+  sub?: string | null;
+  style?: CSSProperties;
+}) {
+  const local = !oneLine && shop?.local ? shop.local : null;
+  const lines = (local ? 2 : 1) + (sub ? 1 : 0);
+  const logoSize = logo ?? Math.round(lines === 1 ? size * 2.2 : lines === 2 ? size * 2.7 : size * 3.2);
+  return (
+    <span className="mark" style={{ gap: logoSize >= 48 ? 12 : 10, visibility: shop ? undefined : "hidden", ...style }}>
+      <ShopLogo shop={shop} size={logoSize} cover={cover} monogram={monogram} />
+      <span className="mark-name" translate="no">
+        {local && (
+          <span className="loc" lang={shop?.script ?? undefined} style={{ fontSize: size }}>
+            {local}
+          </span>
+        )}
+        <span className={`en${oneLine ? " one" : ""}`} style={{ fontSize: local ? Math.max(12, size - 1) : size }}>
+          {shop?.name || "Your business"}
+        </span>
+        {sub && (
+          <span className="mark-sub" style={{ fontSize: Math.max(12, size - 3) }}>
+            {sub}
+          </span>
+        )}
+      </span>
+    </span>
+  );
+}

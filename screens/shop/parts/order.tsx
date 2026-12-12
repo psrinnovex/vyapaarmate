@@ -61,6 +61,8 @@ function payLine(shop: Shop, order: Order) {
   const where = shop.kind === "clinic" ? "at the clinic" : shop.kind === "salon" ? "at the salon" : "at the counter";
   if (order.pay === "COMPLETED") return order.method === "UPI" ? `${inr(order.total)} paid by UPI` : order.method === "ONLINE" ? `${inr(order.total)} paid online` : `${inr(order.total)} paid in cash`;
   if (order.pay === "REFUNDED") return `${inr(order.total)} refunded to your UPI account`;
+  if (order.status !== "CANCELLED" && order.claim?.open) return `You paid ${inr(order.total)} by UPI. ${shop.name} confirms when it shows in their UPI app`;
+  if (order.status !== "CANCELLED" && order.claim) return `${shop.name} hasn't received ${inr(order.total)} yet. Check your UPI app, or pay at the counter`;
   return `Pay ${inr(order.total)} ${where}`;
 }
 
@@ -207,7 +209,18 @@ export function Track({ orderKey: key }: { orderKey: string }) {
   const rows: { status: OrderStatus; at: number | null; state: "done" | "now" | "next" | "bad" }[] = cancelled
     ? [...order.steps.map((s) => ({ status: s.status, at: s.at, state: (s.status === "CANCELLED" ? "bad" : "done") as "done" | "bad" }))]
     : flow.map((s, i) => ({ status: s, at: reached.get(s) ?? null, state: i < currentIndex ? "done" : i === currentIndex ? "now" : "next" }));
-  const chip = order.pay === "COMPLETED" ? { tone: "ok", text: "Confirmed by shop" } : order.pay === "REFUNDED" ? { tone: "new", text: "Refunded" } : cancelled ? { tone: "", text: "Not paid" } : { tone: "wait", text: "Pay at the counter" };
+  const chip =
+    order.pay === "COMPLETED"
+      ? { tone: "ok", text: "Confirmed by shop" }
+      : order.pay === "REFUNDED"
+        ? { tone: "new", text: "Refunded" }
+        : cancelled
+          ? { tone: "", text: "Not paid" }
+          : order.claim?.open
+            ? { tone: "wait", text: "Shop is checking" }
+            : order.claim
+              ? { tone: "bad", text: "Not received yet" }
+              : { tone: "wait", text: "Pay at the counter" };
   return (
     <>
       <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
@@ -265,14 +278,21 @@ export function Track({ orderKey: key }: { orderKey: string }) {
           {linesText(order.lines, 4)}
         </p>
         <p style={{ display: "flex", justifyContent: "space-between", marginTop: 4 }}>
-          <span>{order.pay === "COMPLETED" ? (order.method === "UPI" ? "Paid by UPI" : order.method === "ONLINE" ? "Paid online" : "Paid in cash") : order.pay === "REFUNDED" ? (order.method === "ONLINE" ? "Refunded" : "Refunded by UPI") : cancelled ? "Nothing to pay" : "Pay at the counter"}</span>
+          <span>{order.pay === "COMPLETED" ? (order.method === "UPI" ? "Paid by UPI" : order.method === "ONLINE" ? "Paid online" : "Paid in cash") : order.pay === "REFUNDED" ? (order.method === "ONLINE" ? "Refunded" : "Refunded by UPI") : cancelled ? "Nothing to pay" : order.claim?.open ? "Paid by UPI, shop is checking" : order.claim ? "Shop hasn't received it yet" : "Pay at the counter"}</span>
           <span className="num" style={{ fontSize: 18 }}>
             {inr(order.total)}
           </span>
         </p>
-        {order.pay === "PENDING" && !cancelled && (
-          <Link href={`/checkout/pay?order=${key}`} transitionTypes={["nav-forward"]} style={{ display: "inline-block", marginTop: 8, fontWeight: 600, fontSize: 15 }}>
-            Pay now by UPI
+        {order.pay === "PENDING" && !cancelled && order.claim && (
+          <p className="muted" style={{ fontSize: 14, marginTop: 6 }}>
+            {order.claim.open
+              ? `${shop.name} sees your message${order.claim.ref ? ` with UPI reference ending ${order.claim.ref.slice(-4)}` : ""} and taps Received when the money shows`
+              : "If money left your account, open your UPI app's payment details and send the 12-digit UPI reference"}
+          </p>
+        )}
+        {order.pay === "PENDING" && !cancelled && !order.claim?.open && (
+          <Link href={order.claim ? `/checkout/waiting?order=${key}` : `/checkout/pay?order=${key}`} transitionTypes={["nav-forward"]} style={{ display: "inline-block", marginTop: 8, fontWeight: 600, fontSize: 15 }}>
+            {order.claim ? "I paid, send the UPI reference" : "Pay now by UPI"}
           </Link>
         )}
       </div>

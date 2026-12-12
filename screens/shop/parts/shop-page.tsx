@@ -7,7 +7,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Flash, useNow } from "@/features/sync/react";
 import { inr, plural } from "@/features/sync/format";
 import type { Item, Shop } from "@/features/sync/model";
-import { Act, Icon, Inp, Photo, Sheet, ShopLogo, toast, useShortcuts } from "@/ui/vm";
+import { Act, Icon, Inp, Photo, Sheet, ShopMark, toast, useShortcuts } from "@/ui/vm";
+import { ReadIn } from "@/features/i18n/picker";
 import { categoriesOf, itemSlug, itemsOf, itemByKey, openLine, quote, typesChip } from "./data";
 import { useCatalog, useFound, useShop } from "./hooks";
 import { Skeleton, Stepper } from "./kit";
@@ -36,14 +37,8 @@ export function ShopBoard({ shop, size = 24, style }: { shop: Shop; size?: numbe
     </div>
   );
   if (!shop.logo) return board;
-  // The logo matches the board's height: its padding, the two lines and the gap between them.
-  const height = Math.round(shop.local ? 22 + size * 2.15 : 20 + size);
-  return (
-    <div style={{ display: "inline-flex", alignItems: "center", gap: size >= 20 ? 12 : 8, maxWidth: "100%", verticalAlign: "middle", ...style }}>
-      <ShopLogo shop={shop} size={height} />
-      {board}
-    </div>
-  );
+  // With a logo, the name sits beside it in plain text instead of on a second black board.
+  return <ShopMark shop={shop} size={size === 24 ? 22 : size} style={style} />;
 }
 
 /** Adds to the cart, asking first when the cart holds another shop's items. */
@@ -217,6 +212,7 @@ export function ShopMenu({ slug }: { slug: string }) {
             Ready in about {shop.prepMinutes} min
           </span>
           <span className="chip">{typesChip(shop)}</span>
+          {shop.script && <ReadIn lang={shop.script} />}
         </div>
         {offer && (
           <div className="panel" style={{ marginTop: 12, padding: "10px 14px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, fontSize: 14 }}>

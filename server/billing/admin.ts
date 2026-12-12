@@ -4,6 +4,7 @@ import { HttpError } from "@/server/http";
 import { provider } from "@/server/payments/provider";
 import type { Grant } from "@/server/sync/visibility";
 import { creditNote, invoice, longDate, notifyOwner, syncShop, type BillingOrder } from "./service";
+import { directAdmin } from "./direct";
 
 const onlyAdmin = (grant: Grant) => {
   if (grant.role !== "admin") throw new HttpError(403, "Only the VyapaarMate team can see this.");
@@ -37,7 +38,8 @@ export async function adminBilling(grant: Grant) {
     mrr: mrr[0]?.mrr ?? 0,
     thisMonth: month,
     shops: shops.map((s) => ({ shopId: s.shop_id, name: s.name ?? s.shop_id, plan: PLAN_NAMES[s.plan], cycle: s.cycle, status: s.status, founding: s.founding, periodEnd: s.period_end ? new Date(s.period_end).getTime() : null, renewal: s.renewal, cancelAtEnd: s.cancel_at_end })),
-    payments: recent.map((o) => ({ id: o.id, shopId: o.shop_id, shop: o.name ?? o.shop_id, kind: o.kind, plan: PLAN_NAMES[o.plan], total: o.total_paise, method: o.method, status: o.status, failure: o.failure, at: new Date(o.paid_at ?? o.created_at).getTime(), invoiceId: o.invoice_id, invoice: o.invoice_number, refunded: o.refunded, test: o.provider === "sandbox" }))
+    payments: recent.map((o) => ({ id: o.id, shopId: o.shop_id, shop: o.name ?? o.shop_id, kind: o.kind, plan: PLAN_NAMES[o.plan], total: o.total_paise, method: o.method, via: o.provider === "manual" ? ((o as unknown as { received_via: string | null }).received_via ?? "manual") : null, ref: o.payment_ref, status: o.status, failure: o.failure, at: new Date(o.paid_at ?? o.created_at).getTime(), invoiceId: o.invoice_id, invoice: o.invoice_number, refunded: o.refunded, test: o.provider === "sandbox" })),
+    direct: await directAdmin()
   };
 }
 
@@ -71,7 +73,7 @@ export async function adminRefund(grant: Grant, invoiceId: string, reason: strin
   let refund: string | null = null;
   if (original.billing_order_id) {
     const [order] = await query<BillingOrder>("SELECT * FROM vm.billing_order WHERE id = $1", [original.billing_order_id]);
-    if (order?.status === "paid") {
+    if (order?.status === "paid" && order.provider !== "manual") {
       const refundId = `rf_${order.id.slice(3)}`;
       await (await provider(order.provider as "sandbox" | "cashfree")).refund({ paymentId: order.id, refundId, amountPaise: order.total_paise, reason });
       refund = refundId;

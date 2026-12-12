@@ -222,6 +222,10 @@ async function queueFollowUps(db: PoolClient, draft: { kind: string; summary: st
     await job("push.send", { to: { shopStaff: shopId }, title: `#${order.token} cancelled`, body: `${order.customer} cancelled their order.`, data: { kind: "order", orderId: order.id } }, `push:cancelled:${order.id}`);
   } else if (CUSTOMER_WORDS[draft.kind] && order.phone) {
     await job("push.send", { to: { phone: order.phone }, title: shop.name, body: `Your order #${order.token} ${CUSTOMER_WORDS[draft.kind]}`, data: { kind: "order", key: order.publicToken } }, `push:${draft.kind}:${order.id}`);
+  } else if (draft.kind === "payment.claimed") {
+    // The customer says they paid: the shop's phones ring so someone checks the UPI app.
+    const claim = order.claim;
+    await job("push.send", { to: { shopStaff: shopId }, title: `#${order.token} says paid ${amount}`, body: `${order.customer}${claim?.ref ? `, UPI reference ending ${claim.ref.slice(-4)}` : ""}. Check your UPI app, then tap Received.`, data: { kind: "order", orderId: order.id } }, `push:claimed:${order.id}:${claim?.at ?? 0}`);
   } else if (draft.kind === "payment.received" && order.phone) {
     await job("push.send", { to: { phone: order.phone }, title: shop.name, body: `${amount} received for order #${order.token}`, data: { kind: "order", key: order.publicToken } }, `push:paid:${order.id}`);
   }

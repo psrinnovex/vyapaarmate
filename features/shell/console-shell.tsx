@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
-import { Icon, Sheet, ShopLogo, ShortcutHelp, useShortcuts, type IconName } from "@/ui/vm";
+import { LangSelect } from "@/features/i18n/picker";
+import { Icon, Sheet, ShopMark, ShortcutHelp, useShortcuts, type IconName } from "@/ui/vm";
 import { useAccount } from "@/features/sync/account";
 import { BUSINESS } from "@/features/sync/business";
 import { SyncProvider, useSnapshot } from "@/features/sync/react";
@@ -110,6 +111,7 @@ function useNavShortcuts(items: Item[], search = true) {
 interface Who {
   name: string;
   local: string;
+  script: string | null;
   person: string;
   /** The shop's logo and front photo, shown beside its name. */
   logo: string | null;
@@ -123,7 +125,7 @@ function LiveWho({ children }: { children: (who: Who) => ReactNode }) {
   // In the demo a logo picked in Shop profile stays on this device, so the header reads it there.
   const shop = useLogoOf(useSnapshot().world.shops[BUSINESS], remote);
   const person = remote ? (account ? `${account.name}, ${account.role === "owner" ? "owner" : "staff"}` : "") : DEMO_PERSON;
-  return <>{children({ name: shop?.name ?? "", local: shop?.local ?? "", person, logo: shop?.logo ?? null, cover: shop?.cover ?? null })}</>;
+  return <>{children({ name: shop?.name ?? "", local: shop?.local ?? "", script: shop?.script ?? null, person, logo: shop?.logo ?? null, cover: shop?.cover ?? null })}</>;
 }
 
 /** The signed-in business and person (the demo's sample business before sign-in). */
@@ -147,18 +149,8 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
       <aside className="side console-side" aria-label="Console" style={{ viewTransitionName: "console-side" }}>
         <WhoIs>
           {(who) => (
-            <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "0 0 14px 4px", minWidth: 0, visibility: who.name ? undefined : "hidden" }}>
-              <ShopLogo shop={who} size={48} cover monogram />
-              <div className="board" style={{ minWidth: 0, maxWidth: "100%" }}>
-                {who.local ? (
-                  <span className="loc" style={{ fontSize: 15, overflowWrap: "anywhere" }}>
-                    {who.local}
-                  </span>
-                ) : null}
-                <span className="en" style={{ fontSize: 15, overflowWrap: "anywhere" }}>
-                  {who.name || "Your business"}
-                </span>
-              </div>
+            <div style={{ margin: "0 0 14px 4px", minWidth: 0, visibility: who.name ? undefined : "hidden" }}>
+              <ShopMark shop={who} size={15} logo={48} cover monogram />
             </div>
           )}
         </WhoIs>
@@ -168,6 +160,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
             Signed in
           </p>
           <WhoIs>{(who) => <p style={{ fontWeight: 600 }}>{who.person}</p>}</WhoIs>
+          <LangSelect style={{ marginTop: 10 }} />
         </div>
       </aside>
       <div className="console-top" style={{ viewTransitionName: "console-top" }}>
@@ -177,12 +170,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
         <WhoIs>
           {(who) => (
             <Link href="/console/settings" aria-label={`${who.name || "Your business"}, shop profile`} className="console-who" style={{ visibility: who.name ? undefined : "hidden" }}>
-              <ShopLogo shop={who} size={36} cover monogram />
-              <span className="board" style={{ padding: "4px 10px", minWidth: 0 }}>
-                <span className="en" style={{ fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                  {who.name || "Your business"}
-                </span>
-              </span>
+              <ShopMark shop={who} size={15} logo={36} cover monogram oneLine />
             </Link>
           )}
         </WhoIs>
@@ -250,6 +238,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
         <div style={{ marginTop: "auto", background: "#111611", borderRadius: 12, padding: 12, fontSize: 14, color: "#fff" }}>
           <p style={{ fontSize: 12, color: "#a6ada3" }}>Signed in, two-step on</p>
           <p style={{ fontWeight: 600 }}>Admin, PSHR INNOVEX</p>
+          <LangSelect style={{ marginTop: 10, color: "#000" }} />
         </div>
       </aside>
       <div className="console-top" style={{ viewTransitionName: "console-top" }}>

@@ -282,6 +282,13 @@ export function Otp({
 }
 
 /** A segmented choice. Arrow keys move between options, like native radio buttons. */
+/** The standard look for Seg: a grey track with the chosen option on a white tile. */
+export const SEG_STYLE = {
+  style: { display: "flex", padding: 4, background: "#f2f4f0", borderRadius: 10 } as CSSProperties,
+  onStyle: { flex: 1, textAlign: "center", padding: "8px 10px", borderRadius: 7, fontWeight: 600, background: "#fff", color: "#000", boxShadow: "0 1px 2px rgba(0,0,0,.08)" } as CSSProperties,
+  offStyle: { flex: 1, textAlign: "center", padding: "8px 10px", borderRadius: 7, fontWeight: 500, background: "transparent", color: "#3d443b" } as CSSProperties
+};
+
 export function Seg({
   items,
   defaultIndex = 0,

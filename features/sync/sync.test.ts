@@ -290,3 +290,33 @@ test("a business asks support, the team replies, the business answers: all on on
   assert.throws(() => runMutation(next, { id: "tk4", name: "ticket.reply", args: { ticketId: ticket.id, text: "hi" }, at: NOW }, otherOwner, NOW), /Only the team/);
   assert.throws(() => runMutation(next, { id: "tk5", name: "ticket.ask", args: { shopId: "s_sai", subject: "Hi", detail: "" }, at: NOW }, otherOwner, NOW), /owner/);
 });
+
+test("a customer says they paid by UPI; the shop checks, says not yet, then confirms with the same reference", () => {
+  const world = seedWorld(NOW);
+  const order = Object.values(world.orders).find((o) => o.shopId === "s_sai" && o.pay === "PENDING" && o.status !== "CANCELLED")!;
+  const payer: Actor = { ...customer, phone: order.phone };
+  assert.throws(() => runMutation(world, { id: "pc0", name: "payment.claim", args: { orderId: order.id, ref: "12345" }, at: NOW }, payer, NOW), /12-digit/);
+  assert.throws(() => runMutation(world, { id: "pc1", name: "payment.claim", args: { orderId: order.id }, at: NOW }, { ...customer, phone: "9000000001" }, NOW), /Only the person/);
+  assert.throws(() => runMutation(world, { id: "pc2", name: "payment.claim", args: { orderId: order.id }, at: NOW }, owner, NOW), /customer says/);
+  const claimed = runMutation(world, { id: "pc3", name: "payment.claim", args: { orderId: order.id, ref: "4123 4567 8901" }, at: NOW }, payer, NOW);
+  assert.equal(claimed.kind, "payment.claimed");
+  let next = applyChanges(world, claimed.changes);
+  assert.deepEqual(next.orders[order.id].claim, { at: NOW, ref: "412345678901", amount: order.total, open: true, tries: 0 });
+  assert.equal(next.orders[order.id].pay, "PENDING", "the customer's word alone never marks it paid");
+  const notYet = runMutation(next, { id: "pc4", name: "payment.unconfirmed", args: { orderId: order.id }, at: NOW }, counter, NOW);
+  next = applyChanges(next, notYet.changes);
+  assert.equal(next.orders[order.id].claim?.open, false);
+  assert.equal(next.orders[order.id].claim?.tries, 1);
+  assert.throws(() => runMutation(next, { id: "pc5", name: "payment.unconfirmed", args: { orderId: order.id }, at: NOW }, counter, NOW), /Nobody is waiting/);
+  next = applyChanges(next, runMutation(next, { id: "pc6", name: "payment.claim", args: { orderId: order.id }, at: NOW + 120_000 }, payer, NOW + 120_000).changes);
+  assert.equal(next.orders[order.id].claim?.open, true);
+  assert.equal(next.orders[order.id].claim?.ref, "412345678901", "the reference is kept");
+  const paid = runMutation(next, { id: "pc7", name: "payment.record", args: { orderId: order.id, method: "UPI", via: "alert" }, at: NOW }, owner, NOW);
+  next = applyChanges(next, paid.changes);
+  assert.equal(next.orders[order.id].pay, "COMPLETED");
+  assert.equal(next.orders[order.id].claim, null);
+  const payment = Object.values(next.payments).find((p) => p.orderId === order.id && p.status === "COMPLETED")!;
+  assert.equal(payment.ref, "412345678901");
+  assert.equal(payment.via, "alert");
+  assert.throws(() => runMutation(next, { id: "pc8", name: "payment.claim", args: { orderId: order.id }, at: NOW }, payer, NOW), /already received/);
+});

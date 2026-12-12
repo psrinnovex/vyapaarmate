@@ -16,6 +16,7 @@ import { ShopBoard } from "./shop-page";
 import { sendCode, setProfile, startCart, useShopState } from "./store";
 import { signOut, useFollow } from "@/features/sync/account";
 import { syncMode } from "@/features/sync/runtime";
+import { LangPicker } from "@/features/i18n/picker";
 
 const rowStyle = { display: "flex", gap: 12, alignItems: "center", padding: "12px 0", borderBottom: "1px solid #dfe3dc", textDecoration: "none", color: "inherit" } as const;
 
@@ -644,7 +645,6 @@ export function DeleteAccount() {
 
 // ---------- C29 Settings ----------
 
-const languages = ["English", "తెలుగు", "ಕನ್ನಡ", "हिन्दी"] as const;
 
 function browserName() {
   if (typeof navigator === "undefined") return "This browser";
@@ -657,8 +657,6 @@ function browserName() {
 export function Settings() {
   const router = useRouter();
   const { profile, loaded } = useShopState();
-  const [picking, setPicking] = useState(false);
-  const [choice, setChoice] = useState<string>("English");
   if (!loaded) return <Loading />;
   const s = profile.settings;
   const set = (patch: Partial<typeof s>) => setProfile((p) => ({ settings: { ...p.settings, ...patch } }));
@@ -677,24 +675,10 @@ export function Settings() {
   return (
     <>
       <p style={{ fontWeight: 600, marginTop: 12 }}>Language</p>
-      <div style={{ ...rowStyle, borderBottom: 0 }}>
-        <span style={{ flex: 1, fontSize: 16, lineHeight: 1.35 }}>
-          {s.language}
-          <br />
-          <span className="muted" style={{ fontSize: 14 }}>
-            Buttons, messages and receipts
-          </span>
-        </span>
-        <Act
-          style={{ fontWeight: 600 }}
-          onClick={() => {
-            setChoice(s.language);
-            setPicking(true);
-          }}
-        >
-          Change
-        </Act>
-      </div>
+      <p className="muted" style={{ fontSize: 14, marginBottom: 8 }}>
+        The app changes as soon as you tap
+      </p>
+      <LangPicker compact />
       <p style={{ fontWeight: 600, marginTop: 16 }}>Notifications on this phone</p>
       {row("Order and booking updates", "Ready, cancelled, refunded", "updates")}
       {row("Clinic queue", "When 2 people are ahead of you", "queue")}
@@ -738,24 +722,6 @@ export function Settings() {
           )}
         </div>
       </div>
-      <Sheet open={picking} onClose={() => setPicking(false)} label="Language">
-        <p className="d" style={{ fontSize: 26 }}>
-          Language
-        </p>
-        <Choices label="Language" options={languages.map((l) => ({ value: l, title: l }))} value={choice} onChange={setChoice} style={{ marginTop: 14 }} />
-        <button
-          type="button"
-          className="btn signal lg"
-          style={{ width: "100%", marginTop: 16 }}
-          onClick={() => {
-            set({ language: choice });
-            setPicking(false);
-            toast(choice === "English" ? "Language saved" : `Saved. Screens in ${choice} arrive in a later release; receipts and messages use it first.`, { tone: "ok", ms: 4500 });
-          }}
-        >
-          Save
-        </button>
-      </Sheet>
     </>
   );
 }

@@ -2,6 +2,7 @@
 
 import { Fragment, useMemo, useState } from "react";
 import { Inp, Seg, Sheet, toast } from "@/ui/vm";
+import { syncMode } from "@/features/sync/runtime";
 import { ago, inr, time } from "@/features/sync/format";
 import type { Order } from "@/features/sync/model";
 import { setLocal, useLocal, type Check } from "./shop-ops-store";
@@ -51,7 +52,20 @@ function PaymentsCheck() {
     const list: Issue[] = [];
     for (const o of data.todays) {
       if (o.pay !== "PENDING" || o.method !== "UPI" || o.status === "CANCELLED") continue;
-      list.push({ id: `wait:${o.id}`, kind: "wait", at: o.createdAt, when: time(o.createdAt), who: `${o.customer}, #${o.token}`, amount: o.total, what: `Order placed ${ago(o.createdAt, data.now)}; nobody has tapped Received`, action: "Check bank and confirm", order: o });
+      const what = o.claim?.open
+        ? `Says paid ${ago(o.claim.at, data.now)}${o.claim.ref ? `, UPI reference ${o.claim.ref}` : ", no UPI reference"}`
+        : o.claim
+          ? "You said it hasn't arrived; the customer was told"
+          : `Order placed ${ago(o.createdAt, data.now)}; nobody has tapped Received`;
+      list.push({ id: `wait:${o.id}`, kind: "wait", at: o.claim?.open ? o.claim.at : o.createdAt, when: time(o.claim?.open ? o.claim.at : o.createdAt), who: `${o.customer}, #${o.token}`, amount: o.total, what, action: "Check bank and confirm", order: o, ref: o.claim?.ref || undefined });
+    }
+    // The examples below only show in the demo; with real data every row comes from real payments.
+    if (syncMode() === "remote") {
+      for (const p of data.payments) {
+        if (p.status !== "REFUNDED") continue;
+        list.push({ id: `refund:${p.id}`, kind: "refund", at: p.at, when: time(p.at), who: `${p.payer}, #${p.token}`, amount: p.amount, what: "Refund marked sent; check the customer got it", action: "Add UPI ref", order: data.world.orders[p.orderId] });
+      }
+      return list.sort((a, b) => b.at - a.at);
     }
     list.push({ id: "orphan:cf-43120", kind: "orphan", at: data.now - 49 * 60_000, when: time(data.now - 49 * 60_000), who: "Unknown, 98xxx 43120", amount: 6000, what: "Cashfree payment with no order (Pro)", action: "Match to an order", ref: "CF4431207712" });
     const anil = data.orders.filter((o) => o.status === "DELIVERED" && o.pay === "COMPLETED").sort((a, b) => (a.customer === "Anil Reddy" ? -1 : 0) - (b.customer === "Anil Reddy" ? -1 : 0) || a.createdAt - b.createdAt)[0];

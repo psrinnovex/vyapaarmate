@@ -54,6 +54,57 @@ limit answers 429 with `Retry-After`.
 `0009_vm_ops.sql` adds these tables: apply it with `scripts/db/migrate.ts`. Until then the page says
 so and nothing else is affected.
 
+## Money paid straight to the shop
+
+Customers pay the shop's own UPI ID; no gateway sits in between, so nothing tells the server the
+money arrived by itself. Three ways close the loop, all live on every screen:
+
+- The customer taps I've paid on the waiting page, with the 12-digit UPI reference when they have
+  it (`payment.claim`). The order shows "Shop is checking"; every console page shows Payments to
+  check with Received and Not yet, and the shop's phones get a push.
+- The shop taps Received (`payment.record`, the reference carried over) or Not yet
+  (`payment.unconfirmed`, the customer is told on WhatsApp if they agreed to updates). A customer's
+  word alone never marks an order paid.
+- A payment alert from the shop's UPI or bank app, pasted into Payments to check, is read by
+  `features/pay/alerts.ts` and matched to the order: by reference first, then by the one unpaid UPI
+  order of that exact amount from the last two hours. Two orders of the same amount are never
+  guessed between. The same reader is ready for the Android app to read alerts by itself.
+
+## Plans paid directly to VyapaarMate
+
+Owners can pay us from their UPI app or bank with no gateway fee (`server/billing/direct.ts`). Plan
+and billing shows the exact amount, a UPI QR for it (`VM_PAY_UPI_ID`) and bank details, and takes the
+reference (`POST /api/v2/billing/claim`). The team sees it at once under Plans and payments, checks
+the bank and taps Found it, record (`POST /api/v2/admin/billing/record`), or Not in the bank with a
+reason. Recording goes through `onPayment` like a gateway payment: GST invoice, plan started or
+extended from its end date (late renewals continue from where they lapsed), the shop row updated
+live, a push and WhatsApp to the owner. Cash and cheques collected in person are recorded the same
+way. The team console also lists plans ending in the next 10 days with a WhatsApp reminder link.
+Migration 0010 adds the claim table and the columns for who recorded what.
+
+## Printing
+
+One document model (`features/print/receipt.ts`) for tax invoices, kitchen tickets, day summaries
+and plan receipts becomes HTML for the print dialog (`html.ts`: 58 mm, 80 mm or A4, also Save as PDF)
+or a picture sent as ESC/POS raster to a thermal printer (`escpos.ts`), so Telugu, Hindi and every
+script print on the cheapest printer. Each counter sets its own printer in Printer and bills
+(`features/print/web.ts`): print dialog, Bluetooth (Web Bluetooth, BLE printers), USB (WebUSB) or
+the RawBT app on Android for classic Bluetooth printers; automatic bills, kitchen tickets on accept,
+copies, a UPI QR on unpaid bills and the bill's last line.
+
+## Languages
+
+Every web screen switches live between English, Hindi, Telugu, Tamil, Kannada, Malayalam, Marathi,
+Bengali and Gujarati (`features/i18n`). The screens stay written in English; `engine.ts` swaps the
+words on the page as they appear, after React has drawn it, and keeps each node's English so React's
+updates and the next switch work. Text marked `translate="no"` (shop names, people) is left alone.
+Words come from the hand-checked dictionary (`dict.ts`), then the shared cache
+(`GET /api/v2/i18n?lang=te`, one CDN-cached response per language), then for a phrase nobody has
+asked for yet, one request that translates it once for everyone with Bhashini
+(`BHASHINI_API_KEY`). Only phrases in `features/i18n/catalog.json` (the screens' own English, made by
+`node scripts/i18n/catalog.mjs`) are ever sent, so names, notes and numbers never leave the app.
+Desktop Chrome's on-device translator fills the rest there. The phone apps keep English for now.
+
 ## Counter bills (walk-ins)
 
 `order.counter` is a bill the shop's own people make for someone at the counter: a walk-in buying

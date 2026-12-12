@@ -132,6 +132,20 @@ export default function ScreenB63More() {
         </Link>
         <Link
           style={{ display: "flex", gap: "12px", alignItems: "center", padding: "12px 0", borderBottom: "1px solid #dfe3dc", textDecoration: "none", color: "inherit" }}
+          href="/console/settings/printer"
+          transitionTypes={["nav-forward"]}
+        >
+          <span style={{ flex: "1", fontSize: "16px", lineHeight: "1.35" }}>Printer and bills</span>
+        </Link>
+        <Link
+          style={{ display: "flex", gap: "12px", alignItems: "center", padding: "12px 0", borderBottom: "1px solid #dfe3dc", textDecoration: "none", color: "inherit" }}
+          href="/console/settings/language"
+          transitionTypes={["nav-forward"]}
+        >
+          <span style={{ flex: "1", fontSize: "16px", lineHeight: "1.35" }}>Language</span>
+        </Link>
+        <Link
+          style={{ display: "flex", gap: "12px", alignItems: "center", padding: "12px 0", borderBottom: "1px solid #dfe3dc", textDecoration: "none", color: "inherit" }}
           href="/console/staff"
           transitionTypes={["nav-forward"]}
         >

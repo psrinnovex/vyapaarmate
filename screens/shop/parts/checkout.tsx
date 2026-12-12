@@ -7,12 +7,12 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useClient, useNow, useSnapshot } from "@/features/sync/react";
 import { inr, phone as fmtPhone, plural, time } from "@/features/sync/format";
-import { cleanPhone, isService, phonePattern, type Order, type Shop, type World } from "@/features/sync/model";
+import { UTR_PATTERN, cleanPhone, isService, phonePattern, type Order, type Shop, type World } from "@/features/sync/model";
 import { Act, Icon, Inp, Otp, Qr, Seg, Tick, toast } from "@/ui/vm";
 import { confirmCode, deleteAccount, signedInPhone, useFollow } from "@/features/sync/account";
 import { syncMode } from "@/features/sync/runtime";
 import { istDayOf, linesText, minutesOfDayIST, orderByKey, orderKey, orderTypes, parseHours, quote, shortDate, typePhrase, atIST } from "./data";
-import { doneHref, payHeld, placeOrder } from "./hooks";
+import { claimPaid, doneHref, placeOrder } from "./hooks";
 import { Arrive, FieldError, Skeleton, Stepper } from "./kit";
 import { FoodMark } from "./shop-page";
 import { getShopState, sendCode, setCart, setCheckout, setQty, update, useShopState, type Purpose } from "./store";
@@ -752,6 +752,8 @@ export function WaitingScreen({ orderParam, via }: { orderParam?: string; via?: 
   const client = useClient();
   const t = useTarget(orderParam);
   const done = useRef(false);
+  const [utr, setUtr] = useState("");
+  const [utrError, setUtrError] = useState<string | null>(null);
   const { ready, shop, order, q } = t;
   const valid = ready && shop && (order || q?.count) && (order || phonePattern.test(cleanPhone(t.checkout.phone)));
 
@@ -761,8 +763,14 @@ export function WaitingScreen({ orderParam, via }: { orderParam?: string; via?: 
     const target = orderParam ?? s.checkout.held;
     const held = target ? orderByKey(client.getSnapshot().world, target) : null;
     if (held && held.pay === "PENDING") {
+      const ref = utr.replace(/\s+/g, "");
+      if (ref && !UTR_PATTERN.test(ref)) {
+        setUtrError("The UPI reference is 12 digits. Leave it empty if you can't find it");
+        return;
+      }
       done.current = true;
-      const r = payHeld(client, held.id);
+      const r = claimPaid(client, held.id, ref);
+      if (!r.ok) done.current = false;
       if (r.ok) {
         // Real money: the shop's confirmation (not this tap) marks it paid; the order page shows when.
         toast(syncMode() === "remote" ? `Thanks. ${shop.name} confirms your ${inr(held.total)} when it reaches them.` : `${inr(held.total)} paid to ${shop.name}`, { tone: "ok", ms: syncMode() === "remote" ? 4500 : undefined });
@@ -805,7 +813,7 @@ export function WaitingScreen({ orderParam, via }: { orderParam?: string; via?: 
   }, [remote, valid, order, shop, client, router, via]);
   const opened = useRef(false);
   useEffect(() => {
-    if (!remote || !order || !shop || via === "qr" || opened.current) return;
+    if (!remote || !order || !shop || via === "qr" || opened.current || order.claim) return;
     if (!/Android|iPhone|iPad/i.test(navigator.userAgent)) return;
     opened.current = true;
     window.location.href = upiLink(shop, order);
@@ -901,6 +909,24 @@ export function WaitingScreen({ orderParam, via }: { orderParam?: string; via?: 
         </>
       )}
       {remote && order && shop.autoConfirm ? <PayOnline orderId={order.id} orderKey={orderKey(order)} /> : null}
+      {remote && order && (
+        <label className="lbl" style={{ marginTop: 18 }}>
+          UPI reference, if you have it
+          <Inp
+            inputMode="numeric"
+            autoComplete="off"
+            maxLength={14}
+            placeholder="12 digits, like 412345678901"
+            value={utr}
+            invalid={!!utrError}
+            onChange={(e) => {
+              setUtr(e.target.value.replace(/[^\d ]/g, ""));
+              setUtrError(null);
+            }}
+          />
+          {utrError ? <span className="field-error">{utrError}</span> : <span className="hint">In your UPI app, open this payment&apos;s details. It helps {shop.name} find your money fast</span>}
+        </label>
+      )}
       <div className="panel" style={{ padding: "14px 16px", marginTop: 18, fontSize: 14, lineHeight: 1.5, background: "#fff1d6", color: "#5c3d00" }}>
         <p style={{ display: "flex", gap: 10 }}>
           <Icon name="alert" size={18} />

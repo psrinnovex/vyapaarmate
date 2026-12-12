@@ -10,6 +10,8 @@ import { cleanPhone, COUNTER_MAX_QTY, isFood, isService, phonePattern, type Coun
 import { Stepper } from "@/screens/shop/parts/kit";
 import { COUNTER_SHOP, Connecting, useWide } from "./live";
 import { useLogoOf } from "./settings-store";
+import { autoKitchen, printBill } from "@/features/print/shop";
+import { printSettings } from "@/features/print/web";
 
 type BillType = CounterBillArgs["type"];
 
@@ -200,6 +202,7 @@ function receiptLink(order: Order) {
 
 /** After saving: the bill to print or send, and the next bill. */
 function Saved({ order, shop, onNext }: { order: Order; shop: Shop; onNext: () => void }) {
+  const { world } = useSnapshot();
   const link = receiptLink(order);
   const text = `${shop.name}: bill #${order.token} for ${inr(order.total)}${order.pay === "COMPLETED" ? ", paid" : ""}. ${link}`;
   const share = async () => {
@@ -239,7 +242,7 @@ function Saved({ order, shop, onNext }: { order: Order; shop: Shop; onNext: () =
           New bill
         </button>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 }}>
-          <button type="button" className="btn out sm" onClick={() => window.print()}>
+          <button type="button" className="btn out sm" onClick={() => void printBill(order, shop, world)} title="Print the bill (P)">
             <Icon name="print" size={16} />
             Print
           </button>
@@ -346,6 +349,12 @@ export function NewBill() {
     setQr(false);
     setReview(false);
     setSavedId(`o_${result.id}`);
+    // Printer and bills: the bill and the kitchen ticket print by themselves when switched on.
+    const savedOrder = client.getSnapshot().world.orders[`o_${result.id}`];
+    if (savedOrder) {
+      if (printSettings().autoBill) void printBill(savedOrder, shop, client.getSnapshot().world);
+      autoKitchen(savedOrder, shop);
+    }
   };
 
   useShortcuts(

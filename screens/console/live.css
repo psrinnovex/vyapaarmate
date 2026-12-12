@@ -31,6 +31,7 @@ tr.live-open:hover td { background: rgba(242, 244, 240, .7); }
 .live-pick select { appearance: none; -webkit-appearance: none; border: 0; background: transparent; font: inherit; color: inherit; padding: 0 16px 0 0; cursor: pointer; outline: 0; }
 .live-pick::after { content: ""; position: absolute; right: 10px; top: 50%; width: 6px; height: 6px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translateY(-70%) rotate(45deg); pointer-events: none; }
 .live-pick:focus-within { outline: 3px solid #06702a; outline-offset: 2px; }
+.vm .live-pick :focus-visible { outline: none; }
 
 /* Wide boards on narrow screens: scroll sideways instead of squeezing. */
 .live-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }

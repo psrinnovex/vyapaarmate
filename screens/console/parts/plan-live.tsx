@@ -8,6 +8,7 @@ import { FOUNDING_PRO_MONTHLY, MONTHLY_PRICE, PLAN_NAMES, PLAN_RANK, RENEWAL_REM
 import { Act, Seg, toast } from "@/ui/vm";
 import { inr } from "@/screens/join/parts/checks";
 import { SEG_STYLE } from "@/screens/join/parts/form";
+import { PayDirect } from "./pay-direct";
 
 /**
  * Plan and billing on real data (server/billing): the plan card, what happens next, AutoPay,
@@ -120,6 +121,7 @@ export function LivePlanBilling() {
   const proMonthly = s.foundingPrice ? FOUNDING_PRO_MONTHLY : MONTHLY_PRICE.pro;
   return (
     <>
+      <PayDirect s={s} reload={reload} />
       {s.status === "trialing" && s.plan === "pro" && !s.paidAhead && (
         <>
           <p style={{ fontWeight: "600", marginTop: "16px" }}>After {when(s.periodEnd)}</p>
