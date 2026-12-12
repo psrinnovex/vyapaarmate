@@ -82,6 +82,7 @@
   --ease: cubic-bezier(.2, .8, .2, 1);
   --spring: cubic-bezier(.2, .8, .2, 1); /* kept as a name for physical moves; same curve as --ease, never overshoots */
   --kb: 0px;
+  --kb-room: 0px;
 }
 
 /* Buttons: press down 2px, answer within 100ms. */
@@ -156,7 +157,14 @@ button.chip:active { transform: scale(.96); }
    --------------------------------------------------------------------------------------------- */
 .phone-screen { display: flex; flex-direction: column; min-height: 100dvh; width: 100%; max-width: 560px; margin: 0 auto; position: relative; }
 .phone-screen > .phone-body { flex: 1 0 auto; }
-.phone-dock { position: sticky; bottom: 0; z-index: 20; margin-top: auto; display: grid; gap: 8px; padding: 12px 16px calc(14px + env(safe-area-inset-bottom)); background: linear-gradient(to bottom, rgba(255,255,255,0), #fff 18px); transform: translateY(calc(var(--kb) * -1)); transition: transform 260ms var(--ease); }
+.phone-dock { position: sticky; bottom: 0; z-index: 20; margin-top: auto; display: grid; gap: 8px; padding: 12px 16px calc(14px + env(safe-area-inset-bottom)); background: linear-gradient(to bottom, rgba(255,255,255,0), #fff 18px); transition: bottom 220ms var(--ease); }
+/* Phone keyboard open (ui/vm/keyboard.tsx): the page gets the keyboard's height of room at its end,
+   so the last field can scroll above the keyboard and the dock; docks ride on the keyboard with
+   `bottom` (a transform would count that room twice); a dock's second button steps aside so more
+   of the form shows. */
+html[data-kb="open"] body { padding-bottom: var(--kb-room, var(--kb)); }
+html[data-kb="open"] .phone-dock { bottom: var(--kb); padding-bottom: 10px; }
+html[data-kb="open"] .phone-dock .btn.ghost:not(:only-child), html[data-kb="open"] [data-kb-hide] { display: none; }
 .phone-screen.night .phone-dock { background: linear-gradient(to bottom, rgba(0,0,0,0), #000 18px); }
 .phone-dock.with-tabs { padding-bottom: 0; }
 .phone-dock .tabbar { position: static; margin: 4px -16px 0; padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
@@ -174,7 +182,8 @@ html[data-kb="open"] .phone-dock .tabbar { display: none; }
 
 /* Sheets */
 .sheet-backdrop { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.42); }
-.sheet-panel { position: fixed; left: 0; right: 0; bottom: 0; z-index: 61; margin: 0 auto; max-width: 560px; max-height: 92dvh; overflow: auto; background: #fff; border-radius: 22px 22px 0 0; padding: 10px 20px calc(28px + env(safe-area-inset-bottom)); transform: translateY(calc(var(--kb) * -1)); overscroll-behavior: contain; }
+.sheet-panel { position: fixed; left: 0; right: 0; bottom: 0; z-index: 61; margin: 0 auto; max-width: 560px; max-height: calc(92dvh - var(--kb)); overflow: auto; background: #fff; border-radius: 22px 22px 0 0; padding: 10px 20px calc(28px + env(safe-area-inset-bottom)); transform: translateY(calc(var(--kb) * -1)); overscroll-behavior: contain; scroll-padding: 16px 0 24px; }
+html[data-kb="open"] .sheet-panel { padding-bottom: 16px; }
 .sheet-grip { width: 44px; height: 5px; border-radius: 3px; background: #dfe3dc; margin: 0 auto 14px; touch-action: none; cursor: grab; }
 @media (min-width: 900px) {
   .sheet-panel.as-dialog { bottom: auto; top: 50%; border-radius: 18px; padding: 24px; width: min(560px, 92vw); left: 50%; right: auto; }
@@ -216,7 +225,7 @@ html[data-kb="open"] .phone-dock .tabbar { display: none; }
   .console-bottom { height: calc(64px + env(safe-area-inset-bottom)); padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); align-items: center; }
   .console-col .phone-dock { bottom: calc(64px + env(safe-area-inset-bottom)); }
   html[data-kb="open"] .console-bottom { display: none; }
-  html[data-kb="open"] .console-col .phone-dock { bottom: 0; }
+  html[data-kb="open"] .console-col .phone-dock { bottom: var(--kb); }
   /* The shell keeps the tab bar's height free below every page, whatever padding a page sets for
      itself, so the last card, field or button always scrolls clear of the tab bar. */
   .console-shell:not(.admin) { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }

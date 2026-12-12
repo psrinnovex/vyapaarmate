@@ -90,8 +90,8 @@ export function ShopStep() {
             hint="Customers see this address"
           />
           <Field name="pincode" label="Pincode" check="pincode" type="text" inputMode="numeric" autoComplete="postal-code" maxLength={6} transform="digits" style={{ maxWidth: "200px" }} />
-          <div className="lbl" id="shop-pin" style={{ marginTop: "6px" }}>
-            Shop pin
+          <div id="shop-pin" style={{ marginTop: "6px", display: "grid", gap: "8px", scrollMarginTop: "80px" }}>
+            <p style={{ fontWeight: 600 }}>Shop pin</p>
             <PinEditor who="join" pin={data.geo} reach={data.reachKm} onPin={(geo) => joinStore.set({ geo })} onReach={(reachKm) => joinStore.set({ reachKm })} />
           </div>
           <Field name="hours" label="Opening hours" check="required" type="text" />
