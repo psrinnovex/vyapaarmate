@@ -108,8 +108,10 @@ function applyV2Updates() {
     console.log("[production-build] v2 database updates not applied here (VM_MIGRATE_ON_DEPLOY is not 1).");
     return;
   }
-  const direct = process.env.VM_DATABASE_DIRECT_URL?.trim() || process.env.DIRECT_URL?.trim() || process.env.VM_DATABASE_URL?.trim();
-  if (!direct) fail("VM_MIGRATE_ON_DEPLOY is on, but there is no VM_DATABASE_DIRECT_URL or DIRECT_URL to apply the v2 updates with.");
+  // The same database the v2 server uses (server/db.ts): DIRECT_URL only when v2 shares the main DATABASE_URL.
+  const own = process.env.VM_DATABASE_URL?.trim();
+  const direct = process.env.VM_DATABASE_DIRECT_URL?.trim() || (own ? own : process.env.DIRECT_URL?.trim() || process.env.DATABASE_URL?.trim());
+  if (!direct) fail("VM_MIGRATE_ON_DEPLOY is on, but there is no VM_DATABASE_DIRECT_URL, VM_DATABASE_URL or DIRECT_URL to apply the v2 updates with.");
   console.log("[production-build] Applying v2 database updates (server/migrations).");
   const result = spawnSync(process.execPath, ["--import", "tsx", resolve("scripts/db/migrate.ts")], {
     env: { ...process.env, VM_DATABASE_URL: direct },
