@@ -6,7 +6,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
  * registration answers (so an owner can stop and continue later) and settings kept on this phone.
  * The phone's copy loads once; changes made before it loads are kept on top of it.
  */
-export function createKept<T extends object>(key: string, defaults: T) {
+export function createKept<T extends object>(key: string, defaults: T, clean?: (merged: T, saved: Partial<T>) => T) {
   let value: T = defaults;
   let loaded = false;
   let loading: Promise<T> | null = null;
@@ -29,6 +29,14 @@ export function createKept<T extends object>(key: string, defaults: T) {
           saved = {};
         }
         value = { ...defaults, ...saved, ...early };
+        // A one-time clean-up of what an older version saved, written back so it runs once.
+        if (raw && clean) {
+          const cleaned = clean(value, saved);
+          if (cleaned !== value) {
+            value = cleaned;
+            void AsyncStorage.setItem(key, JSON.stringify(value)).catch(() => undefined);
+          }
+        }
       })
       .catch(() => undefined)
       .then(() => {

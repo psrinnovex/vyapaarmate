@@ -81,6 +81,8 @@ export interface JoinData {
   /** The shop's pin and how far its customers come from (docs/reach.md). */
   geo: { lat: number; lng: number } | null;
   reachKm: number;
+  /** Set once sample values saved by an older version have been cleared (clearSamples). */
+  samplesCleared?: boolean;
   payment: PlanPayment | null;
   failReason: string;
   agreeSeller: boolean;
@@ -189,11 +191,41 @@ export const REAL_JOIN: JoinData = {
   billingAddress: "",
   agreeSeller: false,
   agreeData: false,
+  agree: false,
+  agreePrivacy: false,
+  agreeTrue: false,
   ready: { menu: false, hours: false, upi: false, whatsapp: false, qr: false, staff: false, test: false },
   menuText: "",
+  samplesCleared: true,
 };
 
-export const legalNameOf = (d: Pick<JoinData, "legalName" | "shopName" | "owner">) => d.legalName ?? `${d.shopName.trim() || "Your shop"} (Proprietor: ${d.owner.trim() || "you"})`;
+const TEXT_FIELDS = ["owner", "phone", "email", "shopName", "shopLocal", "address", "pincode", "hours", "pan", "gstin", "fssai", "fssaiTo", "upi", "billingAddress", "menuText"] as const;
+
+/**
+ * Answers saved on a phone by an older version could still hold the sample values (and ticks the
+ * owner never gave): those are cleared once, so the fields show empty with grey examples. Anything
+ * the owner typed stays.
+ */
+export function clearSamples(d: JoinData, saved: Partial<JoinData> = d): JoinData {
+  if (saved.samplesCleared) return d;
+  if (d.submittedAt) return { ...d, samplesCleared: true };
+  const next: JoinData = { ...d, samplesCleared: true };
+  const sample = DEMO_JOIN as unknown as Record<string, unknown>;
+  const out = next as unknown as Record<string, unknown>;
+  for (const key of TEXT_FIELDS) if (out[key] === sample[key]) out[key] = "";
+  if (next.legalName === `${DEMO_JOIN.shopName} (Proprietor: ${DEMO_JOIN.owner})`) next.legalName = null;
+  next.docs = Object.fromEntries(Object.entries(next.docs ?? {}).map(([k, v]) => [k, v && (v as { demo?: boolean }).demo ? null : v])) as JoinData["docs"];
+  if (next.geo && next.geo.lat === DEMO_JOIN.geo?.lat && next.geo.lng === DEMO_JOIN.geo?.lng) next.geo = null;
+  next.adult = false;
+  next.agree = false;
+  next.agreeSeller = false;
+  next.agreeData = false;
+  return next;
+}
+
+/** The legal name as typed, or built from the owner's own answers (empty until both are given). */
+export const legalNameOf = (d: Pick<JoinData, "legalName" | "shopName" | "owner">) =>
+  d.legalName ?? (d.shopName.trim() && d.owner.trim() ? `${d.shopName.trim()} (Proprietor: ${d.owner.trim()})` : "");
 export const slugOf = (name: string) =>
   name
     .toLowerCase()

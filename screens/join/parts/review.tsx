@@ -7,7 +7,7 @@ import { SyncProvider, useNow, useWorld } from "@/features/sync/react";
 import { Act, Icon, PhoneScreen, toast } from "@/ui/vm";
 import { istDate, istTime } from "./checks";
 import { FieldError, FormProvider, TickField } from "./form";
-import { isFoodKind, joinStore, JOIN_DEFAULTS, legalNameOf, registerShop, slugOf, teamReview, TitleHead, upiNameOf, useJoinForm, useStepNav, withShop, type JoinData } from "./join";
+import { isFoodKind, joinStore, legalNameOf, registerShop, slugOf, teamReview, TitleHead, upiNameOf, useJoinForm, useStepNav, withShop, type JoinData } from "./join";
 import { syncMode } from "@/features/sync/runtime";
 import { becomeOwnerOf } from "@/features/sync/account";
 
@@ -275,7 +275,7 @@ function fixItems(d: JoinData): FixItem[] {
   items.push({
     key: "legal",
     title: "Legal name",
-    note: d.owner === JOIN_DEFAULTS.owner ? 'The name on PAN is "Venkata Ramana Kolli". Use that, with the shop name after it.' : "The name doesn't match your PAN. Use it exactly as on PAN, with the shop name after it.",
+    note: d.owner.trim() === "Venkata Ramana" ? 'The name on PAN is "Venkata Ramana Kolli". Use that, with the shop name after it.' : "The name doesn't match your PAN. Use it exactly as on PAN, with the shop name after it.",
     href: d.kind === "clinic" ? "/join/legal/clinic" : "/join/legal",
     fixed: legalNameOf(d) !== snap.legalName
   });

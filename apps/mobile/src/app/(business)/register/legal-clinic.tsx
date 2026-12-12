@@ -36,10 +36,10 @@ export default function RegisterLegalClinic() {
     <Screen pad={[48, 18, 0]} dock={<DockButton onPress={submit}>Continue</DockButton>}>
       <TitleHead title="Legal and tax" back={routes.business.join.shop} step={4} suffix={d.shopName.trim() || "your clinic"} />
       <View style={{ gap: 16, marginTop: 16 }}>
-        <Field ref={legalRef} label="Legal name, as on PAN" value={legalNameOf(d)} onChangeText={(legalName) => joinStore.set({ legalName })} autoComplete="organization" next={panRef} error={show("legal")} />
+        <Field ref={legalRef} label="Legal name, as on PAN" placeholder="Care Clinic (Proprietor: Dr. Anitha Rao)" value={legalNameOf(d)} onChangeText={(legalName) => joinStore.set({ legalName })} autoComplete="organization" next={panRef} error={show("legal")} />
         <Field
           ref={panRef}
-          label="PAN"
+          label="PAN" placeholder="ABCDE1234F"
           value={d.pan}
           onChangeText={(text) => joinStore.set({ pan: text.toUpperCase().replace(/\s/g, "") })}
           autoCapitalize="characters"

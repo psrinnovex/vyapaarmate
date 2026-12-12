@@ -20,7 +20,7 @@ const segStyle = {
 export function SignInForm() {
   const router = useRouter();
   const [mode, setMode] = useState(1);
-  const [email, setEmail] = useState("venkata.sritiffins@gmail.com");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
   const [own, setOwn] = useState(false);
@@ -124,6 +124,7 @@ export function SignInForm() {
             Email
             <Inp
               id="signin-email"
+              placeholder="name@gmail.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               onBlur={() => email && setTried(true)}

@@ -124,7 +124,7 @@ export default function RegisterPlan() {
       </Text>
       <Field
         ref={addressRef}
-        label="Billing address"
+        label="Billing address" placeholder="12-3-45, Benz Circle, Vijayawada 520010"
         value={d.billingAddress}
         onChangeText={(billingAddress) => joinStore.set({ billingAddress })}
         autoComplete="street-address"

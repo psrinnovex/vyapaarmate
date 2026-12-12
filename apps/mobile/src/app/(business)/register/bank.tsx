@@ -33,7 +33,7 @@ export default function RegisterBank() {
       <TitleHead title="Getting paid" back={d.kind === "clinic" ? routes.business.join.legalClinic : routes.business.join.legal} step={5} />
       <Field
         ref={upiRef}
-        label="Your business UPI ID"
+        label="Your business UPI ID" placeholder="yourshop@okaxis"
         value={d.upi}
         onChangeText={(upi) => joinStore.set({ upi: upi.trim() })}
         keyboardType="email-address"
@@ -145,12 +145,12 @@ function CashfreeSheet({ open, onClose }: { open: boolean; onClose: () => void }
         <Muted size={14} style={{ marginTop: -4 }}>
           Where Cashfree sends your money, the next working day. Demo: nothing is connected for real.
         </Muted>
-        <Field label="Account holder" value={holder} onChangeText={setHolder} autoComplete="name" next={accountRef} error={show("holder")} />
-        <Field ref={accountRef} label="Account number" value={account} onChangeText={(t) => setAccount(t.replace(/\D/g, ""))} keyboardType="number-pad" next={againRef} returnKeyType="next" error={show("account")} />
-        <Field ref={againRef} label="Account number again" value={again} onChangeText={(t) => setAgain(t.replace(/\D/g, ""))} keyboardType="number-pad" next={ifscRef} returnKeyType="next" error={show("again")} />
+        <Field label="Account holder" placeholder="Name on the bank account" value={holder} onChangeText={setHolder} autoComplete="name" next={accountRef} error={show("holder")} />
+        <Field ref={accountRef} label="Account number" placeholder="Account number" value={account} onChangeText={(t) => setAccount(t.replace(/\D/g, ""))} keyboardType="number-pad" next={againRef} returnKeyType="next" error={show("account")} />
+        <Field ref={againRef} label="Account number again" placeholder="Type it again" value={again} onChangeText={(t) => setAgain(t.replace(/\D/g, ""))} keyboardType="number-pad" next={ifscRef} returnKeyType="next" error={show("again")} />
         <Field
           ref={ifscRef}
-          label="IFSC"
+          label="IFSC" placeholder="SBIN0001234"
           value={ifsc}
           onChangeText={(t) => setIfsc(t.toUpperCase().replace(/\s/g, ""))}
           autoCapitalize="characters"

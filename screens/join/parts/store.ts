@@ -6,7 +6,7 @@ import { useSyncExternalStore } from "react";
  * A small store kept in localStorage, shared by every component that reads it and by other tabs.
  * The server (and the first client render) sees the defaults, so pages hydrate without mismatches.
  */
-export function createStore<T extends object>(key: string, defaults: T) {
+export function createStore<T extends object>(key: string, defaults: T, clean?: (merged: T, saved: Partial<T>) => T) {
   let cache: T | null = null;
   let raw: string | null = null;
   const listeners = new Set<() => void>();
@@ -17,7 +17,21 @@ export function createStore<T extends object>(key: string, defaults: T) {
     if (cache && now === raw) return cache;
     raw = now;
     try {
-      cache = now ? { ...defaults, ...(JSON.parse(now) as Partial<T>) } : defaults;
+      const saved = now ? (JSON.parse(now) as Partial<T>) : null;
+      cache = saved ? { ...defaults, ...saved } : defaults;
+      // A one-time clean-up of what an older version saved; written back so it runs once.
+      if (saved && clean) {
+        const cleaned = clean(cache, saved);
+        if (cleaned !== cache) {
+          cache = cleaned;
+          raw = JSON.stringify(cleaned);
+          try {
+            window.localStorage.setItem(key, raw);
+          } catch {
+            // Storage blocked: the cleaned copy lives for this visit.
+          }
+        }
+      }
     } catch {
       cache = defaults;
     }

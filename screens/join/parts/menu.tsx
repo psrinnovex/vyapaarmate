@@ -70,7 +70,7 @@ export function QuickMenuStep() {
       >
         <TitleHead back="/join/ready" title="Add your menu fast" />
         <Field
-          name="menuText"
+          name="menuText" placeholder={"Idli 2 pcs 40\nMasala dosa 80\nFilter coffee 25"}
           label="Type or paste: one item per line, then the price"
           multiline
           rows={6}

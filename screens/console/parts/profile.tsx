@@ -130,7 +130,7 @@ export function HoursRow({ name, label, defaultValue, editable = true }: { name:
         {label}
         <br />
         <span className="muted" style={{ fontSize: "14px" }}>
-          {value}
+          {value || "Not set yet"}
         </span>
       </span>
       {editable && (
@@ -167,7 +167,8 @@ const shortDate = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "sho
 /** Holidays: add a closed day; remove one by tapping it. */
 export function HolidaysRow() {
   const board = useBoard();
-  const list = (board.get("holidays") as string[] | undefined) ?? ["2026-12-25"];
+  // A real shop starts with no holidays; the demo shop shows Christmas as an example.
+  const list = (board.get("holidays") as string[] | undefined) ?? (syncMode() === "remote" ? [] : ["2026-12-25"]);
   const [open, setOpen] = useState(false);
   const { form, reset } = useLocalForm({ day: "" });
   const add = () => {

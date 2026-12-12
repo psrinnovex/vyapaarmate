@@ -53,7 +53,7 @@ export default function RegisterShop() {
       </Headline>
       <View style={{ gap: 8, marginTop: 8 }}>
         <Field
-          label="Shop name in English"
+          label="Shop name in English" placeholder="Sri Sai Tiffins"
           value={d.shopName}
           onChangeText={(shopName) => joinStore.set({ shopName })}
           autoComplete="organization"
@@ -64,7 +64,7 @@ export default function RegisterShop() {
         />
         <Field
           ref={localRef}
-          label="Shop name in your language (optional)"
+          label="Shop name in your language (optional)" placeholder="శ్రీ సాయి టిఫిన్స్"
           value={d.shopLocal}
           onChangeText={(shopLocal) => joinStore.set({ shopLocal })}
           next={addressRef}
@@ -99,7 +99,7 @@ export default function RegisterShop() {
         </View>
         <Field
           ref={addressRef}
-          label="Shop address"
+          label="Shop address" placeholder="Shop 4, Benz Circle Road, Vijayawada"
           value={d.address}
           onChangeText={(address) => joinStore.set({ address })}
           pre={<Icon name="pin" size={18} />}
@@ -111,7 +111,7 @@ export default function RegisterShop() {
         />
         <Field
           ref={pinRef}
-          label="Pincode"
+          label="Pincode" placeholder="520010"
           value={d.pincode}
           onChangeText={(text) => joinStore.set({ pincode: text.replace(/\D/g, "").slice(0, 6) })}
           keyboardType="number-pad"
@@ -125,7 +125,7 @@ export default function RegisterShop() {
         />
         <Field
           ref={hoursRef}
-          label="Opening hours"
+          label="Opening hours" placeholder="6:30 am to 10:30 pm, every day"
           value={d.hours}
           onChangeText={(hours) => joinStore.set({ hours })}
           returnKeyType="next"

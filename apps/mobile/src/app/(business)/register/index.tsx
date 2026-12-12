@@ -88,7 +88,7 @@ export default function RegisterAccount() {
       <Text style={{ marginTop: 8 }}>About five minutes. You can save and finish later.</Text>
       <View style={{ gap: 14, marginTop: 20 }}>
         <Field
-          label="Owner's full name"
+          label="Owner's full name" placeholder="Venkata Ramana"
           value={d.owner}
           onChangeText={(owner) => joinStore.set({ owner })}
           autoComplete="name"
@@ -99,7 +99,7 @@ export default function RegisterAccount() {
         />
         <Field
           ref={phoneRef}
-          label="Mobile number"
+          label="Mobile number" placeholder="98765 43210"
           value={d.phone}
           onChangeText={(text) => joinStore.set({ phone: formatPhoneInput(text), phoneOk: false })}
           pre={<FieldPrefix>+91</FieldPrefix>}
@@ -114,7 +114,7 @@ export default function RegisterAccount() {
         />
         <Field
           ref={emailRef}
-          label="Email"
+          label="Email" placeholder="name@example.com"
           value={d.email}
           onChangeText={(email) => joinStore.set({ email, emailOk: false })}
           keyboardType="email-address"

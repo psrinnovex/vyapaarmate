@@ -5,7 +5,7 @@ import { csv } from "../files/csv";
 import { pdfDocument, pdfText } from "../files/pdf";
 import { shown } from "../settings/team";
 import { deviceTitle, lastUsed } from "../settings/devices";
-import { DEMO_JOIN, REAL_JOIN, docProblem, docRows, docsList, fixItems, goodItems, legalNameOf, parseMenu, priceFor, readyDone, registerArgs, reviewSnapOf, slugOf } from "./logic";
+import { DEMO_JOIN, REAL_JOIN, clearSamples, docProblem, docRows, docsList, fixItems, goodItems, legalNameOf, parseMenu, priceFor, readyDone, registerArgs, reviewSnapOf, slugOf } from "./logic";
 
 describe("field checks", () => {
   it("reads Indian mobiles with or without +91", () => {
@@ -68,9 +68,23 @@ describe("registering a shop", () => {
   it("starts empty with real data and names the legal name from the shop", () => {
     expect(REAL_JOIN.owner).toBe("");
     expect(REAL_JOIN.docs.pan).toBeNull();
-    expect(legalNameOf({ legalName: null, shopName: "", owner: "" })).toBe("Your shop (Proprietor: you)");
+    expect(legalNameOf({ legalName: null, shopName: "", owner: "" })).toBe("");
+    expect(legalNameOf({ legalName: null, shopName: "Sri Sai Tiffins", owner: "Venkata Ramana" })).toBe("Sri Sai Tiffins (Proprietor: Venkata Ramana)");
+    expect(REAL_JOIN.adult || REAL_JOIN.agree || REAL_JOIN.agreeSeller || REAL_JOIN.agreeData).toBe(false);
     expect(slugOf("Sri Sai Tiffins!")).toBe("sri-sai-tiffins");
     expect(slugOf("***")).toBe("your-shop");
+  });
+
+  it("clears sample answers an older version saved, once, and keeps the owner's own", () => {
+    const old = { ...DEMO_JOIN, owner: "Sri Hari Reddy", phone: "98674 74196", samplesCleared: undefined };
+    const cleaned = clearSamples(old);
+    expect(cleaned.owner).toBe("Sri Hari Reddy");
+    expect(cleaned.phone).toBe("98674 74196");
+    expect(cleaned.email).toBe("");
+    expect(cleaned.shopName).toBe("");
+    expect(cleaned.agreeSeller).toBe(false);
+    expect(cleaned.docs.pan).toBeNull();
+    expect(clearSamples(cleaned)).toBe(cleaned);
   });
 
   it("asks for the documents each kind of shop needs", () => {

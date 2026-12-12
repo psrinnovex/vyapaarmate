@@ -59,7 +59,7 @@ export default function RegisterLegal() {
       <View style={{ gap: 12, marginTop: 16 }}>
         <Field
           ref={legalRef}
-          label="Legal name"
+          label="Legal name" placeholder="Sri Sai Tiffins (Proprietor: Venkata Ramana)"
           value={legalNameOf(d)}
           onChangeText={(legalName) => joinStore.set({ legalName })}
           autoComplete="organization"
@@ -68,7 +68,7 @@ export default function RegisterLegal() {
         />
         <Field
           ref={panRef}
-          label="PAN"
+          label="PAN" placeholder="ABCDE1234F"
           value={d.pan}
           onChangeText={(text) => joinStore.set({ pan: text.toUpperCase().replace(/\s/g, "") })}
           autoCapitalize="characters"
@@ -97,7 +97,7 @@ export default function RegisterLegal() {
         {d.gst !== "none" && (
           <Field
             ref={gstinRef}
-            label="GSTIN"
+            label="GSTIN" placeholder="37ABCDE1234F1Z5"
             value={d.gstin}
             onChangeText={(text) => joinStore.set({ gstin: text.toUpperCase().replace(/\s/g, "") })}
             autoCapitalize="characters"

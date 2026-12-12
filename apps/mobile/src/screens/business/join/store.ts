@@ -1,14 +1,14 @@
 import { router, type Href } from "expo-router";
-import { SYNC_MODE } from "@/sync/config";
 import { routes } from "@/routes";
 import { createKept } from "../kept";
-import { DEMO_JOIN, REAL_JOIN, type JoinData } from "./logic";
+import { clearSamples, REAL_JOIN, type JoinData } from "./logic";
 
 /**
  * The registration answers, kept on the phone as they are typed, so an owner can stop and
- * continue later (and a back step keeps them). The demo starts filled in with Sri Sai Tiffins.
+ * continue later (and a back step keeps them). Every registration starts empty, the demo too:
+ * Sri Sai Tiffins only appears as grey examples inside the fields.
  */
-export const joinStore = createKept<JoinData>("vm.join.v1", SYNC_MODE === "demo" ? DEMO_JOIN : REAL_JOIN);
+export const joinStore = createKept<JoinData>("vm.join.v1", REAL_JOIN, clearSamples);
 
 export const useJoin = () => joinStore.useValue();
 

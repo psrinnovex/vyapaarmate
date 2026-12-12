@@ -75,9 +75,9 @@ export function AccountStep() {
         </h1>
         <p style={{ fontSize: "16px", marginTop: "8px" }}>About five minutes. You can save and finish later.</p>
         <div style={{ display: "grid", gap: "14px", marginTop: "20px" }}>
-          <Field name="owner" label="Owner's full name" check="name" autoComplete="name" />
+          <Field name="owner" placeholder="Venkata Ramana" label="Owner's full name" check="name" autoComplete="name" />
           <Field
-            name="phone"
+            name="phone" placeholder="98765 43210"
             label="Mobile number"
             check="mobile"
             type="tel"
@@ -92,7 +92,7 @@ export function AccountStep() {
             hint="You sign in with this number. We send a code to check it."
             onValue={() => joinStore.set({ phoneOk: false })}
           />
-          <Field name="email" label="Email" check="email" type="email" inputMode="email" autoComplete="email" hint="For invoices and important notices" onValue={() => joinStore.set({ emailOk: false })} />
+          <Field name="email" placeholder="name@example.com" label="Email" check="email" type="email" inputMode="email" autoComplete="email" hint="For invoices and important notices" onValue={() => joinStore.set({ emailOk: false })} />
         </div>
         <div style={{ display: "grid", gap: "12px", marginTop: "18px" }}>
           <TickField name="adult" required="You must be 18 or older to register a shop.">

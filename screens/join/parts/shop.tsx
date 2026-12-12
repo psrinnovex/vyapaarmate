@@ -73,14 +73,14 @@ export function ShopStep() {
           Your shop
         </h1>
         <div style={{ display: "grid", gap: "8px", marginTop: "8px" }}>
-          <Field name="shopName" label="Shop name in English" check={(v) => (v.trim().length < 2 ? "Add your shop's name." : null)} type="text" autoComplete="organization" />
-          <Field name="shopLocal" label="Shop name in your language (optional)" type="text" style={{ fontWeight: "700" }} className="sign" hint="Shown on your signboard: Telugu, Kannada, Hindi or any language" />
+          <Field name="shopName" placeholder="Sri Sai Tiffins" label="Shop name in English" check={(v) => (v.trim().length < 2 ? "Add your shop's name." : null)} type="text" autoComplete="organization" />
+          <Field name="shopLocal" placeholder="శ్రీ సాయి టిఫిన్స్" label="Shop name in your language (optional)" type="text" style={{ fontWeight: "700" }} className="sign" hint="Shown on your signboard: Telugu, Kannada, Hindi or any language" />
           <div className="lbl">
             What kind of shop?
             <KindChips value={data.kind} onPick={(kind) => joinStore.set({ kind })} />
           </div>
           <Field
-            name="address"
+            name="address" placeholder="Shop 4, Benz Circle Road, Vijayawada"
             label="Shop address"
             check="address"
             type="text"
@@ -89,12 +89,12 @@ export function ShopStep() {
             pre={<Icon name="pin" size={18} />}
             hint="Customers see this address"
           />
-          <Field name="pincode" label="Pincode" check="pincode" type="text" inputMode="numeric" autoComplete="postal-code" maxLength={6} transform="digits" style={{ maxWidth: "200px" }} />
+          <Field name="pincode" placeholder="520010" label="Pincode" check="pincode" type="text" inputMode="numeric" autoComplete="postal-code" maxLength={6} transform="digits" style={{ maxWidth: "200px" }} />
           <div id="shop-pin" style={{ marginTop: "6px", display: "grid", gap: "8px", scrollMarginTop: "80px" }}>
             <p style={{ fontWeight: 600 }}>Shop pin</p>
             <PinEditor who="join" pin={data.geo} reach={data.reachKm} onPin={(geo) => joinStore.set({ geo })} onReach={(reachKm) => joinStore.set({ reachKm })} />
           </div>
-          <Field name="hours" label="Opening hours" check="required" type="text" />
+          <Field name="hours" placeholder="6:30 am to 10:30 pm, every day" label="Opening hours" check="required" type="text" />
         </div>
         <div className="board" style={{ marginTop: "14px", maxWidth: "100%" }} aria-label="Your signboard preview">
           {data.shopLocal.trim() && (
@@ -133,8 +133,8 @@ export function LegalStep() {
         </h1>
         <p style={{ fontSize: "15px", marginTop: "6px" }}>Customers see these on your page and receipts, as Indian e-commerce rules require</p>
         <div style={{ display: "grid", gap: "12px", marginTop: "14px" }}>
-          <Field name="legalName" label="Legal name" check="name" defaultValue={legalNameOf(data)} autoComplete="organization" />
-          <Field name="pan" label="PAN" check="pan" type="text" transform="upper" maxLength={10} autoComplete="off" hint="We never ask for Aadhaar" />
+          <Field name="legalName" placeholder="Sri Sai Tiffins (Proprietor: Venkata Ramana)" label="Legal name" check="name" defaultValue={legalNameOf(data)} autoComplete="organization" />
+          <Field name="pan" placeholder="ABCDE1234F" label="PAN" check="pan" type="text" transform="upper" maxLength={10} autoComplete="off" hint="We never ask for Aadhaar" />
           <div className="lbl">
             GST
             <RadioRows
@@ -150,7 +150,7 @@ export function LegalStep() {
           </div>
           {data.gst !== "none" && (
             <Field
-              name="gstin"
+              name="gstin" placeholder="37ABCDE1234F1Z5"
               label="GSTIN"
               check="gstin"
               also={(v) => {
@@ -167,8 +167,8 @@ export function LegalStep() {
           <div className="lbl">
             FSSAI licence or registration (food shops)
             <span style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.6fr) minmax(0, 1fr)", gap: "8px", alignItems: "start" }}>
-              <Field name="fssai" label={<span className="sr-only">FSSAI number</span>} labelStyle={{ gap: 0 }} check={food ? "fssai" : "fssaiOptional"} type="text" inputMode="numeric" transform="digits" maxLength={17} />
-              <Field name="fssaiTo" label={<span className="sr-only">Valid to (month/year)</span>} labelStyle={{ gap: 0 }} check={(v) => (joinStore.get().fssai.replace(/\D/g, "") ? CHECKS.validTo(v) : null)} type="text" />
+              <Field name="fssai" placeholder="14-digit FSSAI number" label={<span className="sr-only">FSSAI number</span>} labelStyle={{ gap: 0 }} check={food ? "fssai" : "fssaiOptional"} type="text" inputMode="numeric" transform="digits" maxLength={17} />
+              <Field name="fssaiTo" placeholder="MM/YYYY" label={<span className="sr-only">Valid to (month/year)</span>} labelStyle={{ gap: 0 }} check={(v) => (joinStore.get().fssai.replace(/\D/g, "") ? CHECKS.validTo(v) : null)} type="text" />
             </span>
             <span className="hint">Required before food shops go live. We remind you before it expires.</span>
           </div>
@@ -193,8 +193,8 @@ export function LegalClinicStep() {
         bottom={<ContinueDock onClick={submit} />}
       >
         <TitleHead back="/join/shop" title="Legal and tax" step={4} suffix={data.shopName.trim() || "your clinic"} />
-        <Field name="legalName" label="Legal name, as on PAN" check="name" defaultValue={legalNameOf(data)} autoComplete="organization" labelStyle={{ marginTop: "14px" }} style={{ height: "48px", gap: "8px" }} />
-        <Field name="pan" label="PAN" check="pan" type="text" transform="upper" maxLength={10} labelStyle={{ marginTop: "14px" }} style={{ height: "48px", gap: "8px" }} />
+        <Field name="legalName" placeholder="Sri Sai Tiffins (Proprietor: Venkata Ramana)" label="Legal name, as on PAN" check="name" defaultValue={legalNameOf(data)} autoComplete="organization" labelStyle={{ marginTop: "14px" }} style={{ height: "48px", gap: "8px" }} />
+        <Field name="pan" placeholder="ABCDE1234F" label="PAN" check="pan" type="text" transform="upper" maxLength={10} labelStyle={{ marginTop: "14px" }} style={{ height: "48px", gap: "8px" }} />
         <Field
           name="clinicReg"
           label="Clinic registration number"
@@ -249,10 +249,10 @@ function CashfreeSheet({ open, onClose }: { open: boolean; onClose: () => void }
           <p className="muted" style={{ fontSize: "14px", marginTop: "-6px" }}>
             Where Cashfree sends your money, the next working day. Demo: nothing is connected for real.
           </p>
-          <Field name="holder" label="Account holder" check="name" autoComplete="name" />
-          <Field name="account" label="Account number" check="account" inputMode="numeric" transform="digits" autoComplete="off" />
-          <Field name="account2" label="Account number again" check={(v) => (v.replace(/\D/g, "") !== String(form.values.get("account") ?? "").replace(/\D/g, "") ? "The two account numbers don't match." : null)} inputMode="numeric" transform="digits" autoComplete="off" />
-          <Field name="ifsc" label="IFSC" check="ifsc" transform="upper" maxLength={11} autoComplete="off" hint={bank ? `${bank}, from the IFSC` : "On your cheque book or passbook"} />
+          <Field name="holder" placeholder="Name on the bank account" label="Account holder" check="name" autoComplete="name" />
+          <Field name="account" placeholder="Account number" label="Account number" check="account" inputMode="numeric" transform="digits" autoComplete="off" />
+          <Field name="account2" placeholder="Type it again" label="Account number again" check={(v) => (v.replace(/\D/g, "") !== String(form.values.get("account") ?? "").replace(/\D/g, "") ? "The two account numbers don't match." : null)} inputMode="numeric" transform="digits" autoComplete="off" />
+          <Field name="ifsc" placeholder="SBIN0001234" label="IFSC" check="ifsc" transform="upper" maxLength={11} autoComplete="off" hint={bank ? `${bank}, from the IFSC` : "On your cheque book or passbook"} />
           <button type="button" className={`btn signal lg${busy ? " busy" : ""}`} data-submit onClick={connect}>
             {busy ? "Connecting" : "Connect"}
           </button>
@@ -281,7 +281,7 @@ export function BankStep() {
         <TitleHead back={data.kind === "clinic" ? "/join/legal/clinic" : "/join/legal"} title="Getting paid" step={5} />
         <div ref={upiRef}>
           <Field
-            name="upi"
+            name="upi" placeholder="yourshop@okaxis"
             label="Your business UPI ID"
             check="upi"
             type="text"

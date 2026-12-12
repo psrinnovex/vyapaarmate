@@ -74,7 +74,7 @@ export default function RegisterMenu() {
     >
       <TitleHead title="Add your menu fast" back={routes.business.join.ready} />
       <Field
-        label="Type or paste: one item per line, then the price"
+        label="Type or paste: one item per line, then the price" placeholder={"Idli 2 pcs 40\nMasala dosa 80\nFilter coffee 25"}
         value={d.menuText}
         onChangeText={(menuText) => joinStore.set({ menuText })}
         multiline

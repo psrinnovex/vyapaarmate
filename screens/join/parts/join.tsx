@@ -103,11 +103,14 @@ export interface JoinData {
   /** The shop's pin and how far its customers come from (docs/reach.md). */
   geo: { lat: number; lng: number } | null;
   reachKm: number;
+  /** Set once sample values saved by an older version have been cleared (clearSamples). */
+  samplesCleared?: boolean;
   /** Real sign-in: the codes the server sent (and, in development, what they are). */
   phoneOtp?: { otpId: string; devCode?: string } | null;
   emailOtp?: { otpId: string; devCode?: string } | null;
 }
 
+/** The sample registration (Sri Sai Tiffins): the examples shown in the fields, never their values. */
 const DEMO_JOIN: JoinData = {
   owner: "Venkata Ramana",
   phone: "90000 00101",
@@ -168,38 +171,69 @@ const DEMO_JOIN: JoinData = {
   reachKm: 10
 };
 
-/** The demo starts filled in with Sri Sai Tiffins; a real registration starts empty. */
-export const JOIN_DEFAULTS: JoinData =
-  syncMode() === "remote"
-    ? {
-        ...DEMO_JOIN,
-        owner: "",
-        phone: "",
-        email: "",
-        adult: false,
-        shopName: "",
-        shopLocal: "",
-        address: "",
-        pincode: "",
-        hours: "",
-        pan: "",
-        gstin: "",
-        fssai: "",
-        fssaiTo: "",
-        upi: "",
-        docs: { pan: null, bank: null, fssai: null, gst: null, clinic: null },
-        billingAddress: "",
-        agreeSeller: false,
-        agreeData: false,
-        ready: { menu: false, hours: false, upi: false, whatsapp: false, qr: false, staff: false, test: false },
-        menuText: "",
-        geo: null
-      }
-    : DEMO_JOIN;
+/**
+ * Every registration starts empty, in the demo too: the sample answers (Sri Sai Tiffins) are only
+ * shown as grey examples inside the fields (placeholders), never as typed values, and nothing is
+ * ticked for the owner. Choices keep a sensible first option.
+ */
+export const JOIN_DEFAULTS: JoinData = {
+  ...DEMO_JOIN,
+  owner: "",
+  phone: "",
+  email: "",
+  adult: false,
+  agree: false,
+  shopName: "",
+  shopLocal: "",
+  address: "",
+  pincode: "",
+  hours: "",
+  pan: "",
+  gstin: "",
+  fssai: "",
+  fssaiTo: "",
+  upi: "",
+  docs: { pan: null, bank: null, fssai: null, gst: null, clinic: null },
+  billingAddress: "",
+  agreeSeller: false,
+  agreeData: false,
+  agreePrivacy: false,
+  agreeTrue: false,
+  ready: { menu: false, hours: false, upi: false, whatsapp: false, qr: false, staff: false, test: false },
+  menuText: "",
+  geo: null,
+  samplesCleared: true
+};
 
-export const joinStore = createStore<JoinData>("vm.join.v1", JOIN_DEFAULTS);
+const TEXT_FIELDS = ["owner", "phone", "email", "shopName", "shopLocal", "address", "pincode", "hours", "pan", "gstin", "fssai", "fssaiTo", "upi", "billingAddress", "menuText"] as const;
 
-export const legalNameOf = (d: JoinData) => d.legalName ?? `${d.shopName.trim() || "Your shop"} (Proprietor: ${d.owner.trim() || "you"})`;
+/**
+ * Answers saved in a browser before this change could still hold the sample values (and ticks
+ * nobody gave): those are cleared once, so the owner sees empty fields with examples. Anything the
+ * owner typed themselves stays.
+ */
+function clearSamples(d: JoinData, saved: Partial<JoinData>): JoinData {
+  if (saved.samplesCleared) return d;
+  if (d.submittedAt) return { ...d, samplesCleared: true };
+  const next: JoinData = { ...d, samplesCleared: true };
+  const sample = DEMO_JOIN as unknown as Record<string, unknown>;
+  const out = next as unknown as Record<string, unknown>;
+  for (const key of TEXT_FIELDS) if (out[key] === sample[key]) out[key] = "";
+  if (next.legalName === `${DEMO_JOIN.shopName} (Proprietor: ${DEMO_JOIN.owner})`) next.legalName = null;
+  next.docs = Object.fromEntries(Object.entries(next.docs ?? {}).map(([k, v]) => [k, v && (v as { demo?: boolean }).demo ? null : v])) as JoinData["docs"];
+  if (next.geo && next.geo.lat === DEMO_JOIN.geo?.lat && next.geo.lng === DEMO_JOIN.geo?.lng) next.geo = null;
+  // Ticks the sample came with were never the owner's own: ask again.
+  next.adult = false;
+  next.agree = false;
+  next.agreeSeller = false;
+  next.agreeData = false;
+  return next;
+}
+
+export const joinStore = createStore<JoinData>("vm.join.v1", JOIN_DEFAULTS, clearSamples);
+
+/** The legal name as typed, or built from the owner's own answers (empty until both are given). */
+export const legalNameOf = (d: JoinData) => d.legalName ?? (d.shopName.trim() && d.owner.trim() ? `${d.shopName.trim()} (Proprietor: ${d.owner.trim()})` : "");
 export const slugOf = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "") || "your-shop";
 export const upiNameOf = (d: JoinData) => (d.upiName || d.shopName).toUpperCase();
 
