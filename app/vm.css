@@ -182,8 +182,10 @@ html[data-kb="open"] .phone-dock .tabbar { display: none; }
 
 /* Sheets */
 .sheet-backdrop { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.42); }
-.sheet-panel { position: fixed; left: 0; right: 0; bottom: 0; z-index: 61; margin: 0 auto; max-width: 560px; max-height: calc(92dvh - var(--kb)); overflow: auto; background: #fff; border-radius: 22px 22px 0 0; padding: 10px 20px calc(28px + env(safe-area-inset-bottom)); transform: translateY(calc(var(--kb) * -1)); overscroll-behavior: contain; scroll-padding: 16px 0 24px; }
-html[data-kb="open"] .sheet-panel { padding-bottom: 16px; }
+/* A sheet rides on the phone keyboard with `bottom` (framer-motion owns its transform for the slide),
+   and is never taller than what the keyboard leaves, so its last field and button stay in view. */
+.sheet-panel { position: fixed; left: 0; right: 0; bottom: 0; z-index: 61; margin: 0 auto; max-width: 560px; max-height: calc(92dvh - var(--kb)); overflow: auto; background: #fff; border-radius: 22px 22px 0 0; padding: 10px 20px calc(28px + env(safe-area-inset-bottom)); overscroll-behavior: contain; scroll-padding: 16px 0 24px; transition: bottom 220ms var(--ease), max-height 220ms var(--ease); }
+html[data-kb="open"] .sheet-panel:not(.as-dialog) { bottom: var(--kb); max-height: calc(100dvh - var(--kb) - 24px); padding-bottom: 16px; }
 .sheet-grip { width: 44px; height: 5px; border-radius: 3px; background: #dfe3dc; margin: 0 auto 14px; touch-action: none; cursor: grab; }
 @media (min-width: 900px) {
   .sheet-panel.as-dialog { bottom: auto; top: 50%; border-radius: 18px; padding: 24px; width: min(560px, 92vw); left: 50%; right: auto; }

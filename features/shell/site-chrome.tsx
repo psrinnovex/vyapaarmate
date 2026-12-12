@@ -67,15 +67,15 @@ export function SiteHeader() {
         Skip to content
       </a>
       <div style={{ maxWidth: 1240, margin: "0 auto", padding: "0 24px", height: 68, display: "flex", alignItems: "center", gap: 24 }} className="site-header-row">
-        <Link href="/" aria-label="VyapaarMate home" style={{ display: "flex", alignItems: "center", gap: 10, textDecoration: "none" }}>
-          <img src="/brand/mark-on-light.webp" alt="" style={{ width: 36, height: 36 }} />
-          <span className="d" style={{ fontSize: 22, fontStretch: "110%" }}>
+        <Link href="/" aria-label="VyapaarMate home" className="site-brand" style={{ display: "flex", alignItems: "center", gap: 10, textDecoration: "none", flexShrink: 0 }}>
+          <img src="/brand/mark-on-light.webp" alt="" style={{ width: 36, height: 36, flexShrink: 0 }} />
+          <span className="d site-word" translate="no" style={{ fontSize: 22, fontStretch: "110%", whiteSpace: "nowrap" }}>
             VyapaarMate
           </span>
         </Link>
-        <nav aria-label="Main" className="site-nav-wide" style={{ marginLeft: "auto", display: "flex", gap: 4, fontSize: 15, fontWeight: 500 }}>
+        <nav aria-label="Main" className="site-nav-wide site-sections" style={{ marginLeft: "auto", display: "flex", gap: 4, fontSize: 15, fontWeight: 500 }}>
           {NAV.map((n) => (
-            <a key={n.id} href={href(n.id)} aria-current={current === n.id ? "true" : undefined} style={{ padding: "8px 12px", textDecoration: "none" }}>
+            <a key={n.id} href={href(n.id)} aria-current={current === n.id ? "true" : undefined} style={{ padding: "8px 12px", textDecoration: "none", whiteSpace: "nowrap" }}>
               {n.label}
             </a>
           ))}
@@ -122,14 +122,30 @@ export function SiteHeader() {
         .site-header .s-skip { position: absolute; left: 16px; top: -60px; z-index: 50; padding: 10px 14px; border-radius: 8px; background: #000; color: #fff; font-weight: 600; text-decoration: none; }
         .site-header .s-skip:focus { top: 12px; }
         .site-header .s-skip:not(:focus) { clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; padding: 0; }
+        .site-header-row .btn { white-space: nowrap; flex-shrink: 0; }
+        /* Laptops: the section links move into the menu so nothing wraps or runs off the edge. */
+        @media (min-width: 900px) and (max-width: 1199px) {
+          .site-header .site-sections { display: none !important; }
+          .site-header .site-nav-narrow { display: flex !important; }
+          .site-header-row > .lang-menu { margin-left: auto; }
+          .site-header-row { gap: 12px !important; }
+        }
         @media (max-width: 899px) {
           .site-header .site-nav-wide { display: none !important; }
           .site-header .site-nav-narrow { display: flex !important; }
           .site-header-row { height: 60px !important; padding: 0 16px !important; gap: 8px !important; }
           .site-header-row .site-demo { margin-left: auto; }
         }
-        @media (max-width: 374px) {
-          .site-header-row .site-demo { padding: 0 12px; }
+        /* Small phones: the name stays whole beside the button. */
+        @media (max-width: 389px) {
+          .site-header-row { padding: 0 12px !important; gap: 6px !important; }
+          .site-header-row .site-brand { gap: 6px !important; }
+          .site-header-row .site-brand img { width: 28px !important; height: 28px !important; }
+          .site-header-row .site-word { font-size: 18px !important; }
+          .site-header-row .site-demo { padding: 0 10px; font-size: 14px; min-height: 36px; }
+        }
+        @media (max-width: 339px) {
+          .site-header-row .site-word { font-size: 16px !important; }
         }
       `}</style>
     </header>

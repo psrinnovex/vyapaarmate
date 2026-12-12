@@ -332,9 +332,25 @@ export function VerifyStep() {
         You can stop any time; we save what you&apos;ve filled.
         <br />
         <span className="muted">
-          {remote
-            ? [data.phoneOtp?.devCode && !data.phoneOk ? `Testing: SMS code ${data.phoneOtp.devCode}.` : "", data.emailOtp?.devCode && !data.emailOk ? `Email code ${data.emailOtp.devCode}.` : ""].filter(Boolean).join(" ")
-            : `Demo: the codes are ${DEMO_PHONE_CODE} (SMS) and ${DEMO_EMAIL_CODE} (email).`}
+          {remote ? (
+            <>
+              {data.phoneOtp?.devCode && !data.phoneOk && (
+                <>
+                  Testing: SMS code <b className="num" style={{ color: "#000", fontSize: "16px" }}>{data.phoneOtp.devCode}</b>.{" "}
+                </>
+              )}
+              {data.emailOtp?.devCode && !data.emailOk && (
+                <>
+                  Email code <b className="num" style={{ color: "#000", fontSize: "16px" }}>{data.emailOtp.devCode}</b>.
+                </>
+              )}
+            </>
+          ) : (
+            <>
+              Demo: the codes are <b className="num" style={{ color: "#000", fontSize: "16px" }}>{DEMO_PHONE_CODE}</b> (SMS) and{" "}
+              <b className="num" style={{ color: "#000", fontSize: "16px" }}>{DEMO_EMAIL_CODE}</b> (email).
+            </>
+          )}
         </span>
       </div>
     </PhoneScreen>

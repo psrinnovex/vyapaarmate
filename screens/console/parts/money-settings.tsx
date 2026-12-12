@@ -34,7 +34,7 @@ function CodeCheck({ onDone, label }: { onDone: () => void; label: string }) {
       />
       {error && <FieldError>{error}</FieldError>}
       <p className="muted" style={{ fontSize: "13px", marginTop: "8px" }}>
-        Demo: the code is {DEMO_CODE}.
+        Demo: the code is <b className="num" style={{ color: "#000", fontSize: "16px" }}>{DEMO_CODE}</b>.
       </p>
     </>
   );
