@@ -23,8 +23,13 @@ const VIA: { id: Via; name: string }[] = [
 ];
 const viaName = (v: string | null | undefined) => VIA.find((x) => x.id === v)?.name ?? (v === "manual" ? "Paid directly" : "Gateway");
 
-interface Claim { id: string; shopId: string; shop: string; phone: string | null; plan: PaidPlan; cycle: Cycle; periods: number; amount: number; via: Via; ref: string; note: string | null; status: string; reason: string | null; at: number }
+interface Claim { id: string; purpose: "plan" | "fees"; shopId: string; shop: string; phone: string | null; plan: PaidPlan; cycle: Cycle; periods: number; amount: number; via: Via; ref: string; note: string | null; status: string; reason: string | null; at: number }
 interface Due { shopId: string; shop: string; phone: string | null; plan: PaidPlan; planName: string; cycle: Cycle; status: string; endsAt: number; late: boolean }
+interface FeesAdmin {
+  thisMonth: { orders: number; customer: number; business: number };
+  accounts: { shopId: string; shop: string; phone: string | null; balance: number; open: number; paused: boolean; left: number }[];
+}
+
 interface AdminBilling {
   totals: { free: number; growth: number; pro: number; founding: number; pastDue: number };
   mrr: number;
@@ -35,6 +40,7 @@ interface AdminBilling {
 }
 
 interface Draft {
+  purpose: "plan" | "fees";
   shopId: string;
   plan: PaidPlan;
   cycle: Cycle;
@@ -73,11 +79,16 @@ export function LiveBillingAdmin() {
   const [reject, setReject] = useState<{ claim: Claim; reason: string } | null>(null);
   const [grant, setGrant] = useState<{ shopId: string; plan: string; days: number; reason: string } | null>(null);
   const [find, setFind] = useState("");
+  const [fees, setFees] = useState<FeesAdmin | null>(null);
+  const [adjust, setAdjust] = useState<{ shopId: string; shop: string; amount: string; note: string } | null>(null);
 
   const load = useCallback(() => {
     call<AdminBilling>("/api/v2/admin/billing")
       .then((d) => (setData(d), setError(null)))
       .catch((e: Error) => setError(e.message));
+    call<FeesAdmin>("/api/v2/admin/fees")
+      .then(setFees)
+      .catch(() => undefined);
   }, []);
   useEffect(() => {
     load();
@@ -86,7 +97,7 @@ export function LiveBillingAdmin() {
     return () => window.clearInterval(timer);
   }, [load]);
   useSyncEvents((event) => {
-    if (event.kind === "shop.plan") load();
+    if (event.kind === "shop.plan" || event.kind === "shop.fees") load();
   }, [load]);
 
   const shops = useMemo(() => {
@@ -99,8 +110,13 @@ export function LiveBillingAdmin() {
   const direct = data.direct ?? { payee: { name: "", upi: null, phone: null }, claims: [], due: [] };
   const openClaims = direct.claims.filter((c) => c.status === "open");
 
+  const startTopup = (shopId: string, claim?: Claim) =>
+    setDraft({ purpose: "fees", shopId, plan: "pro", cycle: "month", periods: 1, amount: String((claim?.amount ?? 60_000) / 100), via: claim?.via ?? "upi", ref: claim?.ref ?? "", date: today(), note: "", claimId: claim?.id });
   const startRecord = (shopId: string, plan: PaidPlan = "pro", cycle: Cycle = "month", claim?: Claim) =>
-    setDraft({
+    claim?.purpose === "fees"
+      ? startTopup(shopId, claim)
+      : setDraft({
+      purpose: "plan",
       shopId,
       plan: claim?.plan ?? plan,
       cycle: claim?.cycle ?? cycle,
@@ -121,7 +137,8 @@ export function LiveBillingAdmin() {
     setBusy(true);
     try {
       const receivedAt = new Date(`${draft.date}T12:00:00+05:30`).getTime();
-      const r = await call<{ from: number; to: number; invoice: string | null; invoiceId: string | null }>("/api/v2/admin/billing/record", {
+      const r = await call<{ from: number; to: number; invoice: string | null; invoiceId: string | null; balance?: number }>("/api/v2/admin/billing/record", {
+        purpose: draft.purpose,
         shopId: draft.shopId,
         plan: draft.plan,
         cycle: draft.cycle,
@@ -134,6 +151,12 @@ export function LiveBillingAdmin() {
         ...(draft.claimId ? { claimId: draft.claimId } : {})
       });
       const shop = data.shops.find((s) => s.shopId === draft.shopId)?.name ?? draft.shopId;
+      if (draft.purpose === "fees") {
+        toast(`Top-up recorded. ${shop}'s balance is ${rupees(r.balance ?? 0)}${r.invoice ? `, invoice ${r.invoice}` : ""}`, { tone: "ok", ms: 8000 });
+        setDraft(null);
+        load();
+        return;
+      }
       const receipt = planReceipt({ number: r.invoice ?? "", shop, amount: amountPaise, via: viaName(draft.via), ref: draft.ref.replace(/\s/g, ""), plan: draft.plan, cycle: draft.cycle, periods: draft.periods, from: r.from, to: r.to, receivedAt, payee: direct.payee.name });
       toast(`Recorded. ${shop} is paid until ${dateFmt.format(r.to)}${r.invoice ? `, invoice ${r.invoice}` : ""}`, {
         tone: "ok",
@@ -233,8 +256,7 @@ export function LiveBillingAdmin() {
                   <b>{c.shop}</b> paid <b className="num">{rupees(c.amount)}</b> by {viaName(c.via)}
                 </p>
                 <p className="muted" style={{ fontSize: 14 }}>
-                  {c.plan === "pro" ? "Pro" : "Growth"}, {c.periods} {c.cycle}
-                  {c.periods > 1 ? "s" : ""}. Reference {c.ref || "not given"}. Sent {dateFmt.format(c.at)}
+                  {c.purpose === "fees" ? "Order fees top-up" : `${c.plan === "pro" ? "Pro" : "Growth"}, ${c.periods} ${c.cycle}${c.periods > 1 ? "s" : ""}`}. Reference {c.ref || "not given"}. Sent {dateFmt.format(c.at)}
                   {c.note ? `. ${c.note}` : ""}
                 </p>
               </div>
@@ -298,6 +320,52 @@ export function LiveBillingAdmin() {
       ) : (
         <p className="muted" style={{ marginTop: 6 }}>
           No paid plan ends in the next 10 days
+        </p>
+      )}
+
+      <h2 className="d" style={{ fontSize: 24, marginTop: 24 }}>
+        Order fees
+      </h2>
+      {fees ? (
+        <>
+          <p className="muted" style={{ marginTop: 6 }}>
+            This month: {fees.thisMonth.orders} completed online orders, {rupees(fees.thisMonth.customer)} from customers and {rupees(fees.thisMonth.business)} from businesses
+          </p>
+          <div className="s-scroller" style={{ marginTop: 8 }}>
+            <table className="tbl" style={{ minWidth: 720 }}>
+              <thead>
+                <tr>
+                  <th>Shop</th>
+                  <th style={{ textAlign: "right" }}>Balance</th>
+                  <th>Covers</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {fees.accounts.slice(0, 60).map((a) => (
+                  <tr key={a.shopId}>
+                    <td>{a.shop}</td>
+                    <td className="num" style={{ textAlign: "right" }}>
+                      {rupees(a.balance)}
+                    </td>
+                    <td>{a.paused ? <span className="chip bad">Paused</span> : `${a.left} orders${a.open ? `, ${a.open} open` : ""}`}</td>
+                    <td style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+                      <button type="button" className="btn out sm" onClick={() => startTopup(a.shopId)}>
+                        Record top-up
+                      </button>
+                      <button type="button" className="btn ghost sm" onClick={() => setAdjust({ shopId: a.shopId, shop: a.shop, amount: "", note: "" })}>
+                        Correct
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      ) : (
+        <p className="muted" style={{ marginTop: 6 }}>
+          Loading balances
         </p>
       )}
 
@@ -409,6 +477,10 @@ export function LiveBillingAdmin() {
             <p className="d" style={{ fontSize: 26 }}>
               Record a payment
             </p>
+            <div className="lbl">
+              For
+              <Seg items={["Plan", "Order fees balance"]} index={draft.purpose === "plan" ? 0 : 1} onChange={(i) => setDraft({ ...draft, purpose: i === 0 ? "plan" : "fees", amount: i === 0 ? String(listTotal(draft.plan, draft.cycle, draft.periods) / 100) : "600" })} label="For" {...SEG_STYLE} />
+            </div>
             <label className="lbl">
               Shop
               <span className="inp">
@@ -427,6 +499,7 @@ export function LiveBillingAdmin() {
                 </span>
               )}
             </label>
+            {draft.purpose === "plan" && (
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
               <div className="lbl">
                 Plan
@@ -437,15 +510,18 @@ export function LiveBillingAdmin() {
                 <Seg items={["Month", "Year"]} index={draft.cycle === "month" ? 0 : 1} onChange={(i) => { const cycle = i === 0 ? "month" : "year"; setDraft({ ...draft, cycle, periods: 1, amount: String(listTotal(draft.plan, cycle, 1) / 100) }); }} label="Billing period" {...SEG_STYLE} />
               </div>
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+            )}
+            <div style={{ display: "grid", gridTemplateColumns: draft.purpose === "plan" ? "1fr 1fr" : "1fr", gap: 12 }}>
+              {draft.purpose === "plan" && (
               <label className="lbl">
                 How many {draft.cycle}s
                 <Inp type="number" inputMode="numeric" min={1} max={draft.cycle === "year" ? 3 : 24} value={draft.periods} onChange={(e) => { const periods = Math.max(1, Math.min(draft.cycle === "year" ? 3 : 24, Math.floor(Number(e.target.value) || 1))); setDraft({ ...draft, periods, amount: String(listTotal(draft.plan, draft.cycle, periods) / 100) }); }} />
               </label>
+              )}
               <label className="lbl">
                 Amount received
                 <Inp inputMode="decimal" value={draft.amount} onChange={(e) => setDraft({ ...draft, amount: e.target.value.replace(/[^\d.,]/g, "") })} pre={<span className="muted" style={{ marginRight: 6 }}>₹</span>} />
-                <span className="hint">List price with GST {rupees(draftList)}. Less is shown as a discount</span>
+                <span className="hint">{draft.purpose === "plan" ? `List price with GST ${rupees(draftList)}. Less is shown as a discount` : "Added to the balance in full; the GST invoice is made for it"}</span>
               </label>
             </div>
             <div className="lbl">
@@ -467,7 +543,7 @@ export function LiveBillingAdmin() {
               <Inp value={draft.note} onChange={(e) => setDraft({ ...draft, note: e.target.value })} placeholder="Collected by Ravi at the shop" />
             </label>
             <button type="button" className={`btn signal lg${busy ? " busy" : ""}`} onClick={() => void save()}>
-              Record and send the invoice
+              {draft.purpose === "plan" ? "Record and send the invoice" : "Add to the balance"}
             </button>
             <p className="muted" style={{ fontSize: 13 }}>
               The shop&apos;s plan updates on their screens at once, they get a GST invoice and a message on their phone
@@ -491,6 +567,36 @@ export function LiveBillingAdmin() {
             </label>
             <button type="button" className="btn signal" disabled={reject.reason.trim().length < 3} onClick={() => void refuse()}>
               Tell the owner
+            </button>
+          </div>
+        )}
+      </Sheet>
+
+      <Sheet open={!!adjust} onClose={() => setAdjust(null)} label="Correct a balance">
+        {adjust && (
+          <div style={{ display: "grid", gap: 14 }}>
+            <p className="d" style={{ fontSize: 26 }}>
+              Correct {adjust.shop}&apos;s balance
+            </p>
+            <label className="lbl">
+              Amount, minus to take away
+              <Inp inputMode="decimal" value={adjust.amount} placeholder="15 or -15" onChange={(e) => setAdjust({ ...adjust, amount: e.target.value.replace(/[^\d.-]/g, "") })} pre={<span className="muted" style={{ marginRight: 6 }}>₹</span>} />
+            </label>
+            <label className="lbl">
+              Why, kept with the entry
+              <Inp value={adjust.note} onChange={(e) => setAdjust({ ...adjust, note: e.target.value })} placeholder="Order #118 was wrongly charged" />
+            </label>
+            <button
+              type="button"
+              className="btn signal"
+              disabled={!Number(adjust.amount) || adjust.note.trim().length < 3}
+              onClick={() =>
+                void call("/api/v2/admin/fees", { shopId: adjust.shopId, amountPaise: Math.round(Number(adjust.amount) * 100), note: adjust.note.trim() })
+                  .then(() => (toast("Balance corrected", { tone: "ok" }), setAdjust(null), load()))
+                  .catch((e: Error) => toast(e.message, { tone: "bad" }))
+              }
+            >
+              Save the correction
             </button>
           </div>
         )}

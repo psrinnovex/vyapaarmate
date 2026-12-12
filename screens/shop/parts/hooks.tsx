@@ -133,7 +133,8 @@ function shopDevice(shopId: string): Promise<SyncClient> {
 
 export async function cancelByCustomer(order: Order, reason: string, booking = false) {
   // Orders: only until the shop accepts. Bookings: also once confirmed (the page checks the two-hour rule).
-  if (order.status !== "NEW" && !(booking && order.status === "ACCEPTED")) return { ok: false as const, error: "The shop has already accepted this order. Call them to change it." };
+  // Unpaid orders can still be cancelled late (better than not coming); paid ones go through the shop.
+  if (order.status !== "NEW" && !(booking && order.status === "ACCEPTED") && order.pay !== "PENDING") return { ok: false as const, error: "The shop has already accepted this order. Call them to change it." };
   // With real sign-in the customer cancels as themselves; the server checks it is their order.
   if (syncMode() === "remote") return deviceClient("customer").mutate("order.cancel", { orderId: order.id, reason });
   const client = await shopDevice(order.shopId);

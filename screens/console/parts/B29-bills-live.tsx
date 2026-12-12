@@ -301,6 +301,7 @@ function Invoice({ bill, shop }: { bill: Bill; shop: Shop }) {
           <Row k={`CGST ${shop.gstBps / 200}%`} v={`${sign}${inr(cgst)}`} />
           <Row k={`SGST ${shop.gstBps / 200}%`} v={`${sign}${inr(o.gst - cgst)}`} />
           {o.deliveryFee > 0 && <Row k="Delivery" v={`${sign}${inr(o.deliveryFee)}`} />}
+          {(o.platformFee ?? 0) > 0 && <Row k="Handling fee, for VyapaarMate" v={`${sign}${inr(o.platformFee ?? 0)}`} />}
           <p style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", borderTop: "2px solid #000", fontWeight: 600 }}>
             <span>{credit ? "Refunded" : "Total"}</span>
             <span className="num" style={{ fontSize: 20 }}>

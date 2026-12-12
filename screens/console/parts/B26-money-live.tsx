@@ -10,6 +10,7 @@ import { date, inr, time } from "@/features/sync/format";
 import type { Order } from "@/features/sync/model";
 import { setLocal, useLocal } from "./shop-ops-store";
 import { Count, OwnerSync, currentPerson, paidToday, useRowNav, useShopData, waitingOrders } from "./shop-ops";
+import { FeeBalance } from "./fee-balance";
 
 export function MoneyLive() {
   return (
@@ -74,6 +75,7 @@ function Money() {
       <p className="muted" style={{ fontSize: "14px" }}>
         confirmed today, from {ready ? paid.length : "…"} {paid.length === 1 ? "order" : "orders"}
       </p>
+      <FeeBalance />
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", marginTop: "14px" }}>
         <div className="panel" style={{ padding: "10px 12px" }}>
           <p className="muted" style={{ fontSize: "12px" }}>

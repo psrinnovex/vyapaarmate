@@ -2,9 +2,12 @@ import { randomBytes } from "node:crypto";
 import { COMPANY } from "@/features/company";
 import { PLAN_NAMES, SAC, periodEnd, rupees, type Cycle, type PaidPlan } from "@/features/billing/plans";
 import type { PlanClaim } from "@/features/sync/model";
-import { query } from "@/server/db";
+import { query, tx } from "@/server/db";
 import { HttpError } from "@/server/http";
 import type { Grant } from "@/server/sync/visibility";
+import { MIN_TOPUP } from "@/features/billing/fees";
+import { addToBalance } from "./fees";
+import { financialYear, splitGst, stateCode } from "./gst";
 import { billingDetails, cleanAddons, longDate, notifyOwner, onPayment, periodBase, requireBilling, subscriptionOf, syncShop, type Sub } from "./service";
 
 /**
@@ -78,19 +81,21 @@ export function listTotal(sub: Sub, plan: PaidPlan, cycle: Cycle, periods: numbe
 
 /** The plan claim the shop row shows: an open one, or a rejected one from the last three days. */
 export async function claimOnShop(shopId: string): Promise<PlanClaim | null> {
-  const rows = await query<{ id: string; amount_paise: number; via: Via; ref: string | null; created_at: Date; status: PlanClaim["status"]; reason: string | null }>(
-    `SELECT id, amount_paise, via, ref, created_at, status, reason FROM vm.billing_claim
+  const rows = await query<{ id: string; amount_paise: number; via: Via; ref: string | null; created_at: Date; status: PlanClaim["status"]; reason: string | null; purpose: "plan" | "fees" | null }>(
+    `SELECT id, amount_paise, via, ref, created_at, status, reason, purpose FROM vm.billing_claim
       WHERE shop_id = $1 AND (status = 'open' OR (status = 'rejected' AND decided_at > now() - interval '3 days'))
       ORDER BY created_at DESC LIMIT 1`,
     [shopId]
   ).catch(() => []);
   const c = rows[0];
   if (!c) return null;
-  return { id: c.id, amount: c.amount_paise, via: c.via, ref: c.ref ?? "", at: new Date(c.created_at).getTime(), status: c.status, ...(c.reason ? { reason: c.reason } : {}) };
+  return { id: c.id, amount: c.amount_paise, via: c.via, ref: c.ref ?? "", at: new Date(c.created_at).getTime(), status: c.status, purpose: c.purpose ?? "plan", ...(c.reason ? { reason: c.reason } : {}) };
 }
 
 export interface ClaimInput {
   shopId: string;
+  /** "plan": a plan payment; "fees": a top-up of the order fees balance. */
+  purpose?: "plan" | "fees";
   plan: PaidPlan;
   cycle: Cycle;
   periods: number;
@@ -109,12 +114,14 @@ export async function claimPlanPayment(grant: Grant, input: ClaimInput) {
   if (input.via === "cash") throw new HttpError(400, "Cash goes to a VyapaarMate team member, who records it for you.");
   const [dup] = await query("SELECT 1 FROM vm.billing_claim WHERE ref = $1 AND status <> 'rejected' AND ref <> '' LIMIT 1", [ref]);
   if (dup) throw new HttpError(409, "This reference was already sent. The team is checking it.");
+  const fees = input.purpose === "fees";
+  if (fees && input.amountPaise < MIN_TOPUP) throw new HttpError(400, `The smallest top-up is ${rupees(MIN_TOPUP)}.`);
   // One open claim per shop: a new one replaces the last.
   await query("UPDATE vm.billing_claim SET status = 'rejected', reason = 'Replaced by a newer payment', decided_at = now() WHERE shop_id = $1 AND status = 'open'", [input.shopId]);
   const id = newId("bc");
   await query(
-    `INSERT INTO vm.billing_claim (id, shop_id, account_id, plan, cycle, periods, amount_paise, via, ref, note) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-    [id, input.shopId, grant.accountId, input.plan, input.cycle, input.periods, input.amountPaise, input.via, ref, (input.note ?? "").trim().slice(0, 200) || null]
+    `INSERT INTO vm.billing_claim (id, shop_id, account_id, plan, cycle, periods, amount_paise, via, ref, note, purpose) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+    [id, input.shopId, grant.accountId, fees ? null : input.plan, fees ? null : input.cycle, fees ? 1 : input.periods, input.amountPaise, input.via, ref, (input.note ?? "").trim().slice(0, 200) || null, fees ? "fees" : "plan"]
   );
   await syncShop(input.shopId);
   return { id, status: "open" as const };
@@ -133,6 +140,7 @@ export async function recordPlanPayment(grant: Grant, input: RecordInput, now = 
   if (input.via !== "cash") checkRef(input.via, ref);
   const [shop] = await query<{ id: string }>("SELECT id FROM vm.row WHERE tbl = 'shops' AND id = $1", [input.shopId]);
   if (!shop) throw new HttpError(404, "No such business.");
+  if (input.purpose === "fees") return recordTopup(grant, { ...input, ref }, now);
   if (ref) {
     const [used] = await query<{ shop_id: string }>("SELECT shop_id FROM vm.billing_order WHERE provider = 'manual' AND payment_ref = $1 AND status = 'paid' LIMIT 1", [ref]);
     if (used) throw new HttpError(409, `This reference is already recorded${used.shop_id === input.shopId ? " for this business" : " for another business"}.`);
@@ -165,7 +173,7 @@ export async function recordPlanPayment(grant: Grant, input: RecordInput, now = 
     await query("UPDATE vm.billing_claim SET status = 'confirmed', decided_at = now(), decided_by = $2, billing_order_id = $3 WHERE id = $1 AND shop_id = $4", [input.claimId, grant.accountId, id, input.shopId]);
   } else {
     // A payment recorded for a shop settles its open claim too.
-    await query("UPDATE vm.billing_claim SET status = 'confirmed', decided_at = now(), decided_by = $2, billing_order_id = $3 WHERE shop_id = $1 AND status = 'open'", [input.shopId, grant.accountId, id]);
+    await query("UPDATE vm.billing_claim SET status = 'confirmed', decided_at = now(), decided_by = $2, billing_order_id = $3 WHERE shop_id = $1 AND status = 'open' AND coalesce(purpose, 'plan') = 'plan'", [input.shopId, grant.accountId, id]);
   }
   await syncShop(input.shopId);
   const [invoice] = await query<{ id: string; number: string }>("SELECT id, number FROM vm.invoice WHERE billing_order_id = $1", [id]);
@@ -194,7 +202,7 @@ export async function directSummary(shopId: string, sub: Sub, now: number) {
 
 /** The team console's lists: payments to check, plans ending soon and late renewals. */
 export async function directAdmin() {
-  const claims = await query<{ id: string; shop_id: string; name: string | null; phone: string | null; plan: PaidPlan; cycle: Cycle; periods: number; amount_paise: number; via: Via; ref: string | null; note: string | null; status: string; reason: string | null; created_at: Date; decided_at: Date | null }>(
+  const claims = await query<{ id: string; shop_id: string; name: string | null; phone: string | null; plan: PaidPlan; cycle: Cycle; periods: number; amount_paise: number; via: Via; ref: string | null; note: string | null; status: string; reason: string | null; created_at: Date; decided_at: Date | null; purpose: "plan" | "fees" | null }>(
     `SELECT c.*, r.data->>'name' AS name, r.data->>'phone' AS phone FROM vm.billing_claim c LEFT JOIN vm.row r ON r.tbl = 'shops' AND r.id = c.shop_id
       WHERE c.status = 'open' OR c.decided_at > now() - interval '14 days' ORDER BY (c.status = 'open') DESC, c.created_at DESC LIMIT 100`
   ).catch(() => []);
@@ -207,7 +215,62 @@ export async function directAdmin() {
   );
   return {
     payee: payee(),
-    claims: claims.map((c) => ({ id: c.id, shopId: c.shop_id, shop: c.name ?? c.shop_id, phone: c.phone, plan: c.plan, cycle: c.cycle, periods: c.periods, amount: c.amount_paise, via: c.via, ref: c.ref ?? "", note: c.note, status: c.status, reason: c.reason, at: new Date(c.created_at).getTime() })),
+    claims: claims.map((c) => ({ id: c.id, purpose: c.purpose ?? "plan", shopId: c.shop_id, shop: c.name ?? c.shop_id, phone: c.phone, plan: c.plan, cycle: c.cycle, periods: c.periods, amount: c.amount_paise, via: c.via, ref: c.ref ?? "", note: c.note, status: c.status, reason: c.reason, at: new Date(c.created_at).getTime() })),
     due: due.filter((d) => !d.ahead).map((d) => ({ shopId: d.shop_id, shop: d.name ?? d.shop_id, phone: d.phone, plan: d.plan, planName: PLAN_NAMES[d.plan], cycle: d.cycle, status: d.status, endsAt: new Date(d.period_end).getTime(), late: new Date(d.period_end).getTime() < Date.now() }))
   };
+}
+
+// ---------------------------------------------------------------- order fee top-ups
+
+/** A top-up of the order fees balance the team recorded: balance, GST invoice, the owner's screens. */
+async function recordTopup(grant: Grant, input: RecordInput & { ref: string }, now: number) {
+  const amount = Math.round(input.amountPaise);
+  if (amount < MIN_TOPUP) throw new HttpError(400, `The smallest top-up is ${rupees(MIN_TOPUP)}.`);
+  if (input.ref) {
+    const [used] = await query("SELECT 1 FROM vm.fee_ledger WHERE kind = 'topup' AND ref = $1 LIMIT 1", [input.ref]);
+    if (used) throw new HttpError(409, "This reference is already recorded as a top-up.");
+  }
+  const receivedAt = input.receivedAt && input.receivedAt <= now + 60_000 ? input.receivedAt : now;
+  const state = await addToBalance(input.shopId, amount, "topup", `${VIA_NAMES[input.via]}${input.note ? `, ${input.note.trim().slice(0, 120)}` : ""}`, input.ref || null, grant.accountId);
+  const invoice = await feeInvoice(input.shopId, amount, input.ref, receivedAt);
+  const claimWhere = input.claimId ? "id = $1 AND shop_id = $4" : "shop_id = $4 AND status = 'open' AND purpose = 'fees' AND $1::text IS NULL";
+  await query(`UPDATE vm.billing_claim SET status = 'confirmed', decided_at = now(), decided_by = $2 WHERE ${claimWhere.replace('$4', '$3')}`, [input.claimId ?? null, grant.accountId, input.shopId]);
+  await syncShop(input.shopId);
+  await notifyOwner(input.shopId, "Balance topped up", `${rupees(amount)} added. Your VyapaarMate balance is ${rupees(state.balance)}${state.paused ? "" : "; online orders are on"}.`);
+  console.log(`[fees] ${grant.accountId} recorded a ${rupees(amount)} top-up for ${input.shopId}`);
+  return { orderId: null, from: receivedAt, to: receivedAt, invoiceId: invoice.id, invoice: invoice.number, balance: state.balance };
+}
+
+/** A GST invoice for prepaid order fees (series VMF), numbered without gaps like plan invoices. */
+async function feeInvoice(shopId: string, total: number, ref: string, at: number) {
+  const buyer = await billingDetails(shopId, null);
+  return tx(async (db) => {
+    const fy = financialYear(at);
+    const series = `VMF/${fy.slice(2)}`;
+    const { rows } = await db.query<{ last: number }>("INSERT INTO vm.invoice_counter (series, last) VALUES ($1, 1) ON CONFLICT (series) DO UPDATE SET last = vm.invoice_counter.last + 1 RETURNING last", [series]);
+    const number = `${series}/${String(rows[0].last).padStart(6, "0")}`;
+    const taxable = Math.round(total / 1.18);
+    const gst = total - taxable;
+    const sellerState = (process.env.VM_COMPANY_STATE_CODE || "").trim() || stateCode(null, COMPANY.gstin);
+    const split = splitGst(gst, sellerState, buyer.stateCode);
+    const id = `inv_${randomBytes(8).toString("hex")}`;
+    await db.query(
+      `INSERT INTO vm.invoice (id, number, kind, shop_id, seller, buyer, lines, taxable_paise, cgst_paise, sgst_paise, igst_paise, total_paise)
+       VALUES ($1,$2,'invoice',$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+      [
+        id,
+        number,
+        shopId,
+        JSON.stringify({ name: COMPANY.legalName, gstin: COMPANY.gstin, address: COMPANY.office, stateCode: sellerState }),
+        JSON.stringify(buyer),
+        JSON.stringify([{ text: `VyapaarMate order fees, prepaid${ref ? ` (payment ${ref})` : ""} (SAC ${SAC})`, amount: taxable }]),
+        taxable,
+        split.cgst,
+        split.sgst,
+        split.igst,
+        total
+      ]
+    );
+    return { id, number };
+  });
 }

@@ -5,14 +5,15 @@ import { Billing, BillingSeg, Per, Price, Questions, StreetWalk } from "./parts/
 import { Hero } from "./parts/home-hero";
 import { HomeSync } from "./parts/home-sync";
 import { FoundingTotal } from "./parts/founding-left";
+import { StreetCards, type StreetKind } from "./parts/street-cards";
 
-const STREET = [
-  { kind: "tiffin-centre", loc: "శ్రీ సాయి టిఫిన్స్", en: "Sri Sai Tiffins", name: "Tiffin centre", clay: "steaming_bowl", text: "Rush-hour orders queue in arrival order; sold-out dishes leave the menu by themselves; regulars hear on WhatsApp when breakfast is ready." },
-  { kind: "salon", loc: "ಗ್ಲೋ ಸಲೂನ್", en: "Glow Salon", name: "Salon", clay: "barber_pole", text: "Customers book a slot and a stylist; the front desk sees the day; regulars get a reminder the evening before." },
-  { kind: "clinic", loc: "కేర్ క్లినిక్", en: "Care Clinic", name: "Clinic", clay: "stethoscope", text: "Book a consultation or join today's token queue; patients see their turn coming live; fees by UPI; no medical records kept." },
-  { kind: "kirana", loc: "अन्नपूर्णा किराना", en: "Annapurna Kirana", name: "Kirana store", clay: "shopping_cart", text: "Customers send their list; you pack it and mark it ready for pickup; each UPI payment is matched to its order." },
-  { kind: "bakery", loc: "ಫ್ರೆಶ್ ಬೇಕ್ಸ್", en: "Fresh Bakes", name: "Bakery", clay: "birthday_cake", text: "Puffs for now and cakes for a date; today's batch leaves the menu at zero; customers hear when the cake is ready." },
-  { kind: "cloud-kitchen", loc: "స్పైస్ బాక్స్", en: "Spice Box", name: "Cloud kitchen", clay: "takeout_box", text: "Your own link with no marketplace cut; tickets on the kitchen tablet; customers hear when the food is on its way." }
+const STREET: StreetKind[] = [
+  { kind: "tiffin-centre", name: "Tiffin centre", art: ["steaming_bowl", "hot_beverage", "flatbread"], tint: "#ffe9c2", text: "Rush-hour orders queue in arrival order; sold-out dishes leave the menu by themselves; regulars hear on WhatsApp when breakfast is ready." },
+  { kind: "salon", name: "Salon", art: ["barber_pole", "scissors", "nail_polish"], tint: "#f3e3f7", text: "Customers book a slot and a stylist; the front desk sees the day; regulars get a reminder the evening before." },
+  { kind: "clinic", name: "Clinic", art: ["stethoscope", "hospital", "pill"], tint: "#dcefff", text: "Book a consultation or join today's token queue; patients see their turn coming live; fees by UPI; no medical records kept." },
+  { kind: "kirana", name: "Kirana store", art: ["shopping_cart", "basket", "leafy_green"], tint: "#dff5e1", text: "Customers send their list; you pack it and mark it ready for pickup; each UPI payment is matched to its order." },
+  { kind: "bakery", name: "Bakery", art: ["birthday_cake", "bread", "shortcake"], tint: "#ffe3e3", text: "Puffs for now and cakes for a date; today's batch leaves the menu at zero; customers hear when the cake is ready." },
+  { kind: "cloud-kitchen", name: "Cloud kitchen", art: ["takeout_box", "pot_of_food", "curry_rice"], tint: "#fff3c4", text: "Your own link and your own customers; tickets on the kitchen tablet; customers hear when the food is on its way." }
 ];
 
 const PLANS = [
@@ -23,9 +24,10 @@ const PLANS = [
 
 const QUESTIONS = [
   { q: "Do my customers need to install an app?", a: "No. They open your link or scan the QR standee at your counter and order in the browser. The VyapaarMate app is there for customers who want it, never required." },
-  { q: "How does UPI money reach my bank?", a: "Customers pay your own UPI ID, so the money goes straight to your bank in seconds. VyapaarMate never holds it and takes no cut. On Pro, payments can be confirmed automatically through your own Cashfree account." },
+  { q: "How does UPI money reach my bank?", a: "Customers pay your own UPI ID, so the money goes straight to your bank in seconds. VyapaarMate never holds it and takes no percentage. On Pro, payments can be confirmed automatically through your own Cashfree account." },
   { q: "What happens when the internet drops?", a: "Your phone keeps working. Every change is saved on the phone and sent, in order, when the internet is back, so no screen drifts. Customers see a change once it has arrived." },
   { q: "Who gets WhatsApp messages from my shop?", a: "Only customers who agreed. Order updates go to those who asked for them, and offers only to those who said yes to offers. Anyone can turn them off, from the next message." },
+  { q: "What does each online order cost?", a: "A flat ₹10 to you and a ₹5 handling fee to your customer, shown on their bill, only for orders and bookings that come through VyapaarMate and are completed. Nothing for counter bills, cancelled or not-collected orders. Both come from a small prepaid balance you top up by UPI, so there are no bills to chase; your first ₹150 is on us." },
   { q: "Can I stop anytime?", a: "Yes. There is no contract and no setup fee. Stop paying and your shop moves to Free with all its data, or delete your account and your data with it." }
 ];
 
@@ -60,33 +62,13 @@ export default function ScreenW01Home() {
             Made for the shops on your street
           </h2>
           <p className="muted only-wide" style={{ fontSize: 18, marginTop: 16 }}>
-            The same counter, set up for how each kind of shop works. Scroll walks you down the street.
+            The same counter, set up for how each kind of shop works. Tap a card to turn it over.
           </p>
           <StreetWalk>
-            {STREET.map((s) => (
-              <Link key={s.kind} href={`/for/${s.kind}`} role="listitem" transitionTypes={["nav-forward"]}>
-                <div className="board">
-                  <span className="loc" style={{ fontSize: 21 }}>
-                    {s.loc}
-                  </span>
-                  <span className="en" style={{ fontSize: 19 }}>
-                    {s.en}
-                  </span>
-                </div>
-                <div className="card" style={{ padding: 20, marginTop: 18 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
-                    <p className="d" style={{ fontSize: 24 }}>
-                      {s.name}
-                    </p>
-                    <img src={`/clay/${s.clay}.png`} alt="" width={64} height={64} style={{ display: "block", flexShrink: 0, width: 64, height: 64, margin: "-8px -6px -8px 0" }} />
-                  </div>
-                  <p style={{ fontSize: 16, marginTop: 10 }}>{s.text}</p>
-                </div>
-              </Link>
-            ))}
+            <StreetCards kinds={STREET} />
           </StreetWalk>
           <p className="muted only-narrow" style={{ fontSize: 14, marginTop: 10 }}>
-            Swipe for tiffin centres, kirana stores, bakeries and kitchens.
+            Tap a card, or its i, to see what it does. Swipe for more kinds of shop
           </p>
         </div>
       </section>
@@ -149,10 +131,10 @@ export default function ScreenW01Home() {
         <Billing>
           <div className="s-price-wrap" style={{ maxWidth: 1240, margin: "0 auto", padding: "96px 24px" }}>
             <h2 id="pricing-title" className="d" style={{ fontSize: "clamp(40px, 5.5vw, 76px)" }}>
-              Start free. No cut of your orders.
+              Start free. No percentage of your sales.
             </h2>
             <p className="muted s-price-lead" style={{ fontSize: 18, marginTop: 16, maxWidth: 760 }}>
-              Per shop, before 18% GST. 0% commission and no setup fee. Customers pay your own UPI ID, so the money reaches your bank in seconds.
+              Per shop, before 18% GST. 0% commission and no setup fee; online orders and bookings cost a flat ₹10 each, counter bills nothing. Customers pay your own UPI ID, so the money reaches your bank in seconds.
             </p>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 16, alignItems: "center", marginTop: 18 }}>
               <BillingSeg />

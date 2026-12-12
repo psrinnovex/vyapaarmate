@@ -119,6 +119,7 @@ export function shopBill(order: Order, shop: Shop, opts: BillOptions): PrintDoc 
     lines.push({ t: "row", left: `SGST ${rate}%`, right: inr(order.gst - half) });
   }
   if (order.deliveryFee > 0) lines.push({ t: "row", left: "Delivery", right: inr(order.deliveryFee) });
+  if ((order.platformFee ?? 0) > 0) lines.push({ t: "row", left: "Handling fee (VyapaarMate)", right: inr(order.platformFee ?? 0) });
   lines.push({ t: "rule", heavy: true });
   lines.push({ t: "row", left: "Total", right: inr(order.total), bold: true, size: 2 });
   if (a4) lines.push({ t: "text", text: amountInWords(order.total), muted: true });

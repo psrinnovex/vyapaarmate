@@ -11,6 +11,7 @@ export const POST = route(async (request: Request) => {
     z
       .object({
         shopId: z.string().regex(/^[\w-]{2,64}$/),
+        purpose: z.enum(["plan", "fees"]).optional(),
         plan: planInput,
         cycle: cycleInput,
         periods: z.number().int().min(1).max(24),

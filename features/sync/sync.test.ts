@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { SyncClient } from "./client";
 import { DemoHub, type HubLink } from "./hub";
-import { applyChanges, istDay, runMutation, type Actor, type Mutation, type SyncEvent } from "./model";
+import { applyChanges, istDay, runMutation, type Actor, type Mutation, type Order, type SyncEvent } from "./model";
 import { seedWorld } from "./seed";
 
 const NOW = Date.parse("2026-11-26T04:30:00Z"); // 10:00 am in India
@@ -146,7 +146,7 @@ test("prices come from the shop's list, not from the device", () => {
   const order = next.orders["o_m1"];
   assert.equal(order.subtotal, idli.price * 3);
   assert.equal(order.gst, Math.round((order.subtotal * 500) / 10000));
-  assert.equal(order.total, order.subtotal + order.gst);
+  assert.equal(order.total, order.subtotal + order.gst + 500, "items, GST and the ₹5 handling fee");
 });
 
 test("rules: customers cannot run the counter and shops cannot touch each other", () => {
@@ -319,4 +319,95 @@ test("a customer says they paid by UPI; the shop checks, says not yet, then conf
   assert.equal(payment.ref, "412345678901");
   assert.equal(payment.via, "alert");
   assert.throws(() => runMutation(next, { id: "pc8", name: "payment.claim", args: { orderId: order.id }, at: NOW }, payer, NOW), /already received/);
+});
+
+test("orders through VyapaarMate carry the ₹5 handling fee outside GST; counter bills and the shop's own orders don't", () => {
+  const world = seedWorld(NOW);
+  const shop = world.shops["s_sai"];
+  const item = Object.values(world.items).find((i) => i.shopId === "s_sai" && i.available && i.stock === null)!;
+  const args = { shopId: "s_sai", customer: { name: "Ravi Kumar", phone: "9876501234", updates: false, offers: false }, type: "PICKUP" as const, lines: [{ itemId: item.id, qty: 2 }], method: "UPI" as const };
+  const placed = runMutation(world, { id: "f1", name: "order.place", args, at: NOW }, customer, NOW);
+  const order = placed.changes.find((c) => c.table === "orders" && c.op === "put") as { row: Order };
+  const taxable = item.price * 2;
+  assert.equal(order.row.source, "app");
+  assert.equal(order.row.platformFee, 500);
+  assert.equal(order.row.gst, Math.round((taxable * shop.gstBps) / 10000), "GST is on the items only");
+  assert.equal(order.row.total, taxable + order.row.gst + 500);
+  const own = runMutation(world, { id: "f2", name: "order.place", args, at: NOW }, owner, NOW);
+  const ownRow = (own.changes.find((c) => c.table === "orders" && c.op === "put") as { row: Order }).row;
+  assert.equal(ownRow.source, "counter");
+  assert.equal(ownRow.platformFee ?? 0, 0);
+  const bill = runMutation(world, { id: "f3", name: "order.counter", args: { shopId: "s_sai", lines: [{ itemId: item.id, qty: 1 }], customer: null, type: "PICKUP", method: "CASH", done: true }, at: NOW }, owner, NOW);
+  assert.equal((bill.changes.find((c) => c.table === "orders" && c.op === "put") as { row: Order }).row.source, "counter");
+  // A business whose balance can't cover more orders takes none online; its counter keeps working.
+  const paused = { ...world, shops: { ...world.shops, s_sai: { ...shop, fees: { balance: 0, open: 0, paused: true } } } };
+  assert.throws(() => runMutation(paused, { id: "f4", name: "order.place", args, at: NOW }, customer, NOW), /isn't taking orders through VyapaarMate/);
+  assert.doesNotThrow(() => runMutation(paused, { id: "f5", name: "order.counter", args: { shopId: "s_sai", lines: [{ itemId: item.id, qty: 1 }], customer: null, type: "PICKUP", method: "CASH", done: true }, at: NOW }, owner, NOW));
+});
+
+test("paying at the counter follows the customer's record and the shop's rule; clinics never refuse", () => {
+  const world = seedWorld(NOW);
+  const item = Object.values(world.items).find((i) => i.shopId === "s_sai" && i.available && i.stock === null)!;
+  const args = { shopId: "s_sai", customer: { name: "Ravi Kumar", phone: "9876501234", updates: false, offers: false }, type: "PICKUP" as const, lines: [{ itemId: item.id, qty: 1 }], method: "CASH" as const };
+  const ravi: Actor = { ...customer, phone: "9876501234" };
+  assert.throws(() => runMutation(world, { id: "c1", name: "order.place", args, at: NOW }, { ...ravi, payAtCounter: false }, NOW), /Pay now by UPI/);
+  assert.doesNotThrow(() => runMutation(world, { id: "c2", name: "order.place", args: { ...args, method: "UPI" }, at: NOW }, { ...ravi, payAtCounter: false }, NOW));
+  assert.doesNotThrow(() => runMutation(world, { id: "c3", name: "order.place", args, at: NOW }, { ...ravi, payAtCounter: true }, NOW));
+  const set = (patch: object) => ({ ...world, shops: { ...world.shops, s_sai: { ...world.shops.s_sai, ...patch } } });
+  assert.throws(() => runMutation(set({ counterPay: "off" }), { id: "c4", name: "order.place", args, at: NOW }, ravi, NOW), /takes payment when you order/);
+  assert.throws(() => runMutation(set({ counterPay: "known" }), { id: "c5", name: "order.place", args, at: NOW }, ravi, NOW), /first-time customers/);
+  assert.throws(() => runMutation(set({ counterMax: 100 }), { id: "c6", name: "order.place", args, at: NOW }, ravi, NOW), /are paid when you order/);
+  const clinic = Object.values(world.shops).find((s) => s.kind === "clinic");
+  if (clinic) {
+    const svc = Object.values(world.items).find((i) => i.shopId === clinic.id && i.available)!;
+    const booking = { ...args, shopId: clinic.id, type: "SERVICE_AT_LOCATION" as const, lines: [{ itemId: svc.id, qty: 1 }], slot: NOW + 3 * 3_600_000 };
+    assert.doesNotThrow(() => runMutation(world, { id: "c7", name: "order.place", args: booking, at: NOW }, { ...ravi, payAtCounter: false }, NOW), "a patient is never refused for missed orders elsewhere");
+  }
+});
+
+test("not collected: only for unpaid orders, 30 minutes after ready; the customer can say they collected it", () => {
+  let world = seedWorld(NOW);
+  const item = Object.values(world.items).find((i) => i.shopId === "s_sai" && i.available && i.stock === null)!;
+  const ravi: Actor = { ...customer, phone: "9876501234" };
+  const placed = runMutation(world, { id: "n1", name: "order.place", args: { shopId: "s_sai", customer: { name: "Ravi Kumar", phone: "9876501234", updates: true, offers: false }, type: "PICKUP", lines: [{ itemId: item.id, qty: 1 }], method: "CASH" }, at: NOW }, ravi, NOW);
+  world = applyChanges(world, placed.changes);
+  const id = (placed.changes.find((c) => c.table === "orders") as { id: string }).id;
+  world = applyChanges(world, runMutation(world, { id: "n2a", name: "order.status", args: { orderId: id, status: "ACCEPTED" }, at: NOW }, owner, NOW).changes);
+  assert.throws(() => runMutation(world, { id: "n2", name: "order.noshow", args: { orderId: id }, at: NOW }, owner, NOW), /Mark the order ready first/);
+  world = applyChanges(world, runMutation(world, { id: "n3", name: "order.status", args: { orderId: id, status: "READY" }, at: NOW }, owner, NOW).changes);
+  assert.throws(() => runMutation(world, { id: "n4", name: "order.noshow", args: { orderId: id }, at: NOW + 10 * 60_000 }, owner, NOW + 10 * 60_000), /Give them until/);
+  const later = NOW + 31 * 60_000;
+  assert.throws(() => runMutation(world, { id: "n5", name: "order.noshow", args: { orderId: id }, at: later }, ravi, later), /owner/);
+  const marked = runMutation(world, { id: "n6", name: "order.noshow", args: { orderId: id }, at: later }, owner, later);
+  assert.equal(marked.kind, "order.noshow");
+  world = applyChanges(world, marked.changes);
+  assert.equal(world.orders[id].status, "CANCELLED");
+  assert.equal(world.orders[id].noShow, true);
+  assert.ok(Object.values(world.messages).some((m) => m.orderId === id && /I collected it/.test(m.text)));
+  const disputed = runMutation(world, { id: "n7", name: "order.dispute", args: { orderId: id }, at: later }, ravi, later);
+  world = applyChanges(world, disputed.changes);
+  assert.equal(world.orders[id].disputed, true);
+  assert.ok(Object.values(world.tickets).some((t) => t.orderId === id && t.priority === "HIGH"));
+  assert.throws(() => runMutation(world, { id: "n8", name: "order.dispute", args: { orderId: id }, at: later }, ravi, later), /already has this/);
+});
+
+test("an unpaid order can still be cancelled after the shop starts on it, marked late; a paid one can't", () => {
+  let world = seedWorld(NOW);
+  const item = Object.values(world.items).find((i) => i.shopId === "s_sai" && i.available && i.stock === null)!;
+  const ravi: Actor = { ...customer, phone: "9876501234" };
+  const place = (method: "CASH" | "UPI", id: string) => {
+    const r = runMutation(world, { id, name: "order.place", args: { shopId: "s_sai", customer: { name: "Ravi Kumar", phone: "9876501234", updates: false, offers: false }, type: "PICKUP", lines: [{ itemId: item.id, qty: 1 }], method }, at: NOW }, ravi, NOW);
+    world = applyChanges(world, r.changes);
+    const orderId = (r.changes.find((c) => c.table === "orders") as { id: string }).id;
+    world = applyChanges(world, runMutation(world, { id: `${id}a`, name: "order.status", args: { orderId, status: "ACCEPTED" }, at: NOW }, owner, NOW).changes);
+    return orderId;
+  };
+  const unpaid = place("CASH", "l1");
+  const cancelled = runMutation(world, { id: "l2", name: "order.cancel", args: { orderId: unpaid, reason: "Can't come" }, at: NOW }, ravi, NOW);
+  world = applyChanges(world, cancelled.changes);
+  assert.equal(world.orders[unpaid].status, "CANCELLED");
+  assert.equal(world.orders[unpaid].lateCancel, true);
+  const paid = place("UPI", "l3");
+  world = applyChanges(world, runMutation(world, { id: "l4", name: "payment.record", args: { orderId: paid, method: "UPI" }, at: NOW }, owner, NOW).changes);
+  assert.throws(() => runMutation(world, { id: "l5", name: "order.cancel", args: { orderId: paid, reason: "Changed mind" }, at: NOW }, ravi, NOW), /Call them/);
 });

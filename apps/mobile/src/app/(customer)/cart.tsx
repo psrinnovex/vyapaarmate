@@ -289,6 +289,17 @@ function Totals({ shop, q }: { shop: Shop; q: Quote }) {
           <Num size={17}>{inr(q.deliveryFee)}</Num>
         </View>
       )}
+      {q.platformFee > 0 && (
+        <View style={row}>
+          <View style={{ flex: 1 }}>
+            <Text size={15}>Handling fee</Text>
+            <Text size={13} style={{ color: color.smoke }}>
+              For VyapaarMate, which runs this ordering
+            </Text>
+          </View>
+          <Num size={17}>{inr(q.platformFee)}</Num>
+        </View>
+      )}
       <View style={[row, { borderTopWidth: 2, borderTopColor: color.ink, paddingTop: 8, marginTop: 4 }]}>
         <Text size={15} weight={700}>
           To pay

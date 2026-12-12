@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { Icon, PhoneScreen } from "@/ui/vm";
-import { Field, SelectField, SwitchField } from "@/screens/join/parts/form";
+import { Field, SwitchField } from "@/screens/join/parts/form";
 import { FormBoard } from "./parts/settings-form";
+import { CounterPayRules } from "./parts/counter-pay-rules";
 
 /** B42 Ordering rules: saved with the bar; ready-in time and pause also change the live shop. */
 export default function ScreenB42OrderingRules() {
@@ -120,15 +121,7 @@ export default function ScreenB42OrderingRules() {
         </span>
         <SwitchField name="takeOrdersForLater" defaultOn label="Take orders for later today" />
       </div>
-      <p style={{ fontWeight: "600", marginTop: "14px" }}>Cancelling</p>
-      <SelectField
-        name="cancel"
-        label="Customers can cancel"
-        defaultValue="Until you accept the order"
-        options={["Until you accept the order", "Within 2 minutes of ordering", "Never: they call the shop"]}
-        labelStyle={{ marginTop: "8px" }}
-        style={{ height: "44px", gap: "8px" }}
-      />
+      <CounterPayRules />
       <div style={{ display: "flex", gap: "12px", alignItems: "center", padding: "12px 0", textDecoration: "none", color: "inherit" }}>
         <span style={{ flex: "1", fontSize: "16px", lineHeight: "1.35" }}>
           <b style={{ fontWeight: "600" }}>Pause new orders</b>

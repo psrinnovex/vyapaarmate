@@ -7,6 +7,7 @@
  * Money is integer paise. Times are epoch milliseconds, shown in Asia/Kolkata.
  */
 
+import { customerFee, type FeeState, type OrderSource } from "../billing/fees";
 import { limitsWith, type PlanId } from "../billing/plans";
 
 export type Paise = number;
@@ -49,6 +50,15 @@ export interface Shop {
   autoConfirm?: boolean;
   /** A plan payment the owner made straight to VyapaarMate, while the team checks it (server/billing/direct). */
   planClaim?: PlanClaim | null;
+  /** The business's prepaid VyapaarMate balance for per-order fees (server/billing/fees). Private. */
+  fees?: FeeState | null;
+  /**
+   * Who may order now and pay at the counter: everyone (with a verified phone and a good record),
+   * only customers who have collected an order here before, or nobody (pay by UPI when ordering).
+   */
+  counterPay?: "all" | "known" | "off";
+  /** Orders above this are paid when ordering, not at the counter (0: no limit). */
+  counterMax?: Paise;
   owner: string;
   legalName: string;
   address: string;
@@ -73,6 +83,8 @@ export interface PlanClaim {
   ref: string;
   at: number;
   status: "open" | "confirmed" | "rejected";
+  /** A plan payment, or a top-up of the order fees balance. */
+  purpose?: "plan" | "fees";
   /** Why the team couldn't find it (rejected). */
   reason?: string;
 }
@@ -156,6 +168,16 @@ export interface Order {
    * hasn't arrived (payment.unconfirmed). Cleared when either happens.
    */
   claim?: PayClaim | null;
+  /** "app": the customer ordered through VyapaarMate (fees apply); "counter": the shop's own bill. */
+  source?: OrderSource;
+  /** VyapaarMate's handling fee in the total (outside the shop's GST), on app orders. */
+  platformFee?: Paise;
+  /** The shop marked it not collected (or the customer didn't come for a booking). */
+  noShow?: boolean;
+  /** The customer says they did collect it; the team looks at it. */
+  disputed?: boolean;
+  /** The customer cancelled after the shop had started on it. */
+  lateCancel?: boolean;
   createdAt: number;
   updatedAt: number;
 }
@@ -379,6 +401,11 @@ export interface Actor {
   device: string;
   /** A customer's phone, proven with a code. Set by the server; a device's own guess is not trusted. */
   phone?: string | null;
+  /**
+   * Whether this customer may order now and pay at the counter, from their record across every
+   * shop (server/trust). Set by the server; undefined on devices, where the server decides.
+   */
+  payAtCounter?: boolean;
 }
 
 export interface MutatorContext {
@@ -436,6 +463,8 @@ export interface MutationArgs {
   "order.cancel": { orderId: string; reason: string };
   "payment.record": { orderId: string; method: PayMethod; ref?: string; via?: "shop" | "alert" };
   "payment.claim": { orderId: string; ref?: string };
+  "order.noshow": { orderId: string };
+  "order.dispute": { orderId: string };
   "payment.unconfirmed": { orderId: string; note?: string };
   "item.available": { itemId: string; available: boolean };
   "item.price": { itemId: string; price: Paise };
@@ -489,11 +518,13 @@ export type EditableShopField =
   | "plan"
   | "logo"
   | "cover"
-  | "photos";
+  | "photos"
+  | "counterPay"
+  | "counterMax";
 
 export const EDITABLE_SHOP_FIELDS: readonly EditableShopField[] = [
   "name", "local", "tagline", "area", "city", "phone", "upi", "hours", "legalName", "address", "gstin", "fssai",
-  "prepMinutes", "delivery", "deliveryFee", "plan", "logo", "cover", "photos"
+  "prepMinutes", "delivery", "deliveryFee", "plan", "logo", "cover", "photos", "counterPay", "counterMax"
 ];
 
 export interface RegisterShopArgs {
@@ -630,6 +661,8 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     if (!Array.isArray(args.lines) || !args.lines.length) fail("Your cart is empty.");
     if (args.lines.length > 60) fail("That is too many different items for one order.");
     if (args.type === "DELIVERY" && !shop.delivery) fail(`${shop.name} does not deliver. Choose pickup.`);
+    // The business's VyapaarMate balance can't cover more orders: online orders wait for a top-up.
+    if (asCustomer && shop.fees?.paused) fail(`${shop.name} isn't taking orders through VyapaarMate right now. Call or visit the shop.`);
 
     const changes: Change[] = [];
     const lines: Line[] = [];
@@ -662,9 +695,21 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     const deliveryFee = args.type === "DELIVERY" ? shop.deliveryFee : 0;
     const taxable = subtotal - discount;
     const gst = Math.round((taxable * shop.gstBps) / 10000);
-    const total = taxable + gst + deliveryFee;
+    const source: OrderSource = asCustomer ? "app" : "counter";
+    const platformFee = customerFee(source, taxable);
+    const total = taxable + gst + deliveryFee + platformFee;
 
     const existing = Object.values(ctx.world.customers).find((c) => c.shopId === shop.id && c.phone === phone);
+    // Paying at the counter means the shop makes it before being paid, so it is earned: a verified
+    // phone and no recent missed orders (the server says), within the shop's own rule and limit.
+    // Clinics never refuse a patient for this; they may ask new patients to pay when booking.
+    if (asCustomer && args.method === "CASH") {
+      const clinic = shop.kind === "clinic";
+      if (!clinic && ctx.actor.payAtCounter === false) fail("Pay now by UPI for this order. Paying at the counter opens again once you collect a few orders on time.");
+      if (shop.counterPay === "off") fail(`${shop.name} takes payment when you ${isService(shop.kind) ? "book" : "order"}. Pay now by UPI.`);
+      if (shop.counterPay === "known" && !(existing && existing.orders > 0 && existing.spent > 0)) fail(`${shop.name} asks first-time customers to pay when they ${isService(shop.kind) ? "book" : "order"}. Pay now by UPI.`);
+      if (shop.counterMax && total > shop.counterMax) fail(`${isService(shop.kind) ? "Bookings" : "Orders"} above ${inr(shop.counterMax)} are paid when you ${isService(shop.kind) ? "book" : "order"} at ${shop.name}. Pay now by UPI.`);
+    }
     const customer: Customer = existing
       ? { ...existing, name, updates: args.customer.updates, offers: args.customer.offers, orders: existing.orders + 1, lastAt: ctx.now }
       : { id: ctx.newId("c"), shopId: shop.id, name, phone, updates: args.customer.updates, offers: args.customer.offers, orders: 1, spent: 0, firstAt: ctx.now, lastAt: ctx.now };
@@ -694,6 +739,8 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
       slot: args.slot ?? null,
       steps: [{ status: "NEW", at: ctx.now }],
       cancelReason: "",
+      source,
+      ...(platformFee ? { platformFee } : {}),
       createdAt: ctx.now,
       updatedAt: ctx.now
     };
@@ -780,6 +827,7 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
       slot: null,
       steps,
       cancelReason: "",
+      source: "counter",
       createdAt: ctx.now,
       updatedAt: ctx.now
     };
@@ -857,15 +905,23 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     const reason = (args.reason ?? "").trim();
     if (!reason) fail("Tell the shop why, so they can plan.");
     const byCustomer = actsAsCustomer(ctx, shop.id);
+    let late = false;
     if (byCustomer) {
       if (!ctx.actor.phone || ctx.actor.phone !== order.phone) fail("Only the person who placed this order can cancel it.");
       const booking = isService(shop.kind);
       const early = order.status === "NEW" || (booking && order.status === "ACCEPTED" && order.slot !== null && order.slot - ctx.now > 2 * 60 * 60 * 1000);
-      if (!early) fail(booking ? "This booking is less than two hours away. Call the shop to change it." : "The shop has already accepted this order. Call them to change it.");
+      // A customer who can't come is better told than silent: an unpaid order can still be
+      // cancelled after the shop accepts it, and it counts as a late cancel (not for clinics).
+      const unpaid = order.pay === "PENDING" && order.status !== "DELIVERED" && order.status !== "CANCELLED";
+      if (!early && !(unpaid && shop.kind === "clinic")) {
+        if (!unpaid) fail(booking ? "This booking is less than two hours away. Call the shop to change it." : "The shop has already accepted this order. Call them to change it.");
+        late = true;
+      }
     } else {
       requireOwner(ctx, shop.id);
     }
-    const draft = mutators["order.status"]({ ...ctx, actor: { ...ctx.actor, role: "system" } }, { orderId: order.id, status: "CANCELLED", reason: byCustomer ? `Cancelled by the customer: ${reason}` : reason });
+    const draft = mutators["order.status"]({ ...ctx, actor: { ...ctx.actor, role: "system" } }, { orderId: order.id, status: "CANCELLED", reason: byCustomer ? `Cancelled by the customer${late ? " after it was started" : ""}: ${reason}` : reason });
+    if (late) draft.changes = draft.changes.map((c) => (c.table === "orders" && c.id === order.id && c.op === "patch" ? { ...c, patch: { ...c.patch, lateCancel: true } } : c));
     return { ...draft, kind: "order.cancelled", summary: `#${order.token} cancelled${byCustomer ? " by the customer" : ""}` };
   },
 
@@ -924,14 +980,73 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     const shop = requireShop(ctx, order.shopId);
     requireOwner(ctx, shop.id);
     if (order.pay === "COMPLETED") fail(`Order #${order.token} is already paid.`);
-    if (!order.claim?.open) fail(`Nobody is waiting on a check for order #${order.token}.`);
-    const changes: Change[] = [{ table: "orders", op: "patch", id: order.id, patch: { claim: { ...order.claim, open: false, tries: order.claim.tries + 1 }, updatedAt: ctx.now } }];
+    const open = order.claim?.open ? order.claim : fail(`Nobody is waiting on a check for order #${order.token}.`);
+    const changes: Change[] = [{ table: "orders", op: "patch", id: order.id, patch: { claim: { ...open, open: false, tries: open.tries + 1 }, updatedAt: ctx.now } }];
     const customer = ctx.world.customers[order.customerId];
     const note = String(args.note ?? "").trim().slice(0, 160);
     if (customer?.updates) {
       changes.push(messagePut(ctx, shop.id, customer, order.id, "update", `${shop.name}: ${inr(order.total)} for order #${order.token} hasn't reached us yet.${note ? ` ${note}` : ""} Check your UPI app, or pay at the counter.`, "unpaid"));
     }
     return { shopId: shop.id, kind: "payment.unconfirmed", summary: `#${order.token}: ${inr(order.total)} not received yet`, changes };
+  },
+
+  "order.noshow"(ctx, args) {
+    const order = ctx.world.orders[args.orderId] ?? fail("This order no longer exists.");
+    const shop = requireShop(ctx, order.shopId);
+    requireOwner(ctx, shop.id);
+    const booking = isService(shop.kind);
+    if (order.pay !== "PENDING") fail(`#${order.token} is paid${order.pay === "COMPLETED" ? "; hand it over or refund it" : ""}.`);
+    if (order.status === "CANCELLED" || order.status === "DELIVERED") fail(`#${order.token} is already closed.`);
+    if (order.source === "counter") fail("Counter bills are cancelled, not marked not collected.");
+    // Only once the customer has truly had time to come: 30 minutes after it was ready, or 15
+    // minutes after a booking's time.
+    if (booking) {
+      if (!order.slot || ctx.now < order.slot + 15 * 60_000) fail("Mark it 15 minutes after the booking time, if they still haven't come.");
+    } else {
+      const ready = [...order.steps].reverse().find((s) => s.status === "READY")?.at ?? fail("Mark the order ready first; the customer is told and has 30 minutes to come.");
+      if (ctx.now < ready + 30 * 60_000) fail(`Give them until ${new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit" }).format(ready + 30 * 60_000)}: 30 minutes after it was ready.`);
+    }
+    const reason = booking ? "The customer did not come" : "Not collected";
+    const draft = mutators["order.status"]({ ...ctx, actor: { ...ctx.actor, role: "system" } }, { orderId: order.id, status: "CANCELLED", reason });
+    const changes = draft.changes.map((c) => (c.table === "orders" && c.id === order.id && c.op === "patch" ? { ...c, patch: { ...c.patch, noShow: true } } : c));
+    const customer = ctx.world.customers[order.customerId];
+    // Replace the usual cancel message with one that lets them say they did collect it.
+    const filtered = changes.filter((c) => c.table !== "messages");
+    if (customer?.updates) {
+      filtered.push(messagePut(ctx, shop.id, customer, order.id, "update", `${shop.name}: ${booking ? `your booking #${order.token} was missed` : `order #${order.token} was not collected`}. If ${booking ? "you came" : "you did collect it"}, open the order and tap I collected it.`, "noshow"));
+    }
+    return { shopId: shop.id, kind: "order.noshow", summary: `#${order.token} ${booking ? "missed" : "not collected"}`, changes: filtered };
+  },
+
+  "order.dispute"(ctx, args) {
+    const order = ctx.world.orders[args.orderId] ?? fail("This order no longer exists.");
+    const shop = requireShop(ctx, order.shopId);
+    if (!actsAsCustomer(ctx, shop.id)) fail("Only the customer can say this.");
+    if (ctx.actor.phone !== undefined && ctx.actor.phone !== order.phone) fail("Only the person who placed this order can say this.");
+    if (!order.noShow) fail("This order isn't marked as not collected.");
+    if (order.disputed) fail("The VyapaarMate team already has this and will call you.");
+    if (ctx.now - order.updatedAt > 7 * 24 * 60 * 60_000) fail("This was more than 7 days ago. Write to us from Help.");
+    const ticket: Ticket = {
+      id: ctx.newId("tk"),
+      shopId: shop.id,
+      from: order.customer,
+      subject: `Says they collected #${order.token}`,
+      priority: "HIGH",
+      status: "OPEN",
+      at: ctx.now,
+      phone: order.phone,
+      orderId: order.id,
+      detail: `${shop.name} marked ${isService(shop.kind) ? "booking" : "order"} #${order.token} (${inr(order.total)}) as not collected; the customer says they collected it.`
+    };
+    return {
+      shopId: shop.id,
+      kind: "order.disputed",
+      summary: `#${order.token}: customer says they collected it`,
+      changes: [
+        { table: "orders", op: "patch", id: order.id, patch: { disputed: true, updatedAt: ctx.now } },
+        { table: "tickets", op: "put", id: ticket.id, row: ticket }
+      ]
+    };
   },
 
   "item.available"(ctx, args) {
@@ -1059,6 +1174,8 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     if (patch.fssai && !fssaiPattern.test(patch.fssai.trim())) fail("An FSSAI licence number has 14 digits.");
     if (isFood(shop.kind) && patch.fssai !== undefined && !patch.fssai.trim()) fail("Food businesses must show their FSSAI licence number.");
     if (patch.prepMinutes !== undefined && (patch.prepMinutes < 5 || patch.prepMinutes > 180)) fail("Preparation time must be between 5 and 180 minutes.");
+    if (patch.counterPay !== undefined && !["all", "known", "off"].includes(patch.counterPay)) fail("Choose who can pay at the counter.");
+    if (patch.counterMax !== undefined && (!Number.isInteger(patch.counterMax) || patch.counterMax < 0 || patch.counterMax > 10_000_000)) fail("Enter an amount up to ₹1,00,000, or 0 for no limit.");
     return { shopId: shop.id, kind: "shop.updated", summary: `${shop.name} details updated`, changes: [{ table: "shops", op: "patch", id: shop.id, patch: patch as Record<string, unknown> }] };
   },
 

@@ -32,6 +32,17 @@ export interface BillingSummary {
   };
 }
 
+export interface FeeSummary {
+  balance: number;
+  open: number;
+  paused: boolean;
+  ordersLeft: number;
+  thisMonth: { orders: number; customer: number; business: number };
+  entries: { kind: "order" | "reversal" | "topup" | "welcome" | "adjust"; amount: number; customer: number; business: number; token: number | null; note: string | null; ref: string | null; at: number }[];
+  payee?: { name: string; upi: string | null; bank: { account: string; ifsc: string; bank: string } | null; phone: string | null };
+  claim?: { amount: number; via: string; ref: string; at: number; status: "open" | "confirmed" | "rejected"; purpose?: "plan" | "fees"; reason?: string } | null;
+}
+
 export interface Quote {
   kind: "start" | "upgrade" | "renew" | "addons";
   plan: PaidPlan;
@@ -74,8 +85,9 @@ export const billing = {
   account: () => call<{ status: "none" | "onboarding" | "active" | "suspended" | "disconnected"; autoConfirm: boolean }>("/api/v2/payments/account"),
   connect: (returnTo?: string) => call<{ url: string }>("/api/v2/payments/account", { body: { returnTo } }),
   disconnect: () => call<{ status: string; autoConfirm: boolean }>("/api/v2/payments/account", { method: "DELETE" }),
-  claim: (input: { plan: PaidPlan; cycle: Cycle; periods: number; amountPaise: number; via: "upi" | "bank" | "cheque"; ref: string; note?: string }) =>
+  claim: (input: { purpose?: "plan" | "fees"; plan?: PaidPlan; cycle?: Cycle; periods?: number; amountPaise: number; via: "upi" | "bank" | "cheque"; ref: string; note?: string }) =>
     call<{ id: string; status: "open" }>("/api/v2/billing/claim", { body: input }),
+  fees: () => call<FeeSummary>("/api/v2/billing/fees"),
   payOrder: (orderId: string, key?: string | null, returnTo?: string) => call<{ id: string; url: string }>("/api/v2/payments/order", { body: { orderId, key, returnTo } })
 };
 

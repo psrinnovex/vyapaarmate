@@ -1,3 +1,4 @@
+import { customerFee } from "@shared/billing/fees";
 import { inr, time } from "@shared/sync/format";
 import { cleanPhone, isService, IST_OFFSET_MS, phonePattern, type Category, type Item, type Order, type OrderStatus, type OrderType, type Shop, type ShopKind, type World } from "@shared/sync/model";
 import { stepWord } from "./words";
@@ -198,6 +199,8 @@ export interface Quote {
   offerError: string | null;
   gst: number;
   deliveryFee: number;
+  /** VyapaarMate's handling fee (features/billing/fees), outside the shop's GST. */
+  platformFee: number;
   total: number;
   minutes: number;
   problem: string | null;
@@ -239,7 +242,8 @@ export function quote(world: World, shop: Shop, lines: CartLine[], type: OrderTy
     offerError,
     gst,
     deliveryFee,
-    total: taxable + gst + deliveryFee,
+    platformFee: customerFee("app", taxable),
+    total: taxable + gst + deliveryFee + customerFee("app", taxable),
     minutes: out.reduce((n, l) => n + (l.item.minutes ?? 0) * l.qty, 0),
     problem: out.find((l) => l.problem)?.problem ?? null,
   };

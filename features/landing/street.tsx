@@ -52,7 +52,7 @@ const shops = [
     local: "స్పైస్ బాక్స్",
     script: "te" as const,
     slug: "spice-box",
-    points: ["Your own ordering link next to the apps you use", "A fixed monthly plan, no cut of each order", "Delivery updates on WhatsApp"]
+    points: ["Your own ordering link next to the apps you use", "A fixed monthly plan and a flat fee per online order, no percentage", "Delivery updates on WhatsApp"]
   }
 ];
 

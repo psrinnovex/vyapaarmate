@@ -462,7 +462,52 @@ export function OrderDock() {
           Print kitchen ticket
         </button>
       )}
+      {shop && <NotCollected order={order} booking={shop.kind === "salon" || shop.kind === "clinic"} />}
     </div>
+  );
+}
+
+/**
+ * The customer never came for an unpaid order: marking it frees the shop, costs no fees, tells the
+ * customer (who can say they did come), and counts against paying at the counter (not at clinics).
+ * Opens 30 minutes after the order was ready, or 15 minutes after a booking's time.
+ */
+function NotCollected({ order, booking }: { order: Order; booking: boolean }) {
+  const client = useClient();
+  const [sure, setSure] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(t);
+  }, []);
+  if (order.source === "counter" || order.pay !== "PENDING" || order.status === "CANCELLED" || order.status === "DELIVERED") return null;
+  const ready = [...order.steps].reverse().find((s) => s.status === "READY")?.at;
+  const opens = booking ? (order.slot ? order.slot + 15 * 60_000 : null) : ready ? ready + 30 * 60_000 : null;
+  if (!opens) return null;
+  const word = booking ? "Didn't come" : "Not collected";
+  if (now < opens) {
+    return (
+      <p className="muted" style={{ fontSize: 13, textAlign: "center" }}>
+        {word} opens at {time(opens)} if they haven&apos;t come
+      </p>
+    );
+  }
+  return sure ? (
+    <div className="panel" style={{ padding: "10px 12px", display: "grid", gap: 8 }}>
+      <p style={{ fontSize: 14 }}>Mark #{order.token} as {word.toLowerCase()}? The customer is told and can say they did come. No fees for this order</p>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+        <button type="button" className="btn danger sm" onClick={() => client.mutate("order.noshow", { orderId: order.id }).ok && toast(`#${order.token} marked ${word.toLowerCase()}`, { tone: "ok" })}>
+          Yes, mark it
+        </button>
+        <button type="button" className="btn out sm" onClick={() => setSure(false)}>
+          Keep waiting
+        </button>
+      </div>
+    </div>
+  ) : (
+    <button type="button" className="btn ghost sm" style={{ color: "#c21f1f" }} onClick={() => setSure(true)}>
+      {word}
+    </button>
   );
 }
 

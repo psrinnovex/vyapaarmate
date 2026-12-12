@@ -290,3 +290,10 @@ kbd.key { display: inline-flex; align-items: center; justify-content: center; mi
 .pay-claims-fab { position: fixed; right: 20px; bottom: 20px; z-index: 40; gap: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.18); max-width: calc(100vw - 40px); }
 @media (max-width: 899px) { .console-shell .pay-claims-fab { bottom: calc(76px + env(safe-area-inset-bottom)); right: 12px; left: 12px; } }
 @media print { .pay-claims-fab { display: none; } }
+
+/* Order fees balance running out (FeeBanner): a strip above the content, below the top bar. */
+.fee-banner { position: fixed; left: 50%; transform: translateX(-50%); top: 12px; z-index: 45; display: flex; align-items: center; gap: 12px; max-width: min(640px, calc(100vw - 24px));
+  padding: 8px 8px 8px 16px; border-radius: 12px; background: #fff1d6; color: #5c3d00; box-shadow: 0 8px 24px -12px rgba(0,0,0,.35); font-size: 14px; font-weight: 500; }
+.fee-banner span { flex: 1; }
+@media (max-width: 899px) { .console-shell .fee-banner { top: calc(64px + env(safe-area-inset-top)); } }
+@media print { .fee-banner { display: none; } }

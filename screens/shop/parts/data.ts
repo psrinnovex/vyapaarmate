@@ -1,3 +1,4 @@
+import { customerFee } from "@/features/billing/fees";
 /**
  * Customer-side reading of the demo data: finding shops, items, orders and bookings by the keys
  * the URLs carry, and pricing a cart exactly the way `order.place` will. No React here, so the
@@ -200,6 +201,8 @@ export interface Quote {
   offerError: string | null;
   gst: number;
   deliveryFee: number;
+  /** VyapaarMate's handling fee (features/billing/fees), outside the shop's GST. */
+  platformFee: number;
   total: number;
   minutes: number;
   problem: string | null;
@@ -241,7 +244,8 @@ export function quote(world: World, shop: Shop, lines: CartLine[], type: OrderTy
     offerError,
     gst,
     deliveryFee,
-    total: taxable + gst + deliveryFee,
+    platformFee: customerFee("app", taxable),
+    total: taxable + gst + deliveryFee + customerFee("app", taxable),
     minutes: out.reduce((n, l) => n + (l.item.minutes ?? 0) * l.qty, 0),
     problem: out.find((l) => l.problem)?.problem ?? null
   };

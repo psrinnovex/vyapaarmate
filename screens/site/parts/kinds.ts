@@ -126,7 +126,7 @@ export const KINDS: Kind[] = [
     board: { loc: "స్పైస్ బాక్స్", en: "Spice Box" },
     clay: "takeout_box",
     features: [
-      ["Your own link, no cut", "0% commission. Customers pay your UPI ID and come back to you, not to a marketplace."],
+      ["Your own link, no percentage", "0% commission, a flat ₹10 per completed online order. Customers pay your UPI ID and come back to you, not to a marketplace."],
       ["Tickets on the kitchen tablet", "Accepted orders show on the kitchen tablet with their notes, in the order they came."],
       ["On its way", "Customers who agreed hear on WhatsApp when it's cooked and when it leaves the kitchen."]
     ],

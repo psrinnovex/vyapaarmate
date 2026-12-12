@@ -18,7 +18,7 @@ export function Pricing() {
     <section id="pricing" aria-labelledby="pricing-title" className="border-t border-rule">
       <div className="mx-auto max-w-[1240px] px-4 py-20 sm:px-6 md:py-28">
         <h2 id="pricing-title" className="font-display text-[clamp(2.5rem,7vw,4.75rem)] font-[780] leading-[0.98] [font-stretch:100%] md:[font-stretch:108%]">
-          One monthly plan. No cut of your orders.
+          One monthly plan. No percentage of your sales.
         </h2>
         <p className="mt-5 max-w-2xl text-[18px] text-smoke">
           Prices are per shop, per month, before GST. Setup is a one-time {pricingPolicy.setupFeeRange}, depending on how big your menu is and the WhatsApp and payment setup you need. {pricingPolicy.passThroughLabel}

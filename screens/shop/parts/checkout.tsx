@@ -266,6 +266,19 @@ function Totals({ shop, q }: { shop: Shop; q: NonNullable<ReturnType<typeof useT
           </span>
         </p>
       )}
+      {q.platformFee > 0 && (
+        <p style={row}>
+          <span>
+            Handling fee
+            <span className="muted" style={{ display: "block", fontSize: 13 }}>
+              For VyapaarMate, which runs this ordering. The shop&apos;s prices stay the same
+            </span>
+          </span>
+          <span className="num" style={{ fontSize: 17 }}>
+            {inr(q.platformFee)}
+          </span>
+        </p>
+      )}
       <p style={{ ...row, borderTop: "2px solid #000", paddingTop: 8, marginTop: 4, fontWeight: 600 }}>
         <span>To pay</span>
         <span className="num" style={{ fontSize: 22 }}>
@@ -662,12 +675,39 @@ function summary(world: World, shop: Shop, target: { order: Order | null; q: Ret
   return isService(shop.kind) ? `${q.lines.map((l) => l.item.name).join(", ")}, ${whenText(shop, target.cart, now)}` : `Order of ${plural(q.count, "item")}, ${whenText(shop, target.cart, now)}`;
 }
 
+/** Whether this customer can choose to pay at the counter here, and why not (the server decides too). */
+function useCounterPay(shop: Shop | null, amount: number, phone: string, world: World) {
+  const [record, setRecord] = useState<{ payAtCounter: boolean; strikes: number } | null>(null);
+  useEffect(() => {
+    if (syncMode() !== "remote") return;
+    let live = true;
+    fetch("/api/v2/trust", { credentials: "same-origin", cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => live && d && setRecord(d as { payAtCounter: boolean; strikes: number }))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (!shop) return { ok: false, why: "" };
+  const verb = isService(shop.kind) ? "book" : "order";
+  if (shop.counterPay === "off") return { ok: false, why: `${shop.name} takes payment when you ${verb}` };
+  if (shop.counterPay === "known") {
+    const regular = Object.values(world.customers).some((c) => c.shopId === shop.id && c.phone === cleanPhone(phone) && c.spent > 0);
+    if (!regular) return { ok: false, why: `${shop.name} asks first-time customers to pay when they ${verb}` };
+  }
+  if (shop.counterMax && amount > shop.counterMax) return { ok: false, why: `Above ${inr(shop.counterMax)}, ${shop.name} takes payment when you ${verb}` };
+  if (shop.kind !== "clinic" && record && !record.payAtCounter) return { ok: false, why: "Some recent orders weren't collected, so pay by UPI for now. Paying at the counter opens again after a few orders" };
+  return { ok: true, why: "", warn: shop.kind !== "clinic" && record && record.strikes === 1 };
+}
+
 export function PayScreen({ orderParam }: { orderParam?: string }) {
   const router = useRouter();
   const client = useClient();
   const t = useTarget(orderParam);
   const now = useNow(30_000);
   const [busy, setBusy] = useState(false);
+  const counterPay = useCounterPay(t.shop ?? null, t.order ? t.order.total : (t.q?.total ?? 0), t.checkout.phone, t.world);
   if (!t.ready) return <Skeleton h={300} style={{ marginTop: 20 }} />;
   const { shop, order, q, checkout } = t;
   if (!shop || (!order && !q?.count)) return <Empty title="Nothing to pay for" text="Your cart is empty and no order is waiting for payment." />;
@@ -721,9 +761,25 @@ export function PayScreen({ orderParam }: { orderParam?: string }) {
         </span>
         <hr className="rule" style={{ flex: 1 }} />
       </div>
-      <button type="button" className={`btn out${busy ? " busy" : ""}`} style={{ width: "100%", marginTop: 18 }} onClick={payLater}>
-        {counter}
-      </button>
+      {counterPay.ok || order ? (
+        <>
+          <button type="button" className={`btn out${busy ? " busy" : ""}`} style={{ width: "100%", marginTop: 18 }} onClick={payLater}>
+            {counter}
+          </button>
+          {!order && (
+            <p className="muted" style={{ fontSize: 13, marginTop: 8, textAlign: "center" }}>
+              {shop.kind === "clinic"
+                ? "Can't come? Cancel from your booking, any time"
+                : `Can't come? Cancel from your ${isService(shop.kind) ? "booking" : "order"} page. ${isService(shop.kind) ? "Bookings missed" : "Orders not collected"} without cancelling stop paying at the counter for a while`}
+              {"warn" in counterPay && counterPay.warn ? ". One recent order wasn't collected" : ""}
+            </p>
+          )}
+        </>
+      ) : (
+        <p className="panel" style={{ marginTop: 18, padding: "12px 14px", fontSize: 14 }}>
+          {counterPay.why}. Pay by UPI above
+        </p>
+      )}
       <div className="panel" style={{ marginTop: 22, padding: "14px 16px", fontSize: 14, lineHeight: 1.5 }}>
         <p>
           <b>Where your money goes:</b> straight to the shop&apos;s bank account through UPI. VyapaarMate never holds it.

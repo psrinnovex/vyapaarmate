@@ -65,7 +65,7 @@ export function PlanStep() {
       >
         <TitleHead back="/join/documents" title="Choose a plan" step={7} />
         <p className="muted" style={{ fontSize: "14px", marginTop: "8px" }}>
-          Prices per shop, before 18% GST. 0% commission.
+          Prices per shop, before 18% GST. 0% commission; ₹10 per completed online order or booking from a prepaid balance, your first ₹150 free.
         </p>
         {founding && (
           <div className="night" style={{ borderRadius: "14px", padding: "12px 14px", marginTop: "12px", display: "flex", gap: "12px", alignItems: "center" }}>

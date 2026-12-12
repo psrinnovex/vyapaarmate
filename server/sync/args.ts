@@ -32,7 +32,9 @@ const shopPatch = z
     plan: z.enum(["FREE", "GROWTH", "PRO"]),
     logo: imageId,
     cover: imageId,
-    photos: z.array(z.string().max(80)).max(8)
+    photos: z.array(z.string().max(80)).max(8),
+    counterPay: z.enum(["all", "known", "off"]),
+    counterMax: paise
   })
   .partial()
   .strict();
@@ -69,6 +71,8 @@ export const argSchemas: { [N in MutationName]: z.ZodType } = {
   "payment.record": z.object({ orderId: id, method: z.enum(["UPI", "CASH"]), ref: text(60).optional(), via: z.enum(["shop", "alert"]).optional() }).strict(),
   "payment.claim": z.object({ orderId: id, ref: z.string().max(24).optional() }).strict(),
   "payment.unconfirmed": z.object({ orderId: id, note: text(160).optional() }).strict(),
+  "order.noshow": z.object({ orderId: id }).strict(),
+  "order.dispute": z.object({ orderId: id }).strict(),
   "item.available": z.object({ itemId: id, available: z.boolean() }).strict(),
   "item.price": z.object({ itemId: id, price: paise }).strict(),
   "item.stock": z.object({ itemId: id, stock: z.number().int().min(0).max(100_000).nullable() }).strict(),

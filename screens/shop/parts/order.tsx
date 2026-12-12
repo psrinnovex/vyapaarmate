@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
-import { Flash, useNow, useSyncEvents } from "@/features/sync/react";
+import { Flash, useClient, useNow, useSyncEvents } from "@/features/sync/react";
 import { date, inr, phone as fmtPhone, time } from "@/features/sync/format";
 import { isService, type Order, type OrderStatus, type Shop } from "@/features/sync/model";
 import { Icon, Inp, Sheet, SheetScreen, toast } from "@/ui/vm";
@@ -267,6 +267,7 @@ export function Track({ orderKey: key }: { orderKey: string }) {
           </motion.li>
         ))}
       </ol>
+      {order.noShow && <NoShowNotice order={order} shop={shop} />}
       <div className="card" style={{ marginTop: 20, padding: "14px 16px" }}>
         <p style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <span style={{ fontWeight: 600 }}>Payment</span>
@@ -307,9 +308,9 @@ export function Track({ orderKey: key }: { orderKey: string }) {
         </Link>
       </div>
       <div style={{ display: "grid", gap: 12, justifyItems: "center", marginTop: 18, fontSize: 15, fontWeight: 600 }}>
-        {order.status === "NEW" && (
+        {canCancel(order, false, Date.now()) && (
           <Link href={`/o/${key}/cancel`} transitionTypes={["nav-forward"]} style={{ color: "#c21f1f" }}>
-            Cancel order
+            {order.status === "NEW" ? "Cancel order" : "Can't come? Cancel the order"}
           </Link>
         )}
         {order.status === "DELIVERED" && shop.kind !== "clinic" && (
@@ -357,8 +358,15 @@ function icsFile(shop: Shop, order: Order, minutes: number) {
 /** Customers may cancel a booking until two hours before it (or while the shop hasn't confirmed). */
 export function canCancel(order: Order, service: boolean, now: number) {
   if (!isActive(order)) return false;
-  if (order.status === "NEW") return true;
-  return service && order.status === "ACCEPTED" && !!order.slot && order.slot - now > 2 * 3_600_000;
+  if (!lateCancel(order, service, now)) return true;
+  // Not paid yet: cancelling late is still better than not coming, so it stays open (marked late).
+  return order.pay === "PENDING";
+}
+
+/** Cancelling now is late: the shop has accepted (or a booking is under two hours away). */
+export function lateCancel(order: Order, service: boolean, now: number) {
+  if (order.status === "NEW") return false;
+  return !(service && order.status === "ACCEPTED" && !!order.slot && order.slot - now > 2 * 3_600_000);
 }
 
 async function customerCancel(order: Order, reason: string, service: boolean, now: number) {
@@ -644,6 +652,15 @@ export function Receipt({ orderKey: key }: { orderKey: string }) {
                 </tr>
               </>
             )}
+            {(order.platformFee ?? 0) > 0 && (
+              <tr>
+                <td style={{ padding: "4px 0" }}>Handling fee, for VyapaarMate (not the shop&apos;s sale)</td>
+                <td />
+                <td style={td} className="num">
+                  {inr(order.platformFee ?? 0)}
+                </td>
+              </tr>
+            )}
             <tr style={tax ? undefined : { borderTop: "2px solid #000" }}>
               <td style={{ padding: "8px 0", fontWeight: 600, fontSize: 15 }}>Total</td>
               <td />
@@ -809,7 +826,13 @@ export function CancelSheet({ orderKey: key }: { orderKey: string }) {
           Cancel {word} #{order.token}?
         </p>
         <p className="muted" style={{ fontSize: 15, marginTop: 6 }}>
-          {service ? "You can cancel up to two hours before." : "You can cancel until the shop accepts it."}
+          {lateCancel(order, service, now)
+            ? shop.kind === "clinic"
+              ? "Thank you for telling the clinic. The time goes to another patient."
+              : `${shop.name} has already started on it. Telling them now is much better than not coming; a late cancel counts a little against paying at the counter.`
+            : service
+              ? "You can cancel up to two hours before."
+              : "You can cancel until the shop accepts it."}
         </p>
         <Choices label="Why are you cancelling?" options={cancelReasons.map((r) => ({ value: r, title: r }))} value={reason} onChange={setReason} style={{ marginTop: 14 }} />
         {order.pay === "COMPLETED" && order.method === "UPI" && (
@@ -1040,3 +1063,36 @@ export function Rate({ orderKey: key }: { orderKey: string }) {
   );
 }
 
+
+/**
+ * The shop marked the order not collected (or a booking missed). If the customer did come, one
+ * tap tells the VyapaarMate team, and the mark stops counting against them while the team looks.
+ */
+function NoShowNotice({ order, shop }: { order: Order; shop: Shop }) {
+  const client = useClient();
+  const [busy, setBusy] = useState(false);
+  const service = isService(shop.kind);
+  const say = () => {
+    setBusy(true);
+    const r = (syncMode() === "remote" ? deviceClient("customer") : client).mutate("order.dispute", { orderId: order.id });
+    setBusy(false);
+    if (r.ok) toast("Thank you. The VyapaarMate team will look into it and may call you", { tone: "ok", ms: 5000 });
+  };
+  return (
+    <div className="panel" style={{ marginTop: 18, padding: "14px 16px", fontSize: 15, lineHeight: 1.5 }} role="status">
+      <b>{service ? `${shop.name} marked this booking as missed` : `${shop.name} marked this order as not collected`}</b>
+      <p className="muted" style={{ fontSize: 14, marginTop: 4 }}>
+        {order.disputed
+          ? "You told us you did. The team is looking into it, and it doesn't count against you meanwhile."
+          : service
+            ? "If you did come, tell us and the team will sort it out with the shop."
+            : "If you did collect it, tell us and the team will sort it out with the shop."}
+      </p>
+      {!order.disputed && (
+        <button type="button" className={`btn out sm${busy ? " busy" : ""}`} style={{ marginTop: 10 }} onClick={say}>
+          {service ? "I came" : "I collected it"}
+        </button>
+      )}
+    </div>
+  );
+}

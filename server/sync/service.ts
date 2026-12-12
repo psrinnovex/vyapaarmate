@@ -1,3 +1,4 @@
+import { disputeMark, markOrder, trustOf } from "@/server/trust";
 import type { PoolClient } from "pg";
 import { applyChanges, emptyWorld, MutationError, runMutation, type Actor, type Change, type DayStat, type Mutation, type SyncEvent, type Table, type World } from "@/features/sync/model";
 import { pool, tx, type Db } from "@/server/db";
@@ -109,7 +110,12 @@ export async function pushOne(grant: Grant, mutation: Mutation): Promise<PushRes
         }
         let draft;
         try {
-          draft = runMutation(before, mutation, actorFor(grant), now);
+          const actor = actorFor(grant);
+          // Paying at the counter depends on the customer's record at every shop (server/trust).
+          if (mutation.name === "order.place" && (mutation.args as { method?: string }).method === "CASH" && (grant.role === "customer" || grant.shopId !== shopId)) {
+            actor.payAtCounter = grant.phone ? (await trustOf(grant.phone, db)).payAtCounter : false;
+          }
+          draft = runMutation(before, mutation, actor, now);
         } catch (error) {
           if (!(error instanceof MutationError)) throw error;
           const result: PushResult = { mutationId: mutation.id, ok: false, shopId, error: error.message };
@@ -209,6 +215,17 @@ async function queueFollowUps(db: PoolClient, draft: { kind: string; summary: st
   const order = orderChange ? (after.orders[orderChange.id] ?? before.orders[orderChange.id]) : undefined;
   const shop = after.shops[shopId] ?? before.shops[shopId];
   if (!order || !shop) return queued;
+  // Orders made through VyapaarMate: their fees and the customer's record (server/billing/fees, server/trust).
+  if (order.source === "app") {
+    await job("fees.sync", { shopId, orderId: order.id }, `fees:${order.id}:${draft.kind}:${order.status}:${order.pay}:${order.disputed ? 1 : 0}`);
+    const was = before.orders[order.id];
+    if (order.phone && shop.kind !== "clinic") {
+      if (order.status === "DELIVERED" && was?.status !== "DELIVERED") await markOrder(db, order.phone, order.id, shopId, "done");
+      if (draft.kind === "order.noshow") await markOrder(db, order.phone, order.id, shopId, "no_show");
+      if (order.lateCancel && !was?.lateCancel) await markOrder(db, order.phone, order.id, shopId, "late_cancel");
+    }
+    if (draft.kind === "order.disputed") await disputeMark(db, order.id);
+  }
   // A cancelled order that was paid through the shop's gateway is refunded automatically.
   // (Cancelling a paid order marks it REFUNDED at once, so look at how it stood before.)
   const was = before.orders[order.id];
@@ -263,6 +280,13 @@ export async function commitSystem(shopId: string, kind: string, summary: string
       [shopId, seq, uid(), kind, summary, JSON.stringify(live), JSON.stringify(live.map((c) => audienceOf(c, before, after))), Date.now(), by]
     );
     await db.query("UPDATE vm.shop_head SET seq = $2 WHERE shop_id = $1", [shopId, seq]);
+    // A payment or refund the server applied (gateway, webhooks) moves the order's fees too.
+    for (const c of live) {
+      const o = c.table === "orders" ? (after.orders[c.id] as unknown as Record<string, unknown> | undefined) : undefined;
+      if (o?.source === "app") {
+        await db.query("INSERT INTO vm.job (kind, shop_id, payload, dedupe) VALUES ('fees.sync', $1, $2, $3) ON CONFLICT (dedupe) DO NOTHING", [shopId, JSON.stringify({ shopId, orderId: c.id }), `fees:${c.id}:${kind}:${o.status}:${o.pay}:sys${seq}`]);
+      }
+    }
     await db.query("SELECT pg_notify('vm_event', $1)", [notifyPayload(shopId, seq, live)]);
     return seq;
   });
