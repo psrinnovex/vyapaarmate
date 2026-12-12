@@ -62,3 +62,47 @@ export function Photo({
     </span>
   );
 }
+
+/**
+ * A shop's logo as a rounded square, set beside its name. With `cover` it falls back to the
+ * shop's front photo; with `monogram`, to the first letter on a black signboard square, so a
+ * header keeps its shape before the owner adds a picture.
+ */
+export function ShopLogo({
+  shop,
+  size = 44,
+  cover = false,
+  monogram = false,
+  style
+}: {
+  shop: { name?: string; logo?: string | null; cover?: string | null } | null | undefined;
+  size?: number;
+  cover?: boolean;
+  monogram?: boolean;
+  style?: CSSProperties;
+}) {
+  const value = shop?.logo || (cover ? shop?.cover : null) || null;
+  const box: CSSProperties = { width: size, height: size, borderRadius: Math.max(6, Math.round(size * 0.22)), flexShrink: 0, ...style };
+  const letter = (shop?.name ?? "").trim().charAt(0).toUpperCase();
+  const fallback =
+    monogram && letter ? (
+      <span
+        aria-hidden
+        style={{
+          ...box,
+          display: "inline-flex",
+          alignItems: "center",
+          justifyContent: "center",
+          background: "#000",
+          color: "#1ec926",
+          fontFamily: "var(--font-anek), Anek, Arial, sans-serif",
+          fontWeight: 700,
+          fontSize: Math.round(size * 0.5),
+          lineHeight: 1
+        }}
+      >
+        {letter}
+      </span>
+    ) : null;
+  return <Photo value={value} alt="" ratio="1 / 1" sizes={`${size}px`} style={{ ...box, border: "1px solid #dfe3dc" }} fallback={fallback} />;
+}

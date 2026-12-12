@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Flash, useNow } from "@/features/sync/react";
 import { inr, plural } from "@/features/sync/format";
 import type { Item, Shop } from "@/features/sync/model";
-import { Act, Icon, Inp, Photo, Sheet, toast, useShortcuts } from "@/ui/vm";
+import { Act, Icon, Inp, Photo, Sheet, ShopLogo, toast, useShortcuts } from "@/ui/vm";
 import { categoriesOf, itemSlug, itemsOf, itemByKey, openLine, quote, typesChip } from "./data";
 import { useCatalog, useFound, useShop } from "./hooks";
 import { Skeleton, Stepper } from "./kit";
@@ -21,16 +21,27 @@ export function FoodMark({ item }: { item: Item }) {
   return <span className="nonveg" role="img" aria-label={item.food === "EGG" ? "Contains egg" : "Non-vegetarian"} style={item.food === "EGG" ? { borderColor: "#b7791f" } : undefined} />;
 }
 
-/** The black signboard with the shop's name in its own script. */
+/** The black signboard with the shop's name in its own script, with the shop's logo on its left. */
 export function ShopBoard({ shop, size = 24, style }: { shop: Shop; size?: number; style?: React.CSSProperties }) {
-  return (
-    <div className="board" style={style}>
-      <span className="loc" style={{ fontSize: size }} lang={shop.script}>
-        {shop.local}
-      </span>
+  const board = (
+    <div className="board" style={shop.logo ? { minWidth: 0 } : style}>
+      {shop.local ? (
+        <span className="loc" style={{ fontSize: size }} lang={shop.script}>
+          {shop.local}
+        </span>
+      ) : null}
       <span className="en" style={{ fontSize: size === 24 ? 24 : Math.max(12, size - 1) }}>
         {shop.name}
       </span>
+    </div>
+  );
+  if (!shop.logo) return board;
+  // The logo matches the board's height: its padding, the two lines and the gap between them.
+  const height = Math.round(shop.local ? 22 + size * 2.15 : 20 + size);
+  return (
+    <div style={{ display: "inline-flex", alignItems: "center", gap: size >= 20 ? 12 : 8, maxWidth: "100%", verticalAlign: "middle", ...style }}>
+      <ShopLogo shop={shop} size={height} />
+      {board}
     </div>
   );
 }

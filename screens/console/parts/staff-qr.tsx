@@ -5,7 +5,6 @@ import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, ty
 import { api } from "@/features/sync/account";
 import { syncMode } from "@/features/sync/runtime";
 import { Act, Icon, Inp, Sheet, toast, useShortcuts } from "@/ui/vm";
-import { QR_SHOP } from "@/ui/vm/qr-data";
 import { cleanMobile } from "@/screens/join/parts/checks";
 import { Field, FormProvider, SelectField, useLocalForm } from "@/screens/join/parts/form";
 import { settingsStore } from "./settings-form";
@@ -238,7 +237,30 @@ export function StaffPeople() {
 
 // ---------- B47 QR kit ----------
 
-const LINK = "vyapaarmate.com/b/sri-sai-tiffins";
+export interface ShareShop {
+  name: string;
+  local: string;
+  slug: string;
+  /** Today's specials for the status image. */
+  specials: string[];
+}
+
+/** The shop's public link: the site's own address, or this browser's when none is set. */
+export function useShopLink(slug: string) {
+  const fixed = process.env.NEXT_PUBLIC_APP_URL;
+  const [origin, setOrigin] = useState(() => {
+    try {
+      return fixed ? new URL(fixed).origin : "https://www.vyapaarmate.com";
+    } catch {
+      return "https://www.vyapaarmate.com";
+    }
+  });
+  useEffect(() => {
+    if (!fixed && syncMode() === "remote") setOrigin(window.location.origin);
+  }, [fixed]);
+  const href = `${origin}/b/${slug}`;
+  return { href, text: href.replace(/^https?:\/\/(www\.)?/, "") };
+}
 
 /** Prints only the standee; the print window's "Save as PDF" makes the file. */
 export function PrintStandee({ className, style, children, what }: { className?: string; style?: CSSProperties; children: ReactNode; what: string }) {
@@ -262,12 +284,27 @@ function loadSvg(svg: string) {
     const img = new Image();
     img.onload = () => resolve(img);
     img.onerror = reject;
-    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg.replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" '))}`;
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg.includes("xmlns=") ? svg : svg.replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" '))}`;
   });
 }
 
+/** Breaks a line of text into lines that fit `width` on the canvas. */
+function wrap(g: CanvasRenderingContext2D, text: string, width: number) {
+  const lines: string[] = [];
+  let line = "";
+  for (const word of text.split(/\s+/)) {
+    const next = line ? `${line} ${word}` : word;
+    if (g.measureText(next).width > width && line) {
+      lines.push(line);
+      line = word;
+    } else line = next;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
 /** A 1080 x 1920 status picture: the signboard, today's specials and the QR, as PNG. */
-export function StatusImage() {
+export function StatusImage({ shop, link, qr }: { shop: ShareShop; link: string; qr: string }) {
   const [busy, setBusy] = useState(false);
   const make = async () => {
     setBusy(true);
@@ -279,33 +316,45 @@ export function StatusImage() {
       if (!g) throw new Error("no canvas");
       g.fillStyle = "#000";
       g.fillRect(0, 0, 1080, 1920);
-      g.fillStyle = "#1ec926";
-      g.font = "700 64px 'Anek Telugu', sans-serif";
-      g.fillText("శ్రీ సాయి టిఫిన్స్", 90, 260);
+      let y = 260;
+      if (shop.local) {
+        g.fillStyle = "#1ec926";
+        g.font = "700 64px 'Anek Telugu', 'Anek Kannada', 'Anek Devanagari', sans-serif";
+        g.fillText(shop.local, 90, y, 900);
+        y += 140;
+      }
       g.fillStyle = "#fff";
-      g.font = "800 112px sans-serif";
-      g.fillText("Sri Sai Tiffins", 90, 400);
-      g.font = "600 52px sans-serif";
-      g.fillText("Today: masala dosa, pesarattu,", 90, 560);
-      g.fillText("filter coffee", 90, 630);
+      g.font = "800 104px sans-serif";
+      for (const line of wrap(g, shop.name, 900).slice(0, 2)) {
+        g.fillText(line, 90, y, 900);
+        y += 116;
+      }
+      if (shop.specials.length) {
+        g.font = "600 52px sans-serif";
+        y += 30;
+        for (const line of wrap(g, `Today: ${shop.specials.join(", ")}`, 900).slice(0, 2)) {
+          g.fillText(line, 90, y, 900);
+          y += 70;
+        }
+      }
       g.fillStyle = "#fff";
       g.beginPath();
       g.roundRect(240, 760, 600, 600, 40);
       g.fill();
-      const qr = await loadSvg(QR_SHOP);
-      g.drawImage(qr, 270, 790, 540, 540);
+      const code = await loadSvg(qr);
+      g.drawImage(code, 270, 790, 540, 540);
       g.fillStyle = "#a6ada3";
       g.font = "500 44px sans-serif";
       g.fillText("Scan or open", 90, 1520);
       g.fillStyle = "#fff";
-      g.font = "700 52px sans-serif";
-      g.fillText(LINK, 90, 1600);
+      g.font = "700 48px sans-serif";
+      g.fillText(link, 90, 1600, 900);
       const blob = await new Promise<Blob | null>((r) => c.toBlob(r, "image/png"));
       if (!blob) throw new Error("no image");
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = "sri-sai-tiffins-status.png";
+      a.download = `${shop.slug || "shop"}-status.png`;
       a.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 2000);
       toast("Status image saved. Post it from WhatsApp, Status.", { tone: "ok" });
@@ -322,21 +371,21 @@ export function StatusImage() {
   );
 }
 
-export function CopyLink() {
+export function CopyLink({ link, href }: { link: string; href: string }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(`https://${LINK}`);
+      await navigator.clipboard.writeText(href);
       setCopied(true);
       toast("Link copied", { tone: "ok" });
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
-      toast(`Copy this: ${LINK}`, { tone: "info" });
+      toast(`Copy this: ${link}`, { tone: "info" });
     }
   };
   return (
     <>
-      <Inp value={LINK} readOnly type="text" style={{ flex: "1", minWidth: 0 }} aria-label="Your link" onFocus={(e) => e.currentTarget.select()} />
+      <Inp value={link} readOnly type="text" style={{ flex: "1", minWidth: 0 }} aria-label="Your link" onFocus={(e) => e.currentTarget.select()} />
       <button className="btn signal sm" type="button" onClick={() => void copy()} aria-live="polite">
         {copied ? "Copied" : "Copy"}
       </button>

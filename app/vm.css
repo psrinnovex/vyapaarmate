@@ -185,6 +185,9 @@ html[data-kb="open"] .phone-dock .tabbar { display: none; }
 .console-main { flex: 1 1 auto; min-width: 0; background: #fff; border-radius: 18px 0 0 0; padding: 20px 24px 32px; min-height: 100dvh; }
 .console-col { width: 100%; max-width: 640px; }
 .console-top { display: none; }
+.console-who { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 0 1 auto; color: inherit; text-decoration: none; }
+.console-who .board { grid-template-columns: minmax(0, 1fr); }
+:where(.vm) a.console-who:hover { color: inherit; }
 @media (max-width: 899px) {
   .console-side { display: none; }
   .console-top { display: flex; position: sticky; top: 0; z-index: 30; align-items: center; gap: 8px; height: 56px; padding: 0 8px 0 4px; background: #fff; border-bottom: 1px solid #dfe3dc; }
@@ -201,6 +204,15 @@ html[data-kb="open"] .phone-dock .tabbar { display: none; }
   .console-col .phone-dock { bottom: calc(64px + env(safe-area-inset-bottom)); }
   html[data-kb="open"] .console-bottom { display: none; }
   html[data-kb="open"] .console-col .phone-dock { bottom: 0; }
+  /* The shell keeps the tab bar's height free below every page, whatever padding a page sets for
+     itself, so the last card, field or button always scrolls clear of the tab bar. */
+  .console-shell:not(.admin) { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+  .console-shell:not(.admin) .console-main { padding-bottom: 24px; }
+  .console-shell:not(.admin) .console-col .phone-body::after { content: ""; display: block; height: 24px; }
+  html[data-kb="open"] .console-shell:not(.admin) { padding-bottom: 0; }
+  /* Toasts sit above the tab bar instead of on it. */
+  body:has(.console-bottom) .toast-stack { bottom: calc(76px + var(--kb) + env(safe-area-inset-bottom)); }
+  html[data-kb="open"] body:has(.console-bottom) .toast-stack { bottom: calc(12px + var(--kb)); }
 }
 
 /* Site */

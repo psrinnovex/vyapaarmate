@@ -47,7 +47,7 @@ export function Stepper({
       <button type="button" style={btn} aria-label={value === 1 ? `Remove ${name}` : `One less ${name}`} title="One less (−)" onClick={() => onChange(value - 1)}>
         −
       </button>
-      <span className="num" aria-live="polite" aria-atomic style={{ fontSize: dims.f, width: size === "sm" ? 18 : 24, textAlign: "center", overflow: "hidden", position: "relative", height: "1.2em", display: "inline-block" }}>
+      <span className="num" aria-live="polite" aria-atomic style={{ fontSize: dims.f, minWidth: size === "sm" ? 18 : 24, textAlign: "center", overflow: "hidden", position: "relative", height: "1.2em", display: "inline-block" }}>
         <AnimatePresence initial={false} mode="popLayout">
           <motion.span
             key={value}
@@ -81,7 +81,7 @@ export function Choices<T extends string>({
   style,
   gap = 8
 }: {
-  options: { value: T; title: ReactNode; sub?: ReactNode; disabled?: boolean }[];
+  options: { value: T; title: ReactNode; sub?: ReactNode; disabled?: boolean; media?: ReactNode }[];
   value: T | T[] | null;
   onChange: (value: T) => void;
   label: string;
@@ -138,7 +138,7 @@ export function Choices<T extends string>({
             ) : (
               <span style={{ width: 22, height: 22, borderRadius: multiple ? 6 : "50%", border: "2px solid #7c847a", flexShrink: 0 }} />
             )}
-            <span style={{ flex: 1, lineHeight: 1.35 }}>
+            <span style={{ flex: 1, minWidth: 0, lineHeight: 1.35 }}>
               {o.sub ? <b>{o.title}</b> : o.title}
               {o.sub && (
                 <>
@@ -149,6 +149,7 @@ export function Choices<T extends string>({
                 </>
               )}
             </span>
+            {o.media}
           </button>
         );
       })}

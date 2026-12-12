@@ -14,6 +14,22 @@ the browser; with `NEXT_PUBLIC_SYNC_MODE=remote` it talks to this server.
 | Sign-in | `server/auth/*`, `app/api/v2/auth/*` | Customers: phone code, or email and password. Businesses: phone code or email and password. Admins: email, password and an authenticator code (or a recovery code). Sessions are random tokens; only their SHA-256 is stored. Web uses an httpOnly cookie, the apps a bearer token. |
 | Client link | `features/sync/remote.ts` | Gives the SyncClient one local sequence over many businesses' logs, follows more as screens need them, reconnects, and keeps unsent changes in storage. |
 
+## Counter bills (walk-ins)
+
+`order.counter` is a bill the shop's own people make for someone at the counter: a walk-in buying
+food or groceries, a table eating in, a salon client served without a booking. It is one change, so
+the bill, its payment and the handover land together or not at all.
+
+| Part | What it does |
+| --- | --- |
+| Lines | Any item on the shop's list, 1 to 999 each, up to 100 lines. Prices come from the list. Tracked stock goes down and stops at 0. |
+| Customer | Optional. With a 10-digit number they become a regular (orders, spent) and can get the bill on WhatsApp when they ask for it. Without one the bill says Walk-in and only the shop sees it. |
+| Money | Paid now (`CASH` or `UPI`, with a payment row) or `null` to collect later from the order page. A flat discount comes off before GST. |
+| Handover | `done: true` closes it at once; `false` puts it on the counter board as accepted. |
+| Screen | `/console/bill` (B64): items with photos, search and sections, the bill, UPI QR, then print, WhatsApp or the next bill. The counter's quick sale uses the same change. |
+
+The event is `order.billed`, so it never rings as a customer's new order and sends no push.
+
 ## Photos and documents
 
 | Step | Where |
@@ -51,6 +67,12 @@ Jobs run right after the change that queued them (`after()` in the push route), 
 scheduler (`/api/v2/jobs/run`, needs `CRON_SECRET`; on a Vercel plan with minute crons, run it
 every minute for faster retries), or continuously with `npx tsx scripts/jobs/worker.ts` when
 self-hosting. Phones register for notifications at `POST /api/v2/devices/push`.
+
+A device's snapshot of its own business holds every open order and, from the last 14 days, the
+newest 4,000 closed orders and payments, 3,000 messages, 4,000 customers (by last visit) and 500
+tickets; an admin looking across many businesses gets a lighter set for each. The next token of the
+day reads only today's highest one. `0008_vm_scale_indexes.sql` backs the directory and customer
+lookups: apply it with `scripts/db/migrate.ts` like the others.
 
 Changes to one business run one at a time (its `vm.shop_head` row is locked), so tokens and the
 log never collide; different businesses run in parallel. A retried change id gets the stored

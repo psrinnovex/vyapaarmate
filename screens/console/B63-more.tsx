@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Icon, PhoneScreen } from "@/ui/vm";
 import { SignOut } from "./parts/B63-more-live";
+import { LiveShopSign } from "./parts/shop-sign";
 import "./shop-ops.css";
 
 /** B63 More (new) */
@@ -8,20 +9,22 @@ export default function ScreenB63More() {
   return (
     <PhoneScreen area="console" pad="52px 18px 0">
       <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-        <div className="board">
-          <span className="loc" style={{ fontSize: "14px" }}>
-            శ్రీ సాయి టిఫిన్స్
-          </span>
-          <span className="en" style={{ fontSize: "13px" }}>
-            Sri Sai Tiffins
-          </span>
-        </div>
+        <LiveShopSign size={14} />
         <span style={{ flex: "1" }}></span>
         <Link className="btn out sm" href="/console" transitionTypes={["nav-forward"]}>
           Switch shop
         </Link>
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "8px", marginTop: "16px" }}>
+        <Link
+          className="panel"
+          style={{ padding: "12px", display: "grid", gap: "6px", textDecoration: "none", fontSize: "14px", fontWeight: "600" }}
+          href="/console/bill"
+          transitionTypes={["nav-forward"]}
+        >
+          <Icon name="plus" size={22} />
+          New bill
+        </Link>
         <Link
           className="panel"
           style={{ padding: "12px", display: "grid", gap: "6px", textDecoration: "none", fontSize: "14px", fontWeight: "600" }}
@@ -111,7 +114,7 @@ export default function ScreenB63More() {
           href="/console/settings"
           transitionTypes={["nav-forward"]}
         >
-          <span style={{ flex: "1", fontSize: "16px", lineHeight: "1.35" }}>Shop profile and hours</span>
+          <span style={{ flex: "1", fontSize: "16px", lineHeight: "1.35" }}>Shop profile, logo and hours</span>
         </Link>
         <Link
           style={{ display: "flex", gap: "12px", alignItems: "center", padding: "12px 0", borderBottom: "1px solid #dfe3dc", textDecoration: "none", color: "inherit" }}

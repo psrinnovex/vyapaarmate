@@ -352,9 +352,14 @@ export function OrderBody() {
           </span>
         </p>
         {order.pay === "PENDING" && order.status !== "CANCELLED" && (
-          <button type="button" className="btn out sm" onClick={() => client.mutate("payment.record", { orderId: order.id, method: "CASH" }).ok && toast(`${inr(order.total)} cash taken for #${order.token}`, { tone: "ok" })}>
-            Cash received
-          </button>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+            <button type="button" className="btn out sm" onClick={() => client.mutate("payment.record", { orderId: order.id, method: "CASH" }).ok && toast(`${inr(order.total)} cash taken for #${order.token}`, { tone: "ok" })}>
+              Cash received
+            </button>
+            <button type="button" className="btn out sm" onClick={() => client.mutate("payment.record", { orderId: order.id, method: "UPI" }).ok && toast(`${inr(order.total)} UPI received for #${order.token}`, { tone: "ok" })}>
+              UPI received
+            </button>
+          </div>
         )}
         <hr className="rule" />
         <p style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
@@ -362,7 +367,7 @@ export function OrderBody() {
           <span>{customer ? `${customer.orders} ${customer.orders === 1 ? "order" : "orders"} since ${since}` : order.customer}</span>
         </p>
         <p className="muted">
-          {phoneText(order.phone)}. Order updates on WhatsApp: {customer?.updates ? "yes" : "no"}. Offers: {customer?.offers ? "yes" : "no"}.
+          {order.phone ? `${phoneText(order.phone)}. Order updates on WhatsApp: ${customer?.updates ? "yes" : "no"}. Offers: ${customer?.offers ? "yes" : "no"}.` : "At the counter, no number given"}
         </p>
       </div>
       {messages.length > 0 && (
@@ -417,10 +422,17 @@ export function OrderDock() {
           <Icon name="print" size={16} />
           Print
         </button>
-        <a className="btn out sm" href={`tel:+91${order.phone}`} title={`Call ${order.customer}`}>
-          <Icon name="phone" size={16} />
-          Call
-        </a>
+        {order.phone ? (
+          <a className="btn out sm" href={`tel:+91${order.phone}`} title={`Call ${order.customer}`}>
+            <Icon name="phone" size={16} />
+            Call
+          </a>
+        ) : (
+          <button type="button" className="btn out sm" aria-disabled="true" title="No number on this bill">
+            <Icon name="phone" size={16} />
+            Call
+          </button>
+        )}
         {done ? (
           <button type="button" className="btn out sm" aria-disabled="true" style={{ color: "#c21f1f", borderColor: "#c21f1f" }}>
             Cancel

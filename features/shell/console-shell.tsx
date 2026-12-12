@@ -3,16 +3,18 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
-import { Icon, Sheet, ShortcutHelp, useShortcuts, type IconName } from "@/ui/vm";
+import { Icon, Sheet, ShopLogo, ShortcutHelp, useShortcuts, type IconName } from "@/ui/vm";
 import { useAccount } from "@/features/sync/account";
 import { BUSINESS } from "@/features/sync/business";
 import { SyncProvider, useSnapshot } from "@/features/sync/react";
 import { ownerKey, syncMode } from "@/features/sync/runtime";
+import { useLogoOf } from "@/screens/console/parts/settings-store";
 
 type Item = { key: string; icon: IconName; label: string; href: string; match: string[]; keys?: string };
 
 const SHOP_ITEMS: Item[] = [
   { key: "counter", icon: "store", label: "Counter", href: "/console", match: ["/console$", "/console/close-day", "/console/notifications", "/console/tips", "/console/help"], keys: "g c" },
+  { key: "bill", icon: "plus", label: "New bill", href: "/console/bill", match: ["/console/bill"], keys: "g n" },
   { key: "orders", icon: "orders", label: "Orders", href: "/console/orders", match: ["/console/orders"], keys: "g o" },
   { key: "bookings", icon: "calendar", label: "Bookings", href: "/console/bookings", match: ["/console/bookings", "/console/staff/hours", "/console/my-bookings", "/console/reception", "/console/doctors"], keys: "g b" },
   { key: "menu", icon: "menu", label: "Menu and stock", href: "/console/menu", match: ["/console/menu"], keys: "g m" },
@@ -109,18 +111,23 @@ interface Who {
   name: string;
   local: string;
   person: string;
+  /** The shop's logo and front photo, shown beside its name. */
+  logo: string | null;
+  cover: string | null;
 }
-const DEMO_WHO: Who = { name: "Sri Sai Tiffins", local: "శ్రీ సాయి టిఫిన్స్", person: "Venkata Ramana, owner" };
+const DEMO_PERSON = "Venkata Ramana, owner";
 
 function LiveWho({ children }: { children: (who: Who) => ReactNode }) {
   const { account } = useAccount();
-  const shop = useSnapshot().world.shops[BUSINESS];
-  return <>{children({ name: shop?.name ?? "", local: shop?.local ?? "", person: account ? `${account.name}, ${account.role === "owner" ? "owner" : "staff"}` : "" })}</>;
+  const remote = syncMode() === "remote";
+  // In the demo a logo picked in Shop profile stays on this device, so the header reads it there.
+  const shop = useLogoOf(useSnapshot().world.shops[BUSINESS], remote);
+  const person = remote ? (account ? `${account.name}, ${account.role === "owner" ? "owner" : "staff"}` : "") : DEMO_PERSON;
+  return <>{children({ name: shop?.name ?? "", local: shop?.local ?? "", person, logo: shop?.logo ?? null, cover: shop?.cover ?? null })}</>;
 }
 
-/** The signed-in business and person; the demo shows its sample business. */
+/** The signed-in business and person (the demo's sample business before sign-in). */
 function WhoIs({ children }: { children: (who: Who) => ReactNode }) {
-  if (syncMode() !== "remote") return <>{children(DEMO_WHO)}</>;
   return (
     <SyncProvider device={ownerKey(BUSINESS)}>
       <LiveWho>{children}</LiveWho>
@@ -134,21 +141,24 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
   const active = activeKey(SHOP_ITEMS, path);
   const [open, setOpen] = useState(false);
   useNavShortcuts(SHOP_ITEMS);
-  const tab = path === "/console" ? "counter" : SHOP_TABS.find((t) => t.href !== "/console" && path.startsWith(t.href))?.key ?? (active === "settings" ? "more" : null);
+  const tab = path === "/console" || active === "bill" ? "counter" : SHOP_TABS.find((t) => t.href !== "/console" && path.startsWith(t.href))?.key ?? (active === "settings" ? "more" : null);
   return (
     <div className="console-shell vm">
       <aside className="side console-side" aria-label="Console" style={{ viewTransitionName: "console-side" }}>
         <WhoIs>
           {(who) => (
-            <div className="board" style={{ margin: "0 0 14px 4px", width: "fit-content", visibility: who.name ? undefined : "hidden" }}>
-              {who.local ? (
-                <span className="loc" style={{ fontSize: 15 }}>
-                  {who.local}
+            <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "0 0 14px 4px", minWidth: 0, visibility: who.name ? undefined : "hidden" }}>
+              <ShopLogo shop={who} size={48} cover monogram />
+              <div className="board" style={{ minWidth: 0, maxWidth: "100%" }}>
+                {who.local ? (
+                  <span className="loc" style={{ fontSize: 15, overflowWrap: "anywhere" }}>
+                    {who.local}
+                  </span>
+                ) : null}
+                <span className="en" style={{ fontSize: 15, overflowWrap: "anywhere" }}>
+                  {who.name || "Your business"}
                 </span>
-              ) : null}
-              <span className="en" style={{ fontSize: 15 }}>
-                {who.name || "Your business"}
-              </span>
+              </div>
             </div>
           )}
         </WhoIs>
@@ -166,11 +176,14 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
         </button>
         <WhoIs>
           {(who) => (
-            <div className="board" style={{ padding: "4px 10px", visibility: who.name ? undefined : "hidden" }}>
-              <span className="en" style={{ fontSize: 14 }}>
-                {who.name || "Your business"}
+            <Link href="/console/settings" aria-label={`${who.name || "Your business"}, shop profile`} className="console-who" style={{ visibility: who.name ? undefined : "hidden" }}>
+              <ShopLogo shop={who} size={36} cover monogram />
+              <span className="board" style={{ padding: "4px 10px", minWidth: 0 }}>
+                <span className="en" style={{ fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {who.name || "Your business"}
+                </span>
               </span>
-            </div>
+            </Link>
           )}
         </WhoIs>
         <Link href="/console/notifications" aria-label="Notifications" style={{ marginLeft: "auto", width: 44, height: 44, display: "flex", alignItems: "center", justifyContent: "center", color: "inherit" }}>
@@ -194,6 +207,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
       <ShortcutHelp
         items={[
           ["g c", "Go to the counter"],
+          ["g n", "Make a new bill"],
           ["g o", "Go to orders"],
           ["g b", "Go to bookings"],
           ["g m", "Go to menu and stock"],

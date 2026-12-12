@@ -32,7 +32,7 @@ export function Qr({ kind, value }: { kind: "shop" | "pay"; value?: string }) {
   return <span style={{ display: "contents" }} dangerouslySetInnerHTML={{ __html: svg }} />;
 }
 
-function qrSvg(value: string) {
+export function qrSvg(value: string) {
   const code = QRCode.create(value, { errorCorrectionLevel: "M" });
   const size = code.modules.size;
   let path = "";

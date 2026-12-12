@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { SyncClient } from "./client";
 import { DemoHub, type HubLink } from "./hub";
-import { applyChanges, runMutation, type Actor, type Mutation, type SyncEvent } from "./model";
+import { applyChanges, istDay, runMutation, type Actor, type Mutation, type SyncEvent } from "./model";
 import { seedWorld } from "./seed";
 
 const NOW = Date.parse("2026-11-26T04:30:00Z"); // 10:00 am in India
@@ -181,4 +181,88 @@ test("a WhatsApp update is queued only for customers who agreed to updates", () 
   const quiet = { ...world, customers: { ...world.customers, [order.customerId]: { ...world.customers[order.customerId], updates: false } } };
   const silent = runMutation(quiet, { id: "m6", name: "order.status", args: { orderId: order.id, status: "ACCEPTED" }, at: NOW }, owner, NOW);
   assert.equal(silent.changes.some((c) => c.table === "messages"), false);
+});
+
+// ---------- Counter bills (walk-ins) ----------
+
+/** Today's next counter token at Sai Tiffins, as the rules work it out. */
+const nextToken = (world: ReturnType<typeof seedWorld>) =>
+  Math.max(100, ...Object.values(world.orders).filter((o) => o.shopId === "s_sai" && istDay(o.createdAt) === istDay(NOW)).map((o) => o.token)) + 1;
+
+const counterBill = (id: string, args: Partial<import("./model").CounterBillArgs> & { lines: { itemId: string; qty: number }[] }): Mutation => ({
+  id,
+  name: "order.counter",
+  args: { shopId: "s_sai", type: "PICKUP", method: "CASH", done: true, ...args },
+  at: NOW
+});
+
+test("a paid walk-in bill is done at once, with its payment and the stock it took", () => {
+  const world = seedWorld(NOW);
+  const idli = Object.values(world.items).find((i) => i.name === "Idli (2)")!;
+  const tracked = { ...world, items: { ...world.items, [idli.id]: { ...idli, stock: 5 } } };
+  const draft = runMutation(tracked, counterBill("cb1", { lines: [{ itemId: idli.id, qty: 2 }] }), counter, NOW);
+  assert.equal(draft.kind, "order.billed");
+  const next = applyChanges(tracked, draft.changes);
+  const order = next.orders["o_cb1"];
+  assert.equal(order.status, "DELIVERED");
+  assert.equal(order.pay, "COMPLETED");
+  assert.equal(order.customer, "Walk-in");
+  assert.equal(order.phone, "");
+  assert.equal(order.total, order.subtotal + order.gst);
+  assert.equal(next.payments["p_cb1"].amount, order.total);
+  assert.equal(next.payments["p_cb1"].method, "CASH");
+  assert.equal(next.items[idli.id].stock, 3);
+  assert.equal(Object.keys(next.customers).length, Object.keys(world.customers).length, "no customer row without a phone");
+  assert.equal(draft.changes.some((c) => c.table === "messages"), false);
+  assert.equal(order.token, nextToken(world));
+});
+
+test("a bill to collect later waits on the counter and is paid like any order", () => {
+  const world = seedWorld(NOW);
+  const dosa = Object.values(world.items).find((i) => i.name === "Masala dosa")!;
+  const draft = runMutation(world, counterBill("cb2", { lines: [{ itemId: dosa.id, qty: 1 }], method: null, done: false, type: "DINE_IN", discount: 500, customer: { name: "Ravi", phone: "9876500011", updates: true } }), counter, NOW);
+  let next = applyChanges(world, draft.changes);
+  const order = next.orders["o_cb2"];
+  assert.equal(order.status, "ACCEPTED");
+  assert.equal(order.pay, "PENDING");
+  assert.equal(order.discount, 500);
+  assert.equal(order.gst, Math.round(((dosa.price - 500) * 500) / 10000));
+  const regular = next.customers[order.customerId];
+  assert.equal(regular.phone, "9876500011");
+  assert.equal(regular.spent, 0, "spent counts once the order is done");
+  assert.equal(draft.changes.some((c) => c.table === "messages"), true, "the bill goes on WhatsApp when asked");
+  next = applyChanges(next, runMutation(next, { id: "cb3", name: "payment.record", args: { orderId: order.id, method: "UPI" }, at: NOW }, counter, NOW).changes);
+  next = applyChanges(next, runMutation(next, { id: "cb4", name: "order.status", args: { orderId: order.id, status: "DELIVERED" }, at: NOW }, counter, NOW).changes);
+  assert.equal(next.orders[order.id].pay, "COMPLETED");
+  assert.equal(next.customers[order.customerId].spent, order.total);
+});
+
+test("counter bills: only the shop's people, a fair discount and a real number", () => {
+  const world = seedWorld(NOW);
+  const idli = Object.values(world.items).find((i) => i.name === "Idli (2)")!;
+  assert.throws(() => runMutation(world, counterBill("cb5", { lines: [{ itemId: idli.id, qty: 1 }] }), customer, NOW), /owner/);
+  assert.throws(() => runMutation(world, counterBill("cb6", { lines: [{ itemId: idli.id, qty: 1 }] }), otherOwner, NOW), /owner/);
+  assert.throws(() => runMutation(world, counterBill("cb7", { lines: [{ itemId: idli.id, qty: 1 }], discount: idli.price + 100 }), counter, NOW), /discount/);
+  assert.throws(() => runMutation(world, counterBill("cb8", { lines: [{ itemId: idli.id, qty: 1 }], customer: { name: "A", phone: "12345", updates: false } }), counter, NOW), /10-digit/);
+  assert.throws(() => runMutation(world, counterBill("cb9", { lines: [] }), counter, NOW), /items/);
+  const glowItem = Object.values(world.items).find((i) => i.shopId === "s_glow")!;
+  assert.throws(() => runMutation(world, counterBill("cb10", { lines: [{ itemId: glowItem.id, qty: 1 }] }), counter, NOW), /no longer on your list/);
+});
+
+test("a counter bill takes the next token of the day and does not ring as a new order", async () => {
+  const hub = new DemoHub(seedWorld(NOW));
+  const pc = device(hub, counter);
+  await settle();
+  const idli = Object.values(hub.world.items).find((i) => i.name === "Idli (2)")!;
+  const result = pc.mutate("order.counter", { shopId: "s_sai", lines: [{ itemId: idli.id, qty: 1 }], type: "PICKUP", method: "UPI", done: true });
+  assert.equal(result.ok, true);
+  await settle();
+  const order = hub.world.orders[`o_${result.ok ? result.id : ""}`];
+  assert.ok(order, "confirmed by the log");
+  assert.equal(order.pay, "COMPLETED");
+  // The hub runs at the real time, so compare with the other orders of that day.
+  const sameDay = Object.values(hub.world.orders).filter((o) => o.shopId === "s_sai" && o.id !== order.id && istDay(o.createdAt) === istDay(order.createdAt));
+  assert.equal(order.token, Math.max(100, ...sameDay.map((o) => o.token)) + 1);
+  const event = (hub.pull(0) ?? []).find((e) => e.mutationId === (result.ok ? result.id : ""));
+  assert.equal(event?.kind, "order.billed");
 });

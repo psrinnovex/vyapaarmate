@@ -12,11 +12,9 @@ import type { EditableShopField, Shop } from "@/features/sync/model";
 import { toast } from "@/ui/vm";
 import { FormProvider, LeaveGuard, useFormController, type FormValues } from "@/screens/join/parts/form";
 import { withShop } from "@/screens/join/parts/join";
-import { createStore } from "@/screens/join/parts/store";
+import { settingsStore } from "./settings-store";
 
-type Saved = Record<string, Record<string, unknown>>;
-/** Every settings board's saved answers, by board id. */
-export const settingsStore = createStore<Saved>("vm.settings.v1", {});
+export { settingsStore };
 
 /** Saved settings that also change the shop in the demo world (other screens and devices see them). */
 const SYNC: Record<string, (v: Record<string, unknown>) => Partial<Pick<Shop, EditableShopField>> & { open?: boolean }> = {
@@ -25,6 +23,7 @@ const SYNC: Record<string, (v: Record<string, unknown>) => Partial<Pick<Shop, Ed
     ...(v.local !== undefined ? { local: String(v.local) } : {}),
     ...(v.address !== undefined ? { address: String(v.address) } : {}),
     // Uploaded photos (references) go on the shop; the demo's on-device pictures stay here.
+    ...(v.photoLogo !== undefined && (v.photoLogo === "" || parseRef(String(v.photoLogo))) ? { logo: v.photoLogo ? String(v.photoLogo) : null } : {}),
     ...(v.photoFront !== undefined && (v.photoFront === "" || parseRef(String(v.photoFront))) ? { cover: v.photoFront ? String(v.photoFront) : null } : {}),
     ...(v.photoExtra !== undefined && (v.photoExtra === "" || parseRef(String(v.photoExtra))) ? { photos: v.photoExtra ? [String(v.photoExtra)] : [] } : {})
   }),
@@ -49,7 +48,7 @@ function pushToShop(kind: string | undefined, values: Record<string, unknown>) {
 
 /** With real data, a board starts from the business as it is now, not the design's sample answers. */
 const FROM_SHOP: Record<string, (shop: Shop) => Record<string, unknown>> = {
-  profile: (shop) => ({ name: shop.name, local: shop.local, address: shop.address, photoFront: shop.cover ?? "", photoExtra: shop.photos?.[0] ?? "" }),
+  profile: (shop) => ({ name: shop.name, local: shop.local, address: shop.address, photoLogo: shop.logo ?? "", photoFront: shop.cover ?? "", photoExtra: shop.photos?.[0] ?? "" }),
   ordering: (shop) => ({ ready: String(shop.prepMinutes), pause: !shop.open })
 };
 

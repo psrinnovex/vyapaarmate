@@ -10,13 +10,13 @@ import { useBoard } from "./settings-form";
 
 const tile = { flex: "1", height: "90px", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px", fontSize: "13px", fontWeight: "600", border: 0, font: "inherit", color: "inherit", cursor: "pointer", overflow: "hidden", position: "relative" } as const;
 
-async function shrink(file: File) {
+async function shrink(file: File, max = 480) {
   const url = URL.createObjectURL(file);
   try {
     const img = new Image();
     img.src = url;
     await img.decode();
-    const scale = Math.min(1, 480 / img.width);
+    const scale = Math.min(1, max / img.width);
     const c = document.createElement("canvas");
     c.width = Math.round(img.width * scale);
     c.height = Math.round(img.height * scale);
@@ -27,48 +27,68 @@ async function shrink(file: File) {
   }
 }
 
-/** Shop photos: tap a tile to pick a picture; it shows at once and saves with the page. */
+type Slot = "logo" | "front" | "extra";
+const FIELD: Record<Slot, string> = { logo: "photoLogo", front: "photoFront", extra: "photoExtra" };
+
+/**
+ * Shop photos: the logo (shown beside the shop's name everywhere), the front of the shop and one
+ * more. Tap a tile to pick a picture; it shows at once and saves with the page.
+ */
 export function PhotoTiles() {
   const board = useBoard();
   const input = useRef<HTMLInputElement>(null);
-  const [slot, setSlot] = useState<"front" | "extra">("front");
-  const front = board.get("photoFront") as string | undefined;
-  const extra = board.get("photoExtra") as string | undefined;
+  const [slot, setSlot] = useState<Slot>("logo");
   const remote = syncMode() === "remote";
-  const frontUpload = usePhotoUpload("shop-cover", BUSINESS);
-  const extraUpload = usePhotoUpload("shop-photo", BUSINESS);
-  const uploads = { front: frontUpload, extra: extraUpload };
-  const pick = (s: "front" | "extra") => {
+  const uploads = {
+    logo: usePhotoUpload("shop-logo", BUSINESS),
+    front: usePhotoUpload("shop-cover", BUSINESS),
+    extra: usePhotoUpload("shop-photo", BUSINESS)
+  };
+  const pick = (s: Slot) => {
     setSlot(s);
     input.current?.click();
   };
-  const tileFor = (s: "front" | "extra", src: string | undefined, icon: "image" | "plus", label: string) => {
+  const tileFor = (s: Slot, icon: "image" | "plus" | "store", label: string, square?: boolean) => {
+    const src = board.get(FIELD[s]) as string | undefined;
     const up = uploads[s];
     const busy = up.state.status === "uploading" || up.state.status === "failed";
     return (
-      <button type="button" className="panel" style={tile} onClick={() => pick(s)} aria-label={src ? `Change ${label.toLowerCase()} photo` : label}>
-        {busy ? (
-          <img src={up.state.preview ?? ""} alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
-        ) : src ? (
-          <Photo value={src} alt="" sizes="200px" style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }} />
-        ) : (
-          <>
-            <Icon name={icon} size={20} />
-            {label}
-          </>
+      <div style={{ display: "grid", gap: 4, flex: square ? "0 0 90px" : "1", minWidth: 0 }}>
+        <button type="button" className="panel" style={{ ...tile, width: "100%" }} onClick={() => pick(s)} aria-label={src ? `Change ${label.toLowerCase()}` : `Add ${label.toLowerCase()}`}>
+          {busy ? (
+            <img src={up.state.preview ?? ""} alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
+          ) : src ? (
+            <Photo value={src} alt="" sizes="200px" style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }} />
+          ) : (
+            <span style={{ display: "grid", justifyItems: "center", gap: 4, padding: "0 6px", textAlign: "center", lineHeight: 1.2 }}>
+              <Icon name={icon} size={20} />
+              {label}
+            </span>
+          )}
+          <UploadVeil state={up.state} onRetry={() => void up.retry().then((ref) => ref && board.set(FIELD[s], ref))} />
+        </button>
+        {src && !busy && (
+          <Act style={{ fontSize: 13, fontWeight: 600, justifySelf: "start" }} onClick={() => board.set(FIELD[s], "")} aria-label={`Remove ${label.toLowerCase()}`}>
+            Remove
+          </Act>
         )}
-        <UploadVeil state={up.state} onRetry={() => void up.retry().then((ref) => ref && board.set(s === "front" ? "photoFront" : "photoExtra", ref))} />
-      </button>
+      </div>
     );
   };
   return (
-    <div style={{ display: "flex", gap: "10px", marginTop: "6px" }}>
-      {tileFor("front", front, "image", "Front of shop")}
-      {tileFor("extra", extra, "plus", "Add photo")}
+    <>
+      <div style={{ display: "flex", gap: "10px", marginTop: "6px", alignItems: "flex-start" }}>
+        {tileFor("logo", "store", "Logo", true)}
+        {tileFor("front", "image", "Front of shop")}
+        {tileFor("extra", "plus", "Add photo")}
+      </div>
+      <p className="hint" style={{ marginTop: 6 }}>
+        Your logo shows beside your shop&apos;s name on your page, bills and the console
+      </p>
       <input
         ref={input}
         type="file"
-        accept="image/*"
+        accept="image/jpeg,image/png,image/webp"
         className="sr-only"
         tabIndex={-1}
         aria-hidden
@@ -76,17 +96,17 @@ export function PhotoTiles() {
           const file = event.target.files?.[0];
           event.target.value = "";
           if (!file) return;
-          if (!file.type.startsWith("image/")) return toast("Choose a photo (JPG or PNG)", { tone: "bad" });
+          if (!file.type.startsWith("image/")) return toast("Choose a photo (JPG, PNG or WebP)", { tone: "bad" });
           if (file.size > 15 * 1024 * 1024) return toast("Choose a photo up to 15 MB", { tone: "bad" });
           if (remote) {
             const ref = await uploads[slot].upload(file);
-            if (ref) board.set(slot === "front" ? "photoFront" : "photoExtra", ref);
+            if (ref) board.set(FIELD[slot], ref);
             return;
           }
-          board.set(slot === "front" ? "photoFront" : "photoExtra", await shrink(file));
+          board.set(FIELD[slot], await shrink(file, slot === "logo" ? 320 : 480));
         }}
       />
-    </div>
+    </>
   );
 }
 

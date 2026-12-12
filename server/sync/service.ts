@@ -264,7 +264,15 @@ export interface SnapshotResult {
 type RowRecord = { tbl: Table; id: string; shop_id: string; data: Record<string, unknown> };
 
 const RECENT_DAYS = 14;
-const MAX_ROWS = 20_000;
+/**
+ * How much of a business's history a device loads at once. Lists further back (past orders,
+ * reports) come from day totals and their own pages, so a busy shop's app opens as fast on day
+ * 400 as on day 1.
+ */
+const CAPS_ONE = { orders: 4_000, payments: 4_000, messages: 3_000, customers: 4_000, tickets: 500 };
+const CAPS_MANY = { orders: 200, payments: 200, messages: 50, customers: 100, tickets: 50 };
+const BUDGET_ROWS = 40_000;
+const MAX_ROWS = 60_000;
 
 async function orderIdsForTokens(db: Db, tokens: string[]) {
   if (!tokens.length) return [];
@@ -297,15 +305,27 @@ export async function snapshot(grant: Grant, scope: Scope): Promise<SnapshotResu
       const { rows } = await db.query("SELECT shop_id FROM vm.shop_head");
       shops = rows.map((r) => r.shop_id as string);
     }
-    for (const shopId of shops.slice(0, grant.role === "admin" ? 5_000 : 20)) {
+    const list = shops.slice(0, grant.role === "admin" ? 5_000 : 20);
+    // One business gets its full working set; an admin looking across many gets a lighter one each.
+    const caps = list.length > 20 ? CAPS_MANY : CAPS_ONE;
+    for (const shopId of list) {
       if (isStaffOf(grant, shopId)) {
         follow.add(shopId);
+        await take("SELECT tbl, id, shop_id, data FROM vm.row WHERE shop_id = $1 AND tbl IN ('shops', 'categories', 'items', 'offers')", [shopId]);
+        // Past the budget, further businesses load their public rows only; their logs still follow.
+        if (collected.length > BUDGET_ROWS) continue;
+        await take("SELECT tbl, id, shop_id, data FROM vm.row WHERE shop_id = $1 AND tbl = 'orders' AND data->>'status' NOT IN ('DELIVERED', 'CANCELLED')", [shopId]);
         await take(
-          `SELECT tbl, id, shop_id, data FROM vm.row WHERE shop_id = $1 AND (
-             tbl IN ('shops', 'categories', 'items', 'offers', 'customers', 'tickets')
-             OR (tbl = 'orders' AND ((data->>'createdAt')::bigint >= $2 OR data->>'status' NOT IN ('DELIVERED', 'CANCELLED')))
-             OR (tbl IN ('payments', 'messages') AND (data->>'at')::bigint >= $2))`,
-          [shopId, since]
+          `SELECT tbl, id, shop_id, data FROM vm.row WHERE shop_id = $1 AND tbl = 'orders' AND data->>'status' IN ('DELIVERED', 'CANCELLED')
+             AND (data->>'createdAt')::bigint >= $2 ORDER BY (data->>'createdAt')::bigint DESC LIMIT $3`,
+          [shopId, since, caps.orders]
+        );
+        await take("SELECT tbl, id, shop_id, data FROM vm.row WHERE shop_id = $1 AND tbl = 'payments' AND (data->>'at')::bigint >= $2 ORDER BY (data->>'at')::bigint DESC LIMIT $3", [shopId, since, caps.payments]);
+        await take("SELECT tbl, id, shop_id, data FROM vm.row WHERE shop_id = $1 AND tbl = 'messages' AND (data->>'at')::bigint >= $2 ORDER BY (data->>'at')::bigint DESC LIMIT $3", [shopId, since, caps.messages]);
+        await take("SELECT tbl, id, shop_id, data FROM vm.row WHERE shop_id = $1 AND tbl = 'customers' ORDER BY (data->>'lastAt')::bigint DESC NULLS LAST LIMIT $2", [shopId, caps.customers]);
+        await take(
+          "SELECT tbl, id, shop_id, data FROM vm.row WHERE shop_id = $1 AND tbl = 'tickets' ORDER BY (data->>'status' = 'RESOLVED'), (data->>'at')::bigint DESC NULLS LAST LIMIT $2",
+          [shopId, caps.tickets]
         );
       } else {
         follow.add(shopId);
@@ -339,7 +359,11 @@ export async function snapshot(grant: Grant, scope: Scope): Promise<SnapshotResu
       follow.add(shopId);
       await take("SELECT tbl, id, shop_id, data FROM vm.row WHERE shop_id = $1 AND tbl IN ('shops', 'categories', 'items', 'offers')", [shopId]);
     }
-    if (collected.length > MAX_ROWS) throw new Error(`Snapshot too large (${collected.length} rows).`);
+    if (collected.length > MAX_ROWS) {
+      // Never refuse to open the app: keep the rows read first (the business itself first) and log it.
+      console.warn(`[sync] snapshot of ${collected.length} rows trimmed to ${MAX_ROWS}`);
+      collected.splice(MAX_ROWS);
+    }
 
     const index = new Map(collected.map((row) => [`${row.tbl}/${row.id}`, row.data]));
     for (const row of collected) {

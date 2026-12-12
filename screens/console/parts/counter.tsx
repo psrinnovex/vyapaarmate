@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, type DragEvent, type MouseEvent, type ReactNode } from "react";
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "framer-motion";
-import { Act, Icon, Qr, Sheet, Switch, toast } from "@/ui/vm";
+import { Act, Icon, Photo, Qr, Sheet, Switch, toast } from "@/ui/vm";
 import { useClient, useSnapshot } from "@/features/sync/react";
 import { count, inr, time } from "@/features/sync/format";
 import { canMove, type Order, type OrderStatus, type World } from "@/features/sync/model";
@@ -30,6 +30,7 @@ import {
   useWide
 } from "./live";
 import { useNewOrderAlert } from "./new-order";
+import { ShopSign } from "./shop-sign";
 import { syncMode } from "@/features/sync/runtime";
 
 const SPRING = { type: "spring" as const, stiffness: 380, damping: 39 };
@@ -205,18 +206,15 @@ function CounterSale({ world }: { world: World }) {
       toast("Tap the items the customer is buying first", { tone: "info" });
       return;
     }
-    const placed = client.mutate("order.place", {
+    // One change: the bill, its payment and the handover land together or not at all.
+    const placed = client.mutate("order.counter", {
       shopId: COUNTER_SHOP,
-      customer: { name: "Walk-in", phone: shop.phone, updates: false, offers: false },
-      type: "PICKUP",
+      type: shop.kind === "salon" || shop.kind === "clinic" ? "SERVICE_AT_LOCATION" : "PICKUP",
       lines: lines.map(([itemId, qty]) => ({ itemId, qty })),
-      method
+      method,
+      done: true
     });
     if (!placed.ok) return;
-    const orderId = `o_${placed.id}`;
-    client.mutate("payment.record", { orderId, method });
-    client.mutate("order.status", { orderId, status: "ACCEPTED" });
-    client.mutate("order.status", { orderId, status: "DELIVERED" });
     toast(`${inr(total)} ${method === "CASH" ? "cash" : "UPI"} sale saved`, { tone: "ok" });
     setCart({});
     setQr(false);
@@ -224,7 +222,12 @@ function CounterSale({ world }: { world: World }) {
 
   return (
     <section style={{ flex: "1 1 280px", border: "1px solid #dfe3dc", borderRadius: "14px", padding: "14px", alignSelf: "flex-start" }} aria-label="Counter sale">
-      <p style={{ fontWeight: "600" }}>Counter sale</p>
+      <p style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
+        <span style={{ fontWeight: "600" }}>Counter sale</span>
+        <Link href="/console/bill" transitionTypes={["nav-forward"]} style={{ fontSize: 14, fontWeight: 600 }} title="Every item, a customer's name, discount and printing">
+          Full bill
+        </Link>
+      </p>
       <p className="muted" style={{ fontSize: "13px" }}>
         For customers at the counter. Tap items.
       </p>
@@ -242,16 +245,18 @@ function CounterSale({ world }: { world: World }) {
                 e.preventDefault();
                 setCart((c) => ({ ...c, [item.id]: Math.max(0, (c[item.id] ?? 0) - 1) }));
               }}
-              style={{ border: qty ? "2px solid #000" : "1px solid #dfe3dc", borderRadius: "10px", padding: qty ? "8px 10px" : "9px 11px", background: "#fff", textAlign: "left", font: "inherit" }}
+              style={{ border: qty ? "2px solid #000" : "1px solid #dfe3dc", borderRadius: "10px", padding: qty ? "8px 10px" : "9px 11px", background: "#fff", textAlign: "left", font: "inherit", display: "flex", gap: 8, alignItems: "center", minWidth: 0 }}
             >
-              <b style={{ fontSize: "14px" }}>{item.name}</b>
-              <br />
-              <span className="num">{inr(item.price)}</span>{" "}
-              {qty > 0 && (
-                <span className="chip ink" style={{ height: "20px", float: "right" }}>
-                  {qty}
-                </span>
-              )}
+              {item.photo && <Photo value={item.photo} alt="" ratio="1 / 1" sizes="36px" style={{ width: 36, height: 36, borderRadius: 8, flexShrink: 0 }} />}
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <b style={{ fontSize: "14px", display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item.name}</b>
+                <span className="num">{inr(item.price)}</span>{" "}
+                {qty > 0 && (
+                  <span className="chip ink" style={{ height: "20px", float: "right" }}>
+                    {qty}
+                  </span>
+                )}
+              </span>
             </button>
           );
         })}
@@ -376,14 +381,7 @@ export function Counter() {
     return (
       <div>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <div className="board">
-            <span className="loc" style={{ fontSize: "15px" }}>
-              {shop?.local}
-            </span>
-            <span className="en" style={{ fontSize: "15px" }}>
-              {shop?.name}
-            </span>
-          </div>
+          <ShopSign size={15} />
           <span style={{ display: "flex", gap: "10px", alignItems: "center", fontSize: "14px", fontWeight: "600" }}>
             {shop?.open ? "Open" : "Paused"} {openSwitch}
           </span>
@@ -405,6 +403,10 @@ export function Counter() {
             </FlashOnChange>
           </div>
         </div>
+        <Link className="btn signal" href="/console/bill" transitionTypes={["nav-forward"]} style={{ width: "100%", marginTop: "10px" }}>
+          <Icon name="plus" size={18} />
+          New bill
+        </Link>
         <AnimatePresence initial={false} mode="wait">
           {pay && pay.id !== seenPay && (
             <motion.div key={pay.id} initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} className="night" style={{ borderRadius: "14px", padding: "12px 14px", marginTop: "12px", display: "flex", gap: "12px", alignItems: "center" }}>
@@ -541,6 +543,10 @@ export function Counter() {
         <span style={{ display: "flex", gap: "10px", alignItems: "center", fontWeight: "600", fontSize: "14px" }}>
           {shop?.open ? "Taking orders" : "Orders paused"} {openSwitch}
         </span>
+        <Link className="btn signal sm" href="/console/bill" transitionTypes={["nav-forward"]} title="New bill (G then N)">
+          <Icon name="plus" size={16} />
+          New bill
+        </Link>
       </div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: "20px", marginTop: "18px" }}>
         <LayoutGroup>

@@ -51,6 +51,19 @@ export const argSchemas: { [N in MutationName]: z.ZodType } = {
       method: z.enum(["UPI", "CASH", "ONLINE"])
     })
     .strict(),
+  "order.counter": z
+    .object({
+      shopId: id,
+      lines: z.array(z.object({ itemId: id, qty: z.number().int().min(1).max(999) }).strict()).min(1).max(100),
+      customer: z.object({ name: text(80), phone, updates: z.boolean() }).strict().nullable().optional(),
+      type: z.enum(["PICKUP", "DINE_IN", "SERVICE_AT_LOCATION"]),
+      method: z.enum(["CASH", "UPI"]).nullable(),
+      done: z.boolean(),
+      discount: paise.optional(),
+      note: text(240).optional(),
+      ref: text(60).optional()
+    })
+    .strict(),
   "order.status": z.object({ orderId: id, status: z.enum(["NEW", "ACCEPTED", "PREPARING", "READY", "DELIVERED", "CANCELLED"]), reason: text(200).optional() }).strict(),
   "order.cancel": z.object({ orderId: id, reason: text(200) }).strict(),
   "payment.record": z.object({ orderId: id, method: z.enum(["UPI", "CASH"]), ref: text(60).optional() }).strict(),

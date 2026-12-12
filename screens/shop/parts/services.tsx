@@ -5,7 +5,7 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import { useNow } from "@/features/sync/react";
 import { inr, plural } from "@/features/sync/format";
 import type { Shop, World } from "@/features/sync/model";
-import { Icon, Seg, toast } from "@/ui/vm";
+import { Icon, Photo, Seg, ShopLogo, toast } from "@/ui/vm";
 import { atIST, categoriesOf, clock, istDayOf, itemByKey, itemsOf, openLine, orderByKey, parseHours, queueOf, shortDate } from "./data";
 import { useShop } from "./hooks";
 import { Choices, Skeleton } from "./kit";
@@ -53,7 +53,8 @@ export function Services({ slug, preselect }: { slug: string; preselect?: string
     value: i.id,
     title: i.name,
     sub: clinic ? `About ${i.minutes ?? 15} min, fee ${inr(i.price)}` : `${i.minutes ?? 30} min, ${inr(i.price)}${!i.available ? ", not available today" : ""}`,
-    disabled: !i.available
+    disabled: !i.available,
+    media: i.photo ? <Photo value={i.photo} alt="" ratio="1 / 1" sizes="56px" style={{ width: 56, height: 56, borderRadius: 10, flexShrink: 0 }} /> : undefined
   }));
 
   return (
@@ -62,7 +63,8 @@ export function Services({ slug, preselect }: { slug: string; preselect?: string
         <Link aria-label="Back to shops" style={back} href="/shops" transitionTypes={["nav-back"]}>
           <Icon name="back" size={22} />
         </Link>
-        <p className="d" style={{ fontSize: 24, flex: 1 }}>
+        {shop.logo && <ShopLogo shop={shop} size={40} style={{ marginRight: 6 }} />}
+        <p className="d" style={{ fontSize: 24, flex: 1, minWidth: 0 }}>
           {shop.name}
         </p>
       </div>

@@ -352,8 +352,36 @@ export interface PlaceOrderArgs {
   method: PayMethod;
 }
 
+/**
+ * A bill made at the counter for a customer who is there in person: a walk-in buying food or
+ * groceries, a table eating in, a salon client served without a booking. The shop's own people
+ * make it; it can be paid at once (cash or UPI) or collected later, and handed over at once or
+ * sent to the kitchen or service queue first.
+ */
+export interface CounterBillArgs {
+  shopId: string;
+  lines: { itemId: string; qty: number }[];
+  /** Optional at the counter. A phone makes them a regular and can take the bill on WhatsApp. */
+  customer?: { name: string; phone: string; updates: boolean } | null;
+  type: "PICKUP" | "DINE_IN" | "SERVICE_AT_LOCATION";
+  /** How it was paid now, or null to collect the money later. */
+  method: "CASH" | "UPI" | null;
+  /** True: handed over or served now. False: it waits on the counter board until it is ready. */
+  done: boolean;
+  /** A flat discount in paise, before GST. */
+  discount?: Paise;
+  note?: string;
+  /** The UPI reference the customer's app showed, if the shop noted it. */
+  ref?: string;
+}
+
+/** Counter bills: the most of one item, and of different items, on one bill. */
+export const COUNTER_MAX_QTY = 999;
+export const COUNTER_MAX_LINES = 100;
+
 export interface MutationArgs {
   "order.place": PlaceOrderArgs;
+  "order.counter": CounterBillArgs;
   "order.status": { orderId: string; status: OrderStatus; reason?: string };
   "order.cancel": { orderId: string; reason: string };
   "payment.record": { orderId: string; method: PayMethod; ref?: string };
@@ -616,6 +644,113 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     changes.push({ table: "orders", op: "put", id: order.id, row: order });
     const what = isService(shop.kind) ? "booking" : "order";
     return { shopId: shop.id, kind: "order.placed", summary: `New ${what} #${token} from ${name}, ${inr(total)}`, changes };
+  },
+
+  "order.counter"(ctx, args) {
+    const shop = requireShop(ctx, args.shopId);
+    requireOwner(ctx, shop.id);
+    if (shop.status !== "APPROVED") fail("Bills start once VyapaarMate approves your shop.");
+    if (!Array.isArray(args.lines) || !args.lines.length) fail("Tap the items the customer is buying first.");
+    if (args.lines.length > COUNTER_MAX_LINES) fail(`A bill holds up to ${COUNTER_MAX_LINES} different items. Make a second bill for the rest.`);
+    if (!["PICKUP", "DINE_IN", "SERVICE_AT_LOCATION"].includes(args.type)) fail("Choose takeaway, eat here or service at the shop.");
+    if (args.method !== null && args.method !== "CASH" && args.method !== "UPI") fail("Choose cash, UPI or collect later.");
+
+    const changes: Change[] = [];
+    const lines: Line[] = [];
+    const sold: Record<string, number> = {};
+    for (const line of args.lines) {
+      const item = ctx.world.items[line.itemId];
+      if (!item || item.shopId !== shop.id) fail("Something on this bill is no longer on your list. Take it off to continue.");
+      const it = item as Item;
+      const qty = Math.floor(line.qty);
+      if (!(qty >= 1 && qty <= COUNTER_MAX_QTY)) fail(`Choose between 1 and ${COUNTER_MAX_QTY} of ${it.name}.`);
+      const existing = lines.find((l) => l.itemId === it.id);
+      if (existing) existing.qty += qty;
+      else lines.push({ itemId: it.id, name: it.name, qty, price: it.price });
+      sold[it.id] = (sold[it.id] ?? 0) + qty;
+    }
+    // The goods are in the customer's hands, so the count follows them even past what was recorded.
+    for (const [itemId, qty] of Object.entries(sold)) {
+      const it = ctx.world.items[itemId];
+      const stock = it.stock === null ? null : Math.max(0, it.stock - qty);
+      changes.push({ table: "items", op: "patch", id: it.id, patch: { stock, sold: it.sold + qty, available: stock === null ? it.available : stock > 0 } });
+    }
+
+    const subtotal = lines.reduce((sum, line) => sum + line.price * line.qty, 0);
+    const discount = Math.floor(Number(args.discount ?? 0));
+    if (!(discount >= 0) || discount > subtotal) fail("The discount can't be more than the bill.");
+    const taxable = subtotal - discount;
+    const gst = Math.round((taxable * shop.gstBps) / 10000);
+    const total = taxable + gst;
+
+    const rawPhone = cleanPhone(args.customer?.phone ?? "");
+    if (rawPhone && !phonePattern.test(rawPhone)) fail("Enter a 10-digit Indian mobile number, or leave it empty.");
+    const name = (args.customer?.name ?? "").trim().slice(0, 80) || "Walk-in";
+    let customer: Customer | null = null;
+    if (rawPhone) {
+      const known = Object.values(ctx.world.customers).find((c) => c.shopId === shop.id && c.phone === rawPhone);
+      const updates = !!args.customer?.updates;
+      customer = known
+        ? { ...known, name: name === "Walk-in" ? known.name : name, updates: updates || known.updates, orders: known.orders + 1, spent: args.done ? known.spent + total : known.spent, lastAt: ctx.now }
+        : { id: ctx.newId("c"), shopId: shop.id, name, phone: rawPhone, updates, offers: false, orders: 1, spent: args.done ? total : 0, firstAt: ctx.now, lastAt: ctx.now };
+      changes.push({ table: "customers", op: "put", id: customer.id, row: customer });
+    }
+
+    const paid = args.method !== null;
+    const token = todaysNextToken(ctx.world, shop.id, ctx.now);
+    const steps: Step[] = args.done
+      ? [{ status: "NEW", at: ctx.now }, { status: "ACCEPTED", at: ctx.now }, { status: "DELIVERED", at: ctx.now }]
+      : [{ status: "NEW", at: ctx.now }, { status: "ACCEPTED", at: ctx.now }];
+    const order: Order = {
+      id: ctx.newId("o"),
+      shopId: shop.id,
+      token,
+      publicToken: ctx.newId("t").replace(/[^a-z0-9]/gi, "").slice(-12).toLowerCase(),
+      customerId: customer?.id ?? "",
+      customer: customer?.name ?? name,
+      phone: rawPhone,
+      type: args.type,
+      lines,
+      subtotal,
+      discount,
+      gst,
+      deliveryFee: 0,
+      total,
+      offerCode: "",
+      status: args.done ? "DELIVERED" : "ACCEPTED",
+      pay: paid ? "COMPLETED" : "PENDING",
+      method: args.method ?? "CASH",
+      note: (args.note ?? "").trim().slice(0, 240),
+      slot: null,
+      steps,
+      cancelReason: "",
+      createdAt: ctx.now,
+      updatedAt: ctx.now
+    };
+    changes.push({ table: "orders", op: "put", id: order.id, row: order });
+    if (paid) {
+      const payment: Payment = {
+        id: ctx.newId("p"),
+        shopId: shop.id,
+        orderId: order.id,
+        token,
+        amount: total,
+        method: args.method as PayMethod,
+        status: "COMPLETED",
+        ref: (args.ref ?? "").trim().slice(0, 60) || (args.method === "UPI" ? "UPI at the counter" : "Cash at the counter"),
+        payer: order.customer,
+        at: ctx.now,
+        via: "shop"
+      };
+      changes.push({ table: "payments", op: "put", id: payment.id, row: payment });
+    }
+    // The bill goes on WhatsApp only when the customer asked for it at the counter.
+    if (customer && args.customer?.updates) {
+      const how = paid ? `, paid by ${args.method === "UPI" ? "UPI" : "cash"}` : "";
+      changes.push(messagePut(ctx, shop.id, customer, order.id, "update", `${shop.name}: bill #${token} for ${inr(total)}${how}. Thank you.`, "bill"));
+    }
+    const what = paid ? `paid by ${args.method === "UPI" ? "UPI" : "cash"}` : "to collect";
+    return { shopId: shop.id, kind: "order.billed", summary: `Bill #${token} for ${order.customer}, ${inr(total)} ${what}`, changes };
   },
 
   "order.status"(ctx, args) {

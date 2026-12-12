@@ -62,3 +62,33 @@
   .ops-invoice { position: absolute; left: 0; top: 0; width: 100%; padding: 12mm; }
   .ops-noprint { display: none !important; }
 }
+
+/* B47: a share card's words and its button; the button drops under the words on narrow phones. */
+.qr-row { padding: 14px 16px; display: flex; flex-wrap: wrap; gap: 12px 14px; align-items: center; }
+.qr-row > .btn { flex-shrink: 0; }
+
+/* B64 New bill: items to tap on the left, the bill on the right (a sheet on phones). */
+.bill-board { width: 100%; }
+.bill-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-items: start; }
+@media (min-width: 900px) { .bill-cols { grid-template-columns: minmax(0, 1fr) minmax(320px, 380px); } }
+.bill-sections { display: flex; gap: 8px; margin-top: 12px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+.bill-sections::-webkit-scrollbar { display: none; }
+.bill-sections .chip { flex-shrink: 0; height: 32px; padding: 0 12px; font-size: 14px; }
+.bill-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 8px; margin-top: 12px; }
+@media (max-width: 420px) { .bill-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.bill-tile { position: relative; display: flex; gap: 10px; align-items: center; min-height: 76px; padding: 9px 10px; border: 1px solid #dfe3dc; border-radius: 12px; background: #fff; font: inherit; color: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; user-select: none; transition: border-color var(--t2) var(--ease), transform var(--t1) var(--ease); }
+.bill-tile:hover { border-color: #000; }
+.bill-tile:active { transform: scale(.98); }
+.bill-tile.on { border: 2px solid #000; padding: 8px 9px; }
+.bill-tile-blank { width: 56px; height: 56px; border-radius: 10px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; background: #f2f4f0; color: #5b6259; font: 600 22px/1 var(--font-anek), Anek, Arial, sans-serif; }
+.bill-tile-qty { position: absolute; top: -8px; right: -6px; height: 24px; min-width: 24px; justify-content: center; padding: 0 7px; }
+@media (max-width: 420px) {
+  .bill-tile { gap: 8px; padding: 8px; min-height: 68px; }
+  .bill-tile.on { padding: 7px; }
+  .bill-tile > span:first-child { width: 44px !important; height: 44px !important; }
+}
+.bill-aside { position: sticky; top: 16px; border: 1px solid #dfe3dc; border-radius: 14px; padding: 16px; background: #fff; max-height: calc(100dvh - 32px); overflow-y: auto; }
+.bill-bar { position: sticky; bottom: calc(72px + env(safe-area-inset-bottom)); z-index: 20; margin-top: 16px; }
+html[data-kb="open"] .bill-bar { bottom: calc(8px + var(--kb)); }
+.bill-slip { border: 1px solid #dfe3dc; border-radius: 12px; padding: 14px; }
+@media print { .bill-slip { border: 0; } }

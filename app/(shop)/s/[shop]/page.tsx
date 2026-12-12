@@ -3,6 +3,7 @@ import Shop, { title } from "@/screens/shop/C01-shop";
 import Salon from "@/screens/shop/C03-service-salon";
 import Clinic from "@/screens/shop/C03-service-clinic";
 import { seedCatalog, shopBySlug } from "@/screens/shop/parts/data";
+import { ByKind } from "@/screens/shop/parts/by-kind";
 
 type Params = { params: Promise<{ shop: string }> };
 
@@ -18,5 +19,6 @@ export default async function Page({ params }: Params) {
   const kind = shopBySlug(seedCatalog(), shop)?.kind;
   if (kind === "salon") return <Salon slug={shop} />;
   if (kind === "clinic") return <Clinic slug={shop} />;
-  return <Shop slug={shop} />;
+  if (kind) return <Shop slug={shop} />;
+  return <ByKind slug={shop} food={<Shop slug={shop} />} salon={<Salon slug={shop} />} clinic={<Clinic slug={shop} />} />;
 }

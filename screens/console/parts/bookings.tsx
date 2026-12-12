@@ -427,7 +427,7 @@ export function BookingBody() {
       </p>
       <div style={{ marginTop: "14px", fontSize: "15px" }}>
         {[
-          ["Customer", `${order.customer}, ${phoneText(order.phone)}`],
+          ["Customer", order.phone ? `${order.customer}, ${phoneText(order.phone)}` : order.customer],
           ["Service", serviceName(order)],
           ["With", person?.name ?? "Anyone free"],
           ["Price", null],
@@ -478,10 +478,17 @@ function BookingActions({ order }: { order: Order }) {
   const open = order.status === "NEW" || order.status === "ACCEPTED";
   return (
     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "8px", marginTop: "14px" }}>
-      <a className="btn out sm" style={{ width: "100%" }} href={`tel:+91${order.phone}`}>
-        <Icon name="phone" size={18} />
-        Call
-      </a>
+      {order.phone ? (
+        <a className="btn out sm" style={{ width: "100%" }} href={`tel:+91${order.phone}`}>
+          <Icon name="phone" size={18} />
+          Call
+        </a>
+      ) : (
+        <button type="button" className="btn out sm" style={{ width: "100%" }} aria-disabled="true" title="No number on this bill">
+          <Icon name="phone" size={18} />
+          Call
+        </button>
+      )}
       <button type="button" className="btn out sm" style={{ width: "100%" }} aria-disabled={!open} onClick={() => toast("Demo: moving a booking to another time needs the next sync update. Cancel it and add it again for now.", { tone: "info", ms: 5000 })}>
         Move
       </button>

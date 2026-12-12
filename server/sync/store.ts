@@ -87,6 +87,16 @@ export async function loadFor(db: Db, mutation: Mutation, shopId: string, now: n
     add(await rows(db, `${SELECT} WHERE tbl = 'customers' AND id = $1`, [found.customerId]));
   };
 
+  // The next counter token only needs today's highest one, however many orders the day has had.
+  const lastTokenToday = async () =>
+    add(
+      await rows(
+        db,
+        `${SELECT} WHERE tbl = 'orders' AND shop_id = $1 AND (data->>'createdAt')::bigint >= $2 ORDER BY (data->>'token')::int DESC LIMIT 1`,
+        [shopId, istDayStart(now)]
+      )
+    );
+
   switch (mutation.name) {
     case "order.place": {
       await shop();
@@ -95,8 +105,16 @@ export async function loadFor(db: Db, mutation: Mutation, shopId: string, now: n
       await tables(["offers"]);
       const phone = String((args.customer as { phone?: string })?.phone ?? "").replace(/\D/g, "").slice(-10);
       add(await rows(db, `${SELECT} WHERE tbl = 'customers' AND shop_id = $1 AND data->>'phone' = $2`, [shopId, phone]));
-      // Today's orders, for the next counter token.
-      add(await rows(db, `${SELECT} WHERE tbl = 'orders' AND shop_id = $1 AND (data->>'createdAt')::bigint >= $2`, [shopId, istDayStart(now)]));
+      await lastTokenToday();
+      break;
+    }
+    case "order.counter": {
+      await shop();
+      const lines = (args.lines as { itemId: string }[]) ?? [];
+      add(await rows(db, `${SELECT} WHERE tbl = 'items' AND id = ANY($1::text[]) AND shop_id = $2`, [lines.map((l) => l.itemId), shopId]));
+      const phone = String((args.customer as { phone?: string } | null)?.phone ?? "").replace(/\D/g, "").slice(-10);
+      if (phone) add(await rows(db, `${SELECT} WHERE tbl = 'customers' AND shop_id = $1 AND data->>'phone' = $2`, [shopId, phone]));
+      await lastTokenToday();
       break;
     }
     case "order.status":
