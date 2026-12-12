@@ -86,6 +86,16 @@ export interface Shop {
   logo?: string | null;
   cover?: string | null;
   photos?: string[];
+  /** Sunday's hours when they differ from `hours`, or "Closed"; missing means the same as other days. */
+  hoursSun?: string;
+  /** Days the shop is shut (YYYY-MM-DD, India); customers can't order or book for them. */
+  holidays?: string[];
+  /** Ordering rules (B42). Pickup, eat here and orders for later today are on unless turned off. */
+  pickup?: boolean;
+  dineIn?: boolean;
+  laterToday?: boolean;
+  /** New orders from customers are accepted at once; they still ring at the counter. */
+  autoAccept?: boolean;
 }
 
 export interface PlanClaim {
@@ -386,6 +396,15 @@ export function istHour(at: number) {
   return new Date(at + IST_OFFSET_MS).getUTCHours();
 }
 
+/** Orders for later today can be up to this far ahead (B42 "Up to 3 hours ahead"). */
+export const LATER_TODAY_MS = 3 * 60 * 60 * 1000;
+
+/** The shop is shut all day: a holiday the owner added, or a Sunday it closes on. */
+export function closedOn(shop: Pick<Shop, "holidays" | "hoursSun">, at: number) {
+  if (shop.holidays?.includes(istDay(at))) return true;
+  return new Date(at + IST_OFFSET_MS).getUTCDay() === 0 && /^closed$/i.test(shop.hoursSun?.trim() ?? "");
+}
+
 export const phonePattern = /^[6-9]\d{9}$/;
 export const upiPattern = /^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z]{2,64}$/;
 export const fssaiPattern = /^\d{14}$/;
@@ -536,11 +555,18 @@ export type EditableShopField =
   | "counterPay"
   | "counterMax"
   | "geo"
-  | "reachKm";
+  | "reachKm"
+  | "hoursSun"
+  | "holidays"
+  | "pickup"
+  | "dineIn"
+  | "laterToday"
+  | "autoAccept";
 
 export const EDITABLE_SHOP_FIELDS: readonly EditableShopField[] = [
   "name", "local", "tagline", "area", "city", "phone", "upi", "hours", "legalName", "address", "gstin", "fssai",
-  "prepMinutes", "delivery", "deliveryFee", "plan", "logo", "cover", "photos", "counterPay", "counterMax", "geo", "reachKm"
+  "prepMinutes", "delivery", "deliveryFee", "plan", "logo", "cover", "photos", "counterPay", "counterMax", "geo", "reachKm",
+  "hoursSun", "holidays", "pickup", "dineIn", "laterToday", "autoAccept"
 ];
 
 /**
@@ -696,6 +722,16 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     if (!Array.isArray(args.lines) || !args.lines.length) fail("Your cart is empty.");
     if (args.lines.length > 60) fail("That is too many different items for one order.");
     if (args.type === "DELIVERY" && !shop.delivery) fail(`${shop.name} does not deliver. Choose pickup.`);
+    if (closedOn(shop, args.slot ?? ctx.now)) fail(args.slot ? `${shop.name} is closed that day. Choose another day.` : `${shop.name} is closed today. Try again on another day.`);
+    // The owner's ordering rules (B42) bind customers; the counter can still take any order.
+    if (asCustomer) {
+      if (args.type === "PICKUP" && shop.pickup === false) fail(`${shop.name} isn't taking pickup orders right now. Choose eat here.`);
+      if (args.type === "DINE_IN" && shop.dineIn === false) fail(`Eat here is off at ${shop.name} right now. Choose pickup.`);
+      if (!isService(shop.kind) && args.slot) {
+        if (shop.laterToday === false) fail(`${shop.name} isn't taking orders for later today. Order for now.`);
+        if (args.slot - ctx.now > LATER_TODAY_MS + 5 * 60_000) fail("Orders for later can be up to 3 hours ahead. Choose an earlier time.");
+      }
+    }
     // The business's VyapaarMate balance can't cover more orders: online orders wait for a top-up.
     if (asCustomer && shop.fees?.paused) fail(`${shop.name} isn't taking orders through VyapaarMate right now. Call or visit the shop.`);
 
@@ -751,6 +787,8 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     changes.push({ table: "customers", op: "put", id: customer.id, row: customer });
 
     const token = todaysNextToken(ctx.world, shop.id, ctx.now);
+    // "Accept orders by itself": the customer hears at once; the order still rings at the counter.
+    const accepted = asCustomer && shop.autoAccept === true;
     const order: Order = {
       id: ctx.newId("o"),
       shopId: shop.id,
@@ -767,12 +805,12 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
       deliveryFee,
       total,
       offerCode,
-      status: "NEW",
+      status: accepted ? "ACCEPTED" : "NEW",
       pay: "PENDING",
       method: args.method,
       note: (args.note ?? "").trim().slice(0, 240),
       slot: args.slot ?? null,
-      steps: [{ status: "NEW", at: ctx.now }],
+      steps: accepted ? [{ status: "NEW", at: ctx.now }, { status: "ACCEPTED", at: ctx.now }] : [{ status: "NEW", at: ctx.now }],
       cancelReason: "",
       source,
       ...(platformFee ? { platformFee } : {}),
@@ -780,6 +818,8 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
       updatedAt: ctx.now
     };
     changes.push({ table: "orders", op: "put", id: order.id, row: order });
+    const acceptedText = accepted ? updateText(shop, order, "ACCEPTED") : null;
+    if (acceptedText && customer.updates) changes.push(messagePut(ctx, shop.id, customer, order.id, "update", acceptedText, "accepted"));
     const what = isService(shop.kind) ? "booking" : "order";
     return { shopId: shop.id, kind: "order.placed", summary: `New ${what} #${token} from ${name}, ${inr(total)}`, changes };
   },
@@ -1227,6 +1267,17 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     }
     if (patch.reachKm !== undefined && !(Number.isInteger(patch.reachKm) && patch.reachKm >= 1 && patch.reachKm <= MAX_REACH_KM)) fail(`Reach is 1 to ${MAX_REACH_KM} km.`);
     if (patch.counterMax !== undefined && (!Number.isInteger(patch.counterMax) || patch.counterMax < 0 || patch.counterMax > 10_000_000)) fail("Enter an amount up to ₹1,00,000, or 0 for no limit.");
+    if (patch.holidays !== undefined) {
+      if (!Array.isArray(patch.holidays) || patch.holidays.length > 60) fail("A shop can mark up to 60 holidays.");
+      patch.holidays = [...new Set(patch.holidays.map(String).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort();
+    }
+    if (patch.hoursSun !== undefined) patch.hoursSun = String(patch.hoursSun).trim().slice(0, 80);
+    // Customers need one way to order: pickup, or eat here at a tiffin centre.
+    if (patch.pickup !== undefined || patch.dineIn !== undefined) {
+      const pickup = patch.pickup ?? shop.pickup ?? true;
+      const dineIn = shop.kind === "tiffin" && (patch.dineIn ?? shop.dineIn ?? true);
+      if (!isService(shop.kind) && !pickup && !dineIn && !shop.delivery) fail("Keep pickup or eat here on, so customers can order.");
+    }
     // An approved shop's name, address and other checked details wait for the team (shop.change).
     const held: Partial<Pick<Shop, CheckedShopField>> = {};
     if (!team && shop.status === "APPROVED")

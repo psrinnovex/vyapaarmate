@@ -4,6 +4,8 @@
  * into the other. Older hand-typed hours ("6:30 to 11:30 am", "12 noon") still open in a picker.
  */
 
+import { closedOn, IST_OFFSET_MS, type Shop } from "./sync/model";
+
 const pad = (n: number) => String(n).padStart(2, "0");
 
 /** "6:30 am", "10 pm", "12 noon" as "HH:MM"; `period` fills in a missing am/pm. Empty when unreadable. */
@@ -56,4 +58,11 @@ export function hoursText(ranges: [string, string][]) {
     .filter(([a, b]) => a && b)
     .map(([a, b]) => `${spoken(a)} to ${spoken(b)}`)
     .join(", ");
+}
+
+/** The hours a shop keeps on the India day of `at`: "" when it is shut that day (holiday, closed Sunday). */
+export function dayHours(shop: Pick<Shop, "hours" | "hoursSun" | "holidays">, at: number) {
+  if (closedOn(shop, at)) return "";
+  const sunday = new Date(at + IST_OFFSET_MS).getUTCDay() === 0;
+  return sunday && shop.hoursSun?.trim() ? shop.hoursSun : shop.hours;
 }

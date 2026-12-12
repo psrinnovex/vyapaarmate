@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Act, Icon, Photo, Sheet, toast, UploadVeil, usePhotoUpload } from "@/ui/vm";
+import { Act, Icon, Photo, Seg, SEG_STYLE, Sheet, toast, UploadVeil, usePhotoUpload } from "@/ui/vm";
 import { ownerKey, syncMode } from "@/features/sync/runtime";
 import { BUSINESS } from "@/features/sync/business";
 import { CHECKS } from "@/screens/join/parts/checks";
@@ -112,31 +112,39 @@ export function PhotoTiles() {
   );
 }
 
-/** Mon to Sat hours: shown from the page's answers, edited in a sheet, saved with the page. */
-export function HoursRow({ name, label, defaultValue, editable = true }: { name: string; label: string; defaultValue: string; editable?: boolean }) {
+const SUNDAY = ["Usual hours", "Own hours", "Closed"];
+
+/**
+ * Opening hours, shown from the page's answers, edited in a sheet with time pickers and saved with
+ * the page (on the shop, so customers see them). Sunday can follow the other days or be closed.
+ */
+export function HoursRow({ name, label, defaultValue, editable = true, sunday = false }: { name: string; label: string; defaultValue: string; editable?: boolean; sunday?: boolean }) {
   const board = useBoard();
   const value = (board.get(name) as string | undefined) ?? defaultValue;
   const [open, setOpen] = useState(false);
-  const { form, reset } = useLocalForm({ hours: value });
+  const modeOf = (v: string) => (!sunday ? 1 : !v.trim() ? 0 : /^closed$/i.test(v.trim()) ? 2 : 1);
+  const { form, vals, reset } = useLocalForm({ hours: modeOf(value) === 1 ? value : "", mode: modeOf(value) });
+  const mode = Number(vals.mode);
   const done = () => {
     if (!form.validateAll()) return;
-    board.set(name, String(form.values.get("hours") ?? ""));
+    board.set(name, mode === 0 ? "" : mode === 2 ? "Closed" : String(form.values.get("hours") ?? ""));
     setOpen(false);
   };
+  const shown = sunday && !value.trim() ? "Same as usual hours" : value || "Not set yet";
   return (
     <>
       <span style={{ flex: "1", fontSize: "16px", lineHeight: "1.35" }}>
         {label}
         <br />
         <span className="muted" style={{ fontSize: "14px" }}>
-          {value || "Not set yet"}
+          {shown}
         </span>
       </span>
       {editable && (
         <Act
           style={{ fontWeight: "600" }}
           onClick={() => {
-            reset({ hours: value });
+            reset({ hours: modeOf(value) === 1 ? value : "", mode: modeOf(value) });
             setOpen(true);
           }}
         >
@@ -149,7 +157,8 @@ export function HoursRow({ name, label, defaultValue, editable = true }: { name:
             <p className="d" style={{ fontSize: "24px" }}>
               {label}
             </p>
-            <HoursField name="hours" label="Open" />
+            {sunday && <Seg label={`${label} hours`} items={SUNDAY} index={mode} onChange={(i) => form.values.set("mode", i)} {...SEG_STYLE} />}
+            {mode === 1 && <HoursField name="hours" label="Open" />}
             <button type="button" className="btn signal lg" data-submit onClick={done}>
               Done
             </button>

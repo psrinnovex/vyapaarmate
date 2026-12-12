@@ -25,11 +25,19 @@ const SYNC: Record<string, (v: Record<string, unknown>) => Partial<Pick<Shop, Ed
     // Uploaded photos (references) go on the shop; the demo's on-device pictures stay here.
     ...(v.photoLogo !== undefined && (v.photoLogo === "" || parseRef(String(v.photoLogo))) ? { logo: v.photoLogo ? String(v.photoLogo) : null } : {}),
     ...(v.photoFront !== undefined && (v.photoFront === "" || parseRef(String(v.photoFront))) ? { cover: v.photoFront ? String(v.photoFront) : null } : {}),
-    ...(v.photoExtra !== undefined && (v.photoExtra === "" || parseRef(String(v.photoExtra))) ? { photos: v.photoExtra ? [String(v.photoExtra)] : [] } : {})
+    ...(v.photoExtra !== undefined && (v.photoExtra === "" || parseRef(String(v.photoExtra))) ? { photos: v.photoExtra ? [String(v.photoExtra)] : [] } : {}),
+    // Hours and holidays are what customers order by, so they live on the shop
+    ...(v.hoursWeek !== undefined && String(v.hoursWeek).trim() ? { hours: String(v.hoursWeek) } : {}),
+    ...(v.hoursSun !== undefined ? { hoursSun: String(v.hoursSun) } : {}),
+    ...(Array.isArray(v.holidays) ? { holidays: v.holidays.map(String) } : {})
   }),
   ordering: (v) => ({
     ...(v.ready !== undefined ? { prepMinutes: parseInt(String(v.ready), 10) } : {}),
-    ...(v.pause !== undefined ? { open: !v.pause } : {})
+    ...(v.pause !== undefined ? { open: !v.pause } : {}),
+    ...(v.pickup !== undefined ? { pickup: !!v.pickup } : {}),
+    ...(v.eatHere !== undefined ? { dineIn: !!v.eatHere } : {}),
+    ...(v.takeOrdersForLater !== undefined ? { laterToday: !!v.takeOrdersForLater } : {}),
+    ...(v.acceptOrdersByItself !== undefined ? { autoAccept: !!v.acceptOrdersByItself } : {})
   })
 };
 
@@ -56,9 +64,19 @@ const FROM_SHOP: Record<string, (shop: Shop, remote: boolean) => Record<string, 
     name: shop.name,
     local: shop.local,
     address: shop.address,
+    hoursWeek: shop.hours,
+    ...(shop.hoursSun !== undefined ? { hoursSun: shop.hoursSun } : {}),
+    ...(shop.holidays ? { holidays: shop.holidays } : {}),
     ...(remote ? { photoLogo: shop.logo ?? "", photoFront: shop.cover ?? "", photoExtra: shop.photos?.[0] ?? "" } : {})
   }),
-  ordering: (shop) => ({ ready: String(shop.prepMinutes), pause: !shop.open })
+  ordering: (shop) => ({
+    ready: String(shop.prepMinutes),
+    pause: !shop.open,
+    pickup: shop.pickup !== false,
+    eatHere: shop.dineIn !== false,
+    takeOrdersForLater: shop.laterToday !== false,
+    acceptOrdersByItself: shop.autoAccept === true
+  })
 };
 
 /** The signed-in business as it is now (the demo's sample business in the demo). */

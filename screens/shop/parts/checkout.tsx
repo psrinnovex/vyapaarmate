@@ -7,7 +7,8 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useClient, useNow, useSnapshot } from "@/features/sync/react";
 import { inr, phone as fmtPhone, plural, time } from "@/features/sync/format";
-import { UTR_PATTERN, cleanPhone, isService, phonePattern, type Order, type Shop, type World } from "@/features/sync/model";
+import { dayHours } from "@/features/hours";
+import { LATER_TODAY_MS, UTR_PATTERN, cleanPhone, isService, phonePattern, type Order, type Shop, type World } from "@/features/sync/model";
 import { Act, Icon, Inp, Otp, Qr, Seg, Tick, toast } from "@/ui/vm";
 import { confirmCode, deleteAccount, signedInPhone, useFollow } from "@/features/sync/account";
 import { syncMode } from "@/features/sync/runtime";
@@ -86,12 +87,13 @@ export function CartScreen() {
   const offer = Object.values(world.offers).find((o) => o.shopId === shop.id && o.active);
   const prepAt = now + shop.prepMinutes * 60_000;
   const laterOptions = (() => {
-    if (!now) return [] as number[];
+    // The owner can turn orders for later off (B42); they go up to 3 hours ahead, within today's hours.
+    if (!now || shop.laterToday === false) return [] as number[];
     const day = istDayOf(now);
     const earliest = minutesOfDayIST(prepAt) + 15;
     const out: number[] = [];
-    for (const r of parseHours(shop.hours)) for (let m = Math.ceil(Math.max(r.from, earliest) / 15) * 15; m <= r.to - 15; m += 15) out.push(atIST(day, m));
-    return out;
+    for (const r of parseHours(dayHours(shop, now))) for (let m = Math.ceil(Math.max(r.from, earliest) / 15) * 15; m <= r.to - 15; m += 15) out.push(atIST(day, m));
+    return out.filter((at) => at - now <= LATER_TODAY_MS);
   })();
   return (
     <>
@@ -142,6 +144,12 @@ export function CartScreen() {
         </p>
       ) : (
         <>
+          {types.length === 1 && types[0].type !== "PICKUP" && (
+            <p style={{ fontSize: 15, marginTop: 18 }}>
+              <b style={{ fontWeight: 600 }}>{types[0].label}</b>
+              <span className="muted">, the only way {shop.name} takes orders right now</span>
+            </p>
+          )}
           {types.length > 1 && (
             <>
               <p style={{ fontWeight: 600, fontSize: 15, marginTop: 18 }}>How do you want it?</p>
@@ -182,7 +190,7 @@ export function CartScreen() {
               <b>Later today</b>
               <br />
               <span className="muted" style={{ fontSize: 13 }}>
-                {cart.later ? time(cart.later) : laterOptions.length ? "Pick a time" : "Closing soon"}
+                {cart.later ? time(cart.later) : laterOptions.length ? "Pick a time" : shop.laterToday === false ? "Not taken here" : "Closing soon"}
               </span>
             </button>
           </div>

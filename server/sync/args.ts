@@ -36,7 +36,13 @@ const shopPatch = z
     counterPay: z.enum(["all", "known", "off"]),
     counterMax: paise,
     geo: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).strict().nullable(),
-    reachKm: z.number().int().min(1).max(15)
+    reachKm: z.number().int().min(1).max(15),
+    hoursSun: text(80),
+    holidays: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).max(60),
+    pickup: z.boolean(),
+    dineIn: z.boolean(),
+    laterToday: z.boolean(),
+    autoAccept: z.boolean()
   })
   .partial()
   .strict();

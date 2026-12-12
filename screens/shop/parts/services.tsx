@@ -5,6 +5,7 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import { useNow } from "@/features/sync/react";
 import { inr, plural } from "@/features/sync/format";
 import type { Shop, World } from "@/features/sync/model";
+import { dayHours } from "@/features/hours";
 import { Icon, Photo, Seg, ShopLogo, toast } from "@/ui/vm";
 import { atIST, categoriesOf, clock, istDayOf, itemByKey, itemsOf, openLine, orderByKey, parseHours, queueOf, shortDate } from "./data";
 import { useShop } from "./hooks";
@@ -156,7 +157,8 @@ function slotsFor(world: World, shop: Shop, day: string, duration: number, now: 
     .filter((o) => o.shopId === shop.id && o.slot && o.id !== skip && o.status !== "CANCELLED" && o.status !== "DELIVERED")
     .map((o) => ({ from: o.slot as number, to: (o.slot as number) + Math.max(15, o.lines.reduce((s, l) => s + (world.items[l.itemId]?.minutes ?? 15) * l.qty, 0)) * 60_000 }));
   const out: Slot[] = [];
-  for (const r of parseHours(shop.hours)) {
+  // that day's hours: Sunday's own, or none on a holiday
+  for (const r of parseHours(dayHours(shop, atIST(day, 12 * 60)))) {
     for (let m = r.from; m + duration <= r.to; m += step) {
       const at = atIST(day, m);
       const end = at + duration * 60_000;
