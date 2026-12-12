@@ -5,6 +5,7 @@ import { cleanPhone, isService } from "@shared/sync/model";
 import { Act, Button, ErrorText, Field, FieldPrefix, haptic, Screen, Text, Tick, toast } from "@/ui";
 import { useAccount, useUpdateRequired } from "@/sync";
 import { routes } from "@/routes";
+import { formatPhoneInput } from "@/screens/customer/account-data";
 import { sendCode } from "@/screens/customer/actions";
 import { checkDetails, type DetailErrors as Errors } from "@/screens/customer/data";
 import { useTarget } from "@/screens/customer/hooks";
@@ -105,7 +106,7 @@ export default function Details() {
           ref={phoneRef}
           label="Mobile number"
           value={checkout.phone}
-          onChangeText={(value) => setCheckout({ phone: value.replace(/[^\d\s+]/g, "").slice(0, 16) })}
+          onChangeText={(value) => setCheckout({ phone: formatPhoneInput(value) })}
           onBlur={blur("phone")}
           keyboardType="phone-pad"
           autoComplete="tel-national"

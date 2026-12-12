@@ -11,6 +11,7 @@ import { FieldError } from "./kit";
 import { sendCode, setProfile, useShopState } from "./store";
 import { passwordSignIn, requestReset, resetPassword } from "@/features/sync/account";
 import { syncMode } from "@/features/sync/runtime";
+import { typedMobile } from "@/screens/join/parts/checks";
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -29,7 +30,7 @@ function PhoneField({ value, onChange, error, onBlur, inputRef }: { value: strin
       <Inp
         ref={inputRef as React.Ref<HTMLInputElement | HTMLTextAreaElement>}
         value={value}
-        onChange={(e) => onChange(e.target.value.replace(/[^\d\s+]/g, "").slice(0, 16))}
+        onChange={(e) => onChange(typedMobile(e.target.value))}
         onBlur={onBlur}
         type="tel"
         inputMode="tel"

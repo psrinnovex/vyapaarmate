@@ -12,6 +12,7 @@ import { COUNTER_SHOP, Connecting, useWide } from "./live";
 import { useLogoOf } from "./settings-store";
 import { autoKitchen, printBill } from "@/features/print/shop";
 import { printSettings } from "@/features/print/web";
+import { typedMobile } from "@/screens/join/parts/checks";
 
 type BillType = CounterBillArgs["type"];
 
@@ -426,7 +427,7 @@ export function NewBill() {
         </label>
         <label className="lbl" style={{ fontSize: 14 }}>
           Mobile (optional)
-          <Inp type="tel" inputMode="tel" autoComplete="off" value={phone} invalid={phoneBad} onChange={(e) => setPhone(e.target.value)} pre={<span className="muted" style={{ marginRight: 6 }}>+91</span>} style={{ height: 44 }} />
+          <Inp type="tel" inputMode="tel" autoComplete="off" placeholder="98765 43210" value={phone} invalid={phoneBad} onChange={(e) => setPhone(typedMobile(e.target.value))} pre={<span className="muted" style={{ marginRight: 6 }}>+91</span>} style={{ height: 44 }} />
         </label>
       </div>
       {phoneBad && (

@@ -16,8 +16,9 @@ import {
   type KeyboardEvent,
   type ReactNode
 } from "react";
-import { Icon, Inp, Seg, Sheet, Switch, Tick } from "@/ui/vm";
-import { CHECKS, type Check } from "./checks";
+import { Act, Icon, Inp, Seg, Sheet, Switch, Tick } from "@/ui/vm";
+import { hoursText, rangesOf } from "@/features/hours";
+import { CHECKS, typedMobile, type Check } from "./checks";
 
 // ---------- the form registry ----------
 
@@ -150,7 +151,7 @@ type FieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, "style" | "prefix"
   validPost?: ReactNode;
   multiline?: boolean;
   rows?: number;
-  transform?: "upper" | "digits" | "lower";
+  transform?: "upper" | "digits" | "lower" | "mobile";
   onValue?: (value: string) => void;
 };
 
@@ -193,6 +194,7 @@ export function Field({ name, label, hint, check, also, defaultValue = "", label
           if (transform === "upper") v = v.toUpperCase();
           if (transform === "lower") v = v.toLowerCase();
           if (transform === "digits") v = v.replace(/[^\d ]/g, "");
+          if (transform === "mobile") v = typedMobile(v);
           form.values.set(name, v);
           onValue?.(v);
           if (error) setError(run(v));
@@ -226,6 +228,159 @@ export function SelectField({ name, label, options, defaultValue, labelStyle, st
       </span>
       {hint && <span className="hint">{hint}</span>}
     </label>
+  );
+}
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/**
+ * A month and year (licence expiry), picked from two lists so every phone shows its own picker.
+ * The answer stays "MM/YYYY", as the checks and the saved shop expect.
+ */
+export function MonthField({ name, label, check: given, hint, years = 15, labelStyle }: { name: string; label: ReactNode; check?: string | Check; hint?: ReactNode; years?: number; labelStyle?: CSSProperties }) {
+  const form = useForm();
+  const check = typeof given === "string" ? CHECKS[given] : given;
+  const box = useRef<HTMLSpanElement>(null);
+  const raw = String(form.values.get(name) ?? "");
+  form.values.def?.(name, "");
+  const m = raw.match(/(\d{1,2})\s*\/\s*(\d{4})/);
+  const month = m ? String(Number(m[1])) : "";
+  const year = m ? m[2] : "";
+  const first = new Date().getFullYear();
+  const list = Array.from({ length: years }, (_, i) => String(first + i));
+  if (year && !list.includes(year)) list.unshift(year);
+  const [error, setError] = useEntry(
+    name,
+    () => check?.(String(form.values.get(name) ?? "")) ?? null,
+    () => box.current?.querySelector("select")?.focus(),
+    () => box.current
+  );
+  const pick = (mm: string, yyyy: string) => {
+    // a half-picked date stays as typed so the check can say what is missing
+    const v = mm && yyyy ? `${mm.padStart(2, "0")}/${yyyy}` : mm ? `${mm.padStart(2, "0")}/` : yyyy ? `/${yyyy}` : "";
+    form.values.set(name, v);
+    if (error || (mm && yyyy)) setError(check?.(v) ?? null);
+  };
+  const id = useId();
+  return (
+    <div className="lbl" style={labelStyle} role="group" aria-labelledby={`${id}-l`}>
+      <span id={`${id}-l`}>{label}</span>
+      <span ref={box} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.4fr) minmax(0, 1fr)", gap: "8px" }}>
+        <span className="inp select-box" data-invalid={error ? "true" : undefined}>
+          <select aria-label="Month" value={month} onChange={(e) => pick(e.target.value, year)} aria-describedby={error ? `${id}-e` : undefined}>
+            <option value="">Month</option>
+            {MONTHS.map((word, i) => (
+              <option key={word} value={String(i + 1)}>
+                {word}
+              </option>
+            ))}
+          </select>
+          <Icon name="back" size={16} style={{ transform: "rotate(-90deg)", pointerEvents: "none" }} />
+        </span>
+        <span className="inp select-box" data-invalid={error ? "true" : undefined}>
+          <select aria-label="Year" value={year} onChange={(e) => pick(month, e.target.value)}>
+            <option value="">Year</option>
+            {list.map((y) => (
+              <option key={y}>{y}</option>
+            ))}
+          </select>
+          <Icon name="back" size={16} style={{ transform: "rotate(-90deg)", pointerEvents: "none" }} />
+        </span>
+      </span>
+      {error && <FieldError id={`${id}-e`}>{error}</FieldError>}
+      {hint && <span className="hint">{hint}</span>}
+    </div>
+  );
+}
+
+/**
+ * Opening hours picked as times: opens and closes, and a second set for shops that close in the
+ * afternoon. The answer is the shop's hours in words ("6:30 am to 11:30 am, 5:30 pm to 10:00 pm").
+ */
+export function HoursField({ name, label, hint, defaultValue = "", required = true, labelStyle }: { name: string; label: ReactNode; hint?: ReactNode; defaultValue?: string; required?: boolean; labelStyle?: CSSProperties }) {
+  const form = useForm();
+  const box = useRef<HTMLDivElement>(null);
+  const raw = form.values.get(name);
+  const value = raw === undefined || raw === null ? defaultValue : String(raw);
+  form.values.def?.(name, defaultValue);
+  const start = (v: string): [string, string][] => {
+    const r = rangesOf(v).slice(0, 2);
+    return r.length ? r : [["", ""]];
+  };
+  const [rows, setRows] = useState(() => start(value));
+  const latest = useRef(rows);
+  useEffect(() => {
+    latest.current = rows;
+  });
+  // a reset from outside (Discard, a sheet opening again) shows the saved hours
+  useEffect(() => {
+    if (value !== hoursText(latest.current)) setRows(start(value));
+  }, [value]);
+  const problem = (list: [string, string][]) => {
+    const [[a, b], second] = list;
+    if (!a && !b) return required ? "Choose when the shop opens and closes" : null;
+    if (!a) return "Choose when the shop opens";
+    if (!b) return "Choose when the shop closes";
+    if (b <= a) return "Closing time is after the opening time";
+    if (second && (second[0] || second[1])) {
+      if (!second[0] || !second[1]) return "Choose both times after the break, or remove them";
+      if (second[0] < b) return "The hours after the break start after the first closing time";
+      if (second[1] <= second[0]) return "Closing time is after the opening time";
+    }
+    return null;
+  };
+  const [error, setError] = useEntry(
+    name,
+    () => problem(latest.current),
+    () => box.current?.querySelector("input")?.focus(),
+    () => box.current
+  );
+  const update = (next: [string, string][]) => {
+    latest.current = next;
+    setRows(next);
+    form.values.set(name, hoursText(next));
+    if (error) setError(problem(next));
+  };
+  const id = useId();
+  return (
+    <div ref={box} className="lbl" style={labelStyle} role="group" aria-labelledby={`${id}-l`}>
+      <span id={`${id}-l`}>{label}</span>
+      {rows.map(([a, b], i) => (
+        <span key={i} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto minmax(0, 1fr)", gap: "8px", alignItems: "center" }}>
+          <Inp
+            type="time"
+            step={300}
+            aria-label={i ? "Opens again at" : "Opens at"}
+            value={a}
+            invalid={!!error}
+            aria-describedby={error ? `${id}-e` : undefined}
+            onChange={(e) => update(rows.map((r, j) => (j === i ? [e.target.value, r[1]] : r)) as [string, string][])}
+          />
+          <span className="muted" style={{ fontSize: "14px", fontWeight: 400 }}>
+            to
+          </span>
+          <Inp
+            type="time"
+            step={300}
+            aria-label={i ? "Closes again at" : "Closes at"}
+            value={b}
+            invalid={!!error}
+            onChange={(e) => update(rows.map((r, j) => (j === i ? [r[0], e.target.value] : r)) as [string, string][])}
+          />
+        </span>
+      ))}
+      {rows.length === 1 ? (
+        <Act style={{ justifySelf: "start", fontWeight: 600, fontSize: "15px" }} onClick={() => setRows([...rows, ["", ""]])}>
+          Add hours after a break
+        </Act>
+      ) : (
+        <Act style={{ justifySelf: "start", fontWeight: 600, fontSize: "15px" }} onClick={() => update([rows[0]])}>
+          Remove the hours after the break
+        </Act>
+      )}
+      {error && <FieldError id={`${id}-e`}>{error}</FieldError>}
+      {hint && <span className="hint">{hint}</span>}
+    </div>
   );
 }
 

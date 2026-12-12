@@ -17,6 +17,7 @@ import { Arrive, FieldError, Skeleton, Stepper } from "./kit";
 import { FoodMark } from "./shop-page";
 import { getShopState, sendCode, setCart, setCheckout, setQty, update, useShopState, type Purpose } from "./store";
 import { billing } from "@/features/billing/client";
+import { typedMobile } from "@/screens/join/parts/checks";
 
 const back = { width: 44, height: 44, display: "flex", alignItems: "center", justifyContent: "center", marginLeft: -10, color: "inherit" } as const;
 
@@ -341,7 +342,7 @@ export function DetailsForm() {
     const c = getShopState().checkout;
     const p = getShopState().profile;
     if (!c.name && p.name) setCheckout({ name: p.name });
-    if (!c.phone && (p.verified || p.phone)) setCheckout({ phone: p.verified || p.phone });
+    if (!c.phone && (p.verified || p.phone)) setCheckout({ phone: typedMobile(p.verified || p.phone) });
     if (p.signedIn && !c.adult) setCheckout({ adult: true });
   }, [ready]);
   if (!ready) return <Skeleton h={300} style={{ marginTop: 20 }} />;
@@ -396,7 +397,7 @@ export function DetailsForm() {
               refs.current.phone = el as HTMLInputElement;
             }}
             value={checkout.phone}
-            onChange={(e) => setCheckout({ phone: e.target.value.replace(/[^\d\s+]/g, "").slice(0, 16) })}
+            onChange={(e) => setCheckout({ phone: typedMobile(e.target.value) })}
             onBlur={blur("phone")}
             type="tel"
             inputMode="tel"

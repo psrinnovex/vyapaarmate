@@ -5,7 +5,7 @@ import { Act, Icon, Photo, Sheet, toast, UploadVeil, usePhotoUpload } from "@/ui
 import { ownerKey, syncMode } from "@/features/sync/runtime";
 import { BUSINESS } from "@/features/sync/business";
 import { CHECKS } from "@/screens/join/parts/checks";
-import { Field, FormProvider, useLocalForm } from "@/screens/join/parts/form";
+import { Field, FormProvider, HoursField, useLocalForm } from "@/screens/join/parts/form";
 import { transliterate } from "@/features/i18n/translit";
 import { withShop } from "@/screens/join/parts/join";
 import { useBoard, useBoardShop } from "./settings-form";
@@ -117,13 +117,10 @@ export function HoursRow({ name, label, defaultValue, editable = true }: { name:
   const board = useBoard();
   const value = (board.get(name) as string | undefined) ?? defaultValue;
   const [open, setOpen] = useState(false);
-  const [morning, evening] = value.split(", ");
-  const { form, reset } = useLocalForm({ morning: morning ?? "", evening: evening ?? "" });
+  const { form, reset } = useLocalForm({ hours: value });
   const done = () => {
     if (!form.validateAll()) return;
-    const m = String(form.values.get("morning") ?? "").trim();
-    const e = String(form.values.get("evening") ?? "").trim();
-    board.set(name, e ? `${m}, ${e}` : m);
+    board.set(name, String(form.values.get("hours") ?? ""));
     setOpen(false);
   };
   return (
@@ -139,7 +136,7 @@ export function HoursRow({ name, label, defaultValue, editable = true }: { name:
         <Act
           style={{ fontWeight: "600" }}
           onClick={() => {
-            reset({ morning: morning ?? "", evening: evening ?? "" });
+            reset({ hours: value });
             setOpen(true);
           }}
         >
@@ -152,8 +149,7 @@ export function HoursRow({ name, label, defaultValue, editable = true }: { name:
             <p className="d" style={{ fontSize: "24px" }}>
               {label}
             </p>
-            <Field name="morning" label="Open" check={(v) => (v.trim().length < 3 ? "Write the hours, like 6:30 to 11:30 am." : null)} placeholder="6:30 to 11:30 am" />
-            <Field name="evening" label="Open again (optional)" placeholder="5:30 to 10 pm" />
+            <HoursField name="hours" label="Open" />
             <button type="button" className="btn signal lg" data-submit onClick={done}>
               Done
             </button>

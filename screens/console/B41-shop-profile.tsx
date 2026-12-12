@@ -51,7 +51,7 @@ export default function ScreenB41ShopProfile() {
             color: "inherit",
           }}
         >
-          <HoursRow name="hoursWeek" label="Mon to Sat" defaultValue={sample("6:30 to 11:30 am, 5:30 to 10 pm")} />
+          <HoursRow name="hoursWeek" label="Mon to Sat" defaultValue={sample("6:30 am to 11:30 am, 5:30 pm to 10:00 pm")} />
         </div>
         <div
           style={{
@@ -64,7 +64,7 @@ export default function ScreenB41ShopProfile() {
             color: "inherit",
           }}
         >
-          <HoursRow name="hoursSun" label="Sunday" defaultValue={sample("6:30 am to 12 noon")} />
+          <HoursRow name="hoursSun" label="Sunday" defaultValue={sample("6:30 am to 12:00 pm")} />
         </div>
         <div style={{ display: "flex", gap: "12px", alignItems: "center", padding: "12px 0", textDecoration: "none", color: "inherit" }}>
           <HolidaysRow />

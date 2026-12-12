@@ -10,6 +10,7 @@ import { date, inr, phone as phoneText, time, weekday } from "@/features/sync/fo
 import { cleanPhone, phonePattern, type Order, type World } from "@/features/sync/model";
 import { COUNTER_SHOP, Connecting, FlashOnChange, SALON_SHOP, findOrder, useClock, useKeys } from "./live";
 import { useLocal } from "./local-store";
+import { typedMobile } from "@/screens/join/parts/checks";
 import {
   DAYS,
   DAY_WORD,
@@ -124,7 +125,7 @@ function WalkIn({ open, onClose, world, salon, now }: { open: boolean; onClose: 
         </label>
         <label className="lbl">
           Mobile number
-          <Inp ref={phoneRef} type="tel" inputMode="tel" pre={<span className="muted">+91</span>} value={phone} invalid={!!errors.phone} onChange={(e) => setPhone(e.target.value)} onBlur={() => phone && check("phone")} />
+          <Inp ref={phoneRef} type="tel" inputMode="tel" autoComplete="off" placeholder="98765 43210" pre={<span className="muted">+91</span>} value={phone} invalid={!!errors.phone} onChange={(e) => setPhone(typedMobile(e.target.value))} onBlur={() => phone && check("phone")} />
           {errors.phone && (
             <span className="field-error" role="alert">
               {errors.phone}

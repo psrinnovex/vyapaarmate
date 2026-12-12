@@ -85,7 +85,7 @@ export function AccountStep() {
             type="tel"
             inputMode="tel"
             autoComplete="tel-national"
-            maxLength={14}
+            transform="mobile"
             pre={
               <span className="muted" style={{ marginRight: "8px" }}>
                 +91

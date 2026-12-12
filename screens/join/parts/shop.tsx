@@ -4,7 +4,7 @@ import { useRef, useState, type KeyboardEvent } from "react";
 import { Act, Icon, PhoneScreen, Seg, Sheet, toast } from "@/ui/vm";
 import { transliterate, type SignScript } from "@/features/i18n/translit";
 import { bankFor, CHECKS } from "./checks";
-import { Field, FormProvider, RadioRows, SwitchField, useLocalForm } from "./form";
+import { Field, FormProvider, HoursField, MonthField, RadioRows, SwitchField, useLocalForm } from "./form";
 import { PinEditor } from "@/screens/console/parts/shop-pin";
 import { InlineHead, isFoodKind, joinStore, KINDS, legalNameOf, TitleHead, upiNameOf, useJoinForm, useStepNav, type Kind } from "./join";
 
@@ -154,7 +154,7 @@ export function ShopStep() {
             <p style={{ fontWeight: 600 }}>Shop pin</p>
             <PinEditor who="join" pin={data.geo} reach={data.reachKm} onPin={(geo) => joinStore.set({ geo })} onReach={(reachKm) => joinStore.set({ reachKm })} />
           </div>
-          <Field name="hours" placeholder="6:30 am to 10:30 pm, every day" label="Opening hours" check="required" type="text" />
+          <HoursField name="hours" label="Opening hours" hint="Customers can order only while you are open" />
         </div>
         <div className="board" style={{ marginTop: "14px", maxWidth: "100%" }} aria-label="Your signboard preview">
           {data.shopLocal.trim() && (
@@ -226,10 +226,8 @@ export function LegalStep() {
           )}
           <div className="lbl">
             FSSAI licence or registration (food shops)
-            <span style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.6fr) minmax(0, 1fr)", gap: "8px", alignItems: "start" }}>
-              <Field name="fssai" placeholder="14-digit FSSAI number" label={<span className="sr-only">FSSAI number</span>} labelStyle={{ gap: 0 }} check={food ? "fssai" : "fssaiOptional"} type="text" inputMode="numeric" transform="digits" maxLength={17} />
-              <Field name="fssaiTo" placeholder="MM/YYYY" label={<span className="sr-only">Valid to (month/year)</span>} labelStyle={{ gap: 0 }} check={(v) => (joinStore.get().fssai.replace(/\D/g, "") ? CHECKS.validTo(v) : null)} type="text" />
-            </span>
+            <Field name="fssai" placeholder="14-digit FSSAI number" label={<span className="sr-only">FSSAI number</span>} labelStyle={{ gap: 0 }} check={food ? "fssai" : "fssaiOptional"} type="text" inputMode="numeric" transform="digits" maxLength={17} />
+            <MonthField name="fssaiTo" label={<span style={{ fontSize: "15px" }}>Valid till</span>} labelStyle={{ gap: "6px" }} check={(v) => (joinStore.get().fssai.replace(/\D/g, "") ? CHECKS.validTo(v) : null)} />
             <span className="hint">Required before food shops go live. We remind you before it expires.</span>
           </div>
         </div>

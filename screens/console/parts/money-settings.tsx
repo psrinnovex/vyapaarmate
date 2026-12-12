@@ -4,7 +4,7 @@ import "@/screens/join/parts/forms.css";
 import { useRef, useState } from "react";
 import { Act, Icon, Otp, Sheet, toast } from "@/ui/vm";
 import { istDate, istTime } from "@/screens/join/parts/checks";
-import { Field, FieldError, FormProvider, RadioRows, useLocalForm } from "@/screens/join/parts/form";
+import { Field, FieldError, FormProvider, MonthField, RadioRows, useLocalForm } from "@/screens/join/parts/form";
 import { settingsStore } from "./settings-form";
 import { useSnapshot } from "@/features/sync/react";
 import { syncMode } from "@/features/sync/runtime";
@@ -320,7 +320,7 @@ export function FssaiCard() {
                 setFile(f);
               }}
             />
-            <Field name="validTo" label="Valid till (month/year)" check="validTo" placeholder="12/2031" />
+            <MonthField name="validTo" label="Valid till" check="validTo" />
             <button type="button" className="btn signal lg" data-submit onClick={save}>
               Add certificate
             </button>
