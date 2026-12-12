@@ -138,24 +138,69 @@ a.s-chip { text-decoration: none; }
 .flip-inner { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform 640ms cubic-bezier(.2, .75, .2, 1); }
 .flip.open .flip-inner { transform: rotateY(180deg); }
 .flip-face { position: absolute; inset: 0; border-radius: 24px; backface-visibility: hidden; -webkit-backface-visibility: hidden; overflow: hidden; }
-.flip-front { display: block; width: 100%; border: 0; padding: 0; cursor: pointer; font: inherit; color: inherit;
-  background: radial-gradient(120% 90% at 50% 38%, #fff 0%, var(--tint) 62%); box-shadow: inset 0 0 0 1px rgba(0,0,0,.06), 0 1px 2px rgba(0,0,0,.06);
+.flip-front { display: block; width: 100%; border: 0; padding: 0; cursor: pointer; font: inherit; color: inherit; text-align: left; isolation: isolate;
+  --counter: 104px;
+  /* The back wall: shade under the awning, then light falling on the middle of the wall. */
+  background:
+    radial-gradient(70% 46% at 50% 56%, rgba(255,255,255,.9) 0%, rgba(255,255,255,0) 70%),
+    linear-gradient(to bottom, color-mix(in srgb, var(--tint) 82%, #000 6%) 0, var(--tint) 34%, var(--tint) 100%);
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.07), 0 1px 2px rgba(0,0,0,.06), 0 18px 32px -28px rgba(0,0,0,.5);
   transition: transform 280ms cubic-bezier(.2, .75, .2, 1), box-shadow 280ms cubic-bezier(.2, .75, .2, 1); }
-.flip-front:hover { transform: translateY(-4px); box-shadow: inset 0 0 0 1px rgba(0,0,0,.1), 0 20px 36px -24px rgba(0,0,0,.45); }
+.flip-front:hover { transform: translateY(-4px); box-shadow: inset 0 0 0 1px rgba(0,0,0,.1), 0 2px 4px rgba(0,0,0,.06), 0 28px 44px -28px rgba(0,0,0,.55); }
 .flip-front:focus-visible { outline: 3px solid #06702a; outline-offset: 3px; }
-.flip-art { position: absolute; inset: 0; }
-.flip-art img { position: absolute; display: block; filter: drop-shadow(0 14px 18px rgba(0,0,0,.18)); transition: transform 480ms cubic-bezier(.2, .75, .2, 1); }
-.flip-art .a1 { width: 176px; height: 176px; left: 50%; top: 50%; transform: translate(-50%, -54%); }
-.flip-art .a2 { width: 84px; height: 84px; left: 22px; bottom: 26px; transform: rotate(-10deg); }
-.flip-art .a3 { width: 72px; height: 72px; right: 26px; top: 30px; transform: rotate(12deg); }
-.flip-front:hover .a1 { transform: translate(-50%, -58%) scale(1.04); }
-.flip-front:hover .a2 { transform: rotate(-14deg) translateY(-4px); }
-.flip-front:hover .a3 { transform: rotate(16deg) translateY(-4px); }
-.flip-i { position: absolute; right: 16px; bottom: 16px; width: 40px; height: 40px; border-radius: 50%; background: #000; color: #fff;
-  display: flex; align-items: center; justify-content: center; font: italic 600 20px/1 Georgia, "Times New Roman", serif; box-shadow: 0 6px 16px -6px rgba(0,0,0,.5); }
+
+/* Awning: stripes in the shop's colour with a scalloped edge and its shadow on the wall. */
+.sf-awning { position: absolute; left: 0; right: 0; top: 0; height: 36px; z-index: 2;
+  background: repeating-linear-gradient(90deg, var(--accent) 0 30px, #fffdf8 30px 60px);
+  box-shadow: inset 0 -6px 8px -6px rgba(0,0,0,.18), inset 0 10px 12px -10px rgba(255,255,255,.5); }
+.sf-awning::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 14px;
+  background:
+    radial-gradient(circle at 15px 0, var(--accent) 14.5px, transparent 15.5px) 0 0 / 60px 15px repeat-x,
+    radial-gradient(circle at 45px 0, #fffdf8 14.5px, transparent 15.5px) 0 0 / 60px 15px repeat-x;
+  filter: drop-shadow(0 6px 5px rgba(0,0,0,.14)); }
+
+/* What the shop's screen says right now. */
+.sf-status { position: absolute; left: 14px; top: 62px; z-index: 3; display: inline-flex; align-items: center; gap: 8px; max-width: calc(100% - 28px);
+  padding: 6px 12px 6px 10px; border-radius: 999px; background: rgba(255,255,255,.92); box-shadow: 0 0 0 1px rgba(0,0,0,.06), 0 6px 14px -10px rgba(0,0,0,.45);
+  font-size: 13px; font-weight: 600; line-height: 1.2; color: #1b1f1a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sf-dot { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: #1ec926; box-shadow: 0 0 0 3px rgba(30,201,38,.18); }
+
+/* The things, standing on the counter, each with its own contact shadow. */
+.sf-scene { position: absolute; left: 0; right: 0; bottom: calc(var(--counter) - 9px); height: 200px; z-index: 3; pointer-events: none; }
+.sf-item { position: absolute; bottom: 0; display: block; transition: transform 420ms cubic-bezier(.2, .75, .2, 1); }
+.sf-item img { position: relative; display: block; width: 100%; height: auto; margin-bottom: -6%; filter: drop-shadow(0 6px 8px rgba(0,0,0,.14)); }
+.sf-item::after { content: ""; position: absolute; left: 12%; right: 12%; bottom: -5px; height: 12px; border-radius: 50%; z-index: -1;
+  background: radial-gradient(closest-side, rgba(0,0,0,.28), rgba(0,0,0,0)); transition: transform 420ms cubic-bezier(.2, .75, .2, 1), opacity 420ms; }
+.sf-item.i1 { width: 172px; left: 50%; margin-left: -86px; z-index: 2; }
+.sf-item.i2 { width: 76px; left: 18px; z-index: 1; }
+.sf-item.i3 { width: 64px; right: 20px; z-index: 1; }
+.flip-front:hover .sf-item { transform: translateY(-6px); }
+.flip-front:hover .sf-item.i1 { transform: translateY(-8px) scale(1.03); }
+.flip-front:hover .sf-item::after { transform: scale(.82) translateY(6px); opacity: .7; }
+/* When the card first comes into view the things settle onto the counter. */
+.flip.hinted .sf-item { animation: sf-settle 560ms cubic-bezier(.2, .75, .2, 1) both; }
+.flip.hinted .sf-item.i2 { animation-delay: 80ms; }
+.flip.hinted .sf-item.i3 { animation-delay: 160ms; }
+@keyframes sf-settle { from { opacity: 0; transform: translateY(-14px); } to { opacity: 1; transform: none; } }
+
+/* Counter: a lit top edge and a front panel carrying the shop's name. */
+.sf-counter { position: absolute; left: 0; right: 0; bottom: 0; height: var(--counter); z-index: 2; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 0 16px 16px 18px;
+  background:
+    linear-gradient(to bottom, color-mix(in srgb, var(--accent) 22%, #fff) 0 12px, rgba(0,0,0,.12) 12px 13px, transparent 13px),
+    repeating-linear-gradient(90deg, rgba(255,255,255,0) 0 47px, rgba(0,0,0,.035) 47px 48px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--accent) 34%, #fff) 13px, color-mix(in srgb, var(--accent) 44%, #fff) 100%); }
+.sf-name { display: grid; gap: 2px; min-width: 0; }
+.sf-local { font-family: var(--font-anek), var(--font-anek-telugu), var(--font-anek-kannada), var(--font-anek-devanagari), sans-serif; font-size: 15px; font-weight: 600; line-height: 1.2;
+  color: color-mix(in srgb, var(--accent) 55%, #000); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sf-en { font-family: var(--font-anek), Anek, Arial, sans-serif; font-size: 24px; font-weight: 600; font-stretch: 110%; line-height: 1.05; color: #111; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.flip-i { position: relative; flex: 0 0 auto; width: 40px; height: 40px; border-radius: 50%; background: #000; color: #fff;
+  display: flex; align-items: center; justify-content: center; font: italic 600 20px/1 Georgia, "Times New Roman", serif; box-shadow: 0 6px 16px -6px rgba(0,0,0,.5); transition: transform 280ms cubic-bezier(.2, .75, .2, 1); }
+.flip-front:hover .flip-i { transform: scale(1.06); }
 .flip.hinted .flip-i::after { content: ""; position: absolute; inset: -6px; border-radius: 50%; border: 2px solid #1ec926; opacity: 0; animation: flip-hint 1.4s ease-out 2 300ms; }
 @keyframes flip-hint { 0% { opacity: .9; transform: scale(.85); } 100% { opacity: 0; transform: scale(1.35); } }
-.flip-back { transform: rotateY(180deg); background: #fff; border: 2px solid #000; padding: 20px; display: flex; flex-direction: column; }
+.flip-back { transform: rotateY(180deg); background: #fff; border: 2px solid #000; padding: 30px 20px 20px; display: flex; flex-direction: column; }
+/* The same awning, as a thin band, so the back reads as the same shop. */
+.flip-back::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 10px; background: repeating-linear-gradient(90deg, var(--accent) 0 30px, #fffdf8 30px 60px); }
 .flip-close { width: 40px; height: 40px; border-radius: 50%; border: 1px solid #dfe3dc; background: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
 .flip-close:hover { border-color: #000; }
 @media (prefers-reduced-motion: reduce) {
@@ -164,16 +209,22 @@ a.s-chip { text-decoration: none; }
   .flip-back { transform: none; opacity: 0; pointer-events: none; }
   .flip.open .flip-back { opacity: 1; pointer-events: auto; }
   .flip.open .flip-front { opacity: 0; }
-  .flip-front:hover, .flip-front:hover img { transform: none; }
+  .flip-front:hover, .flip-front:hover img, .flip-front:hover .sf-item, .flip-front:hover .flip-i { transform: none; }
+  .flip.hinted .sf-item { animation: none; }
   .flip.hinted .flip-i::after { animation: none; }
 }
 @media (max-width: 899px) {
   .s-shops-wrap { padding: 40px 16px !important; }
   .s-shops-wrap h2 { font-size: 40px !important; font-stretch: 100%; }
   .s-street { gap: 12px; margin-top: 18px; margin-right: -16px; padding-right: 16px; }
-  .flip { flex-basis: 272px; height: 340px; }
-  .flip-art .a1 { width: 150px; height: 150px; }
-  .flip-back { padding: 16px; }
+  .flip { flex-basis: 272px; height: 344px; }
+  .flip-front { --counter: 96px; }
+  .sf-item.i1 { width: 156px; margin-left: -78px; }
+  .sf-item.i2 { width: 66px; left: 14px; }
+  .sf-item.i3 { width: 56px; right: 16px; }
+  .sf-status { top: 58px; font-size: 12px; }
+  .sf-en { font-size: 22px; }
+  .flip-back { padding: 26px 16px 16px; }
   .flip-back p:not(.d) { font-size: 16px !important; }
 }
 

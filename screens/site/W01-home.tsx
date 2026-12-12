@@ -5,16 +5,7 @@ import { Billing, BillingSeg, Per, Price, Questions, StreetWalk } from "./parts/
 import { Hero } from "./parts/home-hero";
 import { HomeSync } from "./parts/home-sync";
 import { FoundingTotal } from "./parts/founding-left";
-import { StreetCards, type StreetKind } from "./parts/street-cards";
-
-const STREET: StreetKind[] = [
-  { kind: "tiffin-centre", name: "Tiffin centre", art: ["steaming_bowl", "hot_beverage", "flatbread"], tint: "#ffe9c2", text: "Rush-hour orders queue in arrival order; sold-out dishes leave the menu by themselves; regulars hear on WhatsApp when breakfast is ready." },
-  { kind: "salon", name: "Salon", art: ["barber_pole", "scissors", "nail_polish"], tint: "#f3e3f7", text: "Customers book a slot and a stylist; the front desk sees the day; regulars get a reminder the evening before." },
-  { kind: "clinic", name: "Clinic", art: ["stethoscope", "hospital", "pill"], tint: "#dcefff", text: "Book a consultation or join today's token queue; patients see their turn coming live; fees by UPI; no medical records kept." },
-  { kind: "kirana", name: "Kirana store", art: ["shopping_cart", "basket", "leafy_green"], tint: "#dff5e1", text: "Customers send their list; you pack it and mark it ready for pickup; each UPI payment is matched to its order." },
-  { kind: "bakery", name: "Bakery", art: ["birthday_cake", "bread", "shortcake"], tint: "#ffe3e3", text: "Puffs for now and cakes for a date; today's batch leaves the menu at zero; customers hear when the cake is ready." },
-  { kind: "cloud-kitchen", name: "Cloud kitchen", art: ["takeout_box", "pot_of_food", "curry_rice"], tint: "#fff3c4", text: "Your own link and your own customers; tickets on the kitchen tablet; customers hear when the food is on its way." }
-];
+import { STREET, StreetCards } from "./parts/street-cards";
 
 const PLANS = [
   { name: "Free", monthly: 0, yearly: 0, per: ["forever", "forever"], long: "100 orders or bookings a month, your link and QR, UPI to your bank, one counter screen, Mitra's weekly summary.", short: "100 orders a month", cta: "Start free" },
