@@ -103,6 +103,16 @@ function runNodeCli(relativePath, args, label) {
  * VM_MIGRATE_ON_DEPLOY=1 in Vercel's Production settings; otherwise they stay a manual step.
  * Uses the direct (session) connection: the update takes a lock the transaction pooler can't hold.
  */
+/** Supabase's transaction pooler (port 6543, or pgbouncer=true) drops session locks between statements */
+function transactionPooler(url) {
+  try {
+    const u = new URL(url);
+    return u.port === "6543" || u.searchParams.get("pgbouncer") === "true";
+  } catch {
+    return false;
+  }
+}
+
 function applyV2Updates() {
   if (process.env.VM_MIGRATE_ON_DEPLOY?.trim() !== "1") {
     console.log("[production-build] v2 database updates not applied here (VM_MIGRATE_ON_DEPLOY is not 1).");
@@ -112,6 +122,7 @@ function applyV2Updates() {
   const own = process.env.VM_DATABASE_URL?.trim();
   const direct = process.env.VM_DATABASE_DIRECT_URL?.trim() || (own ? own : process.env.DIRECT_URL?.trim() || process.env.DATABASE_URL?.trim());
   if (!direct) fail("VM_MIGRATE_ON_DEPLOY is on, but there is no VM_DATABASE_DIRECT_URL, VM_DATABASE_URL or DIRECT_URL to apply the v2 updates with.");
+  if (transactionPooler(direct)) fail("VM_MIGRATE_ON_DEPLOY is on, but the v2 database URL is a transaction pooler (port 6543), which can't hold the update lock. Set VM_DATABASE_DIRECT_URL to the direct or session connection (port 5432).");
   console.log("[production-build] Applying v2 database updates (server/migrations).");
   const result = spawnSync(process.execPath, ["--import", "tsx", resolve("scripts/db/migrate.ts")], {
     env: { ...process.env, VM_DATABASE_URL: direct },
