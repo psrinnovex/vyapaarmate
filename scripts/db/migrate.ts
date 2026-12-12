@@ -12,6 +12,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Client } from "pg";
+import { pgConfig } from "../../server/db-url";
 
 const url = process.env.VM_DATABASE_URL || process.env.DATABASE_URL;
 if (!url) {
@@ -27,7 +28,7 @@ const files = readdirSync(dir)
 const check = process.argv.includes("--check");
 
 async function main() {
-  const client = new Client({ connectionString: url });
+  const client = new Client(pgConfig(url!));
   await client.connect();
   const where = (() => {
     try {

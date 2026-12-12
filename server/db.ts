@@ -1,4 +1,5 @@
 import { Pool, type PoolClient } from "pg";
+import { pgConfig } from "./db-url";
 
 /**
  * The v2 database connection (schema "vm"). Uses VM_DATABASE_URL, else DATABASE_URL.
@@ -20,7 +21,7 @@ export function pool(): Pool {
     const url = databaseUrl();
     if (!url) throw new Error("VM_DATABASE_URL (or DATABASE_URL) is not set.");
     globalThis.__vmPool = new Pool({
-      connectionString: url,
+      ...pgConfig(url),
       max: Number(process.env.VM_DB_POOL_MAX ?? 5),
       idleTimeoutMillis: 10_000,
       connectionTimeoutMillis: 5_000,
