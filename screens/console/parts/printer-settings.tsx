@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useHydrated } from "@/components/motion/use-motion-allowed";
 import { Icon, Inp, Seg, SEG_STYLE, Switch, toast } from "@/ui/vm";
 import { canBluetooth, canUsb, connectBluetooth, connectUsb, isAndroid, printDocument, setPrintSettings, testDoc, usePrintSettings, type PrintMode } from "@/features/print/web";
 import type { Paper } from "@/features/print/receipt";
@@ -14,9 +15,8 @@ const PAPERS: { id: Paper; name: string }[] = [
 /** Printer and bills: paper, how to reach the printer, automatic bills and kitchen tickets. */
 export function PrinterSettings() {
   const s = usePrintSettings();
-  const [ready, setReady] = useState(false);
+  const ready = useHydrated();
   const [busy, setBusy] = useState(false);
-  useEffect(() => setReady(true), []);
   // Which ways this browser can print, known only on the device.
   const modes: { id: PrintMode; name: string; sub: string; ok: boolean }[] = [
     { id: "browser", name: "Print dialog", sub: "Any printer with a driver, A4, or Save as PDF", ok: true },

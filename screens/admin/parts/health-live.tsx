@@ -146,14 +146,19 @@ function Chart({ series }: { series: Summary["series"] }) {
 }
 
 function IssueSheet({ id, onClose, onChanged }: { id: string | null; onClose: () => void; onChanged: () => void }) {
-  const [detail, setDetail] = useState<IssueDetail | null>(null);
+  // Kept with the issue it belongs to, so another issue's details never show, even if they arrive late.
+  const [loaded, setLoaded] = useState<{ id: string; detail: IssueDetail } | null>(null);
+  const detail = loaded && loaded.id === id ? loaded.detail : null;
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    setDetail(null);
     if (!id) return;
+    let live = true;
     api<IssueDetail>(`/api/v2/admin/ops/issues/${encodeURIComponent(id)}`)
-      .then(setDetail)
-      .catch((e: Error) => toast(e.message, { tone: "bad" }));
+      .then((d) => live && setLoaded({ id, detail: d }))
+      .catch((e: Error) => live && toast(e.message, { tone: "bad" }));
+    return () => {
+      live = false;
+    };
   }, [id]);
   const set = async (status: IssueRow["status"]) => {
     if (!id) return;

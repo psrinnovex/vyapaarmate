@@ -71,7 +71,7 @@ export function compile(en: string) {
   return { re: new RegExp(`^${src}$`), order };
 }
 
-function use(words: Words) {
+function setWords(words: Words) {
   exact.clear();
   patterns = [];
   extra.clear();
@@ -228,7 +228,7 @@ export async function apply(next: Lang) {
   // Someone picked another language while these words were on their way.
   if (mine !== applying) return false;
   lang = next;
-  use(words);
+  setWords(words);
   document.documentElement.lang = next;
   if (document.body) {
     observer?.disconnect();

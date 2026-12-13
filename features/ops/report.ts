@@ -41,8 +41,18 @@ const WINDOW_MS = 10 * 60_000;
 const MAX_PER_WINDOW = 30;
 const FLUSH_MS = 15_000;
 
-/** Messages that are noise, not problems: browser quirks and extensions. */
-const IGNORE = [/ResizeObserver loop/i, /^Script error\.?$/i, /chrome-extension:|moz-extension:|safari-extension:/i, /AbortError|The user aborted a request|signal is aborted/i];
+/**
+ * Messages that are noise, not problems: browser quirks and extensions. A page-change animation the
+ * browser cut short (the page resized or was hidden) still changes the page; newer Chrome adds a
+ * reason to that message, so React no longer recognises it and reports it.
+ */
+const IGNORE = [
+  /ResizeObserver loop/i,
+  /^Script error\.?$/i,
+  /chrome-extension:|moz-extension:|safari-extension:/i,
+  /AbortError|The user aborted a request|signal is aborted/i,
+  /Transition was aborted because of invalid state|Skipping view transition|View transition was skipped/i
+];
 
 export function createReporter(options: ReporterOptions) {
   const queue = new Map<string, Queued>();

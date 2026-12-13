@@ -188,13 +188,13 @@ export function Segmented<T extends string>({ value, onChange, options, label, c
 export function Stepper({ value, onChange, min = 0, max = 50, label }: { value: number; onChange: (value: number) => void; min?: number; max?: number; label: string }) {
   return (
     <div className="inline-flex h-10 items-center rounded-control border-2 border-ink bg-paper" role="group" aria-label={label}>
-      <button type="button" className="flex h-full w-10 cursor-pointer items-center justify-center text-[20px] font-bold leading-none disabled:opacity-30" onClick={() => onChange(Math.max(min, value - 1))} disabled={value <= min} aria-label={`One less ${label}`}>
+      <button type="button" className="flex h-full w-10 cursor-pointer items-center justify-center text-[20px] font-semibold leading-none disabled:opacity-30" onClick={() => onChange(Math.max(min, value - 1))} disabled={value <= min} aria-label={`One less ${label}`}>
         −
       </button>
       <span className="num min-w-7 text-center text-[18px]" aria-live="polite">
         {value}
       </span>
-      <button type="button" className="flex h-full w-10 cursor-pointer items-center justify-center text-[20px] font-bold leading-none disabled:opacity-30" onClick={() => onChange(Math.min(max, value + 1))} disabled={value >= max} aria-label={`One more ${label}`}>
+      <button type="button" className="flex h-full w-10 cursor-pointer items-center justify-center text-[20px] font-semibold leading-none disabled:opacity-30" onClick={() => onChange(Math.min(max, value + 1))} disabled={value >= max} aria-label={`One more ${label}`}>
         +
       </button>
     </div>

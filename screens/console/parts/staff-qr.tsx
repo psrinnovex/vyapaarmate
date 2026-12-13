@@ -1,7 +1,7 @@
 "use client";
 
 import "@/screens/join/parts/forms.css";
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { roleTone } from "@/features/roles";
 import { api } from "@/features/sync/account";
 import { syncMode } from "@/features/sync/runtime";
@@ -251,19 +251,26 @@ export interface ShareShop {
   specials: string[];
 }
 
+const noChanges = () => () => {};
+
+function namedOrigin(fixed: string | undefined) {
+  try {
+    return fixed ? new URL(fixed).origin : "https://www.vyapaarmate.com";
+  } catch {
+    return "https://www.vyapaarmate.com";
+  }
+}
+
 /** The shop's public link: the site's own address, or this browser's when none is set. */
 export function useShopLink(slug: string) {
   const fixed = process.env.NEXT_PUBLIC_APP_URL;
-  const [origin, setOrigin] = useState(() => {
-    try {
-      return fixed ? new URL(fixed).origin : "https://www.vyapaarmate.com";
-    } catch {
-      return "https://www.vyapaarmate.com";
-    }
-  });
-  useEffect(() => {
-    if (!fixed && syncMode() === "remote") setOrigin(window.location.origin);
-  }, [fixed]);
+  const named = namedOrigin(fixed);
+  // With no address set, the live site links to where it is served from, known only in the browser.
+  const origin = useSyncExternalStore(
+    noChanges,
+    () => (!fixed && syncMode() === "remote" ? window.location.origin : named),
+    () => named
+  );
   const href = `${origin}/b/${slug}`;
   return { href, text: href.replace(/^https?:\/\/(www\.)?/, "") };
 }
