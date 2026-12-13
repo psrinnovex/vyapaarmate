@@ -22,8 +22,11 @@ key lives only in Vercel, as a Sensitive variable, so neither a copy of the data
 with database access can open a sealed value. Each value is bound to its row (the shop or the
 account), so a sealed value copied to another row does not open.
 
-The Supabase Data API can't read these tables: the `vm` schema isn't exposed, and every table
-in `public` has row level security switched on with no policies, so the public key reads nothing.
+The Supabase Data API can't read these tables. The `vm` schema isn't exposed; even if it were,
+every `vm` table has row level security on with no policies and Supabase's API roles (`anon`,
+`authenticated`) hold no rights on the schema (migration 0018, checked by
+`server/migrations.test.ts`). Only VyapaarMate's server, which owns the tables, reads them. Every
+table in `public` also has row level security on with no policies, so the public key reads nothing.
 
 ## Settings in Vercel
 
