@@ -264,7 +264,7 @@ export function setAfterSignIn(to: string) {
   try {
     sessionStorage.setItem(AFTER_KEY, JSON.stringify({ to, at: Date.now() }));
   } catch {
-    // Private mode: signing in then goes to the account page as usual.
+    // Private mode: signing in then goes to the shops page as usual.
   }
 }
 

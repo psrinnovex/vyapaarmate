@@ -67,3 +67,14 @@ export function flowDepth(names: string[]) {
   const first = names.findIndex((name) => FLOW.test(name));
   return first <= 0 ? 0 : names.length - first;
 }
+
+/**
+ * How many screens to close after signing in to go back to the task that asked for it (the cart,
+ * checkout, a shop). 0 when the flow was opened from a tab or a link: the customer lands on Home.
+ * Adding a phone from the Account tab (`addingPhone`) is no sign-in, so it goes back there.
+ */
+export function backToTask(names: string[], addingPhone = false) {
+  const depth = flowDepth(names);
+  const under = names[names.length - 1 - depth];
+  return depth > 0 && (addingPhone || under !== "(tabs)") ? depth : 0;
+}

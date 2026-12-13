@@ -7,7 +7,7 @@ import { cleanPhone, phonePattern } from "@/features/sync/model";
 import { Act, Icon, Inp, Tick, toast } from "@/ui/vm";
 import { DockPortal } from "./checkout";
 import { FieldError } from "./kit";
-import { peekAfterSignIn, sendCode, setProfile, takeAfterSignIn, useShopState } from "./store";
+import { peekAfterSignIn, sendCode, setAfterSignIn, setProfile, takeAfterSignIn, useShopState } from "./store";
 import { codesByEmail, passwordSignIn, requestReset, resetPassword, useCodeRoutes } from "@/features/sync/account";
 import { syncMode } from "@/features/sync/runtime";
 import { typedMobile } from "@/screens/join/parts/checks";
@@ -131,6 +131,8 @@ export function SignIn({ adding }: { adding?: boolean }) {
       ref.current?.focus();
       return;
     }
+    // Adding a phone from the account page comes back to it; after an email sign-in it goes on to the shops
+    if (adding && !peekAfterSignIn()) setAfterSignIn("/me");
     sendCode(byEmail ? email.trim().toLowerCase() : cleanPhone(phone), "signin");
     router.push("/checkout/verify", { transitionTypes: ["nav-forward"] });
   };
@@ -254,9 +256,10 @@ export function SignInEmail() {
             router.push(after, { transitionTypes: ["nav-forward"] });
           } else if (account.phone || phoneCodesOff) {
             toast("Signed in", { tone: "ok" });
-            router.push("/me", { transitionTypes: ["nav-forward"] });
+            router.push("/shops", { transitionTypes: ["nav-forward"] });
           } else {
             toast("Signed in. Add your phone number once, so you can use a code next time.", { tone: "ok", ms: 4500 });
+            setAfterSignIn("/shops");
             router.push("/signin?add=phone", { transitionTypes: ["nav-forward"] });
           }
         })
@@ -278,9 +281,10 @@ export function SignInEmail() {
       router.push(after, { transitionTypes: ["nav-forward"] });
     } else if (hasPhone) {
       toast("Signed in", { tone: "ok" });
-      router.push("/me", { transitionTypes: ["nav-forward"] });
+      router.push("/shops", { transitionTypes: ["nav-forward"] });
     } else {
       toast("Signed in. Add your phone number once, so you can use a code next time.", { tone: "ok", ms: 4500 });
+      setAfterSignIn("/shops");
       router.push("/signin?add=phone", { transitionTypes: ["nav-forward"] });
     }
   };
