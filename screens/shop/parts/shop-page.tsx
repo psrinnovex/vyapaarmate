@@ -95,8 +95,13 @@ export function ShopMenu({ slug }: { slug: string }) {
   const [details, setDetails] = useState(false);
   const [active, setActive] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const reduce = useReducedMotion();
   const { add, sheet } = useAdder(shop);
   useShortcuts({ "/": () => (setSearching(true), setTimeout(() => searchRef.current?.focus(), 30)) });
+  const closeSearch = () => {
+    setQuery("");
+    setSearching(false);
+  };
 
   useEffect(() => {
     if (shop && loaded && getShopState().profile.lastShop !== shop.slug) setProfile({ lastShop: shop.slug });
@@ -157,43 +162,65 @@ export function ShopMenu({ slug }: { slug: string }) {
 
   return (
     <>
-      <div style={{ padding: "0 20px" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <Link aria-label="Back to shops" style={{ ...iconLink, marginLeft: -10 }} href="/shops" transitionTypes={["nav-back"]}>
+      <div className={`shop-bar${searching ? " searching" : ""}`}>
+          <Link aria-label="Back to shops" style={{ ...iconLink, marginLeft: -10, flexShrink: 0 }} href="/shops" transitionTypes={["nav-back"]}>
             <Icon name="back" />
           </Link>
-          <span style={{ display: "flex", gap: 4 }}>
-            <button
-              type="button"
-              className="shop-plain shop-icon"
-              aria-label={saved ? "Remove from saved shops" : "Save this shop"}
-              aria-pressed={saved}
-              onClick={() => {
-                setProfile((p) => ({ saved: saved ? p.saved.filter((s) => s !== shop.id) : [...p.saved, shop.id] }));
-                toast(saved ? `${shop.name} removed from saved shops` : `${shop.name} saved`, { tone: "ok" });
-              }}
-            >
-              <Icon name="heart" style={saved ? { fill: "#c21f1f", color: "#c21f1f" } : undefined} />
-            </button>
-            <button type="button" className="shop-plain shop-icon" aria-label="Share shop" onClick={share}>
-              <Icon name="share" />
-            </button>
-            <button
-              type="button"
-              className="shop-plain shop-icon"
-              aria-label="Search the menu"
-              title="Search the menu (/)"
-              aria-expanded={searching}
-              onClick={() => {
-                setSearching((s) => !s);
-                if (searching) setQuery("");
-                else setTimeout(() => searchRef.current?.focus(), 30);
-              }}
-            >
-              <Icon name="search" />
-            </button>
-          </span>
-        </div>
+          <AnimatePresence initial={false} mode="popLayout">
+            {searching ? (
+              <motion.div
+                key="find"
+                className="shop-find"
+                initial={reduce ? { opacity: 0 } : { clipPath: "inset(0 0 0 88% round 22px)", opacity: 0.4 }}
+                animate={reduce ? { opacity: 1 } : { clipPath: "inset(0 0 0 0% round 22px)", opacity: 1 }}
+                exit={reduce ? { opacity: 0 } : { clipPath: "inset(0 0 0 88% round 22px)", opacity: 0 }}
+                transition={{ duration: 0.22, ease: [0.2, 0.7, 0.2, 1] }}
+              >
+                <Icon name="search" size={20} />
+                <input
+                  ref={searchRef}
+                  type="search"
+                  enterKeyHint="search"
+                  placeholder={`Search ${shop.name}`}
+                  aria-label="Search the menu"
+                  value={query}
+                  autoFocus
+                  onChange={(e) => {
+                    // The first letter brings the menu up under the bar, so results show without scrolling.
+                    if (!query && e.target.value) document.getElementById("shop-menu-top")?.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+                    setQuery(e.target.value);
+                  }}
+                  onKeyDown={(e) => e.key === "Escape" && closeSearch()}
+                />
+                <button type="button" className="shop-plain shop-icon" aria-label="Close search" onClick={closeSearch}>
+                  <Icon name="close" size={20} />
+                </button>
+              </motion.div>
+            ) : (
+              <motion.span key="icons" style={{ display: "flex", gap: 4 }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }}>
+                <button
+                  type="button"
+                  className="shop-plain shop-icon"
+                  aria-label={saved ? "Remove from saved shops" : "Save this shop"}
+                  aria-pressed={saved}
+                  onClick={() => {
+                    setProfile((p) => ({ saved: saved ? p.saved.filter((s) => s !== shop.id) : [...p.saved, shop.id] }));
+                    toast(saved ? `${shop.name} removed from saved shops` : `${shop.name} saved`, { tone: "ok" });
+                  }}
+                >
+                  <Icon name="heart" style={saved ? { fill: "#c21f1f", color: "#c21f1f" } : undefined} />
+                </button>
+                <button type="button" className="shop-plain shop-icon" aria-label="Share shop" onClick={share}>
+                  <Icon name="share" />
+                </button>
+                <button type="button" className="shop-plain shop-icon" aria-label="Search the menu" title="Search the menu (/)" aria-expanded={false} onClick={() => setSearching(true)}>
+                  <Icon name="search" />
+                </button>
+              </motion.span>
+            )}
+          </AnimatePresence>
+      </div>
+      <div style={{ padding: "0 20px" }}>
         {shop.cover && <Photo value={shop.cover} alt={`${shop.name}, from outside`} ratio="16 / 9" sizes="(max-width: 480px) 100vw, 440px" priority style={{ borderRadius: 16, marginTop: 6 }} />}
         {!!shop.photos?.length && (
           <div aria-label={`More photos of ${shop.name}`} role="list" style={{ display: "flex", gap: 8, marginTop: 8, overflowX: "auto" }}>
@@ -253,27 +280,8 @@ export function ShopMenu({ slug }: { slug: string }) {
           </div>
         )}
       </div>
-      {searching && (
-        <div style={{ padding: "14px 20px 0" }}>
-          <Inp
-            ref={searchRef as React.Ref<HTMLInputElement>}
-            type="search"
-            placeholder="Search the menu"
-            aria-label="Search the menu"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                setQuery("");
-                setSearching(false);
-              }
-            }}
-            pre={<Icon name="search" size={20} style={{ marginRight: 8 }} />}
-            style={{ background: "#f2f4f0", borderColor: "#f2f4f0" }}
-          />
-        </div>
-      )}
-      <nav className="shop-tabs" aria-label="Menu sections" style={{ display: "flex", gap: 6, padding: "14px 20px 0", borderBottom: "1px solid #dfe3dc" }}>
+      <span id="shop-menu-top" aria-hidden style={{ display: "block", scrollMarginTop: 52 }} />
+      <nav className="shop-tabs" aria-label="Menu sections" style={{ display: "flex", gap: 6, padding: "14px 20px 0", borderBottom: "1px solid #dfe3dc", top: searching ? 52 : 0 }}>
         {sections.map((s, i) => (
           <a
             key={s.c.id}

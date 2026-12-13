@@ -32,6 +32,21 @@ const filters: { label: string; kinds: ShopKind[] }[] = [
   { label: "Bakeries", kinds: ["bakery"] }
 ];
 
+/**
+ * A shop's picture in the list: its front photo, else its logo, else another photo; a shop with none
+ * yet shows its first letter on a soft green tile.
+ */
+function ShopThumb({ shop }: { shop: Shop }) {
+  const box = { width: 76, height: 76, borderRadius: 14, flexShrink: 0 } as const;
+  const pic = shop.cover || shop.logo || shop.photos?.[0];
+  if (pic) return <Photo value={pic} alt="" ratio="1 / 1" sizes="76px" style={box} />;
+  return (
+    <span aria-hidden style={{ ...box, display: "grid", placeItems: "center", background: "#e7f8e5", color: "#06702a", fontFamily: "var(--font-anek)", fontSize: 32, fontWeight: 600, lineHeight: 1 }}>
+      {shop.name.trim().charAt(0).toUpperCase()}
+    </span>
+  );
+}
+
 export function shopHref(shop: Shop) {
   return shop.kind === "clinic" ? `/s/${shop.slug}/consult` : `/s/${shop.slug}`;
 }
@@ -119,23 +134,23 @@ export function FindShops() {
             const line = statusLine(shop, now, ready ? queueOf(world, shop.id, now).waiting.length : 0);
             return (
               <Arrive key={shop.id} id={shop.id}>
-                <Link className="card" style={{ padding: 14, display: "flex", gap: 12, alignItems: "center", textDecoration: "none" }} href={shopHref(shop)} transitionTypes={["nav-forward"]}>
-                  <ShopBoard shop={shop} size={14} style={{ flexShrink: 0 }} />
-                  <span style={{ flex: 1, fontSize: 14, minWidth: 0 }}>
-                    <b>{kindWord[shop.kind]}</b>
-                    <br />
+                <Link className="card" style={{ padding: 12, display: "flex", gap: 14, alignItems: "center", textDecoration: "none" }} href={shopHref(shop)} transitionTypes={["nav-forward"]}>
+                  <ShopThumb shop={shop} />
+                  <span style={{ flex: 1, minWidth: 0, display: "grid", gap: 2, fontSize: 14, lineHeight: 1.4 }}>
+                    <b style={{ fontSize: 17, fontWeight: 600, color: "#000", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{shop.name}</b>
+                    <span className="leaf" style={{ fontWeight: 600 }}>
+                      {kindWord[shop.kind]}
+                    </span>
                     <span className="muted">
                       {shop.area}, {shop.city}
                       {km !== null && placeKnown ? `, ${awayText(km)}` : ""}
                     </span>
-                    <br />
                     <Flash id={shop.id}>
                       <span className={line.ok ? "leaf" : undefined} style={{ fontWeight: 600, color: line.ok ? undefined : "#c21f1f" }}>
                         {line.text}
                       </span>
                     </Flash>
                   </span>
-                  {(shop.cover || shop.logo) && <Photo value={(shop.cover || shop.logo) as string} alt="" ratio="1 / 1" sizes="64px" style={{ width: 64, height: 64, borderRadius: 12, flexShrink: 0 }} />}
                 </Link>
               </Arrive>
             );
