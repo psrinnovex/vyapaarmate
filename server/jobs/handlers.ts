@@ -69,6 +69,7 @@ async function retention() {
   await query("DELETE FROM vm.session WHERE expires_at < now()");
   await query("DELETE FROM vm.otp WHERE created_at < now() - interval '1 day'");
   await query("DELETE FROM vm.attempt WHERE at < now() - interval '1 day'");
+  await query("DELETE FROM vm.mitra_use WHERE at < now() - interval '62 days'").catch(() => undefined);
   await query("DELETE FROM vm.reset_token WHERE expires_at < now() - interval '1 day'");
   await query("DELETE FROM vm.job WHERE status = 'done' AND done_at < now() - interval '7 days'");
   // System health: who hit a problem (30 days), per-minute metrics (14 days), instances gone quiet.

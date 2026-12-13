@@ -5,6 +5,8 @@ import { KeyboardChatScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Arrive, Chip, color, Field, font, haptic, Icon, IconButton, Muted, radius, Screen, Skeleton, Text, toast, useReduceMotion } from "@/ui";
 import { SYNC_MODE } from "@/sync";
+import { ApiError } from "@/sync/account";
+import { askMitra } from "@/sync/mitra";
 import { routes } from "@/routes";
 import { answer, SPOKEN, SUGGESTED, type Answer } from "@/screens/mitra/ask";
 import { Bars, MitraChip, MitraHead, useMitraData } from "@/screens/mitra/parts";
@@ -17,12 +19,21 @@ interface Turn {
   answer: Answer;
   words: string[];
   shown: number;
+  /** Waiting for Mitra's answer from the server. */
+  pending?: boolean;
+  /** A message about Mitra itself (a limit reached), not an answer about the shop. */
+  notice?: boolean;
 }
 
 const WORD_MS = 45;
+/** Starting questions with the real backend, where Mitra also answers about VyapaarMate itself. */
+const ASK_SUGGESTED = ["How were sales this week?", "What should I make tomorrow?", "Which regulars stopped coming?", "How do customers pay me online?"];
 
 /**
- * AI2 Ask: questions about the shop, answered from its own orders (screens/mitra/ask.ts). The
+ * AI2 Ask: questions about the shop. With the real backend Mitra answers on the server
+ * (server/mitra), in the question's language, from the shop's records and VyapaarMate's help; if
+ * the server can't be reached, the app's own engine answers from its orders (screens/mitra/ask.ts),
+ * as the demo always does. The
  * question field rides above the keyboard; answers arrive word by word (all at once with Reduce
  * Motion); suggested questions sit under the thread.
  */
@@ -36,7 +47,8 @@ export default function MitraAsk() {
   const seq = useRef(0);
   const list = useRef<Animated.ScrollView>(null);
   const input = useRef<TextInput>(null);
-  const streaming = thread.some((t) => t.shown < t.words.length);
+  const streaming = thread.some((t) => !t.pending && t.shown < t.words.length);
+  const busy = streaming || thread.some((t) => t.pending);
 
   // The answer types itself out, a word at a time.
   useEffect(() => {
@@ -45,7 +57,7 @@ export default function MitraAsk() {
       () =>
         setThread((all) =>
           all.map((x) => {
-            if (x.shown >= x.words.length) return x;
+            if (x.pending || x.shown >= x.words.length) return x;
             const shown = reduce ? x.words.length : x.shown + 1;
             if (shown >= x.words.length) AccessibilityInfo.announceForAccessibility(x.answer.text);
             return { ...x, shown };
@@ -67,12 +79,28 @@ export default function MitraAsk() {
       toast("Type a question first, or tap the microphone", { tone: "info" });
       return;
     }
-    if (streaming || !scope) return;
+    if (busy || !scope) return;
     haptic.tap();
     setDraft("");
-    const a = answer(q, scope, days);
     const id = ++seq.current;
-    setThread((all) => [...all, { id, q, spoken, answer: a, words: a.text.split(" "), shown: 0 }]);
+    if (SYNC_MODE === "demo") {
+      const a = answer(q, scope, days);
+      setThread((all) => [...all, { id, q, spoken, answer: a, words: a.text.split(" "), shown: 0 }]);
+      return;
+    }
+    const settle = (a: Answer, notice = false) =>
+      setThread((all) => all.map((x) => (x.id === id ? { ...x, answer: a, words: a.text.split(" "), shown: notice ? a.text.split(" ").length : 0, pending: false, notice } : x)));
+    const history = thread.filter((t) => !t.notice && !t.pending).map((t) => ({ q: t.q, a: t.answer.text }));
+    setThread((all) => [...all, { id, q, spoken, answer: { intent: null, text: "", basis: "" }, words: [], shown: 0, pending: true }]);
+    askMitra(q, history)
+      .then((r) => settle({ intent: null, text: r.answer, basis: r.basis }))
+      .catch((e: unknown) => {
+        const status = e instanceof ApiError ? e.status : 0;
+        const local = answer(q, scope, days);
+        // A plan limit is said as it is; otherwise the app's own engine answers when it can.
+        if (status !== 429 && local.intent) settle(local);
+        else settle({ intent: null, text: e instanceof Error ? e.message : "Mitra couldn't answer just now. Try again in a minute", basis: "" }, true);
+      });
   };
 
   const voice = () => {
@@ -82,8 +110,8 @@ export default function MitraAsk() {
       return;
     }
     if (SYNC_MODE !== "demo") {
-      // Speech to text needs a speech module this app doesn't have yet.
-      toast("Voice questions aren't in this version of the app yet. Type your question.", { tone: "info" });
+      // Speech to text needs a speech module this app doesn't have yet; the keyboard's own microphone works in every language.
+      toast("Tap the microphone on your keyboard to speak your question", { tone: "info" });
       input.current?.focus();
       return;
     }
@@ -151,7 +179,9 @@ export default function MitraAsk() {
         >
           {!thread.length ? (
             <Text size={15} lh={1.45}>
-              Ask about your sales, items, customers and busy hours, in Telugu, Hindi or English. Answers come only from your shop&apos;s orders.
+              {SYNC_MODE === "demo"
+                ? "Ask about your sales, items, customers and busy hours, in Telugu, Hindi or English. Answers come only from your shop's orders."
+                : "Ask anything about your shop or about VyapaarMate, in your own language. Answers come from your shop's own records, nothing from other shops."}
             </Text>
           ) : null}
           <View style={{ gap: 12 }} accessibilityLiveRegion="polite">
@@ -163,8 +193,8 @@ export default function MitraAsk() {
             ))}
           </View>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
-            {SUGGESTED.map((q) => (
-              <Pressable key={q} accessibilityRole="button" onPress={() => send(q)} disabled={streaming} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+            {(SYNC_MODE === "demo" ? SUGGESTED : ASK_SUGGESTED).map((q) => (
+              <Pressable key={q} accessibilityRole="button" onPress={() => send(q)} disabled={busy} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
                 <Chip height={32}>{q}</Chip>
               </Pressable>
             ))}
@@ -199,7 +229,7 @@ function Question({ turn }: { turn: Turn }) {
 }
 
 function AnswerBubble({ turn }: { turn: Turn }) {
-  const done = turn.shown >= turn.words.length;
+  const done = !turn.pending && turn.shown >= turn.words.length;
   const a = turn.answer;
   return (
     <View
@@ -222,7 +252,7 @@ function AnswerBubble({ turn }: { turn: Turn }) {
           />
         </View>
       ) : null}
-      {done ? (
+      {done && a.basis ? (
         <Muted size={12} lh={1.4} style={{ marginTop: 8 }}>
           {a.basis}
         </Muted>

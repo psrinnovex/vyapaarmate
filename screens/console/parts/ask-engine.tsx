@@ -1,14 +1,25 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { askMitra, MitraError, speechLang } from "@/features/mitra/client";
+import { useLang } from "@/features/i18n/store";
+import { syncMode } from "@/features/sync/runtime";
 import { Icon, toast } from "@/ui/vm";
 
 export interface Turn {
   id: number;
   q: string;
   spoken?: boolean;
+  /** The English of the demo's spoken sample question. */
+  gloss?: string;
   a: string;
   shown: number;
+  /** Waiting for Mitra's answer from the server. */
+  pending?: boolean;
+  /** What the answer rests on (server answers). */
+  basis?: string;
+  /** A message about Mitra itself (a limit, or Mitra unreachable), not an answer about the shop. */
+  notice?: boolean;
 }
 
 /**
@@ -41,23 +52,72 @@ export function speakTelugu(text: string) {
   toast("Reading aloud in Telugu", { tone: "info" });
 }
 
-/** The conversation: questions go in, answers stream in word by word. */
+/** Reads an answer aloud in the language it is written in. */
+export function speakAnswer(text: string, fallback: string) {
+  if (!("speechSynthesis" in window)) {
+    toast("This browser can't read aloud. Try Chrome on Android.", { tone: "info" });
+    return;
+  }
+  window.speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = speechLang(text, fallback);
+  window.speechSynthesis.speak(u);
+}
+
+interface Recognition {
+  lang: string;
+  interimResults: boolean;
+  maxAlternatives: number;
+  onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onerror: ((e: { error: string }) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
+/** The browser's speech-to-text (Chrome and Edge, Safari 14.1 and later), if it has one. */
+function recognition(): (new () => Recognition) | null {
+  const w = window as unknown as { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
+  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
+}
+
+const words = (a: string) => a.split(" ");
+
+/**
+ * The conversation: questions go in, answers stream in word by word. With the real backend, Mitra
+ * answers from the server (server/mitra) and voice uses the browser's speech-to-text in the app's
+ * language; the demo keeps its sample answers.
+ */
 export function useAsk() {
+  const remote = syncMode() === "remote";
+  const lang = useLang();
   const [draft, setDraft] = useState("");
   const [listening, setListening] = useState(false);
   const [thread, setThread] = useState<Turn[]>([]);
+  const [left, setLeft] = useState<number | null | undefined>(undefined);
   const seq = useRef(0);
-  const streaming = thread.some((t) => t.shown < t.a.split(" ").length);
+  const latest = useRef<Turn[]>([]);
+  const ear = useRef<Recognition | null>(null);
+  const streaming = thread.some((t) => !t.pending && t.shown < words(t.a).length);
+  const busy = streaming || thread.some((t) => t.pending);
+
+  useEffect(() => {
+    latest.current = thread;
+  }, [thread]);
+
+  useEffect(() => () => ear.current?.stop(), []);
 
   useEffect(() => {
     if (!streaming) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const t = window.setTimeout(
-      () => setThread((list) => list.map((x) => (x.shown < x.a.split(" ").length ? { ...x, shown: reduce ? x.a.split(" ").length : x.shown + 1 } : x))),
+      () => setThread((list) => list.map((x) => (!x.pending && x.shown < words(x.a).length ? { ...x, shown: reduce ? words(x.a).length : x.shown + 1 } : x))),
       reduce ? 0 : 45
     );
     return () => window.clearTimeout(t);
   }, [thread, streaming]);
+
+  const settle = (id: number, change: Partial<Turn>) => setThread((list) => list.map((x) => (x.id === id ? { ...x, ...change, pending: false } : x)));
 
   const send = (text: string, spoken = false) => {
     const q = text.trim();
@@ -65,63 +125,121 @@ export function useAsk() {
       toast("Type a question first, or tap the microphone", { tone: "info" });
       return;
     }
-    if (streaming) return;
+    const now = latest.current;
+    if (now.some((t) => t.pending || t.shown < words(t.a).length)) return;
     setDraft("");
     const id = ++seq.current;
-    setThread((list) => [...list, { id, q, spoken, a: answerFor(q), shown: 0 }]);
+    if (!remote) {
+      setThread((list) => [...list, { id, q, spoken, gloss: spoken ? "What should I make tomorrow, and how much?" : undefined, a: answerFor(q), shown: 0 }]);
+      return;
+    }
+    const history = now.filter((t) => !t.notice).map((t) => ({ q: t.q, a: t.a }));
+    setThread((list) => [...list, { id, q, spoken, a: "", shown: 0, pending: true }]);
+    askMitra(q, history)
+      .then((r) => {
+        setLeft(r.left);
+        settle(id, { a: r.answer, basis: r.basis });
+      })
+      .catch((e: MitraError) => settle(id, { a: e.message, notice: true, shown: words(e.message).length }));
   };
 
   const voice = () => {
-    if (listening) return setListening(false);
-    setListening(true);
-    window.setTimeout(() => {
+    if (!remote) {
+      if (listening) return setListening(false);
+      setListening(true);
+      window.setTimeout(() => {
+        setListening(false);
+        send("రేపు ఏమి ఎంత తయారు చేయాలి?", true);
+      }, 1800);
+      return;
+    }
+    if (ear.current) {
+      ear.current.stop();
+      return;
+    }
+    const Ear = recognition();
+    if (!Ear) {
+      toast("This browser can't listen. Use the microphone on your keyboard, or type your question", { tone: "info" });
+      return;
+    }
+    const r = new Ear();
+    r.lang = lang === "en" ? "en-IN" : `${lang}-IN`;
+    r.interimResults = false;
+    r.maxAlternatives = 1;
+    r.onresult = (e) => {
+      const heard = e.results[0]?.[0]?.transcript?.trim();
+      if (heard) send(heard, true);
+    };
+    r.onerror = (e) => {
+      if (e.error === "not-allowed" || e.error === "service-not-allowed") toast("Allow the microphone for this site to ask by voice", { tone: "info" });
+      else if (e.error === "no-speech") toast("Mitra didn't hear anything. Tap the microphone and speak", { tone: "info" });
+      else if (e.error !== "aborted") toast("Mitra couldn't hear that. Try again, or type your question", { tone: "info" });
+    };
+    r.onend = () => {
+      ear.current = null;
       setListening(false);
-      send("రేపు ఏమి ఎంత తయారు చేయాలి?", true);
-    }, 1800);
+    };
+    ear.current = r;
+    setListening(true);
+    try {
+      r.start();
+    } catch {
+      ear.current = null;
+      setListening(false);
+    }
   };
 
-  return { draft, setDraft, listening, thread, send, voice };
+  return { draft, setDraft, listening, thread, send, voice, busy, remote, left, lang };
 }
 
 const tel = { fontFamily: "'Noto Sans Telugu', 'Noto Sans Kannada', 'Noto Sans Devanagari', 'Nirmala UI', 'Kohinoor Telugu', sans-serif" };
 
-export function AskThread({ items }: { items: Turn[] }) {
+const indic = (t: string) => /[\u0900-\u0DFF]/.test(t);
+
+export function AskThread({ items, lang = "en" }: { items: Turn[]; lang?: string }) {
   const end = useRef<HTMLDivElement>(null);
   const last = items[items.length - 1];
   useEffect(() => {
     end.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  }, [last?.shown, items.length]);
+  }, [last?.shown, last?.pending, items.length]);
   if (!items.length) return null;
   return (
     <div style={{ display: "grid", gap: "10px", marginTop: "10px" }} aria-live="polite">
       {items.map((t) => {
-        const words = t.a.split(" ");
-        const done = t.shown >= words.length;
+        const list = words(t.a);
+        const done = !t.pending && t.shown >= list.length;
         return (
           <div key={t.id} style={{ display: "grid", gap: "10px" }}>
             <div className="arrive" style={{ justifySelf: "end", maxWidth: "270px", background: "#000", color: "#fff", borderRadius: "16px 16px 4px 16px", padding: "10px 12px", overflowWrap: "anywhere" }}>
               {t.spoken && (
                 <p style={{ fontSize: "12px", color: "#a6ada3", display: "flex", gap: "6px", alignItems: "center" }}>
                   <Icon name="mic" size={13} />
-                  Spoken, 0:03
+                  {t.gloss ? "Spoken, 0:03" : "Spoken"}
                 </p>
               )}
-              <span style={{ ...(t.spoken ? tel : {}), fontWeight: "500", fontSize: "16px" }}>{t.q}</span>
-              {t.spoken && <p style={{ fontSize: "12px", color: "#a6ada3", marginTop: "2px" }}>What should I make tomorrow, and how much?</p>}
+              <span style={{ ...(indic(t.q) ? tel : {}), fontWeight: "500", fontSize: "16px" }}>{t.q}</span>
+              {t.gloss && <p style={{ fontSize: "12px", color: "#a6ada3", marginTop: "2px" }}>{t.gloss}</p>}
             </div>
             <div style={{ maxWidth: "330px", background: "#f2f4f0", borderRadius: "16px 16px 16px 4px", padding: "12px 14px", fontSize: "15px", lineHeight: "1.45" }} aria-busy={!done}>
-              <p>
-                {words.slice(0, t.shown).map((w, i) => (
+              <p style={{ whiteSpace: "pre-line", overflowWrap: "anywhere", ...(indic(t.a) ? tel : {}) }}>
+                {t.pending && <span className="sr-only">Mitra is looking at your shop</span>}
+                {list.slice(0, t.shown).map((w, i) => (
                   <span key={i} className="ask-word">
                     {w}{" "}
                   </span>
                 ))}
                 {!done && <span className="caret" aria-hidden />}
               </p>
-              {done && (
+              {done && !t.notice && (
                 <p className="muted" style={{ fontSize: "12px", marginTop: "8px" }}>
-                  A forecast from your shop&apos;s orders, not a promise. Nothing from other shops.
+                  {t.basis ?? "A forecast from your shop's orders, not a promise. Nothing from other shops."}
                 </p>
+              )}
+              {done && t.basis && (
+                <button type="button" className="chip" style={{ marginTop: "8px" }} onClick={() => speakAnswer(t.a, lang === "en" ? "en-IN" : `${lang}-IN`)}>
+                  <Icon name="speaker" size={14} />
+                  Listen
+                </button>
               )}
             </div>
           </div>
