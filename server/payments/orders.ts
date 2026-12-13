@@ -4,13 +4,15 @@ import { query, tx } from "@/server/db";
 import { HttpError } from "@/server/http";
 import { enqueue } from "@/server/jobs/queue";
 import { commitSystem } from "@/server/sync/service";
+import { seal, unseal } from "@/server/secrets";
 import type { Grant } from "@/server/sync/visibility";
-import { appUrl, assertPaymentsOpen, provider, providerName, type Launch } from "./provider";
+import { appUrl, provider, shopProviderName, type Launch, type PaymentProvider, type ShopKeys } from "./provider";
 
 /**
- * The Pro auto-confirm lane (docs/strategy/money-flow.md): a shop with its own gateway account takes
- * its customers' order payments there. The money settles to the shop, never to us. A paid order is
- * marked "Paid, verified" by the gateway's webhook; a cancelled one is refunded automatically.
+ * The auto-confirm lane (docs/strategy/money-flow.md), on every plan: a shop that pasted its own
+ * Cashfree keys takes its customers' order payments in its own Cashfree account. The money settles to
+ * the shop, never to us, and we hold no gateway account or key of ours for it. A paid order is marked
+ * "Paid, verified" by the gateway; a cancelled one is refunded automatically through the same account.
  */
 
 const newId = (prefix: string) => `${prefix}_${randomBytes(8).toString("hex")}`;
@@ -45,16 +47,45 @@ async function row<T>(table: string, id: string) {
   return found?.data ?? null;
 }
 
+interface Gateway {
+  provider: "sandbox" | "cashfree";
+  status: "onboarding" | "active" | "suspended" | "disconnected";
+  app_id: string | null;
+  secret_sealed: string | null;
+  mode: "sandbox" | "production" | null;
+  checked_at: Date | null;
+}
+
 async function account(shopId: string) {
-  const [found] = await query<{ provider: string; merchant_ref: string | null; status: string }>("SELECT provider, merchant_ref, status FROM vm.gateway_account WHERE shop_id = $1", [shopId]);
+  const [found] = await query<Gateway>("SELECT provider, status, app_id, secret_sealed, mode, checked_at FROM vm.gateway_account WHERE shop_id = $1", [shopId]);
   return found ?? null;
 }
 
-/** Customers pay through the shop's gateway only when the shop is on Pro with an active account. */
+function keysOf(shopId: string, gateway: Gateway | null): ShopKeys | null {
+  if (!gateway?.app_id || !gateway.secret_sealed || !gateway.mode) return null;
+  return { appId: gateway.app_id, secret: unseal(gateway.secret_sealed, shopId), mode: gateway.mode };
+}
+
+/** The shop's own keys, for its gateway's webhooks and calls. Null when it has none saved. */
+export async function shopKeys(shopId: string) {
+  return keysOf(shopId, await account(shopId));
+}
+
+/** Customers pay through the shop's gateway once the shop has saved working keys (any plan). */
 export async function autoConfirmOn(shopId: string) {
-  const [sub] = await query<{ plan: string }>("SELECT plan FROM vm.subscription WHERE shop_id = $1", [shopId]);
   const gateway = await account(shopId);
-  return sub?.plan === "pro" && gateway?.status === "active" && Boolean(gateway.merchant_ref);
+  return gateway?.status === "active" && Boolean(gateway.app_id && gateway.secret_sealed);
+}
+
+/** Cashfree refused the shop's keys (changed or deleted in its dashboard): customers pay its UPI ID until the owner adds new ones. */
+async function keysRefused(shopId: string, error: unknown) {
+  if ((error as { status?: number }).status !== 401) return;
+  const changed = await query("UPDATE vm.gateway_account SET status = 'suspended', updated_at = now() WHERE shop_id = $1 AND status = 'active' RETURNING shop_id", [shopId]);
+  // Told once, when the keys stop working, not on every call that finds them refused.
+  if (!changed.length) return;
+  const { syncShop, notifyOwner } = await import("@/server/billing/service");
+  await syncShop(shopId);
+  await notifyOwner(shopId, "Cashfree refused your keys", "Customers pay your UPI ID until you add your current Cashfree keys in Settings, Getting paid.", "/console/settings/bank");
 }
 
 function canPay(grant: Grant, order: OrderRow, key?: string | null) {
@@ -65,35 +96,39 @@ function canPay(grant: Grant, order: OrderRow, key?: string | null) {
 }
 
 export async function startOrderPayment(grant: Grant, input: { orderId: string; key?: string | null; returnTo?: string }): Promise<{ id: string; url: string; launch: Launch }> {
-  assertPaymentsOpen();
   const order = await row<OrderRow>("orders", input.orderId);
   if (!order || !canPay(grant, order, input.key)) throw new HttpError(404, "This order doesn't exist.");
   if (order.pay === "COMPLETED") throw new HttpError(409, `Order #${order.token} is already paid.`);
   if (order.status === "CANCELLED") throw new HttpError(409, `Order #${order.token} was cancelled.`);
   if (!(await autoConfirmOn(order.shopId))) throw new HttpError(409, "This shop takes UPI straight to its own account. Pay with your UPI app.");
   const gateway = (await account(order.shopId))!;
+  const keys = keysOf(order.shopId, gateway);
   const id = newId("op");
   const expires = new Date(Date.now() + CHECKOUT_MINUTES * 60_000);
   await query("UPDATE vm.order_payment SET status = 'expired' WHERE order_id = $1 AND status = 'created'", [order.id]);
-  await query("INSERT INTO vm.order_payment (id, shop_id, order_id, amount_paise, provider, expires_at) VALUES ($1, $2, $3, $4, $5, $6)", [id, order.shopId, order.id, order.total, providerName(), expires]);
+  await query("INSERT INTO vm.order_payment (id, shop_id, order_id, amount_paise, provider, expires_at) VALUES ($1, $2, $3, $4, $5, $6)", [id, order.shopId, order.id, order.total, gateway.provider, expires]);
   const shop = await row<{ name: string }>("shops", order.shopId);
   const { safeReturn } = await import("@/server/billing/service");
   const back = safeReturn(input.returnTo, order.publicToken ? `/track/${order.publicToken}` : "/");
   try {
-    const result = await (await provider()).checkout({
+    const result = await (await provider(gateway.provider)).checkout({
       id,
       amountPaise: order.total,
       note: `${shop?.name ?? "Order"} #${order.token}`,
       payer: { id: order.customerId, name: order.customer || "Customer", phone: order.phone },
       returnUrl: `${appUrl()}/pay/${id}/done?to=${encodeURIComponent(back)}`,
       expiresAt: expires,
-      merchant: gateway.merchant_ref
+      merchant: keys,
+      shopId: order.shopId
     });
     await query("UPDATE vm.order_payment SET provider_ref = $2 WHERE id = $1", [id, result.ref]);
+    // If no webhook arrives (closed browser, network), the payment is still asked about once it expires.
+    await enqueue("payments.checkOrder", { orderPaymentId: id }, { delaySeconds: CHECKOUT_MINUTES * 60 + 60, dedupe: `check:${id}` });
     return { id, url: `${appUrl()}/pay/${id}`, launch: result.launch };
   } catch (error) {
     await query("UPDATE vm.order_payment SET status = 'failed' WHERE id = $1", [id]);
     console.error(`[payments] ${id}: ${(error as Error).message}`);
+    await keysRefused(order.shopId, error);
     throw new HttpError(502, "The payment page didn't open. Pay with your UPI app instead.");
   }
 }
@@ -108,23 +143,30 @@ export async function checkOrderPayment(id: string) {
   const found = await orderPayment(id);
   if (!found) throw new HttpError(404, "This payment doesn't exist.");
   if (found.status === "created") {
-    const gateway = await account(found.shop_id);
-    const seen = await (await provider(found.provider as "sandbox" | "cashfree")).status(id, gateway?.merchant_ref).catch(() => null);
+    const keys = await shopKeys(found.shop_id).catch(() => null);
+    // A shop's payment is only ever asked about with that shop's own keys.
+    if (found.provider === "cashfree" && !keys) return found;
+    const seen = await (await provider(found.provider as "sandbox" | "cashfree")).status(id, keys).catch(() => null);
     if (seen && seen.status !== "pending") await onOrderPayment(id, seen.status, seen.paymentRef, seen.amountPaise);
   }
   return (await orderPayment(id))!;
 }
 
-/** The gateway says a customer's payment went through (or didn't). Safe to repeat. */
+/**
+ * The gateway says a customer's payment went through (or didn't). Safe to repeat. A success after
+ * a failed try or after the link expired still counts: the customer can try again on the same
+ * checkout, and money taken late is money taken (if the order is gone by then, it goes back).
+ */
 export async function onOrderPayment(id: string, status: string, paymentRef?: string, amountPaise?: number) {
   const done = await tx(async (db) => {
     const { rows } = await db.query<OrderPayment>("SELECT * FROM vm.order_payment WHERE id = $1 FOR UPDATE", [id]);
     const p = rows[0];
-    if (!p || p.status !== "created") return null;
+    if (!p) return null;
     if (status !== "paid") {
-      await db.query("UPDATE vm.order_payment SET status = $2 WHERE id = $1", [id, status === "expired" ? "expired" : "failed"]);
+      if (p.status === "created") await db.query("UPDATE vm.order_payment SET status = $2 WHERE id = $1", [id, status === "expired" ? "expired" : "failed"]);
       return null;
     }
+    if (p.status !== "created" && p.status !== "failed" && p.status !== "expired") return null;
     if (amountPaise !== undefined && amountPaise !== p.amount_paise) {
       console.error(`[payments] ${id} paid ${amountPaise} of ${p.amount_paise}; the shop will see it in Payments to check`);
     }
@@ -158,14 +200,69 @@ export async function refundForOrder(orderId: string, reason: string) {
   if (paid) await enqueue("payments.refund", { orderPaymentId: paid.id, reason }, { dedupe: `refund:${paid.id}` });
 }
 
-/** Job: asks the gateway for the refund. */
+/**
+ * Job: once a payment's link has expired, asks the gateway what happened (in case no webhook came).
+ * If the gateway can't be asked, the job fails and is retried; a payment is only marked expired
+ * after the gateway itself still shows it unpaid 30 minutes past its expiry.
+ */
+export async function checkOrderJob(payload: { orderPaymentId: string; tries?: number }) {
+  const p = await orderPayment(payload.orderPaymentId);
+  if (!p || p.status !== "created") return;
+  const keys = await shopKeys(p.shop_id);
+  // Keys removed: only the shop's own keys may ask; a late webhook can still settle it.
+  if (p.provider === "cashfree" && !keys) return;
+  let seen: Awaited<ReturnType<PaymentProvider["status"]>>;
+  try {
+    seen = await (await provider(p.provider as "sandbox" | "cashfree")).status(p.id, keys);
+  } catch (error) {
+    // Refused keys won't work on a retry; anything else (network, Cashfree down) is retried.
+    if ((error as { status?: number }).status === 401) return keysRefused(p.shop_id, error);
+    throw error;
+  }
+  if (seen.status !== "pending") return onOrderPayment(p.id, seen.status, seen.paymentRef, seen.amountPaise);
+  const [late] = await query<{ late: boolean }>("SELECT expires_at < now() - interval '30 minutes' AS late FROM vm.order_payment WHERE id = $1", [p.id]);
+  if (late?.late) await query("UPDATE vm.order_payment SET status = 'expired' WHERE id = $1 AND status = 'created'", [p.id]);
+  else if ((payload.tries ?? 1) < 3) await enqueue("payments.checkOrder", { orderPaymentId: p.id, tries: (payload.tries ?? 1) + 1 }, { delaySeconds: 30 * 60 });
+}
+
+/** Job: asks the shop's gateway for the refund, then follows it until it is done. */
 export async function refundJob(payload: { orderPaymentId: string; reason: string }) {
   const p = await orderPayment(payload.orderPaymentId);
   if (!p || p.status !== "paid") return;
-  const gateway = await account(p.shop_id);
+  const keys = await shopKeys(p.shop_id);
+  if (p.provider === "cashfree" && !keys) return refundStuck(p, "Your Cashfree keys were removed");
   const refundId = `rf_${randomBytes(8).toString("hex")}`;
-  await (await provider(p.provider as "sandbox" | "cashfree")).refund({ paymentId: p.id, refundId, amountPaise: p.amount_paise, reason: payload.reason, merchant: gateway?.merchant_ref });
+  try {
+    await (await provider(p.provider as "sandbox" | "cashfree")).refund({ paymentId: p.id, refundId, amountPaise: p.amount_paise, reason: payload.reason, merchant: keys });
+  } catch (error) {
+    await keysRefused(p.shop_id, error);
+    throw error;
+  }
   await query("UPDATE vm.order_payment SET status = 'refunding', refund_ref = $2 WHERE id = $1", [p.id, refundId]);
+  // Shops do not set up refund webhooks in their own dashboards: the refund is followed by asking.
+  await enqueue("payments.refundCheck", { orderPaymentId: p.id, tries: 1 }, { delaySeconds: 15 * 60 });
+}
+
+/** Job: asks the shop's gateway how a refund is going, at longer gaps, for about five days. */
+export async function refundCheckJob(payload: { orderPaymentId: string; tries: number }) {
+  const p = await orderPayment(payload.orderPaymentId);
+  if (!p || p.status !== "refunding" || !p.refund_ref) return;
+  const keys = await shopKeys(p.shop_id).catch(() => null);
+  if (p.provider === "cashfree" && !keys) return refundStuck(p, "Your Cashfree keys were removed");
+  const status = await (await provider(p.provider as "sandbox" | "cashfree")).refundStatus({ paymentId: p.id, refundId: p.refund_ref, merchant: keys }).catch(() => "pending" as const);
+  if (status !== "pending") return onRefund(p.refund_ref, status);
+  const gaps = [15 * 60, 60 * 60, 6 * 3600, 12 * 3600, 24 * 3600];
+  if (payload.tries <= 10) return enqueue("payments.refundCheck", { orderPaymentId: p.id, tries: payload.tries + 1 }, { delaySeconds: gaps[Math.min(payload.tries, gaps.length - 1)] });
+  // Still in progress after about five days: the owner follows it up with Cashfree (no second refund by UPI, it may still arrive).
+  const order = await row<OrderRow>("orders", p.order_id);
+  const { notifyOwner } = await import("@/server/billing/service");
+  await notifyOwner(p.shop_id, `Refund #${order?.token ?? ""} still in progress`, `Cashfree still shows the refund of ₹${(p.amount_paise / 100).toFixed(2)} as in progress after 5 days. Check it under Refunds in your Cashfree dashboard, or ask Cashfree support.`, "/console/orders");
+}
+
+async function refundStuck(p: OrderPayment, why: string) {
+  const order = await row<OrderRow>("orders", p.order_id);
+  const { notifyOwner } = await import("@/server/billing/service");
+  await notifyOwner(p.shop_id, `Refund #${order?.token ?? ""} by UPI`, `${why}, so the refund of ₹${(p.amount_paise / 100).toFixed(2)} couldn't go back automatically. Send it to the customer by UPI.`, "/console/orders");
 }
 
 /** The gateway finished a refund. */
@@ -175,6 +272,7 @@ export async function onRefund(refundId: string, status: string) {
   if (status === "failed") {
     await query("UPDATE vm.order_payment SET status = 'paid', refund_ref = NULL WHERE id = $1", [p.id]);
     console.error(`[payments] refund ${refundId} for ${p.id} failed; the shop must refund by UPI`);
+    await refundStuck(p, "Cashfree couldn't send the refund");
     return;
   }
   if (status !== "done") return;
@@ -195,50 +293,68 @@ export async function onRefund(refundId: string, status: string) {
 
 // ---------------------------------------------------------------- the shop's gateway account
 
-export async function connect(grant: Grant, shopId: string, returnTo?: string) {
-  if (!(grant.role === "admin" || (grant.role === "owner" && grant.shopId === shopId))) throw new HttpError(403, "Only the owner can connect a payment account.");
-  assertPaymentsOpen();
-  const [sub] = await query<{ plan: string }>("SELECT plan FROM vm.subscription WHERE shop_id = $1", [shopId]);
-  if (sub?.plan !== "pro") throw new HttpError(409, "Automatic payment checks come with Pro. Choose Pro first.");
-  const shop = await row<{ name: string; legalName?: string; phone: string }>("shops", shopId);
+const APP_ID = /^[A-Za-z0-9_-]{6,80}$/;
+const SECRET = /^[A-Za-z0-9_\-.]{8,200}$/;
+
+/**
+ * The owner pastes their own Cashfree App ID and secret key (Cashfree dashboard, Developers, API
+ * keys). We ask Cashfree whether it accepts them before saving; the secret is sealed and never shown
+ * again. Works on every plan.
+ */
+export async function connectKeys(grant: Grant, shopId: string, input: { appId: string; secret: string }) {
+  if (!(grant.role === "admin" || (grant.role === "owner" && grant.shopId === shopId))) throw new HttpError(403, "Only the owner can add payment keys.");
+  const shop = await row<{ name: string }>("shops", shopId);
   if (!shop) throw new HttpError(404, "This business no longer exists.");
-  const [owner] = await query<{ email: string | null; phone: string | null }>("SELECT email, phone FROM vm.account WHERE role = 'owner' AND shop_id = $1 LIMIT 1", [shopId]);
-  const { safeReturn } = await import("@/server/billing/service");
-  const back = safeReturn(returnTo, "/console/settings/bank");
-  // A gateway wants a web address to come back to: the phone apps' own address goes through /pay/back.
-  const returnUrl = back.startsWith("/") ? `${appUrl()}${back}` : `${appUrl()}/pay/back?to=${encodeURIComponent(back)}`;
-  const result = await (await provider()).onboard({ shopId, name: shop.legalName || shop.name, phone: owner?.phone ?? shop.phone, email: owner?.email, returnUrl });
-  await query(
-    `INSERT INTO vm.gateway_account (shop_id, provider, merchant_ref, status) VALUES ($1, $2, $3, 'onboarding')
-     ON CONFLICT (shop_id) DO UPDATE SET provider = EXCLUDED.provider, merchant_ref = EXCLUDED.merchant_ref, status = CASE WHEN vm.gateway_account.status = 'active' THEN 'active' ELSE 'onboarding' END, updated_at = now()`,
-    [shopId, providerName(), result.ref]
-  );
-  return { url: result.url };
-}
-
-export async function gatewayAccount(grant: Grant, shopId: string) {
-  if (!(grant.role === "admin" || ((grant.role === "owner" || grant.role === "staff") && grant.shopId === shopId))) throw new HttpError(403, "Not your business.");
-  let found = await account(shopId);
-  if (found?.status === "onboarding" && found.merchant_ref) {
-    const status = await (await provider(found.provider as "sandbox" | "cashfree")).merchantStatus(found.merchant_ref).catch(() => null);
-    if (status && status !== "onboarding") await onMerchant(shopId, status, found.merchant_ref);
-    found = await account(shopId);
+  const appId = input.appId.trim();
+  const secret = input.secret.trim();
+  if (!APP_ID.test(appId)) throw new HttpError(400, "That doesn't look like a Cashfree App ID. Copy it from Developers, API keys");
+  if (!SECRET.test(secret)) throw new HttpError(400, "That doesn't look like a Cashfree secret key. Copy it from Developers, API keys");
+  const name = shopProviderName();
+  let mode: "sandbox" | "production" | null;
+  try {
+    mode = await (await provider(name)).checkKeys({ appId, secret });
+  } catch (error) {
+    console.error(`[payments] key check for ${shopId}: ${(error as Error).message}`);
+    throw new HttpError(502, "Cashfree didn't answer. Try again in a minute");
   }
-  return { status: found?.status ?? "none", provider: found?.provider ?? null, autoConfirm: await autoConfirmOn(shopId) };
-}
-
-export async function disconnect(grant: Grant, shopId: string) {
-  if (!(grant.role === "admin" || (grant.role === "owner" && grant.shopId === shopId))) throw new HttpError(403, "Only the owner can do this.");
-  await query("UPDATE vm.gateway_account SET status = 'disconnected', updated_at = now() WHERE shop_id = $1", [shopId]);
+  if (!mode) throw new HttpError(400, "Cashfree didn't accept these keys. Check the App ID and secret key and try again");
+  if (mode === "sandbox" && process.env.NODE_ENV === "production" && process.env.VM_ALLOW_TEST_PAYMENTS !== "true") {
+    throw new HttpError(400, "These are Cashfree test keys. Switch your Cashfree dashboard to Production and make production keys");
+  }
+  await query(
+    `INSERT INTO vm.gateway_account (shop_id, provider, status, app_id, secret_sealed, mode, checked_at) VALUES ($1, $2, 'active', $3, $4, $5, now())
+     ON CONFLICT (shop_id) DO UPDATE SET provider = EXCLUDED.provider, status = 'active', app_id = EXCLUDED.app_id, secret_sealed = EXCLUDED.secret_sealed,
+       mode = EXCLUDED.mode, checked_at = now(), merchant_ref = NULL, updated_at = now()`,
+    [shopId, name, appId, seal(secret, shopId), mode]
+  );
   const { syncShop } = await import("@/server/billing/service");
   await syncShop(shopId);
   return gatewayAccount(grant, shopId);
 }
 
-export async function onMerchant(shopId: string, status: string, ref?: string) {
-  const mapped = status === "active" ? "active" : status === "suspended" ? "suspended" : "onboarding";
-  await query("UPDATE vm.gateway_account SET status = $2, merchant_ref = COALESCE($3, merchant_ref), updated_at = now() WHERE shop_id = $1 AND status <> 'disconnected'", [shopId, mapped, ref ?? null]);
-  const { syncShop, notifyOwner } = await import("@/server/billing/service");
+const mask = (appId: string | null) => (appId ? `${appId.slice(0, 4)}••••${appId.slice(-4)}` : null);
+
+export async function gatewayAccount(grant: Grant, shopId: string) {
+  if (!(grant.role === "admin" || ((grant.role === "owner" || grant.role === "staff") && grant.shopId === shopId))) throw new HttpError(403, "Not your business.");
+  const found = await account(shopId);
+  const saved = Boolean(found?.app_id && found.secret_sealed);
+  return {
+    status: saved ? found!.status : "none",
+    provider: found?.provider ?? null,
+    mode: saved ? found!.mode : null,
+    appId: saved ? mask(found!.app_id) : null,
+    checkedAt: saved && found!.checked_at ? new Date(found!.checked_at).getTime() : null,
+    // The address to add in Cashfree's Whitelisting: the payment page opens there, on the website and in the apps.
+    site: appUrl(),
+    autoConfirm: await autoConfirmOn(shopId)
+  };
+}
+
+/** Removes the shop's keys; customers pay its UPI ID again. */
+export async function disconnect(grant: Grant, shopId: string) {
+  if (!(grant.role === "admin" || (grant.role === "owner" && grant.shopId === shopId))) throw new HttpError(403, "Only the owner can do this.");
+  await query("UPDATE vm.gateway_account SET status = 'disconnected', secret_sealed = NULL, updated_at = now() WHERE shop_id = $1", [shopId]);
+  const { syncShop } = await import("@/server/billing/service");
   await syncShop(shopId);
-  if (mapped === "active") await notifyOwner(shopId, "Payments are checked automatically now", "Customers can pay by UPI, card or netbanking, and orders show Paid as soon as the money arrives.");
+  return gatewayAccount(grant, shopId);
 }

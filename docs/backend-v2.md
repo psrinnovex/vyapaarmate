@@ -230,7 +230,7 @@ python3 scripts/qa/remote_flow.py                              # two people in t
 | `VM_DATABASE_CA` | Supabase's CA certificate (Database settings, SSL configuration, Download certificate), as PEM text or with `\n` for line breaks. Needed with Supabase: node-postgres checks the certificate for `sslmode=require`, and Supabase's is signed by its own CA, so without this the v2 server, live stream, job worker and `scripts/db/migrate.ts` fail with "self-signed certificate in certificate chain". With it the connection stays encrypted and verified (`server/db-url.ts`). |
 | `VM_AUTH_SECRET` | Pepper for one-time codes. |
 | `VM_OTP_DRIVER` | `log` (development) or `whatsapp` (authentication template). Without `WHATSAPP_PHONE_NUMBER_ID` and `WHATSAPP_ACCESS_TOKEN`, phone codes are off and sign-in codes go by email. |
-| `VM_EMAIL_DRIVER` | `log` or `resend` (with `RESEND_API_KEY`, `VM_EMAIL_FROM`). |
+| `VM_EMAIL_DRIVER` | `log` or `resend` (with `RESEND_API_KEY`, `VM_EMAIL_FROM`, optional `VM_EMAIL_REPLY_TO`). Every email uses one layout, `server/notify/email.ts`: sign-in codes, password resets and owner notices (plan, payments, refunds). |
 | `VM_MSG_DRIVER` | `log` or `whatsapp` (with `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`). |
 | `NEXT_PUBLIC_SYNC_MODE` | `remote` for real data; anything else keeps the in-browser demo. |
 | `VM_PUSH_DRIVER` | `log` or `expo` (optional `EXPO_ACCESS_TOKEN`). |

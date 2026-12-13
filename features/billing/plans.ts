@@ -62,8 +62,8 @@ export interface Limits {
 const UNLIMITED = Number.POSITIVE_INFINITY;
 
 export const LIMITS: Record<PlanId, Limits> = {
-  free: { ordersPerMonth: 100, items: 50, staffSeats: 0, counterScreens: 1, kitchenTablets: 0, doctors: 1, customers: 200, offers: false, autoWhatsApp: false, gstInvoices: false, autoConfirm: false, campaigns: false, removeBadge: false, mitraQuestions: 10 },
-  growth: { ordersPerMonth: 1_500, items: UNLIMITED, staffSeats: 3, counterScreens: 1, kitchenTablets: 1, doctors: 2, customers: UNLIMITED, offers: true, autoWhatsApp: true, gstInvoices: true, autoConfirm: false, campaigns: false, removeBadge: true, mitraQuestions: 100 },
+  free: { ordersPerMonth: 100, items: 50, staffSeats: 0, counterScreens: 1, kitchenTablets: 0, doctors: 1, customers: 200, offers: false, autoWhatsApp: false, gstInvoices: false, autoConfirm: true, campaigns: false, removeBadge: false, mitraQuestions: 10 },
+  growth: { ordersPerMonth: 1_500, items: UNLIMITED, staffSeats: 3, counterScreens: 1, kitchenTablets: 1, doctors: 2, customers: UNLIMITED, offers: true, autoWhatsApp: true, gstInvoices: true, autoConfirm: true, campaigns: false, removeBadge: true, mitraQuestions: 100 },
   pro: { ordersPerMonth: UNLIMITED, items: UNLIMITED, staffSeats: 10, counterScreens: 3, kitchenTablets: 2, doctors: 5, customers: UNLIMITED, offers: true, autoWhatsApp: true, gstInvoices: true, autoConfirm: true, campaigns: true, removeBadge: true, mitraQuestions: UNLIMITED }
 };
 

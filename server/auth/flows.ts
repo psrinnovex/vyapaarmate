@@ -3,6 +3,7 @@ import { z } from "zod";
 import { cleanPhone, phonePattern } from "@/features/sync/model";
 import { pool, query } from "@/server/db";
 import { body, clientIp, HttpError, json } from "@/server/http";
+import { resetEmail } from "@/server/notify/email";
 import { codeRoutes, sendEmail } from "@/server/notify/senders";
 import { checkAttempts, clearAttempts, failAttempt } from "./limits";
 import { startCode, startEmailCode, verifyCode } from "./otp";
@@ -294,7 +295,7 @@ export async function requestReset(request: Request) {
     await query("INSERT INTO vm.reset_token (token_hash, account_id, expires_at) VALUES ($1, $2, now() + interval '30 minutes')", [sha256(token), account.id]);
     const base = process.env.NEXT_PUBLIC_APP_URL || new URL(request.url).origin;
     const link = `${base}/reset-password/new?token=${token}&email=${encodeURIComponent(input.email)}`;
-    await sendEmail(input.email, "Reset your VyapaarMate password", `Open this link within 30 minutes to choose a new password:\n\n${link}\n\nIf you didn't ask for this, ignore this email.`);
+    await sendEmail(input.email, resetEmail(link, 30));
   }
   // Same answer either way, so the form can't be used to find out who has an account.
   return json({ ok: true });

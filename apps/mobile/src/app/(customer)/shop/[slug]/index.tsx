@@ -6,13 +6,14 @@ import * as WebBrowser from "expo-web-browser";
 import * as Linking from "expo-linking";
 import { inr, phone as fmtPhone, plural } from "@shared/sync/format";
 import { isService, type Item, type Shop } from "@shared/sync/model";
-import { Act, Button, Chip, color, motion, Field, Flash, FoodMark, haptic, Icon, IconButton, LiveDot, Num, Panel, Photo, Screen, ShopBoard, Skeleton, Text, toast } from "@/ui";
+import { Act, Button, Chip, color, motion, Flash, FoodMark, haptic, IconButton, LiveDot, Num, Panel, Photo, Screen, ShopBoard, Skeleton, Text, toast } from "@/ui";
 import { API_URL, refresh, useClock } from "@/sync";
 import { routes } from "@/routes";
 import { cartType, categoriesOf, itemSlug, itemsOf, openLine, quote, typesChip } from "@/screens/customer/data";
 import { useShop } from "@/screens/customer/hooks";
 import { useAdder } from "@/screens/customer/adder";
 import { BarButton, Empty, goBack, Stepper } from "@/screens/customer/kit";
+import { ShopSearchBar } from "@/screens/customer/shop-search";
 import { Services } from "@/screens/customer/services";
 import { getShopState, setCart, setProfile, useShopState } from "@/screens/customer/store";
 import { toggleSaved, useProfile } from "@/screens/customer/profile";
@@ -151,28 +152,34 @@ function ShopMenu({ slug }: { slug: string }) {
         <View style={{ paddingTop: 48, paddingHorizontal: 20 }}>
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
             <IconButton name="back" label="Back" onPress={() => goBack()} style={{ marginLeft: -10 }} />
-            <View style={{ flexDirection: "row", gap: 4 }}>
-              <IconButton
-                name="heart"
-                label={saved ? "Remove from saved shops" : "Save this shop"}
-                color={saved ? color.alert : color.ink}
-                onPress={() => {
-                  haptic.select();
-                  toggleSaved(shop.id);
-                  toast(saved ? `${shop.name} removed from saved shops` : `${shop.name} saved`, { tone: "ok" });
-                }}
-              />
-              <IconButton name="share" label="Share shop" onPress={share} />
-              <IconButton
-                name="search"
-                label={searching ? "Close the menu search" : "Search the menu"}
-                onPress={() => {
-                  if (searching) setQuery("");
-                  else setTimeout(() => searchRef.current?.focus(), 60);
-                  setSearching(!searching);
-                }}
-              />
-            </View>
+            <ShopSearchBar
+              open={searching}
+              onOpen={() => setSearching(true)}
+              onClose={() => {
+                setQuery("");
+                setSearching(false);
+                searchRef.current?.blur();
+              }}
+              query={query}
+              onQuery={setQuery}
+              inputRef={searchRef}
+              placeholder={`Search ${shop.name}`}
+              extras={
+                <>
+                  <IconButton
+                    name="heart"
+                    label={saved ? "Remove from saved shops" : "Save this shop"}
+                    color={saved ? color.alert : color.ink}
+                    onPress={() => {
+                      haptic.select();
+                      toggleSaved(shop.id);
+                      toast(saved ? `${shop.name} removed from saved shops` : `${shop.name} saved`, { tone: "ok" });
+                    }}
+                  />
+                  <IconButton name="share" label="Share shop" onPress={share} />
+                </>
+              }
+            />
           </View>
           {shop.cover ? <Photo value={shop.cover} alt={`${shop.name}, from outside`} ratio={16 / 9} priority radius={16} style={{ marginTop: 8 }} /> : null}
           {shop.photos?.length ? (
@@ -234,23 +241,6 @@ function ShopMenu({ slug }: { slug: string }) {
                 {shop.name} is not taking orders right now ({shop.hours}). You can still look at the menu.
               </Text>
             </Panel>
-          )}
-          {searching && (
-            <Animated.View entering={FadeIn}>
-              <Field
-                ref={searchRef}
-                value={query}
-                onChangeText={setQuery}
-                placeholder="Search the menu"
-                accessibilityLabel="Search the menu"
-                returnKeyType="search"
-                autoCorrect={false}
-                pre={<Icon name="search" size={20} color={color.smoke} style={{ marginRight: 8 }} />}
-                post={query ? <IconButton name="close" label="Clear the search" size={18} onPress={() => setQuery("")} style={{ marginRight: -12 }} /> : undefined}
-                style={{ marginTop: 16 }}
-                boxStyle={{ backgroundColor: color.counter, borderColor: color.counter }}
-              />
-            </Animated.View>
           )}
         </View>
 

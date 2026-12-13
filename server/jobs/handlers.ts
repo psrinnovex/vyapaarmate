@@ -51,8 +51,8 @@ async function cashfreeWebhook(job: Job) {
   const [hook] = await query<{ id: string; payload: Row; handled_at: Date | null }>("SELECT id, payload, handled_at FROM vm.webhook WHERE id = $1", [job.payload.webhookId]);
   if (!hook || hook.handled_at) return;
   const { cashfree } = await import("@/server/payments/cashfree");
-  const { handle } = await import("@/server/payments/events");
-  for (const event of cashfree.events(hook.payload)) await handle(event);
+  const { forPlatform, handle } = await import("@/server/payments/events");
+  for (const event of forPlatform(cashfree.events(hook.payload))) await handle(event);
   await query("UPDATE vm.webhook SET handled_at = now() WHERE id = $1", [hook.id]);
 }
 
@@ -69,6 +69,7 @@ async function retention() {
   await query("DELETE FROM vm.session WHERE expires_at < now()");
   await query("DELETE FROM vm.otp WHERE created_at < now() - interval '1 day'");
   await query("DELETE FROM vm.attempt WHERE at < now() - interval '1 day'");
+  await query("DELETE FROM vm.mitra_use WHERE at < now() - interval '62 days'").catch(() => undefined);
   await query("DELETE FROM vm.reset_token WHERE expires_at < now() - interval '1 day'");
   await query("DELETE FROM vm.job WHERE status = 'done' AND done_at < now() - interval '7 days'");
   // System health: who hit a problem (30 days), per-minute metrics (14 days), instances gone quiet.
@@ -99,9 +100,11 @@ export const handlers: Record<string, (job: Job) => Promise<void>> = {
   "payments.event": async (job) => (await import("@/server/payments/events")).eventJob(job.payload as { webhookId: string }),
   "payments.refundOrder": async (job) => (await import("@/server/payments/orders")).refundForOrder(String(job.payload.orderId), String(job.payload.reason ?? "Order cancelled")),
   "payments.refund": async (job) => (await import("@/server/payments/orders")).refundJob(job.payload as { orderPaymentId: string; reason: string }),
+  "payments.refundCheck": async (job) => (await import("@/server/payments/orders")).refundCheckJob(job.payload as { orderPaymentId: string; tries: number }),
+  "payments.checkOrder": async (job) => (await import("@/server/payments/orders")).checkOrderJob(job.payload as { orderPaymentId: string; tries?: number }),
   "sandbox.deliver": async (job) => (await import("@/server/payments/sandbox")).deliverJob(job.payload as never),
   "sandbox.settle": async (job) => (await import("@/server/payments/sandbox")).settleJob(job.payload as { kind: "charge" | "refund"; id: string }),
-  "billing.notify": async (job) => (await import("@/server/billing/service")).notifyJob(job.payload as { shopId: string; title: string; body: string }),
+  "billing.notify": async (job) => (await import("@/server/billing/service")).notifyJob(job.payload as { shopId: string; title: string; body: string; url?: string }),
   "billing.tick": async () => void (await (await import("@/server/billing/service")).tick()),
   "billing.approved": async (job) => {
     await (await import("@/server/billing/service")).grantFounding(String(job.payload.shopId));

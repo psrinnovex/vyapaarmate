@@ -78,7 +78,7 @@ export const ARTICLES: Article[] = [
     body: [
       { p: "Each UPI payment shows up next to its order with the amount and the customer's name." },
       { ol: ["Check the amount in your bank app or soundbox.", "Tap **Received** on the order.", "The customer's order now says **Confirmed by shop**."] },
-      { p: "On Pro, payments through your own Cashfree account are confirmed automatically." }
+      { p: "On any plan, payments through your own Cashfree account are confirmed automatically, with no Received tap." }
     ]
   },
   {

@@ -8,7 +8,7 @@ import { cleanPhone, phonePattern } from "@/features/sync/model";
 import { Act, Icon, Inp, Tick, toast } from "@/ui/vm";
 import { DockPortal } from "./checkout";
 import { FieldError } from "./kit";
-import { sendCode, setProfile, useShopState } from "./store";
+import { peekAfterSignIn, sendCode, setProfile, takeAfterSignIn, useShopState } from "./store";
 import { codesByEmail, passwordSignIn, requestReset, resetPassword, useCodeRoutes } from "@/features/sync/account";
 import { syncMode } from "@/features/sync/runtime";
 import { typedMobile } from "@/screens/join/parts/checks";
@@ -120,6 +120,8 @@ export function SignIn({ adding }: { adding?: boolean }) {
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [touched, setTouched] = useState(false);
+  // Sent here from checkout: the order waits and comes back after signing in (read once hydrated).
+  const forOrder = loaded && peekAfterSignIn() === "/checkout";
   const ref = useRef<HTMLInputElement>(null);
   const check = () => (byEmail ? emailError(email) : phoneError(phone));
   const error = touched ? check() : null;
@@ -155,6 +157,11 @@ export function SignIn({ adding }: { adding?: boolean }) {
       <p style={{ fontSize: 16, marginTop: 10 }}>
         {adding ? "Add the number you order with once. Next time you sign in with a code instead of a password." : byEmail ? "Use your email. We send a 6-digit code to it." : "Use the phone number you order with. We send a 6-digit code by SMS."}
       </p>
+      {forOrder && !adding && (
+        <p className="panel" role="status" style={{ marginTop: 14, padding: "10px 14px", fontSize: 14 }}>
+          Sign in or create an account to place your order. Your cart is kept, and you come straight back to it.
+        </p>
+      )}
       {loaded && profile.signedIn && !adding && (
         <p className="panel" role="status" style={{ marginTop: 14, padding: "10px 14px", fontSize: 14 }}>
           You&apos;re signed in{profile.name ? ` as ${profile.name}` : ""}.{" "}
@@ -242,7 +249,11 @@ export function SignInEmail() {
         .then(({ account }) => {
           setBusy(false);
           setProfile((p) => ({ signedIn: true, email: clean, name: account.name || p.name || nameFromEmail(clean), phone: account.phone ?? p.phone, verified: account.phone ?? p.verified }));
-          if (account.phone || phoneCodesOff) {
+          const after = takeAfterSignIn();
+          if (after) {
+            toast("Signed in", { tone: "ok" });
+            router.push(after, { transitionTypes: ["nav-forward"] });
+          } else if (account.phone || phoneCodesOff) {
             toast("Signed in", { tone: "ok" });
             router.push("/me", { transitionTypes: ["nav-forward"] });
           } else {
@@ -262,7 +273,11 @@ export function SignInEmail() {
       hasPhone = !!p.phone;
       return { signedIn: true, email: clean, name: p.name || nameFromEmail(clean) };
     });
-    if (hasPhone) {
+    const after = takeAfterSignIn();
+    if (after) {
+      toast("Signed in", { tone: "ok" });
+      router.push(after, { transitionTypes: ["nav-forward"] });
+    } else if (hasPhone) {
       toast("Signed in", { tone: "ok" });
       router.push("/me", { transitionTypes: ["nav-forward"] });
     } else {

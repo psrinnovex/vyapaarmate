@@ -5,7 +5,7 @@ import { Act, Button, Clay, Field, FieldPrefix, Headline, haptic, Panel, Rule, S
 import { codesByEmail, SYNC_MODE, useAccount, useCodeRoutes } from "@/sync";
 import { routes } from "@/routes";
 import { emailError, formatPhoneInput, phoneError } from "@/screens/customer/account-data";
-import { sendCustomerCode } from "@/screens/customer/sign-in-flow";
+import { checkoutAfterSignIn, sendCustomerCode } from "@/screens/customer/sign-in-flow";
 
 /**
  * C18 Sign in with a code: the phone the customer orders with, a 6-digit code next (the code
@@ -76,6 +76,11 @@ export default function SignIn() {
               ? "Use your email. We send a 6-digit code to it."
               : "Use the phone number you order with. We send a 6-digit code by SMS."}
       </Text>
+      {!account && !adding && checkoutAfterSignIn() ? (
+        <Panel style={{ marginTop: 16, paddingVertical: 12, paddingHorizontal: 16 }}>
+          <Text size={14}>Sign in or create an account to place your order. Your cart is kept, and you come straight back to it.</Text>
+        </Panel>
+      ) : null}
       {account && !adding ? (
         <Panel style={{ marginTop: 16, paddingVertical: 12, paddingHorizontal: 16 }}>
           <Text size={14} accessibilityRole="text">

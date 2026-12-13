@@ -1,20 +1,21 @@
-import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { HttpError } from "@/server/http";
-import { appUrl, type MandateStatus, type MerchantStatus, type PaymentProvider, type PayStatus, type ProviderEvent } from "./provider";
+import { appUrl, type MandateStatus, type PaymentProvider, type PayStatus, type ProviderEvent, type ShopKeys } from "./provider";
 
 /**
- * Cashfree: Payment Gateway orders and refunds, Subscriptions (UPI AutoPay) for our plans, and the
- * Partner API for each Pro shop's own account. Switch it on with VM_PAYMENT_PROVIDER=cashfree and:
- *   CASHFREE_ENV=sandbox|production, CASHFREE_APP_ID, CASHFREE_SECRET_KEY (our account, plan payments)
- *   CASHFREE_PARTNER_API_KEY (Partner programme: onboarding shops and acting for their accounts)
+ * Cashfree: Payment Gateway orders and refunds, and Subscriptions (UPI AutoPay) for our plans.
+ * - Our plan payments use our own account: VM_PAYMENT_PROVIDER=cashfree, CASHFREE_ENV=sandbox|production,
+ *   CASHFREE_APP_ID, CASHFREE_SECRET_KEY.
+ * - A shop's customers pay the shop's own account, with the App ID and secret key its owner pasted in
+ *   Getting paid. We hold no account or key of ours for that money, and refunds go back the same way.
  * Before the first live payment, check each call below against Cashfree's current API reference
  * (versions change); the sandbox test in docs/billing.md walks every path.
  */
 
 const API_VERSION = process.env.CASHFREE_API_VERSION ?? "2025-01-01";
 const mode = (): "sandbox" | "production" => (process.env.CASHFREE_ENV === "production" ? "production" : "sandbox");
-const pgBase = () => (mode() === "production" ? "https://api.cashfree.com/pg" : "https://sandbox.cashfree.com/pg");
-const partnerBase = () => (mode() === "production" ? "https://api.cashfree.com/partners" : "https://api-sandbox.cashfree.com/partners");
+const base = (m: "sandbox" | "production") => (m === "production" ? "https://api.cashfree.com/pg" : "https://sandbox.cashfree.com/pg");
+const pgBase = (merchant?: ShopKeys | null) => base(merchant ? merchant.mode : mode());
 
 function need(name: string) {
   const value = process.env[name]?.trim();
@@ -22,24 +23,33 @@ function need(name: string) {
   return value;
 }
 
-/** Our own account, or (with a merchant id) a shop's account through the Partner API. */
-function headers(merchant?: string | null): Record<string, string> {
-  const base = { "content-type": "application/json", "x-api-version": API_VERSION, "x-request-id": randomUUID() };
-  if (merchant) return { ...base, "x-partner-apikey": need("CASHFREE_PARTNER_API_KEY"), "x-partner-merchantid": merchant };
-  return { ...base, "x-client-id": need("CASHFREE_APP_ID"), "x-client-secret": need("CASHFREE_SECRET_KEY") };
+/** The shop's own keys, or (for our plan payments) ours. */
+function headers(merchant?: ShopKeys | null): Record<string, string> {
+  const id = merchant ? merchant.appId : need("CASHFREE_APP_ID");
+  const secret = merchant ? merchant.secret : need("CASHFREE_SECRET_KEY");
+  return { "content-type": "application/json", "x-api-version": API_VERSION, "x-request-id": randomUUID(), "x-client-id": id, "x-client-secret": secret };
 }
 
-async function call<T>(url: string, init: { method?: string; body?: unknown; merchant?: string | null; idempotency?: string; partner?: boolean } = {}): Promise<T> {
-  const h = init.partner ? { "content-type": "application/json", "x-api-version": API_VERSION, "x-partner-apikey": need("CASHFREE_PARTNER_API_KEY") } : headers(init.merchant);
+/** A gateway answer that is not a success. `status` lets callers tell refused keys (401) apart. */
+export class CashfreeError extends Error {
+  constructor(
+    readonly status: number,
+    message: string
+  ) {
+    super(message);
+  }
+}
+
+async function call<T>(url: string, init: { method?: string; body?: unknown; merchant?: ShopKeys | null; idempotency?: string } = {}): Promise<T> {
   const res = await fetch(url, {
     method: init.method ?? (init.body ? "POST" : "GET"),
-    headers: { ...h, ...(init.idempotency ? { "x-idempotency-key": init.idempotency } : {}) },
+    headers: { ...headers(init.merchant), ...(init.idempotency ? { "x-idempotency-key": init.idempotency } : {}) },
     body: init.body ? JSON.stringify(init.body) : undefined,
     cache: "no-store",
     signal: AbortSignal.timeout(15_000)
   });
   const data = (await res.json().catch(() => ({}))) as T & { message?: string; code?: string };
-  if (!res.ok) throw new Error(`Cashfree ${res.status}: ${data.message ?? data.code ?? "request failed"}`);
+  if (!res.ok) throw new CashfreeError(res.status, `Cashfree ${res.status}: ${data.message ?? data.code ?? "request failed"}`);
   return data;
 }
 
@@ -51,7 +61,7 @@ export const cashfree: PaymentProvider = {
   name: "cashfree",
 
   async checkout(input) {
-    const data = await call<{ payment_session_id?: string; cf_order_id?: string | number }>(`${pgBase()}/orders`, {
+    const data = await call<{ payment_session_id?: string; cf_order_id?: string | number }>(`${pgBase(input.merchant)}/orders`, {
       merchant: input.merchant,
       idempotency: input.id,
       body: {
@@ -61,18 +71,19 @@ export const cashfree: PaymentProvider = {
         order_note: input.note.slice(0, 200),
         order_expiry_time: input.expiresAt.toISOString(),
         customer_details: { customer_id: input.payer.id.replace(/[^\w-]/g, "_").slice(0, 50), customer_name: input.payer.name.slice(0, 99), customer_phone: phone10(input.payer.phone), ...(input.payer.email ? { customer_email: input.payer.email } : {}) },
-        order_meta: { return_url: input.returnUrl, notify_url: `${appUrl()}/api/v2/webhooks/cashfree` },
+        // A shop's payments come back to that shop's own address, checked with its own secret key.
+        order_meta: { return_url: input.returnUrl, notify_url: `${appUrl()}/api/v2/webhooks/cashfree${input.merchant && input.shopId ? `/${encodeURIComponent(input.shopId)}` : ""}` },
         order_tags: { vm: input.id.startsWith("op_") ? "order" : "plan" }
       }
     });
     if (!data.payment_session_id) throw new Error("Cashfree did not return a payment session.");
-    return { ref: data.payment_session_id, launch: { kind: "cashfree", sessionId: data.payment_session_id, mode: mode(), flow: "payment" } };
+    return { ref: data.payment_session_id, launch: { kind: "cashfree", sessionId: data.payment_session_id, mode: input.merchant?.mode ?? mode(), flow: "payment" } };
   },
 
   async status(id, merchant) {
-    const order = await call<{ order_status?: string; order_amount?: number }>(`${pgBase()}/orders/${encodeURIComponent(id)}`, { merchant });
+    const order = await call<{ order_status?: string; order_amount?: number }>(`${pgBase(merchant)}/orders/${encodeURIComponent(id)}`, { merchant });
     if (order.order_status === "PAID") {
-      const payments = await call<{ cf_payment_id?: string | number; payment_status?: string; payment_amount?: number }[]>(`${pgBase()}/orders/${encodeURIComponent(id)}/payments`, { merchant });
+      const payments = await call<{ cf_payment_id?: string | number; payment_status?: string; payment_amount?: number }[]>(`${pgBase(merchant)}/orders/${encodeURIComponent(id)}/payments`, { merchant });
       const ok = payments.find((p) => p.payment_status === "SUCCESS");
       return { status: "paid", paymentRef: ok ? String(ok.cf_payment_id) : undefined, amountPaise: toPaise(ok?.payment_amount ?? order.order_amount) };
     }
@@ -128,7 +139,7 @@ export const cashfree: PaymentProvider = {
   },
 
   async refund(input) {
-    await call(`${pgBase()}/orders/${encodeURIComponent(input.paymentId)}/refunds`, {
+    await call(`${pgBase(input.merchant)}/orders/${encodeURIComponent(input.paymentId)}/refunds`, {
       merchant: input.merchant,
       idempotency: input.refundId,
       body: { refund_amount: rupees(input.amountPaise), refund_id: input.refundId, refund_note: input.reason.slice(0, 100) }
@@ -137,38 +148,31 @@ export const cashfree: PaymentProvider = {
   },
 
   async refundStatus(input) {
-    const data = await call<{ refund_status?: string }>(`${pgBase()}/orders/${encodeURIComponent(input.paymentId)}/refunds/${encodeURIComponent(input.refundId)}`, { merchant: input.merchant });
+    const data = await call<{ refund_status?: string }>(`${pgBase(input.merchant)}/orders/${encodeURIComponent(input.paymentId)}/refunds/${encodeURIComponent(input.refundId)}`, { merchant: input.merchant });
     return data.refund_status === "SUCCESS" ? "done" : data.refund_status === "CANCELLED" ? "failed" : "pending";
   },
 
-  async onboard(input) {
-    const merchantId = `vm_${input.shopId}`.slice(0, 40);
-    await call(`${partnerBase()}/merchants`, {
-      partner: true,
-      idempotency: merchantId,
-      body: { merchant_id: merchantId, merchant_name: input.name.slice(0, 100), merchant_email: input.email ?? `${phone10(input.phone)}@shops.vyapaarmate.com`, poc_phone: phone10(input.phone), merchant_site_url: appUrl() }
-    }).catch((error: Error) => {
-      // Asking twice for the same shop is fine.
-      if (!/409|already/i.test(error.message)) throw error;
-    });
-    const link = await call<{ onboarding_link?: string }>(`${partnerBase()}/merchants/${merchantId}/onboarding_link`, {
-      partner: true,
-      body: { type: "account_onboarding", return_url: input.returnUrl }
-    });
-    if (!link.onboarding_link) throw new Error("Cashfree did not return an onboarding link.");
-    return { ref: merchantId, url: link.onboarding_link };
+  async checkKeys(keys) {
+    // Looking up an order that cannot exist: Cashfree answers 404 to good keys and 401 to wrong ones.
+    // Test keys usually carry "test" in the secret, so that environment is asked first.
+    const order = /test/i.test(keys.secret) ? (["sandbox", "production"] as const) : (["production", "sandbox"] as const);
+    for (const m of order) {
+      try {
+        await call(`${base(m)}/orders/vm_keycheck_${randomBytes(6).toString("hex")}`, { merchant: { ...keys, mode: m } });
+        return m;
+      } catch (error) {
+        if (!(error instanceof CashfreeError)) throw error;
+        if (error.status === 404) return m;
+        if (error.status !== 401 && error.status !== 403) throw error;
+      }
+    }
+    return null;
   },
 
-  async merchantStatus(ref) {
-    const data = await call<{ onboarding_status?: string }>(`${partnerBase()}/merchants/${encodeURIComponent(ref)}`, { partner: true });
-    const s = (data.onboarding_status ?? "").toUpperCase();
-    return (s === "ACTIVE" ? "active" : s === "SUSPENDED" || s === "REJECTED" ? "suspended" : "onboarding") as MerchantStatus;
-  },
-
-  verify(raw, h) {
+  verify(raw, h, shopSecret) {
     const timestamp = h.get("x-webhook-timestamp") ?? "";
     const signature = h.get("x-webhook-signature") ?? "";
-    const secret = process.env.CASHFREE_SECRET_KEY?.trim();
+    const secret = shopSecret ?? process.env.CASHFREE_SECRET_KEY?.trim();
     if (!secret || !timestamp || !signature) throw new HttpError(401, "Invalid signature.");
     const expected = Buffer.from(createHmac("sha256", secret).update(timestamp + raw).digest("base64"));
     const given = Buffer.from(signature);
@@ -205,11 +209,6 @@ export const cashfree: PaymentProvider = {
       const p = (data.payment_details ?? data) as Record<string, unknown>;
       const s = String(p.payment_status ?? "");
       out.push({ kind: "charge", id: id(p.payment_id), status: s === "SUCCESS" ? "paid" : s === "FAILED" ? "failed" : "pending", ref: id(p.cf_payment_id ?? p.payment_id), amountPaise: toPaise(p.payment_amount), eventId: `${type}:${id(p.cf_payment_id ?? p.payment_id)}:${s}` });
-    } else if (type.includes("MERCHANT")) {
-      const m = (data.merchant ?? data) as Record<string, unknown>;
-      const s = String(m.onboarding_status ?? m.status ?? "").toUpperCase();
-      const merchantId = id(m.merchant_id);
-      out.push({ kind: "merchant", id: merchantId.replace(/^vm_/, ""), status: s === "ACTIVE" ? "active" : s === "SUSPENDED" || s === "REJECTED" ? "suspended" : "onboarding", ref: merchantId, eventId: `${type}:${merchantId}:${s}` });
     }
     return out.filter((e) => e.id);
   }

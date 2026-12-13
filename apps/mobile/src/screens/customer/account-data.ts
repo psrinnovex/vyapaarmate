@@ -201,11 +201,11 @@ export function ticketChip(ticket: Ticket): { tone: ChipTone; text: string } {
   return { tone: "wait", text: "Open" };
 }
 
-/** This customer's tickets (reports from their orders), newest first. */
-export function ticketsOf(world: World, phone: string | null) {
-  if (!phone) return [];
+/** This customer's tickets (reports from their orders), newest first: by their phone, or by their account when they signed in by email. */
+export function ticketsOf(world: World, me: { id?: string; phone: string | null } | null) {
+  if (!me?.phone && !me?.id) return [];
   return Object.values(world.tickets)
-    .filter((t) => t.phone === phone)
+    .filter((t) => (me.phone && t.phone === me.phone) || (me.id && t.account === me.id))
     .sort((a, b) => b.at - a.at);
 }
 
@@ -252,7 +252,7 @@ export interface DataExport {
 /** C27: the file "Request my data" makes (rupees, ISO times), as the website's. */
 export function dataExport(
   world: World,
-  account: { name: string; phone: string | null; email: string | null },
+  account: { id?: string; name: string; phone: string | null; email: string | null },
   orders: Order[],
   local: { consent: Record<string, ConsentChoice>; consentLog: DataExport["consentHistory"]; saved: string[] },
   at: number
@@ -272,7 +272,7 @@ export function dataExport(
       paid: o.pay,
       placedAt: new Date(o.createdAt).toISOString(),
     })),
-    tickets: ticketsOf(world, account.phone).map((t) => ({ ref: ticketRef(t.id), subject: t.subject, shop: t.shopId ? world.shops[t.shopId]?.name : undefined, status: t.status, at: new Date(t.at).toISOString() })),
+    tickets: ticketsOf(world, account).map((t) => ({ ref: ticketRef(t.id), subject: t.subject, shop: t.shopId ? world.shops[t.shopId]?.name : undefined, status: t.status, at: new Date(t.at).toISOString() })),
   };
 }
 

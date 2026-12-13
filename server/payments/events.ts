@@ -8,18 +8,47 @@ import { provider, type ProviderEvent } from "./provider";
  * job so a slow handler never makes the gateway retry. Handlers are idempotent too.
  */
 
-export async function receiveWebhook(name: "sandbox" | "cashfree", raw: string, headers: Headers) {
+export async function receiveWebhook(name: "sandbox" | "cashfree", raw: string, headers: Headers, shopId?: string) {
   const gateway = await provider(name);
-  gateway.verify(raw, headers);
-  let payload: Record<string, unknown>;
+  let events: ProviderEvent[];
+  if (shopId) {
+    // A shop's own Cashfree account: signed with that shop's secret key, about that shop's payments only.
+    const { shopKeys } = await import("./orders");
+    const keys = await shopKeys(shopId).catch(() => null);
+    if (!keys) throw new HttpError(401, "Invalid signature.");
+    gateway.verify(raw, headers, keys.secret);
+    events = await ownedBy(shopId, gateway.events(parse(raw)));
+  } else {
+    gateway.verify(raw, headers);
+    events = gateway.events(parse(raw));
+    // Our own account only pays for plans; a shop's payments never arrive here.
+    if (name === "cashfree") events = forPlatform(events);
+  }
+  await recordWebhook(shopId ? `${name}:${shopId}` : name, raw, events);
+  return events.length;
+}
+
+function parse(raw: string) {
   try {
-    payload = JSON.parse(raw) as Record<string, unknown>;
+    return JSON.parse(raw) as Record<string, unknown>;
   } catch {
     throw new HttpError(400, "Invalid body.");
   }
-  const events = gateway.events(payload);
-  await recordWebhook(name, raw, events);
-  return events.length;
+}
+
+/** Plan payments and AutoPay: what our own Cashfree account sends. */
+export const forPlatform = (events: ProviderEvent[]) => events.filter((e) => !e.id.startsWith("op_") && !e.id.startsWith("rf_"));
+
+/** Keeps only events about this shop's own order payments and refunds, so one shop's key can't touch another's orders. */
+async function ownedBy(shopId: string, events: ProviderEvent[]) {
+  const out: ProviderEvent[] = [];
+  for (const e of events) {
+    const column = e.kind === "payment" && e.id.startsWith("op_") ? "id" : e.kind === "refund" && e.id.startsWith("rf_") ? "refund_ref" : null;
+    if (!column) continue;
+    const [found] = await query<{ shop_id: string }>(`SELECT shop_id FROM vm.order_payment WHERE ${column} = $1`, [e.id]);
+    if (found?.shop_id === shopId) out.push(e);
+  }
+  return out;
 }
 
 export async function recordWebhook(name: string, _raw: string, events: ProviderEvent[]) {
@@ -54,7 +83,5 @@ export async function handle(event: ProviderEvent) {
     case "refund":
       if (event.id.startsWith("rf_")) return orders.onRefund(event.id, event.status);
       return;
-    case "merchant":
-      return orders.onMerchant(event.id, event.status, event.ref);
   }
 }

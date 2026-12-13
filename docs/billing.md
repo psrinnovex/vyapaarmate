@@ -1,6 +1,6 @@
 # Plans, billing and payments
 
-How VyapaarMate charges businesses for their plan, and how Pro shops take online payments from customers. Everything here runs today on a built-in test gateway that behaves like a real one: the same pages, webhooks, retries, refunds and invoices. Switching to Cashfree is a matter of settings (see [Switching to Cashfree](#switching-to-cashfree)).
+How VyapaarMate charges businesses for their plan, and how any shop takes online payments from customers through its own Cashfree account. Everything here runs today on a built-in test gateway that behaves like a real one: the same pages, webhooks, retries, refunds and invoices. Switching to Cashfree is a matter of settings (see [Switching to Cashfree](#switching-to-cashfree)).
 
 The code:
 
@@ -12,8 +12,9 @@ The code:
 | `server/billing/gst.ts`, `links.ts`, `admin.ts` | GSTIN checks and the GST split, signed invoice links, the admin's billing view, refunds and credit notes. |
 | `server/payments/provider.ts` | One interface for every gateway: `sandbox` (the test gateway) and `cashfree`. |
 | `server/payments/events.ts` | Webhooks: checked, stored once, handled by a job. |
-| `server/payments/orders.ts` | The Pro lane: the shop's own gateway account, customers paying an order online, refunds. |
-| `server/migrations/0007_billing.sql` | The tables. |
+| `server/payments/orders.ts` | The auto-confirm lane: the shop's own Cashfree keys, customers paying an order online, refunds. |
+| `server/secrets.ts` | Seals each shop's Cashfree secret key (AES-256-GCM with `VM_SECRETS_KEY`, bound to the shop). |
+| `server/migrations/0007_billing.sql`, `0015_vm_shop_gateway_keys.sql` | The tables. |
 | `server/billing/billing.test.ts` | End-to-end tests on the test gateway. |
 
 ## Plans
@@ -74,22 +75,26 @@ Every payment gets a GST invoice; every refund a credit note.
 | `checkout`, `status` | One-time payments (plans, and customer orders on the shop's own account) |
 | `mandate`, `mandateStatus`, `charge`, `chargeStatus`, `cancelMandate` | UPI AutoPay |
 | `refund`, `refundStatus` | Refunds (cancelled online orders, admin refunds) |
-| `onboard`, `merchantStatus` | A Pro shop connecting its own account |
+| `checkKeys` | Whether a shop's pasted keys work, and for which environment (test or production) |
 | `verify`, `events` | Checking a webhook's signature and reading its events |
 
 A payment is believed only from the gateway: a signed webhook, or the gateway's own status when the payer returns. A return link proves nothing. Each webhook event is stored once in `vm.webhook` (provider and event id), then handled by the job `payments.event`; handlers are idempotent, so a repeated or late event changes nothing. A payment for the wrong amount is not accepted.
 
 ### The test gateway
 
-The test gateway (`server/payments/sandbox.ts`) has its own payment page, `/pay/<id>`, with three choices: pay, decline as a bank would, or close without paying. AutoPay can be set to decline later renewals, to test a failed charge. Pro shops connect a test account at `/pay/connect/<shopId>`. Results arrive as signed webhooks at `/api/v2/webhooks/sandbox`, a few seconds later, as with a real gateway.
+The test gateway (`server/payments/sandbox.ts`) has its own payment page, `/pay/<id>`, with three choices: pay, decline as a bank would, or close without paying. AutoPay can be set to decline later renewals, to test a failed charge. A shop's keys are accepted when the App ID starts with `TEST`. Results arrive as signed webhooks at `/api/v2/webhooks/sandbox`, a few seconds later, as with a real gateway.
 
 No money moves. Invoices go in the `VMT/` series, and screens say "Payments are in test mode". It refuses to run on a production server unless `VM_ALLOW_TEST_PAYMENTS=true`, so a live site can't take test payments by accident.
 
-### The Pro lane: customers paying online
+### The auto-confirm lane: customers paying online, on every plan
 
-A Pro shop can connect its own Cashfree account (Settings, Getting paid). Cashfree's partner onboarding takes the shop's PAN, Aadhaar and bank account; the money settles to the shop, never to VyapaarMate. When the account is active, `autoConfirm` turns on and customers see "Pay online" while paying. A paid order shows Paid by itself (`payment.received`, method `ONLINE`). If the order is cancelled after it was paid, or paid twice, the money goes back automatically (jobs `payments.refundOrder` and `payments.refund`).
+Any shop can add its own Cashfree account (Settings, Getting paid). VyapaarMate holds no Cashfree account or key for the shops' money: the owner signs up with Cashfree (Cashfree does the KYC with the shop's PAN and bank account), makes production API keys in Cashfree's dashboard (Developers, API keys), whitelists the site's address (Developers, Whitelisting) and pastes the App ID and secret key. `connectKeys` asks Cashfree whether it accepts them (a lookup of an order that cannot exist: 404 means good keys, 401 means wrong ones), refuses test keys on the live site, then stores the App ID and the secret key sealed with `VM_SECRETS_KEY`. The secret is never sent back to any screen.
 
-Without a connected account, customers pay the shop's UPI ID and the shop confirms, as before.
+Then `autoConfirm` turns on and customers see "Pay online" while paying. Each order payment is created with the shop's keys, so the money settles to the shop. Its `notify_url` is `/api/v2/webhooks/cashfree/<shopId>`: that webhook is checked with the shop's own secret key and may only speak about that shop's own payments and refunds (another shop's key can't mark this shop's order paid). Our own webhook address never accepts a shop's payment. Shops don't set up webhooks in their dashboards, so a payment is also asked about once its link expires (`payments.checkOrder`), and refunds are followed by asking at growing gaps for about five days (`payments.refundCheck`).
+
+A paid order shows Paid by itself (`payment.received`, method `ONLINE`). If the order is cancelled after it was paid, or paid twice, the money goes back through the shop's account (jobs `payments.refundOrder`, `payments.refund`). If Cashfree refuses the keys later (changed or deleted in its dashboard), the account shows Paused, online payments turn off and the owner is told to add current keys. A refund that can't go back automatically tells the owner to send it by UPI.
+
+Without keys, customers pay the shop's UPI ID and the shop confirms, as before.
 
 ## Where it shows
 
@@ -99,7 +104,7 @@ Without a connected account, customers pay the shop's UPI ID and the shop confir
 | B08 Pay (after sending the business for approval, or from settings) | `LivePayStep` | `LivePay` in `settings/plan-live.tsx` |
 | B50 Plan and billing: renewal, AutoPay, invoices | `screens/console/parts/plan-live.tsx` | `settings/plan-live.tsx` |
 | B60 Change plan, B61 Cancel | same | same |
-| B44 Getting paid: the shop's own account | `screens/console/parts/gateway-card.tsx` | `settings/gateway-card.tsx` |
+| B44 Getting paid: the shop's own Cashfree keys | `screens/console/parts/gateway-card.tsx` | `settings/gateway-card.tsx` |
 | C09 Customer pays online | `screens/shop/parts/checkout.tsx` | `(customer)/checkout/waiting.tsx` |
 | A09 Admin billing: totals, payments, refunds, grants | `screens/admin/parts/billing-live.tsx` | |
 
@@ -118,8 +123,8 @@ The apps open the gateway's page in the phone's browser and come back through th
 | `VM_COMPANY_STATE_CODE` | The company's GST state code (`37` Andhra Pradesh, `29` Karnataka), for CGST and SGST or IGST. Falls back to the state in `NEXT_PUBLIC_COMPANY_GSTIN`. |
 | `NEXT_PUBLIC_APP_URL` (or `VM_APP_URL`) | The site's address, for return links and webhooks. |
 | `CASHFREE_ENV` | `sandbox` (Cashfree's test environment) or `production`. |
-| `CASHFREE_APP_ID`, `CASHFREE_SECRET_KEY` | The company's Cashfree keys: plan payments, AutoPay, webhook signatures. |
-| `CASHFREE_PARTNER_API_KEY` | Cashfree partner key, for Pro shops' own accounts and their payments. |
+| `CASHFREE_APP_ID`, `CASHFREE_SECRET_KEY` | The company's Cashfree keys, for plan payments and AutoPay only. Shops' customers never pay this account. |
+| `VM_SECRETS_KEY` | 32 or more random characters. Seals each shop's Cashfree secret key. Required on the live site before any shop can save keys; changing it means every shop pastes its keys again. |
 | `CASHFREE_API_VERSION` | The `x-api-version` header (default `2025-01-01`). |
 
 ## Trying it
@@ -129,24 +134,23 @@ On a local server with real data (`docs/backend-v2.md`, Run it locally):
 1. Sign up a business on the website or in the business app and choose Growth. After sending it for approval, the pay step opens: pay on the test page. Plan and billing shows Growth, the renewal date and invoice `VMT/…/000001`.
 2. In Plan and billing, cancel, then keep the plan. Change to Pro: the price takes off the days already paid.
 3. In the admin, approve a new shop in Bengaluru or Andhra Pradesh that has not paid: it gets the Founding free period on Pro.
-4. On Pro, Settings, Getting paid: connect a test account and approve it. As a customer, order from that shop and pay online: the order shows Paid. Cancel it from the business side: the money goes back by itself and the payment shows Refunded.
+4. On any plan, Settings, Getting paid: add the test keys `TEST1234567890` and any secret of 8 or more characters. As a customer, order from that shop and pay online: the order shows Paid. Cancel it from the business side: the money goes back by itself and the payment shows Refunded.
 5. In the admin's Billing tab: the payments, a refund with its credit note, and granting a plan by hand.
 
 `node --import tsx --test server/billing/billing.test.ts` runs the same flows against local Postgres, including declined, short and repeated payments, forged webhooks, a missed renewal with grace, AutoPay success and failure, and a refund.
 
 ## Switching to Cashfree
 
-1. In Cashfree, get production access for the company account (PSHR INNOVEX PRIVATE LIMITED): Payment Gateway, Subscriptions (UPI AutoPay) and, for Pro shops' own accounts, the Partner programme.
+1. In Cashfree, get production access for the company account (PSHR INNOVEX PRIVATE LIMITED): Payment Gateway and Subscriptions (UPI AutoPay), for plan payments only. Shops use their own accounts.
 2. Set `CASHFREE_ENV=sandbox`, the sandbox keys and `VM_PAYMENT_PROVIDER=cashfree` on a staging site first.
-3. In Cashfree's dashboard, add the webhook address `https://<site>/api/v2/webhooks/cashfree` for payments, refunds, subscriptions and merchant onboarding.
+3. In the company's Cashfree dashboard, add the webhook address `https://<site>/api/v2/webhooks/cashfree` for payments and subscriptions. Shops need no webhook set-up: each of their payments names its own address.
 4. Check each call against Cashfree's current API reference for the version in `CASHFREE_API_VERSION`. The request and response fields in `server/payments/cashfree.ts` follow Cashfree's published API but have not yet been run against Cashfree itself:
    - `POST /pg/orders`, `GET /pg/orders/{id}`, `GET /pg/orders/{id}/payments`
    - `POST /pg/subscriptions`, `GET /pg/subscriptions/{id}`, `POST /pg/subscriptions/pay`, `GET /pg/subscriptions/{id}/payments/{paymentId}`, `POST /pg/subscriptions/{id}/manage`
    - `POST /pg/orders/{id}/refunds`, `GET /pg/orders/{id}/refunds/{refundId}`
-   - `POST /partners/merchants`, `POST /partners/merchants/{id}/onboarding_link`, `GET /partners/merchants/{id}`
-   - Webhooks: `PAYMENT_*`, `REFUND*`, `SUBSCRIPTION_STATUS_CHANGED`, `SUBSCRIPTION_PAYMENT*`, merchant onboarding events; signature is base64 HMAC-SHA256 of timestamp and body with the secret key.
+   - Webhooks: `PAYMENT_*`, `REFUND*`, `SUBSCRIPTION_STATUS_CHANGED`, `SUBSCRIPTION_PAYMENT*`; signature is base64 HMAC-SHA256 of timestamp and body with the secret key (the shop's own for its payments).
 5. On staging, walk the steps in [Trying it](#trying-it) with Cashfree's test UPI IDs and cards, including a declined payment, an AutoPay renewal and a refund.
-6. Run background jobs at least hourly in production (`scripts/jobs/worker.ts`, or `/api/v2/jobs/run` on a cron every few minutes): AutoPay notices and charges, reminders and grace depend on them. The cron in `vercel.json` runs once a day.
+6. Run background jobs at least hourly in production (`scripts/jobs/worker.ts`, or `/api/v2/jobs/run` on a cron every few minutes): AutoPay notices and charges, reminders, grace, missed-webhook checks and refund follow-ups depend on them. The cron in `vercel.json` runs once a day.
 7. Then set `CASHFREE_ENV=production` and the production keys on the live site, and leave `VM_ALLOW_TEST_PAYMENTS` unset. Invoices from then on use the `VM/` series.
 
 ## Not done yet

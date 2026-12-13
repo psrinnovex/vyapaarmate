@@ -129,7 +129,7 @@ const questions = [
   },
   {
     q: "How does UPI money reach my bank?",
-    a: "Online payments go through Cashfree, a payment gateway regulated by the RBI, and settle into your bank account on Cashfree's schedule. Gateway charges are passed on at cost. Cash orders are marked paid with one tap."
+    a: "UPI goes straight to your own UPI ID. Online payments go through your own Cashfree account, a payment gateway regulated by the RBI, and settle into your bank on Cashfree's schedule. Cashfree charges its own fee; VyapaarMate takes nothing from it. Cash orders are marked paid with one tap."
   },
   {
     q: "What happens when the internet drops at the shop?",

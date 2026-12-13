@@ -2,18 +2,19 @@ import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { query } from "@/server/db";
 import { HttpError } from "@/server/http";
 import { enqueue } from "@/server/jobs/queue";
-import { appUrl, type MandateStatus, type MerchantStatus, type PaymentProvider, type PayStatus, type ProviderEvent } from "./provider";
+import { appUrl, type MandateStatus, type PaymentProvider, type PayStatus, type ProviderEvent } from "./provider";
 
 /**
  * The built-in test gateway. It behaves like a real one: a hosted page (/pay/<id>) where the payer
  * approves or declines, signed webhooks to /api/v2/webhooks/sandbox, mandates that are charged
- * each period, refunds and merchant onboarding that settle a few seconds later. No money moves.
+ * each period, and refunds that settle a few seconds later. No money moves. A shop's keys are
+ * accepted when the App ID starts with TEST, like Cashfree's test keys.
  * Switch to Cashfree with VM_PAYMENT_PROVIDER=cashfree once its keys are in place.
  */
 
 interface Session {
   id: string;
-  kind: "payment" | "mandate" | "charge" | "refund" | "merchant";
+  kind: "payment" | "mandate" | "charge" | "refund";
   ref: string;
   amount: number | null;
   status: string;
@@ -99,15 +100,6 @@ export async function sandboxAct(id: string, outcome: "paid" | "failed" | "dropp
   return { returnUrl: String(found.detail.returnUrl ?? appUrl()), status };
 }
 
-/** Test onboarding page: approve or reject the shop's account. */
-export async function sandboxMerchantAct(shopId: string, outcome: "active" | "rejected") {
-  const found = await session("merchant", shopId);
-  if (!found) throw new HttpError(404, "Start connecting again from Bank and payments.");
-  await save("merchant", shopId, found.ref, null, outcome === "active" ? "active" : "suspended", found.detail);
-  await deliver([{ kind: "merchant", id: shopId, status: outcome === "active" ? "active" : "suspended", ref: found.ref }]);
-  return { returnUrl: String(found.detail.returnUrl ?? appUrl()) };
-}
-
 /** Job: a charge or refund settles a few seconds after it was asked for. */
 export async function settleJob(payload: { kind: "charge" | "refund"; id: string }) {
   const found = await session(payload.kind, payload.id);
@@ -126,7 +118,7 @@ export const sandbox: PaymentProvider = {
 
   async checkout(input) {
     const ref = `sbx_pay_${input.id}`;
-    await save("payment", input.id, ref, input.amountPaise, "pending", { returnUrl: input.returnUrl, note: input.note, payer: input.payer, merchant: input.merchant ?? null, expiresAt: input.expiresAt.getTime() });
+    await save("payment", input.id, ref, input.amountPaise, "pending", { returnUrl: input.returnUrl, note: input.note, payer: input.payer, merchant: input.merchant?.appId ?? null, expiresAt: input.expiresAt.getTime() });
     return { ref, launch: { kind: "redirect", url: `${appUrl()}/pay/${input.id}` } };
   },
 
@@ -192,15 +184,8 @@ export const sandbox: PaymentProvider = {
     return found?.status === "done" ? "done" : found?.status === "failed" ? "failed" : "pending";
   },
 
-  async onboard(input) {
-    const ref = `sbx_mer_${input.shopId}`;
-    await save("merchant", input.shopId, ref, null, "onboarding", { returnUrl: input.returnUrl, name: input.name, phone: input.phone });
-    return { ref, url: `${appUrl()}/pay/connect/${input.shopId}` };
-  },
-
-  async merchantStatus(ref) {
-    const [row] = await query<{ status: string }>("SELECT status FROM vm.sandbox_session WHERE kind = 'merchant' AND ref = $1", [ref]);
-    return (row?.status === "active" ? "active" : row?.status === "suspended" ? "suspended" : "onboarding") as MerchantStatus;
+  async checkKeys(keys) {
+    return /^TEST/i.test(keys.appId) && keys.secret.length >= 8 ? "sandbox" : null;
   },
 
   verify(raw, headers) {

@@ -40,7 +40,7 @@ export default function Soundbox() {
             </Button>
           </View>
           <Text size={13} muted center>
-            Needs Pro with your own Cashfree account. Keep the phone on charge.
+            Needs your own Cashfree account, on any plan. Keep the phone on charge.
           </Text>
         </>
       }

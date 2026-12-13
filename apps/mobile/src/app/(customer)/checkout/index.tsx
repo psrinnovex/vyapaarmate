@@ -7,6 +7,7 @@ import { codesByEmail, useAccount, useCodeRoutes, useUpdateRequired } from "@/sy
 import { routes } from "@/routes";
 import { formatPhoneInput } from "@/screens/customer/account-data";
 import { sendCode } from "@/screens/customer/actions";
+import { markCheckoutAfterSignIn, takeCheckoutAfterSignIn } from "@/screens/customer/sign-in-flow";
 import { cartType, checkDetails, type DetailErrors as Errors } from "@/screens/customer/data";
 import { useTarget } from "@/screens/customer/hooks";
 import { Empty, Loading, TitleBar } from "@/screens/customer/kit";
@@ -17,7 +18,7 @@ import { getShopState, setCheckout } from "@/screens/customer/store";
  * signed in with it), delivery address, a note, WhatsApp consent and the age check.
  */
 export default function Details() {
-  const { account } = useAccount();
+  const { loaded, account } = useAccount();
   // Phone codes off (no WhatsApp yet): the code goes to an email, and the number is for the shop to call.
   const codeRoutes = useCodeRoutes();
   const emailCodes = codesByEmail(codeRoutes);
@@ -32,6 +33,11 @@ export default function Details() {
   const addressRef = useRef<TextInput>(null);
   const noteRef = useRef<TextInput>(null);
   const filled = useRef(false);
+
+  // Back here signed in: the cart need not open checkout again.
+  useEffect(() => {
+    if (account) takeCheckoutAfterSignIn();
+  }, [account]);
 
   // Fill in what the phone already knows: the signed-in name and number.
   useEffect(() => {
@@ -54,6 +60,22 @@ export default function Details() {
     return (
       <Screen back>
         <Empty title="Nothing to check out" text="Your cart is empty. Add something from a shop first." />
+      </Screen>
+    );
+  // Orders belong to an account: sign in or create one, and this screen is here when you come back.
+  if (loaded && !account)
+    return (
+      <Screen back>
+        <Empty
+          title="Sign in to place your order"
+          text="Your cart is kept. Sign in or create an account, and you come straight back here"
+          action="Sign in or create an account"
+          clay="waving_hand"
+          onPress={() => {
+            markCheckoutAfterSignIn();
+            router.push(routes.customer.signIn);
+          }}
+        />
       </Screen>
     );
 

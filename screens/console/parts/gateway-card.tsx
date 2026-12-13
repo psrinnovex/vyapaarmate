@@ -1,98 +1,166 @@
 "use client";
 
-import Link from "next/link";
+import "@/screens/join/parts/forms.css";
 import { useEffect, useState } from "react";
-import { billing } from "@/features/billing/client";
+import { billing, type GatewayAccount } from "@/features/billing/client";
 import { syncMode } from "@/features/sync/runtime";
-import { toast } from "@/ui/vm";
+import { istDate } from "@/screens/join/parts/checks";
+import { Field, FieldError, FormProvider, useLocalForm } from "@/screens/join/parts/form";
+import { Sheet, toast } from "@/ui/vm";
+
+const SIGN_UP = "https://merchant.cashfree.com/merchants/signup";
+const NONE: GatewayAccount = { status: "none", mode: null, appId: null, checkedAt: null, site: "", autoConfirm: false };
+const row = { display: "flex", justifyContent: "space-between", gap: "12px", padding: "4px 0" } as const;
+
+const appIdCheck = (v: string) => (!v.trim() ? "Add the App ID" : /^[A-Za-z0-9_-]{6,80}$/.test(v.trim()) ? null : "Copy the App ID exactly as Cashfree shows it");
+const secretCheck = (v: string) => (!v.trim() ? "Add the secret key" : /^[A-Za-z0-9_\-.]{8,200}$/.test(v.trim()) ? null : "Copy the secret key exactly as Cashfree shows it");
 
 /**
- * B44 on real data: the Pro auto-confirm lane. The shop connects its own Cashfree account; then
- * customers can pay online and orders show Paid as soon as the money arrives (to the shop).
+ * B44 on real data: the shop's own Cashfree account, on every plan. The owner pastes the App ID
+ * and secret key from their own Cashfree dashboard; customers then pay online into that account,
+ * orders show Paid by themselves and cancelled orders are refunded through it. VyapaarMate holds no
+ * gateway account for the shop's money.
  */
 export function GatewayCard() {
-  const [state, setState] = useState<{ status: string; autoConfirm: boolean } | null>(null);
-  const [plan, setPlan] = useState<string | null>(null);
+  const [state, setState] = useState<GatewayAccount | null>(null);
   const [busy, setBusy] = useState(false);
-  const [version, setVersion] = useState(0);
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const { form, vals, reset } = useLocalForm({ appId: "", secret: "" });
   useEffect(() => {
     if (syncMode() !== "remote") return;
     let live = true;
     billing
       .account()
       .then((a) => live && setState(a))
-      .catch(() => live && setState({ status: "none", autoConfirm: false }));
-    billing
-      .summary()
-      .then((s) => live && setPlan(s.plan))
-      .catch(() => undefined);
+      .catch(() => live && setState(NONE));
     return () => {
       live = false;
     };
-  }, [version]);
+  }, []);
   if (syncMode() !== "remote" || !state) return null;
-  const go = async () => {
+
+  const start = () => {
+    reset({ appId: "", secret: "" });
+    setError(null);
+    setOpen(true);
+  };
+  const save = async () => {
+    if (busy || !form.validateAll()) return;
     setBusy(true);
+    setError(null);
     try {
-      const { url } = await billing.connect("/console/settings/bank");
-      window.location.href = url;
+      const next = await billing.connect({ appId: String(vals.appId).trim(), secret: String(vals.secret).trim() });
+      setState(next);
+      setOpen(false);
+      reset({ appId: "", secret: "" });
+      toast("Cashfree connected. Customers can pay online now", { tone: "ok" });
     } catch (e) {
-      toast((e as Error).message, { tone: "bad" });
+      setError((e as Error).message);
+    } finally {
       setBusy(false);
     }
   };
-  const off = async () => {
+  const remove = async () => {
     setBusy(true);
     try {
-      await billing.disconnect();
-      toast("Disconnected. Customers pay your UPI ID again.", { tone: "ok" });
-      setVersion((v) => v + 1);
+      setState(await billing.disconnect());
+      toast("Keys removed. Customers pay your UPI ID again", { tone: "ok" });
     } catch (e) {
       toast((e as Error).message, { tone: "bad" });
     } finally {
       setBusy(false);
     }
   };
+
   const active = state.status === "active";
+  const paused = state.status === "suspended";
+  const site = state.site || (typeof window === "undefined" ? "" : window.location.origin);
   return (
     <div className="card" style={{ padding: "16px", marginTop: "12px" }}>
-      <p style={{ display: "flex", justifyContent: "space-between", gap: "12px" }}>
+      <p style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px" }}>
         <b>Payments checked automatically</b>
-        <span className={`chip${active ? " ok" : state.status === "suspended" ? " bad" : ""}`}>
-          {active ? "On" : state.status === "onboarding" ? "Setting up" : state.status === "suspended" ? "Paused" : "Pro"}
+        <span style={{ display: "flex", gap: "4px" }}>
+          {active && state.mode === "sandbox" ? <span className="chip wait">Test keys</span> : null}
+          <span className={`chip${active ? " ok" : paused ? " bad" : ""}`}>{active ? "On" : paused ? "Paused" : "Off"}</span>
         </span>
       </p>
-      <p style={{ fontSize: "14px", marginTop: "4px" }}>
+      <p style={{ fontSize: "14px", marginTop: "4px", lineHeight: "1.45" }}>
         {active
-          ? "Customers can pay by UPI, card or netbanking through your own Cashfree account. Orders show Paid as soon as the money arrives, and cancelled orders are refunded automatically."
-          : state.status === "onboarding"
-            ? "Finish Cashfree's set-up: PAN, Aadhaar and your bank account. Until then customers pay your UPI ID."
-            : state.status === "suspended"
-              ? "Cashfree paused this account. Customers pay your UPI ID until it is sorted out with Cashfree."
-              : "Connect your own Cashfree account. The money settles to your bank, never to us. Cashfree charges 0% on your first ₹20 lakh until 31 March 2027, then 1.95% + GST."}
+          ? "Customers can pay by UPI, card or netbanking into your own Cashfree account. Orders show Paid as soon as the money arrives, and cancelled orders are refunded automatically."
+          : paused
+            ? "Cashfree refused your saved keys, so customers pay your UPI ID for now. Add your current keys to turn it back on."
+            : "Connect your own Cashfree account and customers can pay by UPI, card or netbanking. Orders show Paid by themselves, refunds go back automatically, and the money settles to your bank, never to us."}
       </p>
+      {active || paused ? (
+        <div style={{ fontSize: "15px", marginTop: "8px" }}>
+          <p style={row}>
+            <span className="muted">Cashfree App ID</span>
+            <span className="num" style={{ overflowWrap: "anywhere" }}>
+              {state.appId}
+            </span>
+          </p>
+          {state.checkedAt ? (
+            <p style={row}>
+              <span className="muted">Checked with Cashfree</span>
+              <span>{istDate(state.checkedAt)}</span>
+            </p>
+          ) : null}
+        </div>
+      ) : null}
       <div style={{ display: "flex", gap: "8px", marginTop: "12px", flexWrap: "wrap" }}>
-        {active ? (
-          <button type="button" className={`btn out sm${busy ? " busy" : ""}`} onClick={() => void off()}>
-            Disconnect
+        <button type="button" className={`btn ${active ? "out" : "signal"} sm`} onClick={start}>
+          {active || paused ? "Replace keys" : "Add your Cashfree keys"}
+        </button>
+        {active || paused ? (
+          <button type="button" className={`btn ghost sm${busy ? " busy" : ""}`} onClick={() => void remove()}>
+            Remove keys
           </button>
-        ) : plan === "pro" ? (
-          <>
-            <button type="button" className={`btn signal sm${busy ? " busy" : ""}`} onClick={() => void go()}>
-              {state.status === "onboarding" ? "Continue set-up" : "Connect Cashfree"}
-            </button>
-            {state.status === "onboarding" && (
-              <button type="button" className="btn ghost sm" onClick={() => setVersion((v) => v + 1)}>
-                Check again
-              </button>
-            )}
-          </>
-        ) : (
-          <Link className="btn out sm" href="/console/settings/plan/change" transitionTypes={["nav-forward"]}>
-            Comes with Pro
-          </Link>
-        )}
+        ) : null}
       </div>
+      <Sheet open={open} onClose={() => setOpen(false)} label="Your Cashfree keys" dialog>
+        <FormProvider form={form}>
+          <form
+            data-form
+            style={{ display: "grid", gap: "12px" }}
+            onSubmit={(e) => {
+              e.preventDefault();
+              void save();
+            }}
+          >
+            <p className="d" style={{ fontSize: "24px" }}>
+              Your Cashfree keys
+            </p>
+            <ol style={{ display: "grid", gap: "8px", paddingLeft: "20px", fontSize: "14px", lineHeight: "1.45" }}>
+              <li>
+                <a href={SIGN_UP} target="_blank" rel="noreferrer" style={{ fontWeight: 600, color: "inherit" }}>
+                  Sign up at Cashfree
+                </a>{" "}
+                with your business PAN and bank account. Cashfree checks your KYC, usually within a few working days.
+              </li>
+              <li>In Cashfree&apos;s dashboard, switch to Production, open Developers, then API keys, and generate your keys.</li>
+              <li>
+                Open Developers, then Whitelisting, and add <b style={{ fontWeight: 600, overflowWrap: "anywhere" }}>{site}</b> as your website, so the payment page opens for your
+                customers.
+              </li>
+              <li>Paste the App ID and secret key below.</li>
+            </ol>
+            <Field name="appId" label="App ID" check={appIdCheck} autoComplete="off" spellCheck={false} autoCapitalize="off" />
+            <Field name="secret" label="Secret key" check={secretCheck} type="password" autoComplete="off" spellCheck={false} autoCapitalize="off" />
+            <p className="muted" style={{ fontSize: "13px", lineHeight: "1.45" }}>
+              We check the keys with Cashfree before saving. The secret key is stored encrypted and is never shown again. Cashfree charges its own fee on each payment;
+              VyapaarMate takes nothing from it.
+            </p>
+            {error ? <FieldError>{error}</FieldError> : null}
+            <button type="submit" className={`btn signal lg${busy ? " busy" : ""}`}>
+              Check and save
+            </button>
+            <button type="button" className="btn ghost" onClick={() => setOpen(false)}>
+              Cancel
+            </button>
+          </form>
+        </FormProvider>
+      </Sheet>
     </div>
   );
 }

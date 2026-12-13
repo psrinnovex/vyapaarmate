@@ -1,19 +1,18 @@
 import { useRef, useState } from "react";
 import { View, type TextInput } from "react-native";
-import { Act, Button, Card, Chip, Field, haptic, Muted, Screen, Sheet, Switch, Text, toast } from "@/ui";
+import { Act, Card, Chip, Field, haptic, Muted, Screen, Switch, Text } from "@/ui";
 import { routes } from "@/routes";
-import { bankFor, CHECKS } from "@/screens/business/checks";
+import { CHECKS } from "@/screens/business/checks";
 import { DockButton, Note, TitleHead } from "@/screens/business/forms";
-import { legalNameOf, upiNameOf } from "@/screens/business/join/logic";
+import { upiNameOf } from "@/screens/business/join/logic";
 import { JoinLoading, useJoinLoaded } from "@/screens/business/join/parts";
 import { goStep, joinStore, useJoin } from "@/screens/business/join/store";
 
-/** B05 Getting paid: the business UPI ID (checked with a ₹1 test), cash, and Cashfree for Pro. */
+/** B05 Getting paid: the business UPI ID (checked with a ₹1 test), cash, and the shop's own Cashfree account (added after approval). */
 export default function RegisterBank() {
   const loaded = useJoinLoaded();
   const d = useJoin();
   const [tried, setTried] = useState(false);
-  const [sheet, setSheet] = useState(false);
   const upiRef = useRef<TextInput>(null);
   if (!loaded) return <JoinLoading />;
 
@@ -68,106 +67,14 @@ export default function RegisterBank() {
       <Card style={{ padding: 16, marginTop: 12 }}>
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
           <Text weight={600}>Automatic confirmation</Text>
-          {d.cashfree ? <Chip tone="ok">Connected</Chip> : <Chip>Pro</Chip>}
+          <Chip>After approval</Chip>
         </View>
         <Text size={14} lh={1.45} style={{ marginTop: 4 }}>
-          {d.cashfree
-            ? `Payments confirm by themselves. Settles to ${d.cashfree.bank} ••${d.cashfree.account}, the next working day.`
-            : "Connect your own Cashfree account and payments confirm themselves, with cards and netbanking too. Money still settles to your bank, not to us."}
+          Once your shop is approved, add your own Cashfree keys in Settings, Getting paid. Customers can then pay by UPI, card or netbanking, orders show Paid by themselves, and the
+          money settles to your bank, never to us. It works on every plan.
         </Text>
-        {d.cashfree ? (
-          <Button
-            tone="out"
-            size="sm"
-            style={{ marginTop: 12 }}
-            onPress={() => {
-              const before = d.cashfree;
-              joinStore.set({ cashfree: null });
-              toast("Cashfree disconnected", { action: { label: "Undo", onPress: () => joinStore.set({ cashfree: before }) } });
-            }}
-          >
-            Disconnect
-          </Button>
-        ) : (
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
-            <Button tone="ink" size="sm" onPress={() => setSheet(true)}>
-              Connect now
-            </Button>
-            <Button tone="out" size="sm" onPress={() => toast("Connect it any time from Settings, Getting paid", { tone: "info" })}>
-              Connect Cashfree later
-            </Button>
-          </View>
-        )}
       </Card>
-      <Note style={{ marginTop: 12 }}>Customers pay your UPI ID directly. You tap Received when the money shows in your bank app, and the order says Confirmed by shop.</Note>
-      <CashfreeSheet open={sheet} onClose={() => setSheet(false)} />
+      <Note style={{ marginTop: 12 }}>Until then, customers pay your UPI ID directly. You tap Received when the money shows in your bank app, and the order says Confirmed by shop.</Note>
     </Screen>
-  );
-}
-
-/** Connecting Cashfree (Pro): the settlement bank account, checked by IFSC. Demo: nothing is connected for real. */
-function CashfreeSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [holder, setHolder] = useState(() => legalNameOf(joinStore.get()));
-  const [account, setAccount] = useState("");
-  const [again, setAgain] = useState("");
-  const [ifsc, setIfsc] = useState("");
-  const [tried, setTried] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const accountRef = useRef<TextInput>(null);
-  const againRef = useRef<TextInput>(null);
-  const ifscRef = useRef<TextInput>(null);
-  const bank = bankFor(ifsc);
-  const errors = {
-    holder: CHECKS.name(holder),
-    account: CHECKS.account(account),
-    again: again.replace(/\D/g, "") !== account.replace(/\D/g, "") ? "The two account numbers don't match." : null,
-    ifsc: CHECKS.ifsc(ifsc),
-  };
-  const show = (key: keyof typeof errors) => (tried ? errors[key] : null);
-  const connect = () => {
-    setTried(true);
-    if (Object.values(errors).some(Boolean)) {
-      haptic.error();
-      return;
-    }
-    setBusy(true);
-    setTimeout(() => {
-      joinStore.set({ cashfree: { holder, account: account.replace(/\D/g, "").slice(-4), ifsc: ifsc.toUpperCase(), bank: bank ?? "" } });
-      setBusy(false);
-      haptic.success();
-      onClose();
-      toast("Cashfree connected. Payments will confirm by themselves.", { tone: "ok" });
-    }, 1200);
-  };
-  return (
-    <Sheet open={open} onClose={onClose} label="Connect Cashfree" title="Connect Cashfree">
-      <View style={{ gap: 12 }}>
-        <Muted size={14} style={{ marginTop: -4 }}>
-          Where Cashfree sends your money, the next working day. Demo: nothing is connected for real.
-        </Muted>
-        <Field label="Account holder" placeholder="Name on the bank account" value={holder} onChangeText={setHolder} autoComplete="name" next={accountRef} error={show("holder")} />
-        <Field ref={accountRef} label="Account number" placeholder="Account number" value={account} onChangeText={(t) => setAccount(t.replace(/\D/g, ""))} keyboardType="number-pad" next={againRef} returnKeyType="next" error={show("account")} />
-        <Field ref={againRef} label="Account number again" placeholder="Type it again" value={again} onChangeText={(t) => setAgain(t.replace(/\D/g, ""))} keyboardType="number-pad" next={ifscRef} returnKeyType="next" error={show("again")} />
-        <Field
-          ref={ifscRef}
-          label="IFSC" placeholder="SBIN0001234"
-          value={ifsc}
-          onChangeText={(t) => setIfsc(t.toUpperCase().replace(/\s/g, ""))}
-          autoCapitalize="characters"
-          autoCorrect={false}
-          maxLength={11}
-          returnKeyType="done"
-          onSubmitEditing={connect}
-          hint={bank ? `${bank}, from the IFSC` : "On your cheque book or passbook"}
-          error={show("ifsc")}
-        />
-        <Button size="lg" full busy={busy} onPress={connect} haptic="none">
-          {busy ? "Connecting" : "Connect"}
-        </Button>
-        <Button tone="ghost" full onPress={onClose}>
-          Not now
-        </Button>
-      </View>
-    </Sheet>
   );
 }

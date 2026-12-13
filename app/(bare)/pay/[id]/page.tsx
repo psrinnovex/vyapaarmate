@@ -25,6 +25,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   let providerName = "sandbox";
   let ref: string | null = null;
   let method: "once" | "autopay" = "once";
+  let mode: "sandbox" | "production" = process.env.CASHFREE_ENV === "production" ? "production" : "sandbox";
   if (id.startsWith("bo_")) {
     const order = await billingOrder(id);
     if (!order) notFound();
@@ -40,6 +41,9 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
     if (!p) notFound();
     const [shop] = await query<{ name: string }>("SELECT data->>'name' AS name FROM vm.row WHERE tbl = 'shops' AND id = $1", [p.shop_id]);
     const [order] = await query<{ token: number }>("SELECT (data->>'token')::int AS token FROM vm.row WHERE tbl = 'orders' AND id = $1", [p.order_id]);
+    // The shop's own Cashfree account decides which environment its checkout opens in.
+    const [gateway] = await query<{ mode: "sandbox" | "production" | null }>("SELECT mode FROM vm.gateway_account WHERE shop_id = $1", [p.shop_id]);
+    if (gateway?.mode) mode = gateway.mode;
     payee = shop?.name ?? "Shop";
     what = `Order #${order?.token ?? ""}`;
     amount = p.amount_paise;
@@ -49,7 +53,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   }
   if (status !== "created") return <TestCheckout id={id} payee={payee} what={what} amount={amount} method={method} closed={status} />;
   if (providerName === "cashfree" && ref) {
-    return <CashfreeLaunch sessionId={ref} flow={method === "autopay" ? "mandate" : "payment"} mode={process.env.CASHFREE_ENV === "production" ? "production" : "sandbox"} payee={payee} what={what} amount={amount} />;
+    return <CashfreeLaunch sessionId={ref} flow={method === "autopay" ? "mandate" : "payment"} mode={mode} payee={payee} what={what} amount={amount} />;
   }
   const view = await sandboxView(id);
   if (!view) notFound();

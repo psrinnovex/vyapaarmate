@@ -98,12 +98,16 @@ describe("privacy, help and data", () => {
 
   test("tickets: the customer's own, newest first, with a stable number", () => {
     const w = { ...world, tickets: { a: { id: "tk_a", shopId: shop("tiffin").id, from: "Kavya", subject: "Paid but not confirmed", priority: "HIGH" as const, status: "WAITING" as const, at: NOW, phone: "9000001008" }, b: { id: "tk_b", shopId: null, from: "x", subject: "y", priority: "LOW" as const, status: "OPEN" as const, at: NOW, phone: "9999999999" } } };
-    const mine = ticketsOf(w, "9000001008");
+    const mine = ticketsOf(w, { phone: "9000001008" });
     expect(mine.map((t) => t.id)).toEqual(["tk_a"]);
     expect(ticketChip(mine[0])).toEqual({ tone: "new", text: "Answered" });
     expect(ticketRef("tk_a")).toMatch(/^T-\d{5}$/);
     expect(ticketRef("tk_a")).toBe(ticketRef("tk_a"));
     expect(ticketsOf(w, null)).toEqual([]);
+    expect(ticketsOf(w, { phone: null })).toEqual([]);
+    // Signed in by email: no phone on the account, the ticket carries the account that ordered.
+    const byEmail = { ...w, tickets: { ...w.tickets, c: { id: "tk_c", shopId: null, from: "Kavya", subject: "Not collected", priority: "HIGH" as const, status: "OPEN" as const, at: NOW, phone: "9000001010", account: "a_email" } } };
+    expect(ticketsOf(byEmail, { id: "a_email", phone: null }).map((t) => t.id)).toEqual(["tk_c"]);
   });
 
   test("help search", () => {

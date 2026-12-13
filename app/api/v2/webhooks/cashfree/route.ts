@@ -4,7 +4,8 @@ import { runJobs } from "@/server/jobs/run";
 import { receiveWebhook } from "@/server/payments/events";
 
 /**
- * Cashfree callbacks (payments, refunds, UPI AutoPay subscriptions, partner accounts). The signature
+ * Cashfree callbacks for our own account: plan payments and UPI AutoPay. A shop's own payments come
+ * to /api/v2/webhooks/cashfree/<shopId> instead, checked with that shop's key. The signature
  * (HMAC of timestamp + body with the secret) is checked first; each event is stored once (a repeat
  * is a no-op) and handled by a job, so a slow handler never makes Cashfree retry.
  */
