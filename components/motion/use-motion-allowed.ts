@@ -6,7 +6,7 @@ import { useReducedMotion } from "framer-motion";
 const noopSubscribe = () => () => {};
 
 /** False during the server render and hydration, true on the client afterwards. */
-function useHydrated() {
+export function useHydrated() {
   return useSyncExternalStore(
     noopSubscribe,
     () => true,

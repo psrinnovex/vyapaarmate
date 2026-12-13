@@ -307,7 +307,8 @@ export function Track({ orderKey: key }: { orderKey: string }) {
         </Link>
       </div>
       <div style={{ display: "grid", gap: 12, justifyItems: "center", marginTop: 18, fontSize: 15, fontWeight: 600 }}>
-        {canCancel(order, false, Date.now()) && (
+        {/* The time only matters for bookings */}
+        {canCancel(order, false, 0) && (
           <Link href={`/o/${key}/cancel`} transitionTypes={["nav-forward"]} style={{ color: "#c21f1f" }}>
             Cancel order
           </Link>

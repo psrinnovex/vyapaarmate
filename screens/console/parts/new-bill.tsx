@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "@/ui/link";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Act, Icon, Inp, Photo, Qr, Sheet, ShopLogo, Switch, toast, useShortcuts } from "@/ui/vm";
 import { useClient, useSnapshot } from "@/features/sync/react";
 import { syncMode } from "@/features/sync/runtime";
@@ -326,9 +326,7 @@ export function NewBill() {
     window.setTimeout(() => search.current?.focus(), 50);
   };
 
-  useEffect(() => {
-    if (!wide && !sums?.count) setReview(false);
-  }, [wide, sums?.count]);
+  if (review && !wide && !sums?.count) setReview(false);
 
   const save = (method: CounterBillArgs["method"]) => {
     if (!shop || !sums) return;

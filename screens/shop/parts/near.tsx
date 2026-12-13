@@ -110,36 +110,38 @@ function UseLocation({ onDone, big = false }: { onDone: () => void; big?: boolea
   );
 }
 
+/** The place a customer picked from the list of areas, as of now. */
+function hereFrom(a: Area): Here {
+  return { lat: a.lat, lng: a.lng, label: a.label, at: Date.now(), how: "area" };
+}
+
 /** Use my location, or pick an area (the areas of shops on VyapaarMate). */
 function PlacePicker({ world, onDone }: { world: World; onDone: () => void }) {
   const [q, setQ] = useState("");
-  const [areas, setAreas] = useState<Area[]>([]);
-  const [loading, setLoading] = useState(false);
+  // The server's answer and the words it answers; the last answer stays on screen while the next loads.
+  const [found, setFound] = useState<{ q: string; areas: Area[] } | null>(null);
   const remote = syncMode() === "remote";
   const local = useMemo(() => (remote ? [] : areasOf(Object.values(world.shops))), [remote, world.shops]);
+  const areas = useMemo(() => (remote ? (found?.areas ?? []) : matchAreas(local, q)), [remote, found, local, q]);
+  const loading = remote && found?.q !== q;
 
   useEffect(() => {
-    if (!remote) {
-      setAreas(matchAreas(local, q));
-      return;
-    }
+    if (!remote) return;
     let live = true;
-    setLoading(true);
     const t = window.setTimeout(() => {
       fetch(`/api/v2/areas?q=${encodeURIComponent(q.trim())}`)
         .then((r) => (r.ok ? (r.json() as Promise<{ areas: Area[] }>) : { areas: [] }))
-        .then((r) => live && setAreas(r.areas))
-        .catch(() => live && setAreas([]))
-        .finally(() => live && setLoading(false));
+        .then((r) => live && setFound({ q, areas: r.areas }))
+        .catch(() => live && setFound({ q, areas: [] }));
     }, 220);
     return () => {
       live = false;
       window.clearTimeout(t);
     };
-  }, [q, remote, local]);
+  }, [q, remote]);
 
   const pick = (a: Area) => {
-    const here: Here = { lat: a.lat, lng: a.lng, label: a.label, at: Date.now(), how: "area" };
+    const here = hereFrom(a);
     saveHere(here);
     toast(`Showing shops near ${a.label}`, { tone: "ok", ms: 1600 });
     onDone();

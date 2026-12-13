@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useClient, useSnapshot } from "@/features/sync/react";
 import { Inp, Seg, SEG_STYLE, toast } from "@/ui/vm";
 import { COUNTER_SHOP, OwnerSync } from "./live";
@@ -27,8 +27,14 @@ const CHOICES: { id: "all" | "known" | "off"; label: string; sub: string }[] = [
 function Rules() {
   const shop = useSnapshot().world.shops[COUNTER_SHOP];
   const client = useClient();
-  const [max, setMax] = useState("");
-  useEffect(() => setMax(shop?.counterMax ? String(shop.counterMax / 100) : ""), [shop?.counterMax]);
+  const saved = shop?.counterMax ? String(shop.counterMax / 100) : "";
+  const [max, setMax] = useState(saved);
+  // When the saved limit changes, here or on another device, the box shows it.
+  const [shown, setShown] = useState(saved);
+  if (shown !== saved) {
+    setShown(saved);
+    setMax(saved);
+  }
   if (!shop) return null;
   const clinic = shop.kind === "clinic";
   const current = shop.counterPay ?? "all";

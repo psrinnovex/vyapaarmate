@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, ty
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Icon } from "@/ui/vm";
 import { useLang } from "@/features/i18n/store";
+import { useHydrated, useMediaQuery } from "@/components/motion/use-motion-allowed";
 
 export interface LegalSection {
   /** The anchor (#s0); links to /privacy#s4 open that section. */
@@ -28,8 +29,8 @@ const two = (n: number) => String(n).padStart(2, "0");
 export function LegalPage({ head, sections, foot }: { head: ReactNode; sections: LegalSection[]; foot?: ReactNode }) {
   const [active, setActive] = useState(0);
   const [dir, setDir] = useState<"next" | "prev">("next");
-  const [ready, setReady] = useState(false);
-  const [wide, setWide] = useState(false);
+  const ready = useHydrated();
+  const wide = useMediaQuery(WIDE);
   const [progress, setProgress] = useState(0);
   const body = useRef<HTMLDivElement>(null);
   const pick = useRef<HTMLDivElement>(null);
@@ -45,17 +46,9 @@ export function LegalPage({ head, sections, foot }: { head: ReactNode; sections:
       return i;
     };
     const i = fromHash();
-    const media = window.matchMedia(WIDE);
-    setWide(media.matches);
-    setReady(true);
-    if (i >= 0 && media.matches) requestAnimationFrame(() => document.getElementById(sections[i].id)?.scrollIntoView());
-    const onMedia = () => setWide(media.matches);
-    media.addEventListener("change", onMedia);
+    if (i >= 0 && window.matchMedia(WIDE).matches) requestAnimationFrame(() => document.getElementById(sections[i].id)?.scrollIntoView());
     window.addEventListener("hashchange", fromHash);
-    return () => {
-      media.removeEventListener("change", onMedia);
-      window.removeEventListener("hashchange", fromHash);
-    };
+    return () => window.removeEventListener("hashchange", fromHash);
   }, [sections]);
 
   // Large screens: the guide follows the section in view and the share of the page read.

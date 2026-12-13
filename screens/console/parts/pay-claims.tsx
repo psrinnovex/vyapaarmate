@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { usePathname } from "@/ui/link";
 import { Inp, Sheet, toast } from "@/ui/vm";
 import { useClient, useSnapshot, useSyncEvents } from "@/features/sync/react";
@@ -47,9 +47,7 @@ function Claims() {
     []
   );
   // Close the sheet when nothing is left to check.
-  useEffect(() => {
-    if (!claims.length && !pick) setOpen(false);
-  }, [claims, pick]);
+  if (open && !claims.length && !pick) setOpen(false);
 
   const received = (o: Order, via: "shop" | "alert" = "shop") => {
     const r = client.mutate("payment.record", { orderId: o.id, method: "UPI", via, ...(o.claim?.ref ? { ref: o.claim.ref } : {}) });

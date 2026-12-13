@@ -54,7 +54,7 @@ async function openOrders(db: PoolClient, shopId: string) {
 }
 
 /** Puts the account on the shop row (live for the owner) and tells the owner when it runs low. */
-async function publish(shopId: string, _state: FeeState, _warned: string | null) {
+async function publish(shopId: string) {
   // Read the account as it is now, so two jobs finishing out of order never show an older balance.
   const [acc] = await query<Account>("SELECT * FROM vm.fee_account WHERE shop_id = $1", [shopId]);
   if (!acc) return;
@@ -116,7 +116,7 @@ export async function syncOrderFees(shopId: string, orderId: string | null) {
     await db.query("UPDATE vm.fee_account SET balance_paise = $2, open_orders = $3, paused = $4, updated_at = now() WHERE shop_id = $1", [shopId, balance, open, state.paused]);
     return { state, warned: acc.warned };
   });
-  await publish(shopId, result.state, result.warned);
+  await publish(shopId);
   return result.state;
 }
 
@@ -131,7 +131,7 @@ export async function addToBalance(shopId: string, amountPaise: number, kind: "t
     await db.query("UPDATE vm.fee_account SET balance_paise = $2, open_orders = $3, paused = $4, warned = CASE WHEN $4 THEN warned ELSE NULL END, updated_at = now() WHERE shop_id = $1", [shopId, balance, open, state.paused]);
     return state;
   });
-  await publish(shopId, result, null);
+  await publish(shopId);
   return result;
 }
 
