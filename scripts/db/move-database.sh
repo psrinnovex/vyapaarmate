@@ -10,7 +10,8 @@
 # this gives them exactly the rights they have in FROM instead.
 #
 # Writes nothing if TO already holds tables or functions in those schemas, or FROM holds stored
-# files (this copies the database, not the files). Ends by comparing TO with what was copied:
+# files (this copies the database, not the files). Everything is written in one transaction, so a
+# failure leaves TO as it was. Ends by comparing TO with what was copied:
 # tables, row counts, definitions, rights, buckets. Needs pg_dump, pg_restore and psql of FROM's
 # Postgres version or newer. Run by .github/workflows/db-move.yml.
 set -euo pipefail
@@ -40,20 +41,6 @@ to_major=$(( $(q "$TO" "show server_version_num") / 10000 ))
 [ "$to_major" -ge "$from_major" ] || stop "TO runs Postgres $to_major, older than FROM's $from_major. Nothing was written"
 echo "FROM and TO run Postgres $from_major and $to_major; TO is empty"
 
-step "Turning on the extensions FROM uses"
-q "$FROM" "select format('create schema if not exists %I; create extension if not exists %I with schema %I;', n.nspname, e.extname, n.nspname)
-             from pg_extension e join pg_namespace n on n.oid = e.extnamespace
-            where e.extname <> 'plpgsql' order by e.extname" > "$work/extensions.sql"
-psql "$TO" -X -q -v ON_ERROR_STOP=1 -f "$work/extensions.sql" 2>&1 | { grep -v "already exists, skipping" || true; }
-q "$TO" "select string_agg(extname, ', ' order by extname) from pg_extension"
-
-step "Copying public, vm and vm_migrations"
-pg_dump "$FROM" --format=custom --no-owner --no-privileges --schema=public --schema=vm --schema=vm_migrations --file="$work/db.dump"
-# TO has schema public already (and its comment)
-keep_list() { pg_restore --list "$1" | grep -Ev '^[0-9]+; [0-9]+ [0-9]+ (SCHEMA - public|COMMENT - SCHEMA public) '; }
-keep_list "$work/db.dump" > "$work/restore.list"
-pg_restore --dbname="$TO" --use-list="$work/restore.list" --no-owner --no-privileges --single-transaction --exit-on-error "$work/db.dump"
-
 # Rights of PUBLIC and Supabase's API roles on the schemas, tables, sequences and functions copied
 api_rights="
 with objs as (
@@ -81,19 +68,34 @@ select n.nspname, d.defaclobjtype::text as objtype, a.privilege_type, a.is_grant
   from pg_default_acl d join pg_namespace n on n.oid = d.defaclnamespace, aclexplode(d.defaclacl) a
  where d.defaclrole = current_user::regrole and n.nspname in ($SCHEMAS)"
 
-step "Giving PUBLIC, anon, authenticated and service_role the rights they have in FROM"
+# Everything TO gets goes into one file and one transaction: if any part fails, TO is left as it
+# was, and no copied table is ever reachable with the rights a new project hands out
+step "Reading FROM"
+pg_dump "$FROM" --format=custom --no-owner --no-privileges --schema=public --schema=vm --schema=vm_migrations --file="$work/db.dump"
+# TO has schema public already (and its comment)
+pg_restore --list "$work/db.dump" | grep -Ev '^[0-9]+; [0-9]+ [0-9]+ (SCHEMA - public|COMMENT - SCHEMA public) ' > "$work/restore.list"
 {
-  q "$TO" "select distinct format('revoke all on %s %s from %s;', kind, ident, grantee) from ($api_rights) r order by 1"
+  echo "set client_min_messages = warning;"
+  echo "-- The extensions FROM uses (btree_gist backs the appointment no-overlap rule)"
+  q "$FROM" "select format('create schema if not exists %I; create extension if not exists %I with schema %I;', n.nspname, e.extname, n.nspname)
+               from pg_extension e join pg_namespace n on n.oid = e.extnamespace
+              where e.extname <> 'plpgsql' order by e.extname"
+  echo "-- public, vm and vm_migrations"
+  pg_restore --use-list="$work/restore.list" --no-owner --no-privileges --file=- "$work/db.dump"
+  echo "-- PUBLIC, anon, authenticated and service_role get the rights they have in FROM, and nothing else"
+  echo "do \$rights\$ declare r record; begin
+  for r in select distinct kind, ident, grantee from ($api_rights) a loop
+    execute format('revoke all on %s %s from %s', r.kind, r.ident, r.grantee);
+  end loop;
+  for r in select distinct nspname, objects, grantee from ($default_rights) d loop
+    execute format('alter default privileges in schema %I revoke all on %s from %s', r.nspname, r.objects, r.grantee);
+  end loop;
+end \$rights\$;"
   q "$FROM" "select format('grant %s on %s %s to %s%s;', privilege_type, kind, ident, grantee, case when is_grantable then ' with grant option' else '' end)
                from ($api_rights) r order by 1"
-  q "$TO" "select distinct format('alter default privileges in schema %I revoke all on %s from %s;', nspname, objects, grantee) from ($default_rights) r order by 1"
   q "$FROM" "select format('alter default privileges in schema %I grant %s on %s to %s%s;', nspname, privilege_type, objects, grantee, case when is_grantable then ' with grant option' else '' end)
                from ($default_rights) r order by 1"
-} > "$work/rights.sql"
-psql "$TO" -X -q -v ON_ERROR_STOP=1 --single-transaction -f "$work/rights.sql"
-
-step "Copying the storage buckets and storage rules"
-{
+  echo "-- The storage buckets and storage rules"
   q "$FROM" "select format('insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types) values (%L, %L, %L, %s, %L) on conflict (id) do nothing;',
                     id, name, public, coalesce(file_size_limit::text, 'null'), allowed_mime_types)
                from storage.buckets order by id"
@@ -104,8 +106,11 @@ step "Copying the storage buckets and storage rules"
                            case when qual is not null then format(' using (%s)', qual) else '' end,
                            case when with_check is not null then format(' with check (%s)', with_check) else '' end))
                from pg_policies where schemaname = 'storage' order by policyname"
-} > "$work/storage.sql"
-psql "$TO" -X -q -v ON_ERROR_STOP=1 --single-transaction -f "$work/storage.sql"
+} > "$work/copy.sql"
+
+step "Writing it into TO in one transaction"
+psql "$TO" -X -q -v ON_ERROR_STOP=1 --single-transaction -f "$work/copy.sql" > /dev/null
+q "$TO" "select 'Extensions in TO: ' || string_agg(extname, ', ' order by extname) from pg_extension"
 
 step "Checking the copy"
 # Row counts: what was copied (the dump) against what TO holds now
