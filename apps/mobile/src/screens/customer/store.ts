@@ -29,6 +29,8 @@ export interface Cart {
 export interface Checkout {
   name: string;
   phone: string;
+  /** Where the code goes while phone codes are off (no WhatsApp yet). */
+  email?: string;
   note: string;
   /** Delivery address, only for delivery orders. */
   address: string;
@@ -45,11 +47,14 @@ export interface Checkout {
 export type Purpose = "checkout" | "signin" | "signup" | "delete";
 
 export interface Verify {
+  /** Where the code went: a phone number, or empty when it went to `email` (phone codes off). */
   phone: string;
   purpose: Purpose;
   sentAt: number;
   name?: string;
   email?: string;
+  /** The code went to `email`, not to the phone. */
+  byEmail?: boolean;
   /** The server's id for the code ("demo" in the demo), a test code (development servers only), or why sending failed. */
   otpId?: string;
   devCode?: string;

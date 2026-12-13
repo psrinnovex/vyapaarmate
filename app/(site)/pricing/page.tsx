@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { createMetadata } from "@/lib/seo";
 import Screen from "@/screens/site/W02-pricing";
+import { JsonLd, softwareNode } from "@/screens/site/parts/structured";
 
 export const metadata: Metadata = createMetadata({
   title: "Pricing",
@@ -9,5 +10,10 @@ export const metadata: Metadata = createMetadata({
 });
 
 export default function Page() {
-  return <Screen />;
+  return (
+    <>
+      <JsonLd nodes={[softwareNode()]} />
+      <Screen />
+    </>
+  );
 }

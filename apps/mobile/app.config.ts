@@ -7,12 +7,14 @@ import type { ConfigContext, ExpoConfig } from "expo/config";
 type Variant = "customer" | "business";
 const variant: Variant = process.env.APP_VARIANT === "business" ? "business" : "customer";
 
+// Both apps carry the website's mark: the customer app on the website's icon colour, the Business
+// app on black, so an owner with both installed tells them apart (assets: npm run assets).
 const APPS = {
-  customer: { name: "VyapaarMate", identity: "com.pshrinnovex.vyapaarmate" },
-  business: { name: "VyapaarMate Business", identity: "com.pshrinnovex.vyapaarmate.business" },
+  customer: { name: "VyapaarMate", identity: "com.pshrinnovex.vyapaarmate", icon: "./assets/brand/icon.png", foreground: "./assets/brand/adaptive-foreground.png", tile: "#F8FBF7" },
+  business: { name: "VyapaarMate Business", identity: "com.pshrinnovex.vyapaarmate.business", icon: "./assets/brand/icon-business.png", foreground: "./assets/brand/adaptive-foreground-business.png", tile: "#000000" },
 } as const;
 
-const { name, identity } = APPS[variant];
+const { name, identity, icon, foreground, tile } = APPS[variant];
 /** The website whose links the customer app opens. */
 const LINK_HOST = "www.vyapaarmate.com";
 
@@ -25,7 +27,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   version: "1.0.0",
   orientation: "default",
   platforms: ["ios", "android", "web"],
-  icon: "./assets/brand/icon.png",
+  icon,
   userInterfaceStyle: "light",
   runtimeVersion: "1.0.0",
   ios: {
@@ -126,8 +128,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         : []),
     ],
     adaptiveIcon: {
-      backgroundColor: "#F3F6EF",
-      foregroundImage: "./assets/brand/adaptive-foreground.png",
+      backgroundColor: tile,
+      foregroundImage: foreground,
       monochromeImage: "./assets/brand/adaptive-monochrome.png",
     },
     // CAMERA (QR scanning, photos) and VIBRATE (haptics) are used now; everything else stays blocked.
@@ -211,6 +213,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       projectId: "a61afeb8-4746-4441-8b97-e09044fcaef0",
     },
     variant,
-    apiUrl: process.env.EXPO_PUBLIC_API_URL ?? "https://vyapaarmate.in",
+    apiUrl: process.env.EXPO_PUBLIC_API_URL ?? "https://www.vyapaarmate.com",
   },
 });

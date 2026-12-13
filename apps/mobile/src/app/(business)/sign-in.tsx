@@ -3,7 +3,7 @@ import { View, type TextInput } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { cleanPhone, phonePattern } from "@shared/sync/model";
 import { Act, Button, ErrorText, Field, FieldPrefix, Headline, haptic, Icon, IconButton, Panel, Screen, Seg, Text, toast } from "@/ui";
-import { passwordSignIn, SYNC_MODE } from "@/sync";
+import { codesByEmail, passwordSignIn, SYNC_MODE, useCodeRoutes } from "@/sync";
 import { routes } from "@/routes";
 import { formatPhoneInput, sendBusinessCode } from "@/screens/business/sign-in-flow";
 
@@ -16,6 +16,8 @@ const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 export default function SignIn() {
   const params = useLocalSearchParams<{ mode?: string }>();
   const [mode, setMode] = useState(params.mode === "email" ? 1 : 0);
+  // Until WhatsApp is set up, the sign-in code goes to the email on the account.
+  const byEmail = codesByEmail(useCodeRoutes());
   return (
     <Screen
       back={router.canGoBack()}
@@ -31,8 +33,8 @@ export default function SignIn() {
       <Headline size={40} style={{ marginTop: router.canGoBack() ? 8 : 52 }}>
         Sign in
       </Headline>
-      <Seg items={["Phone code", "Email"]} index={mode} onChange={setMode} label="Sign in with" style={{ marginTop: 20 }} />
-      {mode === 0 ? <PhoneForm /> : <EmailForm />}
+      <Seg items={byEmail ? ["Email code", "Password"] : ["Phone code", "Email"]} index={mode} onChange={setMode} label="Sign in with" style={{ marginTop: 20 }} />
+      {mode === 0 ? <PhoneForm byEmail={byEmail} /> : <EmailForm />}
       <Panel style={{ paddingVertical: 14, paddingHorizontal: 16, marginTop: 22, flexDirection: "row", gap: 10 }}>
         <Icon name="lock" size={18} style={{ marginTop: 2 }} />
         <Text size={14} lh={1.5} style={{ flex: 1 }}>
@@ -43,12 +45,20 @@ export default function SignIn() {
   );
 }
 
-function PhoneForm() {
+/** A code to the number the owner added, or to the account's email while phone codes are off. */
+function PhoneForm({ byEmail }: { byEmail: boolean }) {
   const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
-  const problem = phonePattern.test(cleanPhone(phone)) ? "" : "Enter your 10-digit mobile number.";
+  const problem = byEmail
+    ? emailPattern.test(email.trim())
+      ? ""
+      : "Enter the email on your account, like name@gmail.com."
+    : phonePattern.test(cleanPhone(phone))
+      ? ""
+      : "Enter your 10-digit mobile number.";
 
   const send = async () => {
     setTried(true);
@@ -59,8 +69,8 @@ function PhoneForm() {
     }
     setBusy(true);
     try {
-      const sent = await sendBusinessCode(phone);
-      toast(`Code sent to +91 ${formatPhoneInput(sent.phone)}`, { tone: "ok" });
+      const sent = await sendBusinessCode(byEmail ? email : phone);
+      toast(`Code sent to ${byEmail ? sent.phone : `+91 ${formatPhoneInput(sent.phone)}`}`, { tone: "ok" });
       router.push(routes.business.code);
     } catch (error) {
       haptic.error();
@@ -72,26 +82,48 @@ function PhoneForm() {
 
   return (
     <>
-      <Field
-        label="Mobile number"
-        value={phone}
-        onChangeText={(text) => {
-          setPhone(formatPhoneInput(text));
-          if (failure) setFailure("");
-        }}
-        pre={<FieldPrefix>+91</FieldPrefix>}
-        placeholder="98765 43210"
-        keyboardType="phone-pad"
-        textContentType="telephoneNumber"
-        autoComplete="tel-national"
-        maxLength={11}
-        returnKeyType="send"
-        onSubmitEditing={send}
-        error={failure || (tried ? problem : "")}
-        hint="Owners, managers and staff all sign in with the number the owner added."
-        style={{ marginTop: 18 }}
-        testID="phone"
-      />
+      {byEmail ? (
+        <Field
+          label="Email on your account"
+          value={email}
+          onChangeText={(text) => {
+            setEmail(text);
+            if (failure) setFailure("");
+          }}
+          placeholder="name@gmail.com"
+          keyboardType="email-address"
+          textContentType="emailAddress"
+          autoComplete="email"
+          autoCapitalize="none"
+          autoCorrect={false}
+          returnKeyType="send"
+          onSubmitEditing={send}
+          error={failure || (tried ? problem : "")}
+          style={{ marginTop: 18 }}
+          testID="email"
+        />
+      ) : (
+        <Field
+          label="Mobile number"
+          value={phone}
+          onChangeText={(text) => {
+            setPhone(formatPhoneInput(text));
+            if (failure) setFailure("");
+          }}
+          pre={<FieldPrefix>+91</FieldPrefix>}
+          placeholder="98765 43210"
+          keyboardType="phone-pad"
+          textContentType="telephoneNumber"
+          autoComplete="tel-national"
+          maxLength={11}
+          returnKeyType="send"
+          onSubmitEditing={send}
+          error={failure || (tried ? problem : "")}
+          hint="Owners, managers and staff all sign in with the number the owner added."
+          style={{ marginTop: 18 }}
+          testID="phone"
+        />
+      )}
       <Button size="lg" full busy={busy} onPress={send} style={{ marginTop: 18 }} testID="send-code">
         Send code
       </Button>

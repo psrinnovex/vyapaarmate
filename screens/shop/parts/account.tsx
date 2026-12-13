@@ -14,7 +14,7 @@ import { Arrive, Choices, FieldError, Skeleton } from "./kit";
 import { DockPortal } from "./checkout";
 import { ShopBoard } from "./shop-page";
 import { sendCode, setProfile, startCart, useShopState } from "./store";
-import { signOut, useFollow } from "@/features/sync/account";
+import { codesByEmail, signOut, useAccount, useCodeRoutes, useFollow } from "@/features/sync/account";
 import { syncMode } from "@/features/sync/runtime";
 import { LangPicker } from "@/features/i18n/picker";
 
@@ -604,8 +604,11 @@ export function DeleteAccount() {
   const router = useRouter();
   const { profile, loaded } = useShopState();
   const [why, setWhy] = useState<string>(leaving[0]);
+  // While phone codes are off the code goes to the email on the signed-in account.
+  const byEmail = codesByEmail(useCodeRoutes());
+  const { account } = useAccount();
   if (!loaded) return <Loading />;
-  const phone = profile.verified || profile.phone;
+  const to = byEmail ? (account?.email ?? "") : profile.verified || profile.phone;
   return (
     <>
       <p style={{ fontWeight: 600, marginTop: 12 }}>What happens</p>
@@ -617,7 +620,7 @@ export function DeleteAccount() {
       <p style={{ fontWeight: 600, marginTop: 16 }}>Why are you leaving? (optional)</p>
       <Choices label="Why are you leaving?" options={leaving.map((r) => ({ value: r, title: r }))} value={why} onChange={setWhy} style={{ marginTop: 8 }} />
       <div className="panel" style={{ padding: "14px 16px", marginTop: 14, fontSize: 14, lineHeight: 1.5 }}>
-        {phone ? `We send a code to ${fmtPhone(phone)} to make sure it's you.` : "Sign in with your phone first, so we can send a code to make sure it's you."}
+        {to ? `We send a code to ${byEmail ? to : fmtPhone(to)} to make sure it's you.` : byEmail ? "Sign in with your email first, so we can send a code to make sure it's you." : "Sign in with your phone first, so we can send a code to make sure it's you."}
       </div>
       <DockPortal>
         <button
@@ -625,12 +628,12 @@ export function DeleteAccount() {
           className="btn danger lg"
           style={{ width: "100%" }}
           onClick={() => {
-            if (!phone || !profile.signedIn) {
+            if (!to || !profile.signedIn) {
               toast("Sign in first, then delete your account", { tone: "info" });
               router.push("/signin", { transitionTypes: ["nav-forward"] });
               return;
             }
-            sendCode(phone, "delete");
+            sendCode(to, "delete");
             router.push("/checkout/verify", { transitionTypes: ["nav-forward"] });
           }}
         >

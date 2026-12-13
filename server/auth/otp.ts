@@ -15,12 +15,18 @@ const hashCode = (id: string, code: string) => sha256(`${id}:${code}:${pepper()}
 
 /** The same limits and storage for an email code; `to` is the address. */
 export async function startEmailCode(email: string, purpose: string, ip: string) {
-  return startCode(email, purpose, ip, async (code) => {
-    await sendEmail(email, "Your VyapaarMate code", `Your code is ${code}. It works for ${CODE_MINUTES} minutes. If you didn't ask for it, ignore this email.`);
-  });
+  return startCode(
+    email,
+    purpose,
+    ip,
+    async (code) => {
+      await sendEmail(email, "Your VyapaarMate code", `Your code is ${code}. It works for ${CODE_MINUTES} minutes. If you didn't ask for it, ignore this email.`);
+    },
+    "email"
+  );
 }
 
-export async function startCode(phone: string, purpose: string, ip: string, deliver: (code: string) => Promise<void> = (code) => sendCode(phone, code)) {
+export async function startCode(phone: string, purpose: string, ip: string, deliver: (code: string) => Promise<void> = (code) => sendCode(phone, code), channel: "phone" | "email" = "phone") {
   const [recent] = await query<{ last: Date | null; hour: number }>(
     "SELECT max(created_at) AS last, count(*) FILTER (WHERE created_at > now() - interval '1 hour')::int AS hour FROM vm.otp WHERE phone = $1",
     [phone]
@@ -44,7 +50,7 @@ export async function startCode(phone: string, purpose: string, ip: string, deli
     ip
   ]);
   await deliver(code);
-  return { otpId: id, resendIn: RESEND_SECONDS, devCode: showCodesInDevelopment() ? code : undefined };
+  return { otpId: id, resendIn: RESEND_SECONDS, devCode: showCodesInDevelopment(channel) ? code : undefined };
 }
 
 /** Checks a code; on success it is used up and cannot be used again. */

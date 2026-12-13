@@ -2,9 +2,9 @@ import { useState } from "react";
 import { View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { Act, Button, Clay, Field, FieldPrefix, Headline, haptic, Panel, Rule, Screen, Text } from "@/ui";
-import { SYNC_MODE, useAccount } from "@/sync";
+import { codesByEmail, SYNC_MODE, useAccount, useCodeRoutes } from "@/sync";
 import { routes } from "@/routes";
-import { formatPhoneInput, phoneError } from "@/screens/customer/account-data";
+import { emailError, formatPhoneInput, phoneError } from "@/screens/customer/account-data";
 import { sendCustomerCode } from "@/screens/customer/sign-in-flow";
 
 /**
@@ -15,14 +15,19 @@ export default function SignIn() {
   const { add } = useLocalSearchParams<{ add?: string }>();
   const adding = add === "phone";
   const { account } = useAccount();
+  // Until WhatsApp is set up, codes go to an email address instead of the phone.
+  const codeRoutes = useCodeRoutes();
+  const byEmail = codesByEmail(codeRoutes);
   const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
-  const problem = phoneError(phone);
+  const problem = byEmail ? emailError(email) : phoneError(phone);
   const back = router.canGoBack();
 
   const send = async () => {
+    if (!codeRoutes) return;
     setTried(true);
     setFailure("");
     if (problem) {
@@ -31,7 +36,7 @@ export default function SignIn() {
     }
     setBusy(true);
     try {
-      await sendCustomerCode(phone, adding ? "add" : "signin");
+      await sendCustomerCode(byEmail ? email : phone, adding ? "add" : "signin");
       router.push(routes.customer.signInCode);
     } catch (error) {
       haptic.error();
@@ -62,7 +67,15 @@ export default function SignIn() {
       <Headline size={40} style={{ marginTop: 16 }}>
         {adding ? "Add your phone" : "Sign in"}
       </Headline>
-      <Text style={{ marginTop: 12 }}>{adding ? "Add the number you order with once. Next time you sign in with a code instead of a password." : "Use the phone number you order with. We send a 6-digit code by SMS."}</Text>
+      <Text style={{ marginTop: 12 }}>
+        {adding && byEmail
+          ? "Adding a phone number opens later. For now you sign in with a code sent to your email"
+          : adding
+            ? "Add the number you order with once. Next time you sign in with a code instead of a password."
+            : byEmail
+              ? "Use your email. We send a 6-digit code to it."
+              : "Use the phone number you order with. We send a 6-digit code by SMS."}
+      </Text>
       {account && !adding ? (
         <Panel style={{ marginTop: 16, paddingVertical: 12, paddingHorizontal: 16 }}>
           <Text size={14} accessibilityRole="text">
@@ -71,28 +84,56 @@ export default function SignIn() {
           </Text>
         </Panel>
       ) : null}
-      <Field
-        label="Mobile number"
-        value={phone}
-        onChangeText={(text) => {
-          setPhone(formatPhoneInput(text));
-          if (failure) setFailure("");
-        }}
-        pre={<FieldPrefix>+91</FieldPrefix>}
-        placeholder="98765 43210"
-        keyboardType="phone-pad"
-        textContentType="telephoneNumber"
-        autoComplete="tel-national"
-        maxLength={11}
-        returnKeyType="send"
-        onSubmitEditing={send}
-        error={failure || (tried ? problem : "")}
-        style={{ marginTop: 24 }}
-        testID="phone"
-      />
-      <Button size="lg" full busy={busy} onPress={send} style={{ marginTop: 16 }} testID="send-code">
-        Send code
-      </Button>
+      {adding && byEmail ? (
+        <Button size="lg" full onPress={() => router.navigate(routes.customer.account)} style={{ marginTop: 24 }}>
+          Go to your account
+        </Button>
+      ) : byEmail ? (
+        <Field
+          label="Email"
+          value={email}
+          onChangeText={(text) => {
+            setEmail(text);
+            if (failure) setFailure("");
+          }}
+          placeholder="name@gmail.com"
+          keyboardType="email-address"
+          textContentType="emailAddress"
+          autoComplete="email"
+          autoCapitalize="none"
+          autoCorrect={false}
+          returnKeyType="send"
+          onSubmitEditing={send}
+          error={failure || (tried ? (problem ?? "") : "")}
+          style={{ marginTop: 24 }}
+          testID="email"
+        />
+      ) : (
+        <Field
+          label="Mobile number"
+          value={phone}
+          onChangeText={(text) => {
+            setPhone(formatPhoneInput(text));
+            if (failure) setFailure("");
+          }}
+          pre={<FieldPrefix>+91</FieldPrefix>}
+          placeholder="98765 43210"
+          keyboardType="phone-pad"
+          textContentType="telephoneNumber"
+          autoComplete="tel-national"
+          maxLength={11}
+          returnKeyType="send"
+          onSubmitEditing={send}
+          error={failure || (tried ? problem : "")}
+          style={{ marginTop: 24 }}
+          testID="phone"
+        />
+      )}
+      {adding && byEmail ? null : (
+        <Button size="lg" full busy={busy} onPress={send} style={{ marginTop: 16 }} testID="send-code">
+          Send code
+        </Button>
+      )}
       {SYNC_MODE === "demo" && (
         <Text size={13} muted style={{ marginTop: 8 }}>
           Demo: any mobile number and any 6 digits work

@@ -3,6 +3,8 @@
  * Messages say what is wrong and what to do (design system: copy).
  */
 
+import { fssaiError, gstinError } from "@/features/tax-ids";
+
 export type Check = (value: string) => string | null;
 
 const digits = (v: string) => v.replace(/\D/g, "");
@@ -52,15 +54,7 @@ export const CHECKS: Record<string, Check> = {
     if (!p) return "Enter your PAN.";
     return /^[A-Z]{5}\d{4}[A-Z]$/.test(p) ? null : "A PAN has 10 characters: 5 letters, 4 numbers, 1 letter (like ABCDE1234F).";
   },
-  gstin: (v) => {
-    const g = v.trim().toUpperCase();
-    if (!g) return "Enter your GSTIN, or choose Not registered.";
-    if (g.length !== 15) return "A GSTIN has 15 characters.";
-    const state = Number(g.slice(0, 2));
-    if (!(state >= 1 && state <= 38)) return "The first two digits are your state code (Andhra Pradesh is 37).";
-    if (!/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(g)) return "This doesn't look like a GSTIN. Copy it from your GST certificate.";
-    return null;
-  },
+  gstin: (v) => gstinError(v),
   gstinOptional: (v) => (v.trim() ? CHECKS.gstin(v) : null),
   ifsc: (v) => {
     const c = v.trim().toUpperCase();
@@ -76,11 +70,7 @@ export const CHECKS: Record<string, Check> = {
     if (!u) return "Enter your business UPI ID.";
     return /^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z]{2,64}$/.test(u) ? null : "A UPI ID looks like yourshop@okaxis: a name, @, then the bank's handle.";
   },
-  fssai: (v) => {
-    const d = digits(v);
-    if (!d) return "Food shops need an FSSAI licence or registration number.";
-    return d.length === 14 ? null : "An FSSAI number has 14 digits.";
-  },
+  fssai: (v) => fssaiError(v),
   fssaiOptional: (v) => (digits(v) ? CHECKS.fssai(v) : null),
   validTo: (v) => {
     const m = v.match(/(\d{1,2})\s*\/\s*(\d{4})/);

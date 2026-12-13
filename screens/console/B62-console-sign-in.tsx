@@ -34,6 +34,12 @@ export default function ScreenB62ConsoleSignIn() {
                 Register
               </Link>
             </p>
+            <p style={{ fontSize: "15px", marginTop: "8px" }}>
+              Ordering from a shop?{" "}
+              <Link style={{ fontWeight: "600" }} href="/signin" transitionTypes={["nav-forward"]}>
+                Customer sign-in
+              </Link>
+            </p>
           </div>
           <p className="muted" style={{ fontSize: "13px" }}>
             PSHR INNOVEX PRIVATE LIMITED.{" "}

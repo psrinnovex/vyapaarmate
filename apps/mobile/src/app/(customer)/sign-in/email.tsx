@@ -2,13 +2,15 @@ import { useRef, useState } from "react";
 import type { TextInput } from "react-native";
 import { router } from "expo-router";
 import { Act, Button, Clay, ErrorText, Field, Headline, haptic, IconButton, Panel, Screen, Text, toast } from "@/ui";
-import { passwordSignIn } from "@/sync";
+import { codesByEmail, passwordSignIn, useCodeRoutes } from "@/sync";
 import { routes } from "@/routes";
 import { useLeaveSignIn } from "@/screens/customer/account-actions";
 import { emailPattern } from "@/screens/customer/account-data";
 
 /** C18b Sign in with email and password (accounts made before phone sign-in). No phone yet: add one next. */
 export default function SignInEmail() {
+  // Phone codes off: no phone can be added yet, so an account without one goes straight in.
+  const phoneCodesOff = codesByEmail(useCodeRoutes());
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
@@ -34,7 +36,7 @@ export default function SignInEmail() {
     try {
       const account = await passwordSignIn(email.trim().toLowerCase(), password, "customer");
       haptic.success();
-      if (account.phone) {
+      if (account.phone || phoneCodesOff) {
         toast("Signed in", { tone: "ok" });
         leave();
       } else {

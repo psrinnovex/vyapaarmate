@@ -37,7 +37,7 @@ export default function Home() {
   );
 
   const here = useHere();
-  const data = useMemo(() => homeData(snap.world, account?.phone ?? null, here ?? null), [snap.world, account?.phone, here]);
+  const data = useMemo(() => homeData(snap.world, account?.phone ?? null, account?.id ?? null, here ?? null), [snap.world, account?.phone, account?.id, here]);
   const place = area ?? (data.latestShop ? `${data.latestShop.area}, ${data.latestShop.city}` : null);
 
   return (
@@ -149,8 +149,8 @@ export default function Home() {
   );
 }
 
-function homeData(world: World, phone: string | null, here: LatLng | null) {
-  const mine = ordersOf(world, phone);
+function homeData(world: World, phone: string | null, account: string | null, here: LatLng | null) {
+  const mine = ordersOf(world, phone, account);
   const live = mine.find(isActive) ?? null;
   const again = mine.find((o) => o.status === "DELIVERED") ?? null;
   const counts = new Map<string, number>();

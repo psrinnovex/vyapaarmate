@@ -6,6 +6,7 @@ import { requestCode } from "@/sync";
  * server sends the code itself back as devCode).
  */
 export interface PendingCode {
+  /** Where the code went: a phone number, or an email address while phone codes are off. */
   phone: string;
   otpId: string;
   devCode?: string;
@@ -17,8 +18,9 @@ let pending: PendingCode | null = null;
 
 export const pendingCode = () => pending;
 
-export async function sendBusinessCode(phone: string): Promise<PendingCode> {
-  const clean = cleanPhone(phone);
+/** Sends the business sign-in code to a phone, or to the account's email (`to` has an @) while phone codes are off. */
+export async function sendBusinessCode(to: string): Promise<PendingCode> {
+  const clean = to.includes("@") ? to.trim().toLowerCase() : cleanPhone(to);
   const sent = await requestCode(clean, "business");
   pending = { phone: clean, otpId: sent.otpId, devCode: sent.devCode, resendAt: Date.now() + (sent.resendIn ?? 30) * 1000 };
   return pending;

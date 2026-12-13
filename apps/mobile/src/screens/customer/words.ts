@@ -43,11 +43,11 @@ export function linesText(lines: { name: string; qty: number }[], max = 3) {
   return lines.length > max ? `${shown.join(", ")} and ${lines.length - max} more` : shown.join(", ");
 }
 
-/** This customer's orders and bookings, newest first: by the phone they proved. */
-export function ordersOf(world: World, phone: string | null) {
-  if (!phone) return [];
+/** This customer's orders and bookings, newest first: by the phone they proved, or by the account (signed in by email). */
+export function ordersOf(world: World, phone: string | null, account: string | null = null) {
+  if (!phone && !account) return [];
   return Object.values(world.orders)
-    .filter((o) => o.phone === phone)
+    .filter((o) => (phone && o.phone === phone) || (account && o.account === account))
     .sort((a, b) => b.createdAt - a.createdAt);
 }
 

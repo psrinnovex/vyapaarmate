@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { createMetadata } from "@/lib/seo";
 import Screen from "@/screens/site/W10-help-article";
 import { ARTICLES, articleBySlug } from "@/screens/site/parts/help-articles";
+import { crumbs, JsonLd } from "@/screens/site/parts/structured";
 
 export const dynamicParams = false;
 
@@ -22,5 +23,10 @@ export async function generateMetadata({ params }: { params: Promise<{ article: 
 export default async function Page({ params }: { params: Promise<{ article: string }> }) {
   const article = articleBySlug((await params).article);
   if (!article) notFound();
-  return <Screen article={article} />;
+  return (
+    <>
+      <JsonLd nodes={[crumbs([{ name: "Help", path: "/help" }, { name: article.title, path: `/help/${article.slug}` }])]} />
+      <Screen article={article} />
+    </>
+  );
 }

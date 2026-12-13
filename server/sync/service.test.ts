@@ -76,6 +76,26 @@ describe("VyapaarSync server", { skip: !enabled && "set VM_DATABASE_URL to a loc
     assert.equal(ok.ok, true, ok.error);
   });
 
+  test("someone signed in by email orders on the number they type, pays first, and sees the order on every device", async () => {
+    const asha: Grant = { accountId: "a_email_asha", role: "customer", shopId: null, phone: null, device: "asha-web" };
+    const ravi: Grant = { accountId: "a_email_ravi", role: "customer", shopId: null, phone: null, device: "ravi-web" };
+    const place = (method: "UPI" | "CASH") =>
+      m("order.place", { shopId: "s_sai", customer: { name: "Asha", phone: "9876543299", updates: false, offers: false }, type: "PICKUP", lines: [{ itemId: "i_s_sai_0_1", qty: 1 }], method });
+    const [cash] = await push(asha, [place("CASH")]);
+    assert.equal(cash.ok, false, "a typed number hasn't earned paying at the counter");
+    assert.match(cash.error ?? "", /checked with a code/);
+    const [upi] = await push(asha, [place("UPI")]);
+    assert.equal(upi.ok, true, upi.error);
+    const mine = await snapshot({ ...asha, device: "asha-laptop" }, { mine: true });
+    const order = Object.values(mine.world.orders).find((o) => o.account === "a_email_asha");
+    assert.ok(order, "the order is theirs on another device");
+    assert.equal(order.typedPhone, true);
+    const theirs = await snapshot(ravi, { mine: true });
+    assert.equal(Object.keys(theirs.world.orders).length, 0);
+    const shop = await snapshot(owner, { shops: ["s_sai"] });
+    assert.ok(shop.world.orders[order.id], "the shop sees it like any order");
+  });
+
   test("each viewer sees only what is theirs", async () => {
     const start = await snapshot(owner, { shops: ["s_sai"] });
     const cursor = start.heads.s_sai;

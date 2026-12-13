@@ -9,11 +9,14 @@ export type CodeFor = "signin" | "signup" | "add" | "delete";
 
 /** The code C18, C19 or C28 asked for, carried to the code screen in memory (never in the URL). */
 export interface PendingCode {
+  /** Where the code went: a phone number, or empty when it went to `email` (phone codes off). */
   phone: string;
   otpId: string;
   for: CodeFor;
   name?: string;
   email?: string;
+  /** The code went to `email`, not to the phone. */
+  byEmail?: boolean;
   /** Only from development servers: shown as "Testing: your code is ...". */
   devCode?: string;
   /** When another code may be asked for (epoch ms). */
@@ -24,10 +27,16 @@ let pending: PendingCode | null = null;
 
 export const pendingCode = () => pending;
 
-export async function sendCustomerCode(phone: string, why: CodeFor, extra: { name?: string; email?: string } = {}): Promise<PendingCode> {
-  const clean = cleanPhone(phone);
+/** Where a pending code went: the phone, or the email address. */
+export const codeTarget = (code: PendingCode) => (code.byEmail ? (code.email ?? "") : code.phone);
+
+/** Sends a code to a phone number, or to an email address (`to` has an @) while phone codes are off. */
+export async function sendCustomerCode(to: string, why: CodeFor, extra: { name?: string; email?: string } = {}): Promise<PendingCode> {
+  const byEmail = to.includes("@");
+  const clean = byEmail ? to.trim().toLowerCase() : cleanPhone(to);
   const sent = await requestCode(clean, "customer");
-  pending = { phone: clean, otpId: sent.otpId, for: why, ...extra, devCode: sent.devCode, resendAt: Date.now() + (sent.resendIn ?? 30) * 1000 };
+  const where = byEmail ? { phone: "", email: clean, byEmail: true } : { phone: clean };
+  pending = { otpId: sent.otpId, for: why, ...extra, ...where, devCode: sent.devCode, resendAt: Date.now() + (sent.resendIn ?? 30) * 1000 };
   return pending;
 }
 

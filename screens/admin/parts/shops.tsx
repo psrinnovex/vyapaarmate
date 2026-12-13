@@ -12,6 +12,7 @@ import { COMPLAINTS, KIND_LABEL, PLAN_LABEL, REPORTS, seedHistory, type PlanKey 
 import { Arrive, Chip, ChoiceSheet, Confirm, dm, downloadCsv, enterSends, KV, Num, Row, Rows, useRowNav } from "./kit";
 import { pinCheck, SHOP_STATE, useDirectory, useReady, type ShopRow, type ShopState } from "./live";
 import { PinEditor } from "@/screens/console/parts/shop-pin";
+import { fssaiError, gstinError, gstinPlaceError } from "@/features/tax-ids";
 import { audit, newId, update, useAdmin } from "./store";
 
 type SortKey = "name" | "kind" | "city" | "plan" | "status" | "last";
@@ -224,8 +225,30 @@ function ShopFor({ row }: { row: ShopRow }) {
           <p className="d" style={{ fontSize: "22px" }}>Details</p>
           <div style={{ marginTop: "8px", fontSize: "15px" }}>
             <KV k="Legal name">{shop.legalName}</KV>
-            <KV k="GST">{shop.gstin ? `Regular, ${shop.gstin}, checked` : "Not registered (declared)"}</KV>
-            <KV k="FSSAI">{isFood(shop.kind) ? shop.fssai || "Missing" : "Not a food business"}</KV>
+            <KV k="GST">
+              {shop.gstin ? (
+                <>
+                  {shop.gstin} <NumberCheck problem={gstinError(shop.gstin) ?? gstinPlaceError(shop.gstin, shop.address)} />
+                  <br />
+                  <PortalLink value={shop.gstin} href="https://www.gst.gov.in/" label="Look up on the GST portal" hint="GSTIN copied; on the GST portal choose Search Taxpayer and paste it" />
+                </>
+              ) : (
+                "Not registered (declared)"
+              )}
+            </KV>
+            <KV k="FSSAI">
+              {!isFood(shop.kind) ? (
+                "Not a food business"
+              ) : shop.fssai ? (
+                <>
+                  {shop.fssai} <NumberCheck problem={fssaiError(shop.fssai)} />
+                  <br />
+                  <PortalLink value={shop.fssai} href="https://foscos.fssai.gov.in/" label="Look up on FoSCoS" hint="FSSAI number copied; on FoSCoS choose FBO Search and paste it" />
+                </>
+              ) : (
+                "Missing"
+              )}
+            </KV>
             <KV k="UPI ID">{shop.upi}, name matched</KV>
             <KV k="Cashfree">Not connected</KV>
             <KV k="Shop pin">
@@ -380,5 +403,37 @@ function ChangeWaiting({ shopId }: { shopId: string }) {
         <button type="button" className="btn out sm" disabled={!note.trim()} onClick={() => decide("REJECTED")}>Decline</button>
       </div>
     </section>
+  );
+}
+
+/** What VyapaarMate can tell from the number alone; the team still compares it with the government's search. */
+function NumberCheck({ problem }: { problem: string | null }) {
+  if (!problem) return <span className="chip ok">Number checks out</span>;
+  return (
+    <>
+      <span className="chip bad">Does not check out</span>
+      <br />
+      <span style={{ fontSize: "13px", color: "#c21f1f" }}>{problem}</span>
+    </>
+  );
+}
+
+/** The government searches need a captcha, so the team pastes the number there by hand. */
+function PortalLink({ value, href, label, hint }: { value: string; href: string; label: string; hint: string }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      style={{ fontSize: "14px", fontWeight: 600 }}
+      onClick={() => {
+        void navigator.clipboard?.writeText(value).then(
+          () => toast(hint, { tone: "info", ms: 5000 }),
+          () => undefined
+        );
+      }}
+    >
+      {label}
+    </a>
   );
 }

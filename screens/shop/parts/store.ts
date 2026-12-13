@@ -30,6 +30,8 @@ export interface Cart {
 export interface Checkout {
   name: string;
   phone: string;
+  /** Where the code goes while phone codes are off (no WhatsApp yet). */
+  email?: string;
   note: string;
   /** Delivery address, only for delivery orders. */
   address: string;
@@ -46,12 +48,15 @@ export interface Checkout {
 export type Purpose = "checkout" | "signin" | "signup" | "delete";
 
 export interface Verify {
+  /** Where the code went: a phone number, or empty when it went to `email` (phone codes off). */
   phone: string;
   purpose: Purpose;
   code: string;
   sentAt: number;
   name?: string;
   email?: string;
+  /** The code went to `email`, not to the phone. */
+  byEmail?: boolean;
   /** With real sign-in: the server's id for the code, a test code (development only), or why sending failed. */
   otpId?: string;
   devCode?: string;
@@ -220,16 +225,23 @@ export function clearCart() {
 }
 
 /** Sends a one-time code: by the server with real sign-in, or a demo code shown on screen. */
-export function sendCode(phone: string, purpose: Purpose, extra: Partial<Verify> = {}) {
+/** Where a code went: the phone, or the email address. */
+export const codeTarget = (v: Verify) => (v.byEmail ? (v.email ?? "") : v.phone);
+
+/** Sends a code to a phone number, or to an email address (`to` has an @) while phone codes are off. */
+export function sendCode(to: string, purpose: Purpose, extra: Partial<Verify> = {}) {
+  const byEmail = to.includes("@");
+  const phone = byEmail ? "" : to;
+  const where = byEmail ? { byEmail: true, email: to } : { byEmail: undefined };
   if (syncMode() === "remote") {
-    update(() => ({ verify: { phone, purpose, code: "", sentAt: Date.now(), ...extra } }));
-    requestCode(phone, "customer")
-      .then((sent) => update((s) => (s.verify?.phone === phone ? { verify: { ...s.verify, otpId: sent.otpId, devCode: sent.devCode, error: undefined } } : {})))
-      .catch((error: Error) => update((s) => (s.verify?.phone === phone ? { verify: { ...s.verify, error: error.message } } : {})));
+    update(() => ({ verify: { phone, purpose, code: "", sentAt: Date.now(), ...extra, ...where } }));
+    requestCode(to, "customer")
+      .then((sent) => update((s) => (s.verify && codeTarget(s.verify) === to ? { verify: { ...s.verify, otpId: sent.otpId, devCode: sent.devCode, error: undefined } } : {})))
+      .catch((error: Error) => update((s) => (s.verify && codeTarget(s.verify) === to ? { verify: { ...s.verify, error: error.message } } : {})));
     return "";
   }
   const code = String(Math.floor(100000 + Math.random() * 900000));
-  update(() => ({ verify: { phone, purpose, code, sentAt: Date.now(), ...extra } }));
+  update(() => ({ verify: { phone, purpose, code, sentAt: Date.now(), ...extra, ...where } }));
   return code;
 }
 

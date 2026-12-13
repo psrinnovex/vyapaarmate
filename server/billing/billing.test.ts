@@ -38,7 +38,7 @@ async function newShop(name: string, city: string, state: string, phone: string)
   const accountId = `a_${phone}`;
   await query("INSERT INTO vm.account (id, phone, name, role) VALUES ($1, $2, $3, 'customer') ON CONFLICT DO NOTHING", [accountId, phone, name]);
   const customer: Grant = { accountId, role: "customer", shopId: null, phone, device: `${phone}-phone` };
-  const register = m("shop.register", { name, local: "", script: "te", kind: "tiffin", area: "Main Road", city, state, phone, owner: name, legalName: `${name} Foods`, address: "1 Main Road", gstin: "", fssai: "12345678901234", upi: `${phone}@okaxis`, plan: "PRO" });
+  const register = m("shop.register", { name, local: "", script: "te", kind: "tiffin", area: "Main Road", city, state, phone, owner: name, legalName: `${name} Foods`, address: "1 Main Road", gstin: "", fssai: "12345678901234", upi: `${phone}@okaxis`, plan: "PRO", geo: { lat: 12.9716, lng: 77.5946 } });
   const [made] = await push(customer, [register]);
   assert.equal(made.ok, true, made.error);
   const shopId = `s_${register.id}`;
@@ -70,7 +70,7 @@ describe("plans and payments", { skip: !enabled && "set VM_DATABASE_URL to a loc
 
   test("GST helpers: state codes, GSTIN check digit, CGST/SGST or IGST", () => {
     assert.equal(stateCode("Andhra Pradesh"), "37");
-    assert.equal(stateCode("", "29ABCDE1234F1Z5"), "29");
+    assert.equal(stateCode("", "29ABCDE1234F1ZW"), "29");
     assert.equal(validGstin("27AAPFU0939F1ZV"), true);
     assert.equal(validGstin("27AAPFU0939F1ZX"), false);
     assert.deepEqual(splitGst(3582, "37", "37"), { cgst: 1791, sgst: 1791, igst: 0 });

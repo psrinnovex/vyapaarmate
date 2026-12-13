@@ -1,43 +1,51 @@
+// The app icons, made from the one VyapaarMate mark the website uses (assets/brand at the repo root,
+// 1254 px). Run again when the mark changes: npm run assets
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const master = path.resolve(root, "../../assets/brand");
 const output = path.join(root, "assets", "brand");
+const SIZE = 1024;
 
 await mkdir(output, { recursive: true });
 
-const mark = ({ background = "#10261C", transparent = false, monochrome = false } = {}) => `
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  ${transparent ? "" : `<rect width="1024" height="1024" fill="${background}"/>`}
-  <circle cx="512" cy="512" r="330" fill="${monochrome ? "#FFFFFF" : "#F3F6EF"}"/>
-  <path d="M300 326h118l101 286 105-286h112L570 716H455L300 326Z" fill="${monochrome ? "#000000" : "#10261C"}"/>
-  <path d="M604 620c62-38 106-93 133-164l53 34c-34 91-92 158-174 203l-12-73Z" fill="${monochrome ? "#000000" : "#F29B3D"}"/>
-  <circle cx="722" cy="318" r="49" fill="${monochrome ? "#000000" : "#F29B3D"}"/>
-</svg>`;
+/** The mark with its empty margin cut away, `width` pixels wide. */
+const mark = (file, width) => sharp(path.join(master, file)).trim({ threshold: 1 }).resize({ width }).png().toBuffer();
 
-const adaptive = `
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <g transform="translate(154 154) scale(.7)">
-    ${mark({ transparent: true }).replace(/<\/?svg[^>]*>/g, "")}
-  </g>
-</svg>`;
+/** The mark centred on a square: `background` null keeps it transparent. */
+async function square(file, width, background) {
+  const art = await mark(file, width);
+  const { height } = await sharp(art).metadata();
+  return sharp({ create: { width: SIZE, height: SIZE, channels: 4, background: background ?? { r: 0, g: 0, b: 0, alpha: 0 } } })
+    .composite([{ input: art, left: Math.round((SIZE - width) / 2), top: Math.round((SIZE - height) / 2) }])
+    .png();
+}
 
-const monochrome = `
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <g transform="translate(154 154) scale(.7)" fill="#FFFFFF">
-    <circle cx="512" cy="512" r="330"/>
-    <path fill-rule="evenodd" d="M300 326h118l101 286 105-286h112L570 716H455L300 326Zm304 294c62-38 106-93 133-164l53 34c-34 91-92 158-174 203l-12-73Z"/>
-    <circle cx="722" cy="318" r="49"/>
-  </g>
-</svg>`;
+// App Store icons may not be transparent, so they are flattened onto their colour. The customer app
+// sits on the website's icon colour, the Business app on black, so an owner tells the two apart.
+const LIGHT = "#F8FBF7";
+const icon = async (file, background, name) => sharp(await (await square(file, 700, background)).toBuffer()).flatten({ background }).removeAlpha().toFile(path.join(output, name));
+
+// Android adaptive icons: launchers crop to a circle or a squircle inside the middle 66 of 108 dp,
+// so the mark stays within that circle (480 px across its widest side at 1024).
+const foreground = async (file, name) => (await square(file, 480, null)).toFile(path.join(output, name));
+
+// Themed icons (Android 13+) use only the shape: the mark as one white silhouette.
+async function monochrome() {
+  const shape = await (await square("mark-on-light.png", 480, null)).toBuffer();
+  const alpha = await sharp(shape).extractChannel("alpha").toBuffer();
+  return sharp({ create: { width: SIZE, height: SIZE, channels: 3, background: "#FFFFFF" } }).joinChannel(alpha).png().toFile(path.join(output, "adaptive-monochrome.png"));
+}
 
 await Promise.all([
-  sharp(Buffer.from(mark())).png().toFile(path.join(output, "icon.png")),
-  sharp(Buffer.from(adaptive)).png().toFile(path.join(output, "adaptive-foreground.png")),
-  sharp(Buffer.from(monochrome)).png().toFile(path.join(output, "adaptive-monochrome.png")),
-  sharp(Buffer.from(mark({ transparent: true }))).resize(600, 600).png().toFile(path.join(output, "splash.png")),
+  icon("mark-on-light.png", LIGHT, "icon.png"),
+  icon("mark-on-dark.png", "#000000", "icon-business.png"),
+  foreground("mark-on-light.png", "adaptive-foreground.png"),
+  foreground("mark-on-dark.png", "adaptive-foreground-business.png"),
+  monochrome(),
 ]);
 
-console.log(`Generated VyapaarMate native assets in ${output}`);
+console.log(`Generated VyapaarMate app icons in ${output}`);

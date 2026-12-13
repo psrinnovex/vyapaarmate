@@ -5,7 +5,7 @@ import { Fragment, useState } from "react";
 import { Act, Icon, Inp, Otp, Seg, Tick, toast } from "@/ui/vm";
 import { inr } from "@/features/sync/format";
 import { cleanPhone, phonePattern } from "@/features/sync/model";
-import { confirmCode, passwordSignIn, requestCode, requestReset } from "@/features/sync/account";
+import { codesByEmail, confirmCode, passwordSignIn, requestCode, requestReset, useCodeRoutes } from "@/features/sync/account";
 import { SyncProvider } from "@/features/sync/react";
 import { syncMode } from "@/features/sync/runtime";
 import { typedMobile } from "@/screens/join/parts/checks";
@@ -32,6 +32,9 @@ export function SignInForm() {
   const [otp, setOtp] = useState<{ otpId: string; devCode?: string } | null>(null);
   const [failure, setFailure] = useState("");
   const remote = syncMode() === "remote";
+  // Until WhatsApp is set up, the sign-in code goes to the email on the account.
+  const routes = useCodeRoutes();
+  const byEmail = codesByEmail(routes);
   const after = () => {
     const back = new URLSearchParams(window.location.search).get("next");
     return back?.startsWith("/console") ? back : "/console";
@@ -50,7 +53,7 @@ export function SignInForm() {
     setBusy(true);
     if (remote) {
       if (!otp) return failed(new Error("Ask for a code first."));
-      confirmCode({ otpId: otp.otpId, phone: cleanPhone(mobile), code, purpose: "business" })
+      confirmCode(byEmail ? { otpId: otp.otpId, email: email.trim().toLowerCase(), code, purpose: "business" } : { otpId: otp.otpId, phone: cleanPhone(mobile), code, purpose: "business" })
         .then(({ account }) => {
           toast(`Signed in as ${account.name || "the owner"}`, { tone: "ok" });
           router.push(after(), { transitionTypes: ["nav-forward"] });
@@ -81,16 +84,18 @@ export function SignInForm() {
     done();
   };
   const sendCode = () => {
+    if (remote && !routes) return;
     setTried(true);
-    if (phoneErr) return document.getElementById("signin-phone")?.focus();
+    if (byEmail ? emailErr : phoneErr) return document.getElementById(byEmail ? "signin-code-email" : "signin-phone")?.focus();
     if (remote) {
       setFailure("");
-      requestCode(cleanPhone(mobile), "business")
+      const to = byEmail ? email.trim().toLowerCase() : cleanPhone(mobile);
+      requestCode(to, "business")
         .then((sent) => {
           setOtp(sent);
           setCodeSent(true);
           setTried(false);
-          toast(`Code sent to +91 ${cleanPhone(mobile)}`, { tone: "ok" });
+          toast(`Code sent to ${byEmail ? to : `+91 ${to}`}`, { tone: "ok" });
         })
         .catch(failed);
       return;
@@ -117,7 +122,7 @@ export function SignInForm() {
         }}
         label="Sign in with"
         {...segStyle}
-        items={[<Fragment key={0}>Phone code</Fragment>, <Fragment key={1}>Email</Fragment>]}
+        items={[<Fragment key={0}>{byEmail ? "Email code" : "Phone code"}</Fragment>, <Fragment key={1}>{byEmail ? "Password" : "Email"}</Fragment>]}
       />
       {mode === 1 ? (
         <>
@@ -193,30 +198,49 @@ export function SignInForm() {
         </>
       ) : (
         <>
-          <label className="lbl" style={{ marginTop: "18px" }}>
-            Mobile number
-            <Inp
-              id="signin-phone"
-              value={mobile}
-              onChange={(e) => setMobile(typedMobile(e.target.value))}
-              type="tel"
-              inputMode="tel"
-              autoComplete="tel-national"
-              placeholder="98765 43210"
-              invalid={tried && !!phoneErr}
-              aria-describedby={tried && phoneErr ? "phone-err" : undefined}
-              style={{ height: "48px", gap: "8px" }}
-              pre={<span className="muted">+91</span>}
-            />
-            {error("phone-err", phoneErr)}
-          </label>
+          {byEmail ? (
+            <label className="lbl" style={{ marginTop: "18px" }}>
+              Email on your account
+              <Inp
+                id="signin-code-email"
+                placeholder="name@gmail.com"
+                value={email}
+                onChange={(e) => (setEmail(e.target.value), codeSent && setCodeSent(false))}
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                invalid={tried && !!emailErr}
+                aria-describedby={tried && emailErr ? "code-email-err" : undefined}
+                style={{ height: "48px", gap: "8px" }}
+              />
+              {error("code-email-err", emailErr)}
+            </label>
+          ) : (
+            <label className="lbl" style={{ marginTop: "18px" }}>
+              Mobile number
+              <Inp
+                id="signin-phone"
+                value={mobile}
+                onChange={(e) => setMobile(typedMobile(e.target.value))}
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel-national"
+                placeholder="98765 43210"
+                invalid={tried && !!phoneErr}
+                aria-describedby={tried && phoneErr ? "phone-err" : undefined}
+                style={{ height: "48px", gap: "8px" }}
+                pre={<span className="muted">+91</span>}
+              />
+              {error("phone-err", phoneErr)}
+            </label>
+          )}
           {!codeSent ? (
             <button type="button" data-submit="" className="btn signal lg" style={{ width: "100%", marginTop: "20px" }} onClick={sendCode}>
               Send code
             </button>
           ) : (
             <>
-              <p style={{ fontWeight: 600, fontSize: 15, marginTop: 16 }}>Code from the SMS</p>
+              <p style={{ fontWeight: 600, fontSize: 15, marginTop: 16 }}>{byEmail ? "Code from the email" : "Code from the SMS"}</p>
               <Otp length={6} height={52} fontSize={24} style={{ marginTop: 8 }} error={!!failure} onChange={() => failure && setFailure("")} onComplete={(code) => done(code)} />
               {failure && (
                 <p className="field-error" role="alert" style={{ marginTop: 8 }}>

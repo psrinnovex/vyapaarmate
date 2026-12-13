@@ -4,7 +4,7 @@ import { phone as fmtPhone } from "@shared/sync/format";
 import { Act, Button, color, ErrorText, Headline, haptic, Num, Otp, Panel, Screen, Text, toast, type OtpHandle } from "@/ui";
 import { confirmCode, SYNC_MODE, useClock } from "@/sync";
 import { routes } from "@/routes";
-import { sendCode } from "@/screens/customer/actions";
+import { codeTarget, sendCode } from "@/screens/customer/actions";
 import { Empty, goBack } from "@/screens/customer/kit";
 import { getShopState, update, useShopState } from "@/screens/customer/store";
 
@@ -46,7 +46,11 @@ export default function Verify() {
     setBusy(true);
     setError(null);
     try {
-      const account = await confirmCode({ otpId: current.otpId, phone: current.phone, code: value, purpose: "customer", name: current.name, email: current.email || undefined });
+      const account = await confirmCode(
+        current.byEmail
+          ? { otpId: current.otpId, email: current.email, code: value, purpose: "customer", name: current.name }
+          : { otpId: current.otpId, phone: current.phone, code: value, purpose: "customer", name: current.name, email: current.email || undefined }
+      );
       haptic.success();
       update((s) => ({ verify: null, checkout: { ...s.checkout, name: s.checkout.name || account.name } }));
       router.replace(routes.customer.pay());
@@ -72,9 +76,10 @@ export default function Verify() {
         Enter the code
       </Headline>
       <Text style={{ marginTop: 12 }}>
-        We sent a 6-digit code to <Text weight={700}>{fmtPhone(verify.phone)}</Text> by SMS.{" "}
+        We sent a 6-digit code to <Text weight={700}>{verify.byEmail ? verify.email : fmtPhone(verify.phone)}</Text>
+        {verify.byEmail ? ". Check the spam folder too. " : " by SMS. "}
         <Act weight={600} color={color.ink} onPress={() => goBack(routes.customer.checkout)}>
-          Change number
+          {verify.byEmail ? "Change email" : "Change number"}
         </Act>
       </Text>
       <Otp
@@ -104,7 +109,7 @@ export default function Verify() {
             weight={600}
             color={color.ink}
             onPress={() => {
-              sendCode(verify.phone, verify.purpose, { name: verify.name, email: verify.email });
+              sendCode(codeTarget(verify), verify.purpose, { name: verify.name, email: verify.email });
               otp.current?.clear();
               setError(null);
               toast("A new code is on its way", { tone: "ok" });
@@ -134,7 +139,9 @@ export default function Verify() {
       ) : null}
       <Panel style={{ marginTop: 16, paddingVertical: 16, paddingHorizontal: 16 }}>
         <Text size={14} lh={1.5}>
-          You only do this once on this phone. It keeps your order history safe, because nobody else can order with your number.
+          {verify.byEmail
+            ? "You only do this once on this phone. It keeps your orders safe, because only you can open them."
+            : "You only do this once on this phone. It keeps your order history safe, because nobody else can order with your number."}
         </Text>
       </Panel>
     </Screen>
