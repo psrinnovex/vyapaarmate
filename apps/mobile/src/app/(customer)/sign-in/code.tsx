@@ -6,7 +6,7 @@ import { confirmCode, deleteAccount, SYNC_MODE, unregisterPushToken } from "@/sy
 import { routes } from "@/routes";
 import { useLeaveSignIn } from "@/screens/customer/account-actions";
 import { clearProfile } from "@/screens/customer/profile";
-import { clearPendingCode, pendingCode, sendCustomerCode } from "@/screens/customer/sign-in-flow";
+import { clearPendingCode, codeTarget, pendingCode, sendCustomerCode } from "@/screens/customer/sign-in-flow";
 
 /**
  * The code for signing in (C18), making an account (C19), adding a phone (C18 ?add=phone) and
@@ -54,7 +54,11 @@ export default function Code() {
     setBusy(true);
     setFailure("");
     try {
-      const account = await confirmCode({ otpId: sent.otpId, phone: sent.phone, code: value, purpose: "customer", name: sent.name, email: sent.email || undefined });
+      const account = await confirmCode(
+        sent.byEmail
+          ? { otpId: sent.otpId, email: sent.email, code: value, purpose: "customer", name: sent.name }
+          : { otpId: sent.otpId, phone: sent.phone, code: value, purpose: "customer", name: sent.name, email: sent.email || undefined }
+      );
       clearPendingCode();
       if (deleting) {
         await unregisterPushToken();
@@ -78,7 +82,7 @@ export default function Code() {
 
   const resend = async () => {
     try {
-      setSent(await sendCustomerCode(sent.phone, sent.for, { name: sent.name, email: sent.email }));
+      setSent(await sendCustomerCode(codeTarget(sent), sent.for, { name: sent.name, email: sent.email }));
       otp.current?.clear();
       setFailure("");
       toast("A new code is on its way", { tone: "ok" });
@@ -102,9 +106,10 @@ export default function Code() {
         Enter the code
       </Headline>
       <Text style={{ marginTop: 12 }}>
-        We sent a 6-digit code to <Text weight={700}>{fmtPhone(sent.phone)}</Text> by SMS.{" "}
+        We sent a 6-digit code to <Text weight={700}>{sent.byEmail ? sent.email : fmtPhone(sent.phone)}</Text>
+        {sent.byEmail ? ". Check the spam folder too. " : " by SMS. "}
         <Act weight={600} onPress={() => router.back()}>
-          Change number
+          {sent.byEmail ? "Change email" : "Change number"}
         </Act>
       </Text>
       <Otp
@@ -154,7 +159,11 @@ export default function Code() {
       ) : null}
       <Panel style={{ marginTop: 16, padding: 16 }}>
         <Text size={14} lh={1.5}>
-          {deleting ? "Entering the code deletes your account on this phone and every other device" : "You only do this once on this phone. It keeps your order history safe, because nobody else can order with your number."}
+          {deleting
+            ? "Entering the code deletes your account on this phone and every other device"
+            : sent.byEmail
+              ? "You only do this once on this phone. It keeps your orders safe, because only you can open them."
+              : "You only do this once on this phone. It keeps your order history safe, because nobody else can order with your number."}
         </Text>
       </Panel>
     </Screen>

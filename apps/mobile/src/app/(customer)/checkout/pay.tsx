@@ -4,7 +4,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { inr, plural, time } from "@shared/sync/format";
 import { cleanPhone, isService, phonePattern } from "@shared/sync/model";
 import { Button, color, Icon, Night, Num, Panel, Rule, Screen, Text } from "@/ui";
-import { SYNC_MODE, useClient } from "@/sync";
+import { SYNC_MODE, useAccount, useClient } from "@/sync";
 import { routes } from "@/routes";
 import { cartType, linesList, orderKey, shortDate, typePhrase } from "@/screens/customer/data";
 import { doneHref, placeOrder } from "@/screens/customer/actions";
@@ -18,6 +18,7 @@ import { Empty, Loading, TitleBar } from "@/screens/customer/kit";
 export default function Pay() {
   const { order: orderParam } = useLocalSearchParams<{ order?: string }>();
   const client = useClient();
+  const { account } = useAccount();
   const t = useTarget(orderParam);
   const [busy, setBusy] = useState(false);
 
@@ -114,9 +115,18 @@ export default function Pay() {
         </Text>
         <Rule style={{ flex: 1 }} />
       </View>
-      <Button tone="out" full busy={busy} style={{ marginTop: 20 }} onPress={payLater}>
-        {counter}
-      </Button>
+      {SYNC_MODE !== "demo" && account && !account.phone && shop.kind !== "clinic" ? (
+        // Signed in with an email code: the number on the order was typed, not checked.
+        <Panel style={{ marginTop: 20, paddingVertical: 12, paddingHorizontal: 16 }}>
+          <Text size={14} lh={1.5}>
+            Paying at the counter needs a phone number checked with a code. Pay by UPI above
+          </Text>
+        </Panel>
+      ) : (
+        <Button tone="out" full busy={busy} style={{ marginTop: 20 }} onPress={payLater}>
+          {counter}
+        </Button>
+      )}
       <Panel style={{ marginTop: 24, paddingVertical: 16, paddingHorizontal: 16, gap: 8 }}>
         <Text size={14} lh={1.5}>
           <Text size={14} weight={700}>

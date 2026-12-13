@@ -44,12 +44,14 @@ export function useMyOrders() {
   const { account } = useAccount();
   const { profile, loaded } = useShopState();
   const phone = account?.phone ?? null;
+  // Someone signed in with an email code finds their orders by the account, not a phone.
+  const accountId = account?.id ?? null;
   const orders = useMemo(() => {
     const ids = new Set(profile.mine);
     return Object.values(snap.world.orders)
-      .filter((o) => ids.has(o.id) || (phone && o.phone === phone))
+      .filter((o) => ids.has(o.id) || (phone && o.phone === phone) || (accountId && o.account === accountId))
       .sort((a, b) => b.createdAt - a.createdAt);
-  }, [snap.world.orders, profile.mine, phone]);
+  }, [snap.world.orders, profile.mine, phone, accountId]);
   return { ready: snap.ready && loaded && followed, world: snap.world, orders };
 }
 

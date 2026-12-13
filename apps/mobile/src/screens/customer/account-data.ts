@@ -20,6 +20,14 @@ export function phoneError(value: string) {
 }
 
 /** "98490 12345" while typing; digits only, at most 10. */
+/** An email for a sign-in code (phone codes are off until WhatsApp is set up). */
+export function emailError(value: string) {
+  const v = value.trim();
+  if (!v) return "Enter your email";
+  if (!emailPattern.test(v)) return "That doesn't look like an email address";
+  return null;
+}
+
 export function formatPhoneInput(value: string) {
   const digits = value.replace(/\D/g, "").replace(/^(?:91|0)(?=\d{10}$)/, "").slice(0, 10);
   return digits.length > 5 ? `${digits.slice(0, 5)} ${digits.slice(5)}` : digits;

@@ -24,7 +24,9 @@ export default function Code() {
 
   if (!sent) return <Redirect href={routes.business.signIn} />;
   const wait = Math.max(0, Math.ceil((sent.resendAt - now) / 1000));
-  const phone = `+91 ${formatPhoneInput(sent.phone)}`;
+  // While phone codes are off the code went to the account's email.
+  const byEmail = sent.phone.includes("@");
+  const phone = byEmail ? sent.phone : `+91 ${formatPhoneInput(sent.phone)}`;
 
   const verify = async (value = code) => {
     if (busy) return;
@@ -36,7 +38,7 @@ export default function Code() {
     setBusy(true);
     setFailure("");
     try {
-      const account = await confirmCode({ otpId: sent.otpId, phone: sent.phone, code: value, purpose: "business" });
+      const account = await confirmCode(byEmail ? { otpId: sent.otpId, email: sent.phone, code: value, purpose: "business" } : { otpId: sent.otpId, phone: sent.phone, code: value, purpose: "business" });
       haptic.success();
       clearPendingCode();
       toast(`Signed in as ${account.name || "the owner"}`, { tone: "ok" });

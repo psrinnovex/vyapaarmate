@@ -3,11 +3,15 @@ import type { TextInput } from "react-native";
 import { router } from "expo-router";
 import { Act, Button, Clay, ErrorText, Field, FieldPrefix, Headline, haptic, Screen, Text, Tick } from "@/ui";
 import { routes } from "@/routes";
-import { emailPattern, formatPhoneInput, phoneError } from "@/screens/customer/account-data";
+import { codesByEmail, useCodeRoutes } from "@/sync";
+import { emailError, emailPattern, formatPhoneInput, phoneError } from "@/screens/customer/account-data";
 import { sendCustomerCode } from "@/screens/customer/sign-in-flow";
 
 /** C19 Create your account: name, phone, optional email, 18 or older; a code next. */
 export default function SignUp() {
+  // Until WhatsApp is set up the code goes to the email, which is then required; no phone is asked.
+  const codeRoutes = useCodeRoutes();
+  const byEmail = codesByEmail(codeRoutes);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -20,12 +24,13 @@ export default function SignUp() {
   const emailRef = useRef<TextInput>(null);
   const errors = {
     name: name.trim().length < 2 ? "Add your name" : "",
-    phone: phoneError(phone) ?? "",
-    email: email.trim() && !emailPattern.test(email.trim()) ? "That doesn't look like an email address" : "",
+    phone: byEmail ? "" : (phoneError(phone) ?? ""),
+    email: byEmail ? (emailError(email) ?? "") : email.trim() && !emailPattern.test(email.trim()) ? "That doesn't look like an email address" : "",
     adult: adult ? "" : "You need to be 18 or older to make an account",
   };
 
   const submit = async () => {
+    if (!codeRoutes) return;
     setTried(true);
     setFailure("");
     const first = (["name", "phone", "email", "adult"] as const).find((k) => errors[k]);
@@ -36,7 +41,8 @@ export default function SignUp() {
     }
     setBusy(true);
     try {
-      await sendCustomerCode(phone, "signup", { name: name.trim(), email: email.trim().toLowerCase() });
+      if (byEmail) await sendCustomerCode(email, "signup", { name: name.trim() });
+      else await sendCustomerCode(phone, "signup", { name: name.trim(), email: email.trim().toLowerCase() });
       router.push(routes.customer.signInCode);
     } catch (error) {
       haptic.error();
@@ -73,26 +79,28 @@ export default function SignUp() {
         Create your account
       </Headline>
       <Text style={{ marginTop: 12 }}>It keeps your orders, bookings and receipts in one place</Text>
-      <Field ref={nameRef} label="Your name" value={name} onChangeText={setName} autoComplete="name" textContentType="name" autoCapitalize="words" next={phoneRef} error={tried ? errors.name : ""} style={{ marginTop: 20 }} />
-      <Field
-        ref={phoneRef}
-        label="Mobile number"
-        value={phone}
-        onChangeText={(text) => setPhone(formatPhoneInput(text))}
-        pre={<FieldPrefix>+91</FieldPrefix>}
-        placeholder="98765 43210"
-        keyboardType="phone-pad"
-        textContentType="telephoneNumber"
-        autoComplete="tel-national"
-        maxLength={11}
-        next={emailRef}
-        returnKeyType="next"
-        error={tried ? errors.phone : ""}
-        style={{ marginTop: 16 }}
-      />
+      <Field ref={nameRef} label="Your name" value={name} onChangeText={setName} autoComplete="name" textContentType="name" autoCapitalize="words" next={byEmail ? emailRef : phoneRef} error={tried ? errors.name : ""} style={{ marginTop: 20 }} />
+      {byEmail ? null : (
+        <Field
+          ref={phoneRef}
+          label="Mobile number"
+          value={phone}
+          onChangeText={(text) => setPhone(formatPhoneInput(text))}
+          pre={<FieldPrefix>+91</FieldPrefix>}
+          placeholder="98765 43210"
+          keyboardType="phone-pad"
+          textContentType="telephoneNumber"
+          autoComplete="tel-national"
+          maxLength={11}
+          next={emailRef}
+          returnKeyType="next"
+          error={tried ? errors.phone : ""}
+          style={{ marginTop: 16 }}
+        />
+      )}
       <Field
         ref={emailRef}
-        label="Email (optional)"
+        label={byEmail ? "Email" : "Email (optional)"}
         value={email}
         onChangeText={setEmail}
         placeholder="For receipts by email"
@@ -104,7 +112,7 @@ export default function SignUp() {
         returnKeyType="send"
         onSubmitEditing={submit}
         error={tried ? errors.email : ""}
-        hint="We never send ads to this address"
+        hint={byEmail ? "We send a 6-digit code here to check it is yours" : "We never send ads to this address"}
         style={{ marginTop: 16 }}
       />
       <Tick on={adult} onChange={setAdult} style={{ marginTop: 20 }}>

@@ -14,12 +14,19 @@ import { clearCart, getShopState, setCheckout, setProfile, update, type Cart, ty
 
 const demo = () => SYNC_MODE === "demo";
 
-/** Sends a one-time code to the phone (real SMS with real sign-in; in the demo any 6 digits work). */
-export function sendCode(phone: string, purpose: Purpose, extra: Partial<Verify> = {}) {
-  update(() => ({ verify: { phone, purpose, sentAt: Date.now(), ...extra } }));
-  requestCode(phone, "customer")
-    .then((sent) => update((s) => (s.verify?.phone === phone ? { verify: { ...s.verify, otpId: sent.otpId, devCode: sent.devCode, error: undefined } } : {})))
-    .catch((error: Error) => update((s) => (s.verify?.phone === phone ? { verify: { ...s.verify, error: error.message } } : {})));
+/** Where a code went: the phone, or the email address. */
+export const codeTarget = (v: Verify) => (v.byEmail ? (v.email ?? "") : v.phone);
+
+/**
+ * Sends a one-time code to the phone (real SMS with real sign-in; in the demo any 6 digits work),
+ * or to an email address (`to` has an @) while phone codes are off.
+ */
+export function sendCode(to: string, purpose: Purpose, extra: Partial<Verify> = {}) {
+  const where = to.includes("@") ? { phone: "", email: to, byEmail: true } : { phone: to, byEmail: undefined };
+  update(() => ({ verify: { purpose, sentAt: Date.now(), ...extra, ...where } }));
+  requestCode(to, "customer")
+    .then((sent) => update((s) => (s.verify && codeTarget(s.verify) === to ? { verify: { ...s.verify, otpId: sent.otpId, devCode: sent.devCode, error: undefined } } : {})))
+    .catch((error: Error) => update((s) => (s.verify && codeTarget(s.verify) === to ? { verify: { ...s.verify, error: error.message } } : {})));
 }
 
 /** Where a placed order or booking is followed: placed screen, booking page, or the clinic queue. */

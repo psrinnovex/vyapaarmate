@@ -35,7 +35,7 @@ describe("pricing", () => {
     const q = quote(world, sai, lines, "PICKUP", "");
     expect(q.subtotal).toBe(menu[0].price * 2);
     expect(q.gst).toBe(Math.round((q.subtotal * sai.gstBps) / 10000));
-    expect(q.total).toBe(q.subtotal + q.gst);
+    expect(q.total).toBe(q.subtotal + q.gst + q.platformFee);
     const placed = runMutation(
       world,
       { id: "m1", name: "order.place", args: { shopId: sai.id, customer: { name: "Kavya Rao", phone: "9876543210", updates: true, offers: false }, type: "PICKUP", lines, method: "CASH" }, at: NOW },
@@ -67,6 +67,13 @@ describe("checkout details", () => {
     });
     expect(checkDetails({ name: "Kavya", phone: "+91 98765 43210", address: "", adult: true }, false)).toEqual({});
     expect(checkDetails({ name: "Kavya", phone: "5876543210", address: "", adult: true }, false).phone).toBe("Indian mobile numbers start with 6, 7, 8 or 9.");
+  });
+  it("asks for an email when the code goes there (phone codes off)", () => {
+    const kavya = { name: "Kavya", phone: "98765 43210", address: "", adult: true };
+    expect(checkDetails(kavya, false, true).email).toBe("Enter your email. We send the code there.");
+    expect(checkDetails({ ...kavya, email: "kavya@" }, false, true).email).toBe("Enter an email address like name@gmail.com.");
+    expect(checkDetails({ ...kavya, email: "kavya@example.com" }, false, true)).toEqual({});
+    expect(checkDetails(kavya, false)).toEqual({});
   });
 });
 

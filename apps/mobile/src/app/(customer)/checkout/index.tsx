@@ -3,7 +3,7 @@ import { View, type TextInput } from "react-native";
 import { Redirect, router } from "expo-router";
 import { cleanPhone, isService } from "@shared/sync/model";
 import { Act, Button, ErrorText, Field, FieldPrefix, haptic, Screen, Text, Tick, toast } from "@/ui";
-import { useAccount, useUpdateRequired } from "@/sync";
+import { codesByEmail, useAccount, useCodeRoutes, useUpdateRequired } from "@/sync";
 import { routes } from "@/routes";
 import { formatPhoneInput } from "@/screens/customer/account-data";
 import { sendCode } from "@/screens/customer/actions";
@@ -18,12 +18,17 @@ import { getShopState, setCheckout } from "@/screens/customer/store";
  */
 export default function Details() {
   const { account } = useAccount();
+  // Phone codes off (no WhatsApp yet): the code goes to an email, and the number is for the shop to call.
+  const codeRoutes = useCodeRoutes();
+  const emailCodes = codesByEmail(codeRoutes);
+  const needEmail = emailCodes && !account;
   const { ready, shop, q, cart, checkout } = useTarget();
   const updateRequired = useUpdateRequired();
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [tried, setTried] = useState(false);
   const nameRef = useRef<TextInput>(null);
   const phoneRef = useRef<TextInput>(null);
+  const emailRef = useRef<TextInput>(null);
   const addressRef = useRef<TextInput>(null);
   const noteRef = useRef<TextInput>(null);
   const filled = useRef(false);
@@ -54,20 +59,32 @@ export default function Details() {
 
   const service = isService(shop.kind);
   const delivery = cartType(shop, cart.type) === "DELIVERY";
-  const errors = checkDetails(checkout, delivery);
+  const errors = checkDetails(checkout, delivery, needEmail);
   const show = (k: keyof Errors) => ((tried || touched[k]) && errors[k]) || null;
   const blur = (k: string) => () => setTouched((t) => ({ ...t, [k]: true }));
 
   const submit = () => {
+    if (!codeRoutes) return;
     setTried(true);
-    const first = (["name", "phone", "address", "adult"] as const).find((k) => errors[k]);
+    const first = (["name", "phone", "email", "address", "adult"] as const).find((k) => errors[k]);
     if (first) {
       haptic.error();
-      ({ name: nameRef, phone: phoneRef, address: addressRef, adult: null })[first]?.current?.focus();
+      ({ name: nameRef, phone: phoneRef, email: emailRef, address: addressRef, adult: null })[first]?.current?.focus();
       return;
     }
     const phone = cleanPhone(checkout.phone);
     setCheckout({ phone, name: checkout.name.trim() });
+    if (emailCodes && account) {
+      router.push(routes.customer.pay());
+      return;
+    }
+    if (needEmail) {
+      const email = (checkout.email ?? "").trim().toLowerCase();
+      setCheckout({ email });
+      sendCode(email, "checkout", { name: checkout.name.trim() });
+      router.push(routes.customer.verify);
+      return;
+    }
     if (account?.phone === phone) {
       toast("This number is already checked on this phone", { tone: "ok" });
       router.push(routes.customer.pay());
@@ -81,7 +98,7 @@ export default function Details() {
     <Screen
       dock={
         <Button size="lg" full onPress={submit} haptic="none">
-          Send code
+          {emailCodes && account ? "Continue to payment" : "Send code"}
         </Button>
       }
     >
@@ -113,11 +130,30 @@ export default function Details() {
           textContentType="telephoneNumber"
           placeholder="98765 43210"
           pre={<FieldPrefix>+91</FieldPrefix>}
-          next={delivery ? addressRef : noteRef}
+          next={needEmail ? emailRef : delivery ? addressRef : noteRef}
           returnKeyType="next"
           error={show("phone")}
-          hint="We send a one-time code to check it is yours"
+          hint={emailCodes ? `${shop.name} calls this number if they need to` : "We send a one-time code to check it is yours"}
         />
+        {needEmail && (
+          <Field
+            ref={emailRef}
+            label="Email"
+            value={checkout.email ?? ""}
+            onChangeText={(email) => setCheckout({ email })}
+            onBlur={blur("email")}
+            keyboardType="email-address"
+            textContentType="emailAddress"
+            autoComplete="email"
+            autoCapitalize="none"
+            autoCorrect={false}
+            placeholder="name@gmail.com"
+            next={delivery ? addressRef : noteRef}
+            returnKeyType="next"
+            error={show("email")}
+            hint="We send a one-time code here to check it is yours"
+          />
+        )}
         {delivery && (
           <Field
             ref={addressRef}

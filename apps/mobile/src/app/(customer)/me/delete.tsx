@@ -3,7 +3,7 @@ import { Pressable, View } from "react-native";
 import { router } from "expo-router";
 import { phone as fmtPhone } from "@shared/sync/format";
 import { Button, color, haptic, Panel, radius, Screen, Text, toast } from "@/ui";
-import { useAccount } from "@/sync";
+import { codesByEmail, useAccount, useCodeRoutes } from "@/sync";
 import { routes } from "@/routes";
 import { Bullets, PageHead, Section } from "@/screens/customer/account-kit";
 import { sendCustomerCode } from "@/screens/customer/sign-in-flow";
@@ -15,7 +15,9 @@ export default function DeleteAccount() {
   const { account } = useAccount();
   const [why, setWhy] = useState<string>(LEAVING[0]);
   const [busy, setBusy] = useState(false);
-  const phone = account?.phone ?? null;
+  // While phone codes are off the code goes to the email on the account.
+  const byEmail = codesByEmail(useCodeRoutes());
+  const to = byEmail ? (account?.email ?? null) : (account?.phone ?? null);
 
   const start = async () => {
     if (!account) {
@@ -23,14 +25,14 @@ export default function DeleteAccount() {
       router.push(routes.customer.signIn);
       return;
     }
-    if (!phone) {
-      toast("Add your phone first, so we can send a code to make sure it's you", { tone: "info" });
-      router.push(routes.customer.addPhone);
+    if (!to) {
+      toast(byEmail ? "Your account has no email, so write to support to delete it" : "Add your phone first, so we can send a code to make sure it's you", { tone: "info" });
+      if (!byEmail) router.push(routes.customer.addPhone);
       return;
     }
     setBusy(true);
     try {
-      await sendCustomerCode(phone, "delete");
+      await sendCustomerCode(to, "delete");
       router.push(routes.customer.signInCode);
     } catch (error) {
       haptic.error();
@@ -87,7 +89,7 @@ export default function DeleteAccount() {
       </View>
       <Panel style={{ padding: 16, marginTop: 16 }}>
         <Text size={14} lh={1.5}>
-          {phone ? `We send a code to ${fmtPhone(phone)} to make sure it's you` : "Sign in with your phone first, so we can send a code to make sure it's you"}
+          {to ? `We send a code to ${byEmail ? to : fmtPhone(to)} to make sure it's you` : "Sign in with your phone first, so we can send a code to make sure it's you"}
         </Text>
       </Panel>
     </Screen>

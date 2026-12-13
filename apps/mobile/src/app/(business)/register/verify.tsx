@@ -1,7 +1,7 @@
 import { forwardRef, useRef, useState } from "react";
 import { View } from "react-native";
 import { Act, Arrive, Chip, ErrorText, Headline, haptic, IconButton, Muted, Otp, Panel, Screen, Text, toast, type OtpHandle } from "@/ui";
-import { confirmCode, confirmEmailCode, requestCode, requestEmailCode, SYNC_MODE } from "@/sync";
+import { codesByEmail, confirmCode, confirmEmailCode, requestCode, requestEmailCode, SYNC_MODE, useCodeRoutes } from "@/sync";
 import { routes } from "@/routes";
 import { cleanMobile, fmtMobile } from "@/screens/business/checks";
 import { DockButton, goBack, StepBar } from "@/screens/business/forms";
@@ -24,6 +24,8 @@ export default function RegisterVerify() {
   const [left, setLeft] = useCountdown(45);
   const phoneBox = useRef<OtpHandle>(null);
   const emailBox = useRef<OtpHandle>(null);
+  // Phone codes off: the email code signs the owner in, and the number waits for the team's check.
+  const byEmail = codesByEmail(useCodeRoutes());
   if (!loaded) return <JoinLoading />;
 
   const sendEmailCode = () =>
@@ -49,7 +51,8 @@ export default function RegisterVerify() {
     const now = joinStore.get();
     if (!now.emailOtp) return "The email code is still on its way.";
     try {
-      await confirmEmailCode(now.emailOtp.otpId, now.email.trim().toLowerCase(), typed);
+      if (byEmail) await confirmCode({ otpId: now.emailOtp.otpId, email: now.email.trim().toLowerCase(), code: typed, purpose: "join", name: now.owner.trim() });
+      else await confirmEmailCode(now.emailOtp.otpId, now.email.trim().toLowerCase(), typed);
       return null;
     } catch (error) {
       return error instanceof Error ? error.message : "That code didn't work. Try again.";
@@ -61,6 +64,14 @@ export default function RegisterVerify() {
     if (!remote) return toast("New codes sent", { tone: "ok" });
     const now = joinStore.get();
     try {
+      if (byEmail) {
+        if (!now.emailOk) {
+          const sent = await requestCode(now.email.trim().toLowerCase(), "join");
+          joinStore.set({ emailOtp: { otpId: sent.otpId, devCode: sent.devCode } });
+        }
+        toast("New code sent", { tone: "ok" });
+        return;
+      }
       if (!now.phoneOk) {
         const sent = await requestCode(cleanMobile(now.phone), "join");
         joinStore.set({ phoneOtp: { otpId: sent.otpId, devCode: sent.devCode } });
@@ -73,7 +84,7 @@ export default function RegisterVerify() {
   };
 
   const submit = () => {
-    const p = d.phoneOk ? null : "Type the 6-digit code we sent by SMS.";
+    const p = d.phoneOk || byEmail ? null : "Type the 6-digit code we sent by SMS.";
     const e = d.emailOk ? null : "Type the 6-digit code we sent to your email.";
     setPhoneErr(p);
     setEmailErr(e);
@@ -88,7 +99,7 @@ export default function RegisterVerify() {
   const testing = remote
     ? [d.phoneOtp?.devCode && !d.phoneOk ? `Testing: SMS code ${d.phoneOtp.devCode}.` : "", d.emailOtp?.devCode && !d.emailOk ? `Email code ${d.emailOtp.devCode}.` : ""].filter(Boolean).join(" ")
     : `Demo: the codes are ${DEMO_PHONE_CODE} (SMS) and ${DEMO_EMAIL_CODE} (email).`;
-  const emailWaiting = remote && !d.emailOtp && !d.emailOk ? (d.phoneOk ? `Sending a code to ${d.email}…` : "We email you a code once your phone number is checked.") : null;
+  const emailWaiting = remote && !byEmail && !d.emailOtp && !d.emailOk ? (d.phoneOk ? `Sending a code to ${d.email}…` : "We email you a code once your phone number is checked.") : null;
 
   return (
     <Screen dock={<DockButton onPress={submit}>Verify and continue</DockButton>}>
@@ -98,20 +109,26 @@ export default function RegisterVerify() {
       </Muted>
       <StepBar n={2} style={{ marginTop: 6 }} />
       <Headline size={32} style={{ marginTop: 14 }}>
-        Check your phone and email
+        {byEmail ? "Check your email" : "Check your phone and email"}
       </Headline>
-      <CodeBox
-        ref={phoneBox}
-        label="6-digit code sent by SMS"
-        sentTo={fmtMobile(d.phone)}
-        known={remote ? "" : DEMO_PHONE_CODE}
-        ok={d.phoneOk}
-        autoFocus={!d.phoneOk}
-        check={checkPhone}
-        onOk={() => joinStore.set({ phoneOk: true })}
-        error={phoneErr}
-        setError={setPhoneErr}
-      />
+      {byEmail ? (
+        <Muted size={14} style={{ marginTop: 8 }}>
+          The VyapaarMate team checks {fmtMobile(d.phone)} before your shop goes live.
+        </Muted>
+      ) : (
+        <CodeBox
+          ref={phoneBox}
+          label="6-digit code sent by SMS"
+          sentTo={fmtMobile(d.phone)}
+          known={remote ? "" : DEMO_PHONE_CODE}
+          ok={d.phoneOk}
+          autoFocus={!d.phoneOk}
+          check={checkPhone}
+          onOk={() => joinStore.set({ phoneOk: true })}
+          error={phoneErr}
+          setError={setPhoneErr}
+        />
+      )}
       {emailWaiting ? (
         <View style={{ marginTop: 18 }}>
           <Text weight={600}>6-digit code sent by email</Text>
@@ -127,6 +144,7 @@ export default function RegisterVerify() {
           sentTo={d.email}
           known={remote ? "" : DEMO_EMAIL_CODE}
           ok={d.emailOk}
+          autoFocus={byEmail && !d.emailOk}
           check={checkEmail}
           onOk={() => joinStore.set({ emailOk: true })}
           error={emailErr}

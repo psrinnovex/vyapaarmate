@@ -277,15 +277,19 @@ export function readyAtTime(shop: Shop, order: Order) {
 
 // ---------- Checkout details ----------
 
-export type DetailErrors = Partial<Record<"name" | "phone" | "address" | "adult", string>>;
+export type DetailErrors = Partial<Record<"name" | "phone" | "email" | "address" | "adult", string>>;
+
+const emailShape = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 /** The same checks as the website's checkout (and order.place). */
-export function checkDetails(v: { name: string; phone: string; address: string; adult: boolean }, delivery: boolean): DetailErrors {
+export function checkDetails(v: { name: string; phone: string; email?: string; address: string; adult: boolean }, delivery: boolean, needEmail = false): DetailErrors {
   const e: DetailErrors = {};
   if (v.name.trim().length < 2) e.name = "Add your name so the shop knows whose order it is.";
   const p = cleanPhone(v.phone);
   if (!p) e.phone = "Enter your mobile number.";
   else if (!phonePattern.test(p)) e.phone = p.length !== 10 ? "Enter a 10-digit Indian mobile number." : "Indian mobile numbers start with 6, 7, 8 or 9.";
+  // Phone codes off (no WhatsApp yet): the code goes to an email.
+  if (needEmail && !emailShape.test((v.email ?? "").trim())) e.email = (v.email ?? "").trim() ? "Enter an email address like name@gmail.com." : "Enter your email. We send the code there.";
   if (delivery && v.address.trim().length < 10) e.address = "Add the full address: house, street and area.";
   if (!v.adult) e.adult = "You need to be 18 or older to order.";
   return e;

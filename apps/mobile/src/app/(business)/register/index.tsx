@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { View, type TextInput } from "react-native";
 import { router } from "expo-router";
 import { Button, Field, FieldPrefix, Headline, haptic, Muted, Screen, Text, Tick, ErrorText, toast } from "@/ui";
-import { requestCode, SYNC_MODE } from "@/sync";
+import { codesByEmail, requestCode, SYNC_MODE, useCodeRoutes } from "@/sync";
 import { routes } from "@/routes";
 import { CHECKS, cleanMobile, fmtMobile } from "@/screens/business/checks";
 import { StepBar } from "@/screens/business/forms";
@@ -19,6 +19,9 @@ export default function RegisterAccount() {
   const d = useJoin();
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Until WhatsApp is set up, the code goes to the email; the team checks the number when approving.
+  const codeRoutes = useCodeRoutes();
+  const byEmail = codesByEmail(codeRoutes);
   const phoneRef = useRef<TextInput>(null);
   const emailRef = useRef<TextInput>(null);
   if (!loaded) return <JoinLoading />;
@@ -46,6 +49,24 @@ export default function RegisterAccount() {
     if (SYNC_MODE === "demo") {
       toast(`Codes sent to ${fmtMobile(now.phone)} and your email`, { tone: "ok" });
       goStep(routes.business.join.verify);
+      return;
+    }
+    if (!codeRoutes) return;
+    if (byEmail) {
+      if (now.emailOk && now.emailOtp) return goStep(routes.business.join.verify);
+      const email = now.email.trim().toLowerCase();
+      setBusy(true);
+      try {
+        const sent = await requestCode(email, "join");
+        joinStore.set({ emailOtp: { otpId: sent.otpId, devCode: sent.devCode }, emailOk: false, phoneOk: false, phoneOtp: null });
+        toast(`Code sent to ${email}`, { tone: "ok" });
+        goStep(routes.business.join.verify);
+      } catch (error) {
+        haptic.error();
+        toast(error instanceof Error ? error.message : "That didn't work. Try again.", { tone: "bad", ms: 6000 });
+      } finally {
+        setBusy(false);
+      }
       return;
     }
     if (now.phoneOk && now.phoneOtp) return goStep(routes.business.join.verify);
@@ -109,7 +130,7 @@ export default function RegisterAccount() {
           maxLength={11}
           next={emailRef}
           returnKeyType="next"
-          hint="You sign in with this number. We send a code to check it."
+          hint={byEmail ? "The VyapaarMate team checks this number before your shop goes live." : "You sign in with this number. We send a code to check it."}
           error={show("phone")}
         />
         <Field
@@ -124,7 +145,7 @@ export default function RegisterAccount() {
           autoCorrect={false}
           returnKeyType="send"
           onSubmitEditing={() => void submit()}
-          hint="For invoices and important notices"
+          hint={byEmail ? "You sign in with this email. We send a code to check it." : "For invoices and important notices"}
           error={show("email")}
         />
       </View>
