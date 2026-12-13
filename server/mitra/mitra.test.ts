@@ -16,7 +16,7 @@ const url = process.env.VM_DATABASE_URL ?? "";
 const enabled = Boolean(url) && isLocalDatabase(url);
 const owner: Grant = { accountId: "a_s_sai", role: "owner", shopId: "s_sai", phone: null, device: "test" };
 
-type Sent = { model: string; messages: { role: string; content: string }[]; reasoning?: { effort: string } };
+type Sent = { model: string; messages: { role: string; content: string }[]; reasoning?: { effort: string }; providerOptions?: { gateway?: { zeroDataRetention?: boolean } } };
 const realFetch = globalThis.fetch;
 let sent: Sent | null = null;
 function gateway(reply: string | null, status = 200) {
@@ -73,6 +73,8 @@ describe("Mitra on real data", { skip: !enabled }, () => {
     assert.match(r.basis, /Nothing from other shops/);
     assert.equal(sent!.model, "openai/gpt-oss-120b");
     assert.equal(sent!.reasoning?.effort, "low");
+    assert.equal(sent!.providerOptions?.gateway?.zeroDataRetention, true, "only providers that keep nothing");
+    assert.ok(!/\b[6-9]\d{9}\b/.test(sent!.messages[0].content), "no phone numbers go to the model");
     const system = sent!.messages[0].content;
     assert.match(system, /Shop: Sri Sai Tiffins/);
     assert.match(system, /Never say you don't know/);
