@@ -6,6 +6,8 @@
  * In development every send is printed to the server log instead.
  */
 
+import type { Email } from "./email";
+
 const GRAPH = "https://graph.facebook.com/v21.0";
 
 function need(name: string) {
@@ -87,14 +89,20 @@ export async function sendCode(phone: string, code: string) {
   throw new Error(`Unknown VM_OTP_DRIVER ${driver}.`);
 }
 
-export async function sendEmail(to: string, subject: string, text: string) {
+/** Sends one email built with server/notify/email.ts (plain text and HTML from the same layout). */
+export async function sendEmail(to: string, email: Email) {
   const driver = process.env.VM_EMAIL_DRIVER ?? "log";
   if (driver === "log") {
-    console.log(`[email] to ${to}: ${subject}\n${text}`);
+    console.log(`[email] to ${to}: ${email.subject}\n${email.text}`);
     return;
   }
   if (driver === "resend") {
-    await post("https://api.resend.com/emails", { from: need("VM_EMAIL_FROM"), to: [to], subject, text }, { Authorization: `Bearer ${need("RESEND_API_KEY")}` });
+    const replyTo = process.env.VM_EMAIL_REPLY_TO?.trim();
+    await post(
+      "https://api.resend.com/emails",
+      { from: need("VM_EMAIL_FROM"), to: [to], subject: email.subject, text: email.text, html: email.html, ...(replyTo ? { reply_to: replyTo } : {}) },
+      { Authorization: `Bearer ${need("RESEND_API_KEY")}` }
+    );
     return;
   }
   throw new Error(`Unknown VM_EMAIL_DRIVER ${driver}.`);

@@ -1,5 +1,6 @@
 import { query } from "@/server/db";
 import { HttpError } from "@/server/http";
+import { codeEmail } from "@/server/notify/email";
 import { sendCode, sendEmail, showCodesInDevelopment } from "@/server/notify/senders";
 import { newId, pepper, sha256, sixDigits } from "./tokens";
 
@@ -20,7 +21,7 @@ export async function startEmailCode(email: string, purpose: string, ip: string)
     purpose,
     ip,
     async (code) => {
-      await sendEmail(email, "Your VyapaarMate code", `Your code is ${code}. It works for ${CODE_MINUTES} minutes. If you didn't ask for it, ignore this email.`);
+      await sendEmail(email, codeEmail(code, CODE_MINUTES));
     },
     "email"
   );

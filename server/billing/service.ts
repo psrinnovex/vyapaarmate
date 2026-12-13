@@ -791,17 +791,22 @@ export async function tick(now = Date.now()) {
 
 // ---------------------------------------------------------------- telling the owner
 
-export async function notifyOwner(shopId: string, title: string, body: string) {
-  await enqueue("billing.notify", { shopId, title, body });
+/** Tells the owner by push, WhatsApp and email. `url` is the screen it is about (Plan and billing by default). */
+export async function notifyOwner(shopId: string, title: string, body: string, url = "/console/settings/plan") {
+  await enqueue("billing.notify", { shopId, title, body, url });
 }
 
-/** Job: push to the owner's phones and a WhatsApp message to their number. */
-export async function notifyJob(payload: { shopId: string; title: string; body: string }) {
+/** Job: push to the owner's phones, a WhatsApp message to their number and an email to their address. */
+export async function notifyJob(payload: { shopId: string; title: string; body: string; url?: string }) {
   const owner = await ownerOf(payload.shopId);
   if (!owner) return;
+  const url = payload.url ?? "/console/settings/plan";
   const { sendPush } = await import("@/server/notify/push");
-  const { sendWhatsApp } = await import("@/server/notify/senders");
-  await sendPush({ to: { accountId: owner.id }, title: payload.title, body: payload.body, data: { url: "/console/settings/plan" } });
+  const { sendEmail, sendWhatsApp } = await import("@/server/notify/senders");
+  const { ownerNoticeEmail } = await import("@/server/notify/email");
+  const { appUrl } = await import("@/server/payments/provider");
+  await sendPush({ to: { accountId: owner.id }, title: payload.title, body: payload.body, data: { url } });
   if (owner.phone) await sendWhatsApp(owner.phone, `VyapaarMate: ${payload.title}. ${payload.body}`);
+  if (owner.email) await sendEmail(owner.email, ownerNoticeEmail({ name: owner.name, title: payload.title, body: payload.body, url: `${appUrl()}${url}` }));
 }
 

@@ -83,7 +83,7 @@ async function keysRefused(shopId: string, error: unknown) {
   await query("UPDATE vm.gateway_account SET status = 'suspended', updated_at = now() WHERE shop_id = $1 AND status = 'active'", [shopId]);
   const { syncShop, notifyOwner } = await import("@/server/billing/service");
   await syncShop(shopId);
-  await notifyOwner(shopId, "Cashfree refused your keys", "Customers pay your UPI ID until you add your current Cashfree keys in Settings, Getting paid.");
+  await notifyOwner(shopId, "Cashfree refused your keys", "Customers pay your UPI ID until you add your current Cashfree keys in Settings, Getting paid.", "/console/settings/bank");
 }
 
 function canPay(grant: Grant, order: OrderRow, key?: string | null) {
@@ -233,7 +233,7 @@ export async function refundCheckJob(payload: { orderPaymentId: string; tries: n
 async function refundStuck(p: OrderPayment, why: string) {
   const order = await row<OrderRow>("orders", p.order_id);
   const { notifyOwner } = await import("@/server/billing/service");
-  await notifyOwner(p.shop_id, `Refund #${order?.token ?? ""} by UPI`, `${why}, so the refund of ₹${(p.amount_paise / 100).toFixed(2)} couldn't go back automatically. Send it to the customer by UPI.`);
+  await notifyOwner(p.shop_id, `Refund #${order?.token ?? ""} by UPI`, `${why}, so the refund of ₹${(p.amount_paise / 100).toFixed(2)} couldn't go back automatically. Send it to the customer by UPI.`, "/console/orders");
 }
 
 /** The gateway finished a refund. */

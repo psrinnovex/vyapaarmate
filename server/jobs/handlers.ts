@@ -103,7 +103,7 @@ export const handlers: Record<string, (job: Job) => Promise<void>> = {
   "payments.checkOrder": async (job) => (await import("@/server/payments/orders")).checkOrderJob(job.payload as { orderPaymentId: string }),
   "sandbox.deliver": async (job) => (await import("@/server/payments/sandbox")).deliverJob(job.payload as never),
   "sandbox.settle": async (job) => (await import("@/server/payments/sandbox")).settleJob(job.payload as { kind: "charge" | "refund"; id: string }),
-  "billing.notify": async (job) => (await import("@/server/billing/service")).notifyJob(job.payload as { shopId: string; title: string; body: string }),
+  "billing.notify": async (job) => (await import("@/server/billing/service")).notifyJob(job.payload as { shopId: string; title: string; body: string; url?: string }),
   "billing.tick": async () => void (await (await import("@/server/billing/service")).tick()),
   "billing.approved": async (job) => {
     await (await import("@/server/billing/service")).grantFounding(String(job.payload.shopId));
