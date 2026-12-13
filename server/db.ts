@@ -16,6 +16,16 @@ export function databaseUrl() {
   return process.env.VM_DATABASE_URL || process.env.DATABASE_URL || "";
 }
 
+/**
+ * The connection the live stream LISTENs on, which a transaction pooler (Supabase port 6543) can't
+ * hold: VM_DATABASE_DIRECT_URL, else DIRECT_URL when v2 shares the main database (as the build's
+ * database updates do, scripts/vercel-build.mjs), else the v2 URL.
+ */
+export function listenUrl() {
+  const own = process.env.VM_DATABASE_URL?.trim();
+  return process.env.VM_DATABASE_DIRECT_URL?.trim() || own || process.env.DIRECT_URL?.trim() || databaseUrl();
+}
+
 export function pool(): Pool {
   if (!globalThis.__vmPool) {
     const url = databaseUrl();
