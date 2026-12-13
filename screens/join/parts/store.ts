@@ -1,12 +1,14 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { localKey } from "@/features/sync/demo-scope";
 
 /**
  * A small store kept in localStorage, shared by every component that reads it and by other tabs.
  * The server (and the first client render) sees the defaults, so pages hydrate without mismatches.
  */
-export function createStore<T extends object>(key: string, defaults: T, clean?: (merged: T, saved: Partial<T>) => T) {
+export function createStore<T extends object>(name: string, defaults: T, clean?: (merged: T, saved: Partial<T>) => T) {
+  const key = localKey(name);
   let cache: T | null = null;
   let raw: string | null = null;
   const listeners = new Set<() => void>();

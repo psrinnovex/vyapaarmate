@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import type { FoodType, Paise } from "@/features/sync/model";
+import { localKey } from "@/features/sync/demo-scope";
 
 /**
  * Console-only demo state for the running-the-shop screens: the things the sync model has no
@@ -52,7 +53,7 @@ export interface LocalState {
   closed: { day: string; at: number } | null;
 }
 
-const KEY = "vyapaarmate.console.shop-ops.v1";
+const KEY = localKey("vyapaarmate.console.shop-ops.v1");
 
 const initial: LocalState = {
   sectionOrder: [],

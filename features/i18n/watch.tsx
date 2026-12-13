@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { apply, learn, start } from "./engine";
 import { getLang, onLang } from "./store";
 import type { Lang } from "./langs";
+import { demoDocument } from "@/features/sync/demo-scope";
 
 /**
  * Keeps every screen in the chosen language, live (features/i18n/engine). Mounted once in the root
@@ -58,7 +59,8 @@ export function LangWatch() {
     let queue = new Set<string>();
     const asked = new Set<string>();
     let timer = 0;
-    let serverOff = false;
+    // Demo pages send nothing to VyapaarMate, so their words come only from the kept list and this device
+    let serverOff = demoDocument;
     const fetched = new Set<Lang>();
 
     const flush = async () => {

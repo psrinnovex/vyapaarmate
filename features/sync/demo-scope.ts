@@ -41,5 +41,11 @@ export function routeFor(href: string, inDemo = demoDocument): { href: string; r
   return { href, reload: isDemoPath(path) };
 }
 
+/**
+ * A browser storage key for this page's side. Demo pages keep their own copy of carts, drafts and
+ * settings, so trying the demo never changes what the real pages kept in this browser.
+ */
+export const localKey = (key: string) => (demoDocument ? `demo:${key}` : key);
+
 /** The address a screen compares against: a demo page reads as the real page it copies */
 export const realPath = (path: string) => (isDemoPath(path) ? path.slice(DEMO.length) : path);

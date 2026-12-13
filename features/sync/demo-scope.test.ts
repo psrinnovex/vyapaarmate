@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { demoDocument, inDemoArea, isDemoPath, realPath, routeFor } from "./demo-scope";
+import { demoDocument, inDemoArea, isDemoPath, localKey, realPath, routeFor } from "./demo-scope";
 import { demoAddresses, demoPlan } from "../../scripts/demo-routes.mjs";
 
 const root = join(__dirname, "..", "..");
@@ -74,6 +74,7 @@ test("a demo address reads as the real page it copies", () => {
   assert.equal(isDemoPath("/demo/me"), true);
 });
 
-test("outside a browser no page is a demo page", () => {
+test("outside a browser no page is a demo page, and storage keys stay as written", () => {
   assert.equal(demoDocument, false);
+  assert.equal(localKey("vyapaarmate.customer.v1"), "vyapaarmate.customer.v1");
 });

@@ -6,7 +6,7 @@ import { browserDevice } from "./device";
 import { webReporter } from "../ops/web-reporter";
 import type { Actor, Mutation } from "./model";
 import { onHere, readHere } from "./here";
-import { demoDocument } from "./demo-scope";
+import { demoDocument, localKey } from "./demo-scope";
 
 /**
  * Devices in this browser.
@@ -54,7 +54,7 @@ const accountListeners = new Set<(account: Account | null) => void>();
 
 
 function browserQueue(device: string): QueueStore {
-  const key = `vm.queue.${device}`;
+  const key = localKey(`vm.queue.${device}`);
   return {
     load: () => {
       try {

@@ -1,4 +1,5 @@
 import { inIndia, type LatLng } from "../geo";
+import { localKey } from "./demo-scope";
 
 /**
  * Where this customer is, kept on this browser only (localStorage). The sync link sends the
@@ -13,7 +14,7 @@ export interface Here extends LatLng {
   how: "gps" | "area";
 }
 
-const KEY = "vm.here.v1";
+const KEY = localKey("vm.here.v1");
 const listeners = new Set<(here: Here | null) => void>();
 let lastRaw: string | null | undefined;
 let lastValue: Here | null = null;
