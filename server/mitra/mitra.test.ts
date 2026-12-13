@@ -95,8 +95,13 @@ describe("Mitra on real data", { skip: !enabled }, () => {
     const freeOwner: Grant = { ...owner, accountId: `a_${free.id}`, shopId: free.id };
     gateway("Fine.");
     await query("INSERT INTO vm.mitra_use (shop_id, account_id) SELECT $1, 'x' FROM generate_series(1, 9)", [free.id]);
-    const last = await askMitra(freeOwner, { shopId: free.id, question: "Sales?" }, "token");
-    assert.equal(last.left, 0);
+    // Three questions at once for the last place: one is answered, the others are told the limit.
+    const race = await Promise.allSettled([1, 2, 3].map(() => askMitra(freeOwner, { shopId: free.id, question: "Sales?" }, "token")));
+    const answered = race.filter((r) => r.status === "fulfilled");
+    assert.equal(answered.length, 1);
+    assert.equal((answered[0] as PromiseFulfilledResult<{ left: number | null }>).value.left, 0);
+    const [{ n }] = await query<{ n: number }>("SELECT count(*)::int AS n FROM vm.mitra_use WHERE shop_id = $1", [free.id]);
+    assert.equal(n, 10);
     await assert.rejects(askMitra(freeOwner, { shopId: free.id, question: "Sales?" }, "token"), /this month's Mitra questions/);
     await query("INSERT INTO vm.mitra_use (shop_id, account_id) SELECT 's_sai', 'x' FROM generate_series(1, $1::int)", [DAILY_CAP]);
     await assert.rejects(askMitra(owner, { shopId: "s_sai", question: "Sales?" }, "token"), /today's questions/);

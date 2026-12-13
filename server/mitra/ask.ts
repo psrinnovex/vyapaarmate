@@ -1,5 +1,5 @@
 import { LIMITS, type PlanId } from "@/features/billing/plans";
-import { query } from "@/server/db";
+import { query, tx } from "@/server/db";
 import { HttpError } from "@/server/http";
 import type { Grant } from "@/server/sync/visibility";
 import { shopFacts } from "./facts";
@@ -69,15 +69,27 @@ export function tidy(text: string) {
     .trim();
 }
 
-async function allowance(shopId: string, plan: PlanId) {
-  const [used] = await query<{ month: number; day: number }>(
-    `SELECT count(*) FILTER (WHERE at >= date_trunc('month', now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata')::int AS month,
-            count(*) FILTER (WHERE at >= date_trunc('day', now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata')::int AS day
-     FROM vm.mitra_use WHERE shop_id = $1 AND at >= now() - interval '32 days'`,
-    [shopId]
-  );
-  const monthly = LIMITS[plan].mitraQuestions;
-  return { monthLeft: Number.isFinite(monthly) ? Math.max(0, monthly - used.month) : null, dayLeft: Math.max(0, DAILY_CAP - used.day) };
+/**
+ * Takes one question from the shop's allowance before the model is asked, under a lock per shop,
+ * so questions sent at the same moment can't all pass the same last place. Returns the use's id
+ * (given back with release() if the model can't answer) and what is left this month.
+ */
+async function reserve(shopId: string, accountId: string | null, plan: PlanId) {
+  return tx(async (db) => {
+    await db.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`mitra:${shopId}`]);
+    const { rows } = await db.query<{ month: number; day: number }>(
+      `SELECT count(*) FILTER (WHERE at >= date_trunc('month', now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata')::int AS month,
+              count(*) FILTER (WHERE at >= date_trunc('day', now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata')::int AS day
+       FROM vm.mitra_use WHERE shop_id = $1 AND at >= now() - interval '32 days'`,
+      [shopId]
+    );
+    const monthly = LIMITS[plan].mitraQuestions;
+    const monthLeft = Number.isFinite(monthly) ? Math.max(0, monthly - rows[0].month) : null;
+    if (monthLeft === 0) throw new HttpError(429, `You've used this month's Mitra questions on ${plan === "free" ? "Free" : "Growth"}. More come on the 1st, or move up a plan in Plan and billing`);
+    if (rows[0].day >= DAILY_CAP) throw new HttpError(429, "That's today's questions for Mitra. Ask again tomorrow");
+    const used = await db.query<{ id: string }>("INSERT INTO vm.mitra_use (shop_id, account_id) VALUES ($1, $2) RETURNING id", [shopId, accountId]);
+    return { id: used.rows[0].id, left: monthLeft === null ? null : monthLeft - 1 };
+  });
 }
 
 export async function askMitra(grant: Grant, input: { shopId: string; question: string; history?: Turn[] }, token: string | null, now = Date.now()): Promise<MitraAnswer> {
@@ -90,9 +102,7 @@ export async function askMitra(grant: Grant, input: { shopId: string; question: 
   if (!facts) throw new HttpError(404, "This business no longer exists.");
   const [plan] = await query<{ plan: string | null }>("SELECT lower(data->>'plan') AS plan FROM vm.row WHERE tbl = 'shops' AND id = $1", [shopId]);
   const planId = (["free", "growth", "pro"].includes(plan?.plan ?? "") ? plan!.plan : "free") as PlanId;
-  const left = await allowance(shopId, planId);
-  if (left.monthLeft === 0) throw new HttpError(429, `You've used this month's Mitra questions on ${planId === "free" ? "Free" : "Growth"}. More come on the 1st, or move up a plan in Plan and billing`);
-  if (left.dayLeft === 0) throw new HttpError(429, "That's today's questions for Mitra. Ask again tomorrow");
+  const use = await reserve(shopId, grant.accountId, planId);
 
   const history = (input.history ?? []).slice(-6).flatMap((t) => [
     { role: "user" as const, content: t.q.slice(0, 600) },
@@ -119,12 +129,13 @@ export async function askMitra(grant: Grant, input: { shopId: string; question: 
     if (!answer) throw new Error("gateway gave an empty answer");
   } catch (error) {
     console.error(`[mitra] ${shopId}: ${(error as Error).message}`);
+    // Not answered, so not counted.
+    await query("DELETE FROM vm.mitra_use WHERE id = $1", [use.id]);
     throw new HttpError(503, "Mitra couldn't answer just now. Try again in a minute");
   }
-  await query("INSERT INTO vm.mitra_use (shop_id, account_id) VALUES ($1, $2)", [shopId, grant.accountId]);
   return {
     answer,
     basis: facts.orders ? `From ${facts.orders} orders in your shop and VyapaarMate's help. Nothing from other shops` : "From your shop's details and VyapaarMate's help. Nothing from other shops",
-    left: left.monthLeft === null ? null : left.monthLeft - 1
+    left: use.left
   };
 }

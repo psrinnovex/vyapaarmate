@@ -6,7 +6,7 @@ import { enqueue } from "@/server/jobs/queue";
 import { commitSystem } from "@/server/sync/service";
 import { seal, unseal } from "@/server/secrets";
 import type { Grant } from "@/server/sync/visibility";
-import { appUrl, provider, shopProviderName, type Launch, type ShopKeys } from "./provider";
+import { appUrl, provider, shopProviderName, type Launch, type PaymentProvider, type ShopKeys } from "./provider";
 
 /**
  * The auto-confirm lane (docs/strategy/money-flow.md), on every plan: a shop that pasted its own
@@ -80,7 +80,9 @@ export async function autoConfirmOn(shopId: string) {
 /** Cashfree refused the shop's keys (changed or deleted in its dashboard): customers pay its UPI ID until the owner adds new ones. */
 async function keysRefused(shopId: string, error: unknown) {
   if ((error as { status?: number }).status !== 401) return;
-  await query("UPDATE vm.gateway_account SET status = 'suspended', updated_at = now() WHERE shop_id = $1 AND status = 'active'", [shopId]);
+  const changed = await query("UPDATE vm.gateway_account SET status = 'suspended', updated_at = now() WHERE shop_id = $1 AND status = 'active' RETURNING shop_id", [shopId]);
+  // Told once, when the keys stop working, not on every call that finds them refused.
+  if (!changed.length) return;
   const { syncShop, notifyOwner } = await import("@/server/billing/service");
   await syncShop(shopId);
   await notifyOwner(shopId, "Cashfree refused your keys", "Customers pay your UPI ID until you add your current Cashfree keys in Settings, Getting paid.", "/console/settings/bank");
@@ -150,16 +152,21 @@ export async function checkOrderPayment(id: string) {
   return (await orderPayment(id))!;
 }
 
-/** The gateway says a customer's payment went through (or didn't). Safe to repeat. */
+/**
+ * The gateway says a customer's payment went through (or didn't). Safe to repeat. A success after
+ * a failed try or after the link expired still counts: the customer can try again on the same
+ * checkout, and money taken late is money taken (if the order is gone by then, it goes back).
+ */
 export async function onOrderPayment(id: string, status: string, paymentRef?: string, amountPaise?: number) {
   const done = await tx(async (db) => {
     const { rows } = await db.query<OrderPayment>("SELECT * FROM vm.order_payment WHERE id = $1 FOR UPDATE", [id]);
     const p = rows[0];
-    if (!p || p.status !== "created") return null;
+    if (!p) return null;
     if (status !== "paid") {
-      await db.query("UPDATE vm.order_payment SET status = $2 WHERE id = $1", [id, status === "expired" ? "expired" : "failed"]);
+      if (p.status === "created") await db.query("UPDATE vm.order_payment SET status = $2 WHERE id = $1", [id, status === "expired" ? "expired" : "failed"]);
       return null;
     }
+    if (p.status !== "created" && p.status !== "failed" && p.status !== "expired") return null;
     if (amountPaise !== undefined && amountPaise !== p.amount_paise) {
       console.error(`[payments] ${id} paid ${amountPaise} of ${p.amount_paise}; the shop will see it in Payments to check`);
     }
@@ -193,11 +200,29 @@ export async function refundForOrder(orderId: string, reason: string) {
   if (paid) await enqueue("payments.refund", { orderPaymentId: paid.id, reason }, { dedupe: `refund:${paid.id}` });
 }
 
-/** Job: once a payment's link has expired, asks the gateway what happened (in case no webhook came). */
-export async function checkOrderJob(payload: { orderPaymentId: string }) {
-  await checkOrderPayment(payload.orderPaymentId).catch(() => undefined);
+/**
+ * Job: once a payment's link has expired, asks the gateway what happened (in case no webhook came).
+ * If the gateway can't be asked, the job fails and is retried; a payment is only marked expired
+ * after the gateway itself still shows it unpaid 30 minutes past its expiry.
+ */
+export async function checkOrderJob(payload: { orderPaymentId: string; tries?: number }) {
   const p = await orderPayment(payload.orderPaymentId);
-  if (p?.status === "created") await query("UPDATE vm.order_payment SET status = 'expired' WHERE id = $1 AND status = 'created' AND expires_at < now() - interval '30 minutes'", [p.id]);
+  if (!p || p.status !== "created") return;
+  const keys = await shopKeys(p.shop_id);
+  // Keys removed: only the shop's own keys may ask; a late webhook can still settle it.
+  if (p.provider === "cashfree" && !keys) return;
+  let seen: Awaited<ReturnType<PaymentProvider["status"]>>;
+  try {
+    seen = await (await provider(p.provider as "sandbox" | "cashfree")).status(p.id, keys);
+  } catch (error) {
+    // Refused keys won't work on a retry; anything else (network, Cashfree down) is retried.
+    if ((error as { status?: number }).status === 401) return keysRefused(p.shop_id, error);
+    throw error;
+  }
+  if (seen.status !== "pending") return onOrderPayment(p.id, seen.status, seen.paymentRef, seen.amountPaise);
+  const [late] = await query<{ late: boolean }>("SELECT expires_at < now() - interval '30 minutes' AS late FROM vm.order_payment WHERE id = $1", [p.id]);
+  if (late?.late) await query("UPDATE vm.order_payment SET status = 'expired' WHERE id = $1 AND status = 'created'", [p.id]);
+  else if ((payload.tries ?? 1) < 3) await enqueue("payments.checkOrder", { orderPaymentId: p.id, tries: (payload.tries ?? 1) + 1 }, { delaySeconds: 30 * 60 });
 }
 
 /** Job: asks the shop's gateway for the refund, then follows it until it is done. */
@@ -227,7 +252,11 @@ export async function refundCheckJob(payload: { orderPaymentId: string; tries: n
   const status = await (await provider(p.provider as "sandbox" | "cashfree")).refundStatus({ paymentId: p.id, refundId: p.refund_ref, merchant: keys }).catch(() => "pending" as const);
   if (status !== "pending") return onRefund(p.refund_ref, status);
   const gaps = [15 * 60, 60 * 60, 6 * 3600, 12 * 3600, 24 * 3600];
-  if (payload.tries <= 10) await enqueue("payments.refundCheck", { orderPaymentId: p.id, tries: payload.tries + 1 }, { delaySeconds: gaps[Math.min(payload.tries, gaps.length - 1)] });
+  if (payload.tries <= 10) return enqueue("payments.refundCheck", { orderPaymentId: p.id, tries: payload.tries + 1 }, { delaySeconds: gaps[Math.min(payload.tries, gaps.length - 1)] });
+  // Still in progress after about five days: the owner follows it up with Cashfree (no second refund by UPI, it may still arrive).
+  const order = await row<OrderRow>("orders", p.order_id);
+  const { notifyOwner } = await import("@/server/billing/service");
+  await notifyOwner(p.shop_id, `Refund #${order?.token ?? ""} still in progress`, `Cashfree still shows the refund of ₹${(p.amount_paise / 100).toFixed(2)} as in progress after 5 days. Check it under Refunds in your Cashfree dashboard, or ask Cashfree support.`, "/console/orders");
 }
 
 async function refundStuck(p: OrderPayment, why: string) {

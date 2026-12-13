@@ -101,7 +101,7 @@ export const handlers: Record<string, (job: Job) => Promise<void>> = {
   "payments.refundOrder": async (job) => (await import("@/server/payments/orders")).refundForOrder(String(job.payload.orderId), String(job.payload.reason ?? "Order cancelled")),
   "payments.refund": async (job) => (await import("@/server/payments/orders")).refundJob(job.payload as { orderPaymentId: string; reason: string }),
   "payments.refundCheck": async (job) => (await import("@/server/payments/orders")).refundCheckJob(job.payload as { orderPaymentId: string; tries: number }),
-  "payments.checkOrder": async (job) => (await import("@/server/payments/orders")).checkOrderJob(job.payload as { orderPaymentId: string }),
+  "payments.checkOrder": async (job) => (await import("@/server/payments/orders")).checkOrderJob(job.payload as { orderPaymentId: string; tries?: number }),
   "sandbox.deliver": async (job) => (await import("@/server/payments/sandbox")).deliverJob(job.payload as never),
   "sandbox.settle": async (job) => (await import("@/server/payments/sandbox")).settleJob(job.payload as { kind: "charge" | "refund"; id: string }),
   "billing.notify": async (job) => (await import("@/server/billing/service")).notifyJob(job.payload as { shopId: string; title: string; body: string; url?: string }),

@@ -11,7 +11,7 @@ import { isLocalDatabase, seedLocal } from "../dev/seed";
 import { pool, query } from "../db";
 import { runJobs } from "../jobs/run";
 import { receiveWebhook, recordWebhook } from "../payments/events";
-import { connectKeys, disconnect, gatewayAccount, startOrderPayment } from "../payments/orders";
+import { checkOrderJob, connectKeys, disconnect, gatewayAccount, onOrderPayment, refundCheckJob, startOrderPayment } from "../payments/orders";
 import { sandboxAct, signSandbox } from "../payments/sandbox";
 import { addPerson } from "../team";
 import { push } from "../sync/service";
@@ -329,6 +329,61 @@ describe("plans and payments", { skip: !enabled && "set VM_DATABASE_URL to a loc
     assert.equal(wiped.secret_sealed, null);
     await settle();
     assert.equal((await shopRow(shop)).autoConfirm, false);
+  });
+
+  test("a missed webhook: a later look settles it, a success after a failed try counts, an unreachable gateway is retried", async () => {
+    const owner = await newShop("Tuni Tiffins", "Chennai", "Tamil Nadu", "9876511014");
+    const shop = owner.shopId!;
+    await connectKeys(owner, shop, { appId: "TEST1234567891", secret: "cfsk_ma_test_tuni_secret" });
+    const [cat] = await query<{ id: string }>("SELECT id FROM vm.row WHERE tbl = 'categories' AND shop_id = $1 LIMIT 1", [shop]);
+    await push(owner, [m("item.add", { shopId: shop, categoryId: cat.id, name: "Pesarattu", price: 9_000 }), m("shop.open", { shopId: shop, open: true })]);
+    const [item] = await query<{ id: string }>("SELECT id FROM vm.row WHERE tbl = 'items' AND shop_id = $1 LIMIT 1", [shop]);
+    const latha: Grant = { accountId: "a_latha", role: "customer", shopId: null, phone: "9000001002", device: "latha-phone" };
+    const order = async () => {
+      const [placed] = await push(latha, [m("order.place", { shopId: shop, lines: [{ itemId: item.id, qty: 1 }], type: "PICKUP", customer: { name: "Latha", phone: "9000001002", updates: true, offers: false }, method: "ONLINE" })]);
+      assert.equal(placed.ok, true, placed.error);
+      const [o] = await query<{ id: string }>("SELECT id FROM vm.row WHERE tbl = 'orders' AND shop_id = $1 ORDER BY id DESC LIMIT 1", [shop]);
+      return { id: o.id, payment: (await startOrderPayment(latha, { orderId: o.id })).id };
+    };
+    const payOf = async (orderId: string) => (await query<{ data: Record<string, unknown> }>("SELECT data FROM vm.row WHERE tbl = 'orders' AND id = $1", [orderId]))[0].data.pay;
+    const statusOf = async (id: string) => (await query<{ status: string }>("SELECT status FROM vm.order_payment WHERE id = $1", [id]))[0].status;
+
+    // The customer's first try fails, the second on the same checkout succeeds.
+    const first = await order();
+    await onOrderPayment(first.payment, "failed");
+    assert.equal(await statusOf(first.payment), "failed");
+    await onOrderPayment(first.payment, "paid", "cf_retry", 9_000);
+    await settle();
+    assert.equal(await statusOf(first.payment), "paid");
+    assert.equal(await payOf(first.id), "COMPLETED");
+
+    // No webhook came and Cashfree can't be reached: nothing is marked expired, the job is retried.
+    const second = await order();
+    await query("UPDATE vm.order_payment SET provider = 'cashfree', expires_at = now() - interval '31 minutes' WHERE id = $1", [second.payment]);
+    const realFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = (async () => {
+        throw new TypeError("fetch failed");
+      }) as typeof fetch;
+      await assert.rejects(checkOrderJob({ orderPaymentId: second.payment }), /fetch failed/);
+      assert.equal(await statusOf(second.payment), "created");
+      // On the retry Cashfree answers: it was paid.
+      const answers = [{ order_status: "PAID", order_amount: 90 }, [{ cf_payment_id: 77, payment_status: "SUCCESS", payment_amount: 90 }]];
+      globalThis.fetch = (async () => new Response(JSON.stringify(answers.shift()), { status: 200, headers: { "content-type": "application/json" } })) as typeof fetch;
+      await checkOrderJob({ orderPaymentId: second.payment });
+      await settle();
+      assert.equal(await statusOf(second.payment), "paid");
+      assert.equal(await payOf(second.id), "COMPLETED");
+
+      // A refund still in progress at the last look: the owner is told to follow it up with Cashfree.
+      await query("UPDATE vm.order_payment SET status = 'refunding', refund_ref = 'rf_slow' WHERE id = $1", [second.payment]);
+      globalThis.fetch = (async () => new Response(JSON.stringify({ refund_status: "PENDING" }), { status: 200, headers: { "content-type": "application/json" } })) as typeof fetch;
+      await refundCheckJob({ orderPaymentId: second.payment, tries: 11 });
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+    const [notice] = await query<{ title: string }>("SELECT payload->>'title' AS title FROM vm.job WHERE kind = 'billing.notify' AND payload->>'shopId' = $1 AND payload->>'title' LIKE '%still in progress' LIMIT 1", [shop]);
+    assert.ok(notice, "the owner is told the refund is still in progress");
   });
 
   test("invoices carry the buyer, lines and totals", async () => {
