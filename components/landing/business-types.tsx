@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import Link from "next/link";
+import Link from "@/ui/link";
 import { ArrowRight } from "lucide-react";
 import {
   BowlIllustration,

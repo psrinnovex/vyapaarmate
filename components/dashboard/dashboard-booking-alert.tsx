@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/ui/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BellRing,

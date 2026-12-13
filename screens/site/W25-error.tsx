@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/ui/link";
 import { SitePage } from "@/ui/vm";
 
 /** W25 Something went wrong. "Try again" re-renders the page that failed. */

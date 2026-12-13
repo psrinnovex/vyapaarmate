@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/ui/link";
 import { ConsoleMain } from "@/ui/vm";
 import { grievanceLine } from "@/features/site/company";
 import { ComplaintsBoard } from "./parts/legal";

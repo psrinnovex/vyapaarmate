@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/ui/link";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { useNow } from "@/features/sync/react";
 import { inr, plural } from "@/features/sync/format";

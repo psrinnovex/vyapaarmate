@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/ui/link";
 import type { ReactNode } from "react";
 import { ClayIllustration, type ClayIllustrationName } from "@/components/illustrations/clay-illustrations";
 import { BrandMark } from "@/components/ui/brand-mark";

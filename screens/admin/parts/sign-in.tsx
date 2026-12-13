@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/ui/link";
 import { useEffect, useRef, useState } from "react";
 import { Icon, Inp, Otp, Tick, toast } from "@/ui/vm";
 import { passwordSignIn, requestReset, twoStep } from "@/features/sync/account";

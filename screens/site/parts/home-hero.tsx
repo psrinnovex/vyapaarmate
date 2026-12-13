@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, animate, motion, useReducedMotion } from "framer-motion";
-import Link from "next/link";
+import Link from "@/ui/link";
 import { useEffect, useState } from "react";
 
 const SPRING = { type: "spring" as const, stiffness: 380, damping: 39 };
@@ -245,7 +245,7 @@ function HeroStage({ phase, reduce }: { phase: number; reduce: boolean }) {
           </div>
         </div>
       </div>
-      <Link className="s-hero-test" style={{ fontWeight: 600, fontSize: 15, textUnderlineOffset: 4 }} href="/s/sri-sai-tiffins">
+      <Link className="s-hero-test" style={{ fontWeight: 600, fontSize: 15, textUnderlineOffset: 4 }} href="/demo/s/sri-sai-tiffins">
         Send a test order
       </Link>
     </div>

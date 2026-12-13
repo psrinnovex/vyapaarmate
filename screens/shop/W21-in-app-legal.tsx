@@ -1,5 +1,5 @@
 // Generated from the approved design by scripts/design/convert.py. Edit freely; delete this line to keep your edits.
-import Link from "next/link";
+import Link from "@/ui/link";
 import { Icon, PhoneScreen } from "@/ui/vm";
 import { COMPANY } from "@/features/site/company";
 

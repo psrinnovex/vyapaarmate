@@ -8,6 +8,7 @@ import { company, getSiteOrigin, siteConfig } from "@/lib/site";
 import { KeyboardManager, TableFit, Toaster } from "@/ui/vm";
 import { IssueWatch } from "@/features/ops/watch";
 import { LangWatch } from "@/features/i18n/watch";
+import { DemoBoundary } from "@/features/shell/demo-boundary";
 import "./globals.css";
 import "./vm.css";
 
@@ -119,6 +120,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <TableFit />
         <IssueWatch />
         <LangWatch />
+        <DemoBoundary />
         <RouteAwareSpeedInsights />
       </body>
     </html>

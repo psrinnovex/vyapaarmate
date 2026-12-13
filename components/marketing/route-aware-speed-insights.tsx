@@ -1,6 +1,6 @@
 "use client";
 
-import { usePathname } from "next/navigation";
+import { usePathname } from "@/ui/link";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 
 export function RouteAwareSpeedInsights() {

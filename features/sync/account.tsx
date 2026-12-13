@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/ui/link";
 import { adoptBusiness } from "./business";
 import type { Account, Scope } from "./remote";
 import { follow, onAccount, restartSync, syncMode } from "./runtime";

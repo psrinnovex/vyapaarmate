@@ -1,12 +1,9 @@
-import Link from "next/link";
+import Link from "@/ui/link";
 import { Icon, PhoneScreen } from "@/ui/vm";
 import { HolidaysRow, HoursRow, PhotoTiles, ShopDetails } from "./parts/profile";
 import { ShopReach } from "./parts/shop-pin";
 import { FormBoard, SaveButton } from "./parts/settings-form";
-import { syncMode } from "@/features/sync/runtime";
 
-/** The demo shop shows its sample hours; a real shop starts with none until the owner sets them. */
-const sample = (text: string) => (syncMode() === "remote" ? "" : text);
 
 /** B41 Shop profile and hours */
 export default function ScreenB41ShopProfile() {
@@ -51,7 +48,7 @@ export default function ScreenB41ShopProfile() {
             color: "inherit",
           }}
         >
-          <HoursRow name="hoursWeek" label="Usual hours" defaultValue={sample("6:30 am to 11:30 am, 5:30 pm to 10:00 pm")} />
+          <HoursRow name="hoursWeek" label="Usual hours" sample="6:30 am to 11:30 am, 5:30 pm to 10:00 pm" />
         </div>
         <div
           style={{
@@ -64,7 +61,7 @@ export default function ScreenB41ShopProfile() {
             color: "inherit",
           }}
         >
-          <HoursRow name="hoursSun" label="Sunday" sunday defaultValue={sample("6:30 am to 12:00 pm")} />
+          <HoursRow name="hoursSun" label="Sunday" sunday sample="6:30 am to 12:00 pm" />
         </div>
         <div style={{ display: "flex", gap: "12px", alignItems: "center", padding: "12px 0", textDecoration: "none", color: "inherit" }}>
           <HolidaysRow />

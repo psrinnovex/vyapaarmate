@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { usePathname } from "next/navigation";
+import { usePathname } from "@/ui/link";
 import { useState, useSyncExternalStore } from "react";
 import { Sheet, Switch, toast } from "@/ui/vm";
 

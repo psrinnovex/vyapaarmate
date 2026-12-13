@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import Link, { usePathname } from "@/ui/link";
 import { BrandMark } from "@/components/ui/brand-mark";
-import { usePathname } from "next/navigation";
 import type { Role } from "@prisma/client";
 import { adminNav, company } from "@/lib/constants";
 import { cn } from "@/lib/utils";

@@ -1,7 +1,6 @@
 "use client";
 
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+import Link, { usePathname } from "@/ui/link";
 import { useEffect, useRef, useState } from "react";
 import { Icon, Sheet } from "@/ui/vm";
 import { COMPANY, grievanceLine } from "@/features/company";

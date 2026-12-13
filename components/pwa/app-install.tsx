@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname } from "@/ui/link";
+import { useSearchParams } from "next/navigation";
 import { Download, MonitorDown, Share, Smartphone, X } from "lucide-react";
 import { Button, ButtonLink } from "@/components/ui/button";
 import {

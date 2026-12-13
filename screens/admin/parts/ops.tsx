@@ -1,7 +1,6 @@
 "use client";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import Link, { useRouter } from "@/ui/link";
 import { useMemo, useState } from "react";
 import { Icon, Inp, Seg, Sheet, Switch, Tick, toast } from "@/ui/vm";
 import { useNow, useSnapshot } from "@/features/sync/react";

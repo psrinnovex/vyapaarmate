@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/ui/link";
 import { PhoneScreen } from "@/ui/vm";
 import { SignIn } from "./parts/auth";
 

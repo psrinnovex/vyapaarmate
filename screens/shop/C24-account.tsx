@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/ui/link";
 import { CustomerTabs, PhoneScreen } from "@/ui/vm";
 import { AccountHead, SignOutRow } from "./parts/account";
 

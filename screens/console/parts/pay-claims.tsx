@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname } from "@/ui/link";
 import { Inp, Sheet, toast } from "@/ui/vm";
 import { useClient, useSnapshot, useSyncEvents } from "@/features/sync/react";
 import { ago, inr } from "@/features/sync/format";

@@ -1,7 +1,7 @@
 "use client";
 
 import "@/screens/join/parts/forms.css";
-import Link from "next/link";
+import Link from "@/ui/link";
 import { Icon, Act, Inp, PhoneScreen } from "@/ui/vm";
 import { AskThread, useAsk, speakTelugu } from "./ask-engine";
 

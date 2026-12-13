@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/ui/link";
 import { AnimatePresence } from "framer-motion";
 import { useMemo, type ReactNode } from "react";
 import { useNow, useSnapshot } from "@/features/sync/react";

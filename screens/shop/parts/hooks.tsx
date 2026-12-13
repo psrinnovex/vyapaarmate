@@ -1,6 +1,7 @@
 "use client";
 
-import { notFound, useRouter } from "next/navigation";
+import { useRouter } from "@/ui/link";
+import { notFound } from "next/navigation";
 import { useEffect, useMemo, useRef } from "react";
 import { useClient, useSnapshot } from "@/features/sync/react";
 import { deviceClient, ownerKey, syncMode } from "@/features/sync/runtime";

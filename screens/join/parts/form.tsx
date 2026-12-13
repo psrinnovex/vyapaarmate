@@ -1,7 +1,7 @@
 "use client";
 
 import "./forms.css";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/ui/link";
 import {
   createContext,
   useCallback,

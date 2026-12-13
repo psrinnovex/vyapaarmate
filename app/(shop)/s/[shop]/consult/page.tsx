@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { seedCatalog, shopBySlug } from "@/screens/shop/parts/data";
+import { sampleShop } from "@/screens/shop/parts/data";
 import Screen, { title } from "@/screens/shop/C03-service-clinic";
 
 const TITLE = title;
@@ -8,7 +8,7 @@ type Params = { params: Promise<{ shop: string }> };
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { shop } = await params;
-  const s = shopBySlug(seedCatalog(), shop);
+  const s = sampleShop(shop);
   return { title: s ? `${s.name}, ${s.area}: ${TITLE}` : TITLE, description: s ? `${s.tagline}. ${s.area}, ${s.city}.` : undefined };
 }
 

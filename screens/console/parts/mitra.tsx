@@ -1,7 +1,7 @@
 "use client";
 
 import "@/screens/join/parts/forms.css";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/ui/link";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Icon, toast } from "@/ui/vm";
 import { createStore } from "@/screens/join/parts/store";

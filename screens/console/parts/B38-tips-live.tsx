@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/ui/link";
 import { AnimatePresence, motion } from "framer-motion";
 import { toast } from "@/ui/vm";
 import { setLocal, useLocal } from "./shop-ops-store";

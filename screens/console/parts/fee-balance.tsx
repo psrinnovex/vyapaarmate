@@ -1,7 +1,6 @@
 "use client";
 
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+import Link, { usePathname } from "@/ui/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { billing, type FeeSummary } from "@/features/billing/client";
 import { BUSINESS_FEE, CUSTOMER_FEE, FEE_PER_ORDER, MIN_TOPUP, TOPUP_CHOICES, ordersLeft } from "@/features/billing/fees";

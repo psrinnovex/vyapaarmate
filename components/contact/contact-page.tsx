@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/ui/link";
 import { useState, type FormEvent } from "react";
 import { Location, Send2, Sms } from "@/components/ui/iconsax";
 import { company } from "@/lib/constants";

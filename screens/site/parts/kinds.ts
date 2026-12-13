@@ -27,7 +27,7 @@ export const KINDS: Kind[] = [
     article: "a tiffin centre",
     h1: "For tiffin centres that run on the morning rush",
     intro: "Take orders before people reach the counter, get paid by UPI straight to your bank, and tell regulars when it's ready.",
-    sample: { label: "See a sample tiffin centre", href: "/s/sri-sai-tiffins" },
+    sample: { label: "See a sample tiffin centre", href: "/demo/s/sri-sai-tiffins" },
     board: { loc: "శ్రీ సాయి టిఫిన్స్", en: "Sri Sai Tiffins" },
     clay: "steaming_bowl",
     features: [
@@ -46,7 +46,7 @@ export const KINDS: Kind[] = [
     article: "a salon",
     h1: "For salons that run on appointments",
     intro: "Customers book a slot and a stylist from your link, the front desk sees the whole day, and regulars get a reminder the evening before.",
-    sample: { label: "See a sample salon", href: "/s/glow-salon" },
+    sample: { label: "See a sample salon", href: "/demo/s/glow-salon" },
     board: { loc: "ಗ್ಲೋ ಸಲೂನ್", en: "Glow Salon" },
     clay: "barber_pole",
     features: [
@@ -65,7 +65,7 @@ export const KINDS: Kind[] = [
     article: "a clinic",
     h1: "For clinics that run on a token queue",
     intro: "Patients book a consultation or join today's queue from your link, see their turn coming live, and pay the fee by UPI. No medical records kept.",
-    sample: { label: "See a sample clinic", href: "/s/care-clinic" },
+    sample: { label: "See a sample clinic", href: "/demo/s/care-clinic" },
     board: { loc: "కేర్ క్లినిక్", en: "Care Clinic" },
     clay: "stethoscope",
     features: [
@@ -84,7 +84,7 @@ export const KINDS: Kind[] = [
     article: "a kirana store",
     h1: "For kirana stores that pack the list before customers arrive",
     intro: "Customers send their list from your link, you pack it and mark it ready for pickup, and each UPI payment is matched to its order.",
-    sample: { label: "See a sample kirana store", href: "/s/annapurna-kirana" },
+    sample: { label: "See a sample kirana store", href: "/demo/s/annapurna-kirana" },
     board: { loc: "अन्नपूर्णा किराना", en: "Annapurna Kirana" },
     clay: "shopping_cart",
     features: [
@@ -103,7 +103,7 @@ export const KINDS: Kind[] = [
     article: "a bakery",
     h1: "For bakeries that sell out by evening",
     intro: "Customers order puffs for now and cakes for a date, pay by UPI, and hear when it's ready. What's sold out leaves the menu by itself.",
-    sample: { label: "See a sample bakery", href: "/s/fresh-bakes" },
+    sample: { label: "See a sample bakery", href: "/demo/s/fresh-bakes" },
     board: { loc: "ಫ್ರೆಶ್ ಬೇಕ್ಸ್", en: "Fresh Bakes" },
     clay: "birthday_cake",
     features: [
@@ -122,7 +122,7 @@ export const KINDS: Kind[] = [
     article: "a cloud kitchen",
     h1: "For cloud kitchens that cook to order",
     intro: "Take orders on your own link without a marketplace cut, send tickets to the kitchen tablet, and tell customers when the food is on its way.",
-    sample: { label: "See a sample kitchen", href: "/s/spice-box" },
+    sample: { label: "See a sample kitchen", href: "/demo/s/spice-box" },
     board: { loc: "స్పైస్ బాక్స్", en: "Spice Box" },
     clay: "takeout_box",
     features: [

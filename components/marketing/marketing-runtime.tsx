@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname } from "@/ui/link";
 import { useReportWebVitals } from "next/web-vitals";
 
 type MarketingMode = "gtm" | "ga4" | "none";

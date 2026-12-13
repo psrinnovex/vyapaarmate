@@ -26,6 +26,15 @@ export function shopBySlug(world: World, slug: string): Shop | null {
   return Object.values(world.shops).find((s) => s.slug === slug) ?? null;
 }
 
+/**
+ * A sample shop, for a server page's title and layout. Once the site runs on real data the sample
+ * shops live only in the demo's browser, so the server knows none and the page picks its layout
+ * after the shop loads (ByKind).
+ */
+export function sampleShop(slug: string): Shop | null {
+  return process.env.NEXT_PUBLIC_SYNC_MODE === "remote" ? null : shopBySlug(seedCatalog(), slug);
+}
+
 export function categoriesOf(world: World, shopId: string): Category[] {
   return Object.values(world.categories)
     .filter((c) => c.shopId === shopId)

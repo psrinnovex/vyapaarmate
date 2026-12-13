@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/ui/link";
 import { Icon, PhoneScreen } from "@/ui/vm";
 import { TipsLive } from "./parts/B38-tips-live";
 import "./shop-ops.css";

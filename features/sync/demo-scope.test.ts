@@ -1,0 +1,79 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { demoDocument, inDemoArea, isDemoPath, realPath, routeFor } from "./demo-scope";
+import { demoAddresses, demoPlan } from "../../scripts/demo-routes.mjs";
+
+const root = join(__dirname, "..", "..");
+
+/** Every page address the site serves, with [param] segments as written */
+function sitePages(dir = "app"): string[] {
+  return readdirSync(join(root, dir)).flatMap((name) => {
+    const path = `${dir}/${name}`;
+    if (path === "app/api" || path === "app/(demo)") return [];
+    if (statSync(join(root, path)).isDirectory()) return sitePages(path);
+    if (name !== "page.tsx") return [];
+    const address = `/${dir.slice("app".length)}`.split("/").filter((part) => part && !/^\(.*\)$/.test(part)).join("/");
+    return [`/${address}`];
+  });
+}
+
+const sample = (address: string) => address.replace(/\[[^\]]+\]/g, "x");
+
+test("every demo copy matches its real page, and none is left over", () => {
+  const plan = demoPlan();
+  assert.deepEqual(plan.write.map(([path]) => path), []);
+  assert.deepEqual(plan.stale, []);
+  assert.ok(plan.count > 100);
+});
+
+test("links stay in the demo exactly for the pages it has a copy of", () => {
+  const copied = new Set(demoAddresses());
+  for (const address of sitePages()) {
+    assert.equal(inDemoArea(sample(address)), copied.has(address), `${address} ${copied.has(address) ? "has a demo copy but links leave the demo" : "has no demo copy but links stay in the demo"}`);
+  }
+  for (const address of copied) assert.ok(sitePages().includes(address), `${address} copies no real page`);
+});
+
+test("pages that take payments, reset passwords or run the team console stay real only", () => {
+  for (const path of ["/pay/x", "/invoice/x", "/reset-password", "/admin", "/join", "/maintenance", "/demo", "/pricing", "/"]) assert.equal(inDemoArea(path), false, path);
+});
+
+test("on a real page, links stay real and a demo link loads fresh", () => {
+  assert.deepEqual(routeFor("/console/orders", false), { href: "/console/orders", reload: false });
+  assert.deepEqual(routeFor("/demo", false), { href: "/demo", reload: false });
+  assert.deepEqual(routeFor("/demo/console", false), { href: "/demo/console", reload: true });
+  assert.deepEqual(routeFor("/demo/s/sri-sai-tiffins?item=dosa", false), { href: "/demo/s/sri-sai-tiffins?item=dosa", reload: true });
+});
+
+test("on a demo page, links stay in the demo and the rest of the site loads fresh", () => {
+  assert.deepEqual(routeFor("/console/orders?tab=new#top", true), { href: "/demo/console/orders?tab=new#top", reload: false });
+  assert.deepEqual(routeFor("/s/sri-sai-tiffins", true), { href: "/demo/s/sri-sai-tiffins", reload: false });
+  assert.deepEqual(routeFor("/me", true), { href: "/demo/me", reload: false });
+  assert.deepEqual(routeFor("/demo/console", true), { href: "/demo/console", reload: false });
+  assert.deepEqual(routeFor("/demo", true), { href: "/demo", reload: false });
+  assert.deepEqual(routeFor("/pricing", true), { href: "/pricing", reload: true });
+  assert.deepEqual(routeFor("/pay/abc", true), { href: "/pay/abc", reload: true });
+  assert.deepEqual(routeFor("/", true), { href: "/", reload: true });
+  assert.deepEqual(routeFor("/shopsx", true), { href: "/shopsx", reload: true });
+});
+
+test("addresses on other sites and same-page links are left alone", () => {
+  for (const inDemo of [true, false]) {
+    for (const href of ["https://wa.me/919999999999", "//example.com/x", "#menu", "?page=2", "upi://pay?pa=x"]) assert.deepEqual(routeFor(href, inDemo), { href, reload: false });
+  }
+});
+
+test("a demo address reads as the real page it copies", () => {
+  assert.equal(realPath("/demo/console/orders"), "/console/orders");
+  assert.equal(realPath("/console/orders"), "/console/orders");
+  assert.equal(realPath("/demo"), "/demo");
+  assert.equal(isDemoPath("/demo"), false);
+  assert.equal(isDemoPath("/demonstration"), false);
+  assert.equal(isDemoPath("/demo/me"), true);
+});
+
+test("outside a browser no page is a demo page", () => {
+  assert.equal(demoDocument, false);
+});

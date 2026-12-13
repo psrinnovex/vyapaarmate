@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/ui/link";
 import { useShortcuts } from "@/ui/vm";
 import { SyncProvider, useSnapshot } from "@/features/sync/react";
 import { ownerKey } from "@/features/sync/runtime";

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/ui/link";
 import { useState } from "react";
 import { Icon, PhoneScreen, toast } from "@/ui/vm";
 import { inr } from "./checks";

@@ -1,6 +1,6 @@
 "use client";
 
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter } from "@/ui/link";
 import { toast } from "@/ui/vm";
 import { useSyncEvents } from "@/features/sync/react";
 import { OwnerSync } from "./live";

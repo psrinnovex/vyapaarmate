@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/ui/link";
 import { Icon, PhoneScreen } from "@/ui/vm";
 import { Field, SwitchField } from "@/screens/join/parts/form";
 import { FormBoard } from "./parts/settings-form";

@@ -6,6 +6,7 @@ import { browserDevice } from "./device";
 import { webReporter } from "../ops/web-reporter";
 import type { Actor, Mutation } from "./model";
 import { onHere, readHere } from "./here";
+import { demoDocument } from "./demo-scope";
 
 /**
  * Devices in this browser.
@@ -16,10 +17,10 @@ import { onHere, readHere } from "./here";
  *
  * Remote (NEXT_PUBLIC_SYNC_MODE="remote"): one device per browser, signed in as whoever the
  * session says, talking to the VyapaarMate server. The marketing pages' "lab-" devices always
- * stay on the demo server.
+ * stay on the demo server, and so does every page under /demo/ (features/sync/demo-scope.ts).
  */
 
-export const syncMode = (): "demo" | "remote" => (process.env.NEXT_PUBLIC_SYNC_MODE === "remote" ? "remote" : "demo");
+export const syncMode = (): "demo" | "remote" => (!demoDocument && process.env.NEXT_PUBLIC_SYNC_MODE === "remote" ? "remote" : "demo");
 
 const clients = new Map<string, SyncClient>();
 
