@@ -81,9 +81,7 @@ export function SiteHeader() {
           ))}
         </nav>
         <LangMenu className="site-nav-wide" />
-        <Link className="btn ghost sm site-nav-wide" href="/console/sign-in">
-          Sign in
-        </Link>
+        <SignInMenu className="site-nav-wide" />
         <Link className="btn signal sm site-demo" href="/demo">
           Try the demo
         </Link>
@@ -108,12 +106,26 @@ export function SiteHeader() {
           <Link href="/shops" onClick={() => setOpen(false)} className="d" style={{ fontSize: 24, padding: "12px 4px", textDecoration: "none" }}>
             Find a shop
           </Link>
-          <div style={{ display: "grid", gap: 8, marginTop: 16 }}>
+          <p className="muted" style={{ fontSize: 13, fontWeight: 600, marginTop: 20 }}>
+            Ordering from shops
+          </p>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(132px, 1fr))", gap: 8, marginTop: 4 }}>
+            <Link className="btn out lg" href="/signin" onClick={() => setOpen(false)}>
+              Sign in
+            </Link>
+            <Link className="btn out lg" href="/signup" onClick={() => setOpen(false)}>
+              Create account
+            </Link>
+          </div>
+          <p className="muted" style={{ fontSize: 13, fontWeight: 600, marginTop: 20 }}>
+            For shop owners and staff
+          </p>
+          <div style={{ display: "grid", gap: 8, marginTop: 4 }}>
             <Link className="btn signal lg" href="/join" onClick={() => setOpen(false)}>
               Register your shop
             </Link>
             <Link className="btn out lg" href="/console/sign-in" onClick={() => setOpen(false)}>
-              Sign in
+              Sign in to your shop
             </Link>
           </div>
         </nav>
@@ -149,6 +161,65 @@ export function SiteHeader() {
         }
       `}</style>
     </header>
+  );
+}
+
+const SIGN_IN = [
+  { href: "/signin", name: "Customer account", note: "Your orders and bookings from every shop" },
+  { href: "/console/sign-in", name: "Shop owner or staff", note: "The VyapaarMate Business counter" }
+];
+
+/** Sign in on wide screens: customers and shops have separate accounts, so the button asks which. */
+function SignInMenu({ className }: { className?: string }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        button.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", key);
+    box.current?.querySelector<HTMLAnchorElement>('[role="menuitem"]')?.focus();
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", key);
+    };
+  }, [open]);
+
+  const move = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    const items = [...(box.current?.querySelectorAll<HTMLAnchorElement>('[role="menuitem"]') ?? [])];
+    const at = items.indexOf(document.activeElement as HTMLAnchorElement);
+    items[(at + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
+  };
+
+  return (
+    <div ref={box} className={`sign-menu${className ? ` ${className}` : ""}`}>
+      <button ref={button} type="button" className="btn ghost sm" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        Sign in
+        <Icon name="back" size={16} className="sign-caret" style={{ transform: open ? "rotate(90deg)" : "rotate(-90deg)" }} />
+      </button>
+      {open && (
+        <div className="lang-pop sign-pop" role="menu" aria-label="Sign in as" onKeyDown={move}>
+          {SIGN_IN.map((s) => (
+            <Link key={s.href} href={s.href} role="menuitem" onClick={() => setOpen(false)}>
+              <span className="sign-name">{s.name}</span>
+              <span className="sign-note">{s.note}</span>
+            </Link>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 

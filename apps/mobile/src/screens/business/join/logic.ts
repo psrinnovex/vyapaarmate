@@ -127,7 +127,7 @@ export const DEMO_JOIN: JoinData = {
   legalName: null,
   pan: "ABCDE1234F",
   gst: "regular",
-  gstin: "37ABCDE1234F1Z5",
+  gstin: "37ABCDE1234F1ZZ",
   fssai: "10019022000123",
   fssaiTo: "Valid to 03/2028",
   clinicReg: "",

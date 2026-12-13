@@ -177,7 +177,7 @@ const GST_TYPES = {
 
 /** B43: GST type card with its change sheet. */
 export function GstCard() {
-  const [gst, setGst] = useBoardData<{ type: keyof typeof GST_TYPES; gstin: string }>("gst", { type: "regular", gstin: "37ABCDE1234F1Z5" });
+  const [gst, setGst] = useBoardData<{ type: keyof typeof GST_TYPES; gstin: string }>("gst", { type: "regular", gstin: "37ABCDE1234F1ZZ" });
   const [open, setOpen] = useState(false);
   const { form, vals, reset } = useLocalForm({ type: gst.type as string, gstin: gst.gstin });
   const save = () => {

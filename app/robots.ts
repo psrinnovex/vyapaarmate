@@ -20,7 +20,22 @@ export default function robots(): MetadataRoute.Robots {
         "/order/",
         "/login",
         "/forgot-password",
-        "/reset-password"
+        "/reset-password",
+        // Private screens of the current app: accounts, carts, payments and the shop's counter
+        "/console",
+        "/me$",
+        "/me/",
+        "/cart",
+        "/checkout",
+        "/booking",
+        "/pay",
+        "/invoice",
+        "/o/",
+        "/signin",
+        "/signup",
+        "/join/",
+        "/offline",
+        "/maintenance"
       ]
     },
     sitemap: absoluteUrl("/sitemap.xml"),

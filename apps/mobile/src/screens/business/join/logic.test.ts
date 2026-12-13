@@ -19,7 +19,7 @@ describe("field checks", () => {
   it("checks PAN, GSTIN, IFSC, UPI, FSSAI and pincodes", () => {
     expect(CHECKS.pan("abcde1234f")).toBeNull();
     expect(CHECKS.pan("ABCDE12345")).toMatch(/10 characters/);
-    expect(CHECKS.gstin("37ABCDE1234F1Z5")).toBeNull();
+    expect(CHECKS.gstin("37ABCDE1234F1ZZ")).toBeNull();
     expect(CHECKS.gstin("99ABCDE1234F1Z5")).toMatch(/state code/);
     expect(CHECKS.gstinOptional("")).toBeNull();
     expect(bankFor("HDFC0001234")).toBe("HDFC Bank");
@@ -57,12 +57,12 @@ describe("registering a shop", () => {
       phone: "9000000101",
       legalName: "Sri Sai Tiffins (Proprietor: Venkata Ramana)",
       address: "Shop 4, Benz Circle Road, Vijayawada, 520010",
-      gstin: "37ABCDE1234F1Z5",
+      gstin: "37ABCDE1234F1ZZ",
       fssai: "10019022000123",
       plan: "PRO",
     });
     expect(registerArgs({ ...DEMO_JOIN, kind: "clinic", plan: "free" })).toMatchObject({ kind: "clinic", gstin: "", fssai: "", plan: "FREE" });
-    expect(registerArgs({ ...DEMO_JOIN, shopLocal: "ಶ್ರೀ ಸಾಯಿ", gstin: "29ABCDE1234F1Z5" })).toMatchObject({ script: "kn", state: "Karnataka" });
+    expect(registerArgs({ ...DEMO_JOIN, shopLocal: "ಶ್ರೀ ಸಾಯಿ", gstin: "29ABCDE1234F1ZW" })).toMatchObject({ script: "kn", state: "Karnataka" });
   });
 
   it("starts empty with real data and names the legal name from the shop", () => {

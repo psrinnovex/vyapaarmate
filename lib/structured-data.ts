@@ -62,7 +62,7 @@ export function organizationNode() {
       alternateName: siteConfig.alternateNames
     },
     alternateName: siteConfig.alternateNames,
-    logo: absoluteUrl("/icon.svg"),
+    logo: absoluteUrl("/icons/icon-512.png"),
     image: absoluteUrl("/opengraph-image"),
     contactPoint
   };

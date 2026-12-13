@@ -133,6 +133,12 @@ export function SignIn({ adding }: { adding?: boolean }) {
               Create an account
             </Link>
           </p>
+          <p className="muted" style={{ fontSize: 15, marginTop: 8, textAlign: "center" }}>
+            Own a shop?{" "}
+            <Link style={{ fontWeight: 600 }} href="/console/sign-in" transitionTypes={["nav-forward"]}>
+              Sign in to VyapaarMate Business
+            </Link>
+          </p>
         </>
       )}
     </div>

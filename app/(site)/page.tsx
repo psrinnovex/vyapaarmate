@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { createMetadata } from "@/lib/seo";
 import Home from "@/screens/site/W01-home";
+import { QUESTIONS } from "@/screens/site/parts/questions";
+import { faqNode, JsonLd, softwareNode } from "@/screens/site/parts/structured";
 
 export const metadata: Metadata = {
   ...createMetadata({
@@ -12,5 +14,10 @@ export const metadata: Metadata = {
 
 /** W01 Home: one responsive page (the desktop board from 900px, the phone board below). */
 export default function Page() {
-  return <Home />;
+  return (
+    <>
+      <JsonLd nodes={[softwareNode(), faqNode("/", QUESTIONS)]} />
+      <Home />
+    </>
+  );
 }

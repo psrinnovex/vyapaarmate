@@ -257,7 +257,7 @@ export async function billingDetails(shopId: string, accountId: string | null, i
   const shop = await shopData(shopId);
   const [account] = accountId ? await query<{ email: string | null; phone: string | null }>("SELECT email, phone FROM vm.account WHERE id = $1", [accountId]) : [];
   const given = (input.gstin ?? "").trim().toUpperCase();
-  if (given && !validGstin(given)) throw new HttpError(400, "Check the GSTIN: it should match your GST certificate, like 37ABCDE1234F1Z5.");
+  if (given && !validGstin(given)) throw new HttpError(400, "Check the GSTIN: it should match your GST certificate, like 37ABCDE1234F1ZZ.");
   // The GSTIN saved on the business is used when it is valid; one that isn't is left off the invoice.
   const saved = String(shop.gstin ?? "").trim().toUpperCase();
   const gstin = given || (validGstin(saved) ? saved : "") || null;

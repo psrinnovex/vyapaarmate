@@ -34,7 +34,7 @@ function GstCard() {
   const client = useClient();
   const [kept, setKept] = useKeptAction<{ type: GstType; gstin: string } | null>("gst", null);
   // Real data: the GSTIN is the shop's own; the demo starts from the board's sample.
-  const gstin = remote ? (shop?.gstin ?? "") : (kept?.gstin ?? "37ABCDE1234F1Z5");
+  const gstin = remote ? (shop?.gstin ?? "") : (kept?.gstin ?? "37ABCDE1234F1ZZ");
   const gst = { type: kept?.type ?? (remote && !gstin ? "none" : "regular"), gstin };
   const [open, setOpen] = useState(false);
   const [type, setType] = useState<GstType>(gst.type);

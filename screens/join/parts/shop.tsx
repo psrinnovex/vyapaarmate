@@ -4,6 +4,7 @@ import { useRef, useState, type KeyboardEvent } from "react";
 import { Act, Icon, PhoneScreen, Seg, Sheet, toast } from "@/ui/vm";
 import { transliterate, type SignScript } from "@/features/i18n/translit";
 import { bankFor, CHECKS } from "./checks";
+import { gstinPlaceError, panLegalError, panOfGstin } from "@/features/tax-ids";
 import { Field, FormProvider, HoursField, MonthField, RadioRows, SwitchField, useLocalForm } from "./form";
 import { PinEditor } from "@/screens/console/parts/shop-pin";
 import { InlineHead, isFoodKind, joinStore, KINDS, legalNameOf, TitleHead, upiNameOf, useJoinForm, useStepNav, type Kind } from "./join";
@@ -174,8 +175,6 @@ export function ShopStep() {
   );
 }
 
-const panOfGstin = (g: string) => g.trim().toUpperCase().slice(2, 12);
-
 /** B04: legal name, PAN, GST and FSSAI (food shops). */
 export function LegalStep() {
   const { data, form } = useJoinForm();
@@ -194,7 +193,7 @@ export function LegalStep() {
         <p style={{ fontSize: "15px", marginTop: "6px" }}>Customers see these on your page and receipts, as Indian e-commerce rules require</p>
         <div style={{ display: "grid", gap: "12px", marginTop: "14px" }}>
           <Field name="legalName" placeholder="Sri Sai Tiffins (Proprietor: Venkata Ramana)" label="Legal name" check="name" defaultValue={legalNameOf(data)} autoComplete="organization" />
-          <Field name="pan" placeholder="ABCDE1234F" label="PAN" check="pan" type="text" transform="upper" maxLength={10} autoComplete="off" hint="We never ask for Aadhaar" />
+          <Field name="pan" placeholder="ABCDE1234F" label="PAN" check="pan" also={(v) => panLegalError(v, legalNameOf(joinStore.get()))} type="text" transform="upper" maxLength={10} autoComplete="off" hint="We never ask for Aadhaar" />
           <div className="lbl">
             GST
             <RadioRows
@@ -210,12 +209,14 @@ export function LegalStep() {
           </div>
           {data.gst !== "none" && (
             <Field
-              name="gstin" placeholder="37ABCDE1234F1Z5"
+              name="gstin" placeholder="37ABCDE1234F1ZZ"
               label="GSTIN"
               check="gstin"
               also={(v) => {
-                const pan = joinStore.get().pan.trim().toUpperCase();
-                return pan && !CHECKS.pan(pan) && panOfGstin(v) !== pan ? `This GSTIN belongs to PAN ${panOfGstin(v)}, not ${pan}. Check both.` : null;
+                const { pan: typed, address, pincode } = joinStore.get();
+                const pan = typed.trim().toUpperCase();
+                if (pan && !CHECKS.pan(pan) && panOfGstin(v) !== pan) return `This GSTIN belongs to PAN ${panOfGstin(v)}, not ${pan}. Check both.`;
+                return gstinPlaceError(v, `${address} ${pincode}`);
               }}
               type="text"
               transform="upper"
@@ -252,7 +253,7 @@ export function LegalClinicStep() {
       >
         <TitleHead back="/join/shop" title="Legal and tax" step={4} suffix={data.shopName.trim() || "your clinic"} />
         <Field name="legalName" placeholder="Sri Sai Tiffins (Proprietor: Venkata Ramana)" label="Legal name, as on PAN" check="name" defaultValue={legalNameOf(data)} autoComplete="organization" labelStyle={{ marginTop: "14px" }} style={{ height: "48px", gap: "8px" }} />
-        <Field name="pan" placeholder="ABCDE1234F" label="PAN" check="pan" type="text" transform="upper" maxLength={10} labelStyle={{ marginTop: "14px" }} style={{ height: "48px", gap: "8px" }} />
+        <Field name="pan" placeholder="ABCDE1234F" label="PAN" check="pan" also={(v) => panLegalError(v, legalNameOf(joinStore.get()))} type="text" transform="upper" maxLength={10} labelStyle={{ marginTop: "14px" }} style={{ height: "48px", gap: "8px" }} />
         <Field
           name="clinicReg"
           label="Clinic registration number"

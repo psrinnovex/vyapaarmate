@@ -70,7 +70,7 @@ describe("plans and payments", { skip: !enabled && "set VM_DATABASE_URL to a loc
 
   test("GST helpers: state codes, GSTIN check digit, CGST/SGST or IGST", () => {
     assert.equal(stateCode("Andhra Pradesh"), "37");
-    assert.equal(stateCode("", "29ABCDE1234F1Z5"), "29");
+    assert.equal(stateCode("", "29ABCDE1234F1ZW"), "29");
     assert.equal(validGstin("27AAPFU0939F1ZV"), true);
     assert.equal(validGstin("27AAPFU0939F1ZX"), false);
     assert.deepEqual(splitGst(3582, "37", "37"), { cgst: 1791, sgst: 1791, igst: 0 });
@@ -91,7 +91,7 @@ describe("plans and payments", { skip: !enabled && "set VM_DATABASE_URL to a loc
 
   test("the invoice's buyer: a typed GSTIN must be valid, a saved one that isn't is left off; the address is not repeated", async () => {
     const owner = await newShop("Hosur Snacks", "Hosur", "Tamil Nadu", "9876511020");
-    await query("UPDATE vm.row SET data = jsonb_set(data, '{gstin}', '\"29ABCDE1234F1Z5\"') WHERE tbl = 'shops' AND id = $1", [owner.shopId]);
+    await query("UPDATE vm.row SET data = jsonb_set(data, '{gstin}', '\"29ABCDE1234F1ZW\"') WHERE tbl = 'shops' AND id = $1", [owner.shopId]);
     const details = await billingDetails(owner.shopId!, owner.accountId);
     assert.equal(details.gstin, null);
     assert.equal(details.address, "1 Main Road, Hosur, Tamil Nadu", "area, city and state are not repeated");

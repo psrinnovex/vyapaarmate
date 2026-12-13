@@ -10,6 +10,7 @@
 import { customerFee, type FeeState, type OrderSource } from "../billing/fees";
 import { DEFAULT_REACH_KM, MAX_REACH_KM, OWNER_MOVE_KM, distanceKm, inIndia } from "../geo";
 import { transliterate } from "../i18n/translit";
+import { fssaiError, gstinError, gstinPlaceError } from "../tax-ids";
 import { limitsWith, type PlanId } from "../billing/plans";
 
 export type Paise = number;
@@ -1335,7 +1336,14 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     if (patch.name !== undefined && patch.name.trim().length < 2) fail("Shop name is too short.");
     if (patch.phone !== undefined && !phonePattern.test(cleanPhone(patch.phone))) fail("Enter a 10-digit Indian mobile number.");
     if (patch.upi !== undefined && !upiPattern.test(patch.upi.trim())) fail("Enter a UPI ID like yourshop@okaxis.");
-    if (patch.fssai && !fssaiPattern.test(patch.fssai.trim())) fail("An FSSAI licence number has 14 digits.");
+    if (patch.fssai?.trim()) {
+      const wrong = fssaiError(patch.fssai);
+      if (wrong) fail(wrong);
+    }
+    if (patch.gstin?.trim()) {
+      const wrong = gstinError(patch.gstin) ?? gstinPlaceError(patch.gstin, patch.address ?? shop.address);
+      if (wrong) fail(wrong);
+    }
     if (isFood(shop.kind) && patch.fssai !== undefined && !patch.fssai.trim()) fail("Food businesses must show their FSSAI licence number.");
     if (patch.prepMinutes !== undefined && (patch.prepMinutes < 5 || patch.prepMinutes > 180)) fail("Preparation time must be between 5 and 180 minutes.");
     if (patch.counterPay !== undefined && !["all", "known", "off"].includes(patch.counterPay)) fail("Choose who can pay at the counter.");
@@ -1413,6 +1421,14 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     if (args.legalName.trim().length < 2) fail("Add the legal name on your bank account or GST.");
     if (args.address.trim().length < 10) fail("Add the full shop address customers can visit.");
     if (isFood(args.kind) && !fssaiPattern.test(args.fssai.trim())) fail("Food businesses need a 14-digit FSSAI licence or registration number.");
+    if (args.fssai.trim()) {
+      const wrong = fssaiError(args.fssai);
+      if (wrong) fail(wrong);
+    }
+    if (args.gstin.trim()) {
+      const wrong = gstinError(args.gstin) ?? gstinPlaceError(args.gstin, args.address);
+      if (wrong) fail(wrong);
+    }
     const geo = args.geo ? { lat: Math.round(Number(args.geo.lat) * 1e5) / 1e5, lng: Math.round(Number(args.geo.lng) * 1e5) / 1e5 } : null;
     if (geo && !inIndia(geo)) fail("That pin isn't in India. Stand at the shop and try again.");
     const reachKm = args.reachKm ?? DEFAULT_REACH_KM;

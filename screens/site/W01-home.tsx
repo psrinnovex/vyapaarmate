@@ -6,20 +6,12 @@ import { Hero } from "./parts/home-hero";
 import { HomeSync } from "./parts/home-sync";
 import { FoundingTotal } from "./parts/founding-left";
 import { STREET, StreetCards } from "./parts/street-cards";
+import { QUESTIONS } from "./parts/questions";
 
 const PLANS = [
   { name: "Free", monthly: 0, yearly: 0, per: ["forever", "forever"], long: "100 orders or bookings a month, your link and QR, UPI to your bank, one counter screen, Mitra's weekly summary.", short: "100 orders a month", cta: "Start free" },
   { name: "Growth", monthly: 199, yearly: 1990, per: ["a month, ₹1,990 a year", "a year, 2 months free"], long: "1,500 orders, 3 staff phones, automatic WhatsApp updates, GST invoices, offers, Mitra's daily plan and forecasts.", short: "1,500 orders, 3 staff phones", cta: "Choose Growth" },
   { name: "Pro", monthly: 499, yearly: 4990, per: ["a month, ₹4,990 a year", "a year, 2 months free"], long: "Unlimited orders, 10 staff phones, 3 counter screens, payments confirmed automatically, the full Mitra with price tests and regulars to remind.", short: "Unlimited, auto-confirmed payments", cta: "Choose Pro", pro: true }
-];
-
-const QUESTIONS = [
-  { q: "Do my customers need to install an app?", a: "No. They open your link or scan the QR standee at your counter and order in the browser. The VyapaarMate app is there for customers who want it, never required." },
-  { q: "How does UPI money reach my bank?", a: "Customers pay your own UPI ID, so the money goes straight to your bank in seconds. VyapaarMate never holds it and takes no percentage. On Pro, payments can be confirmed automatically through your own Cashfree account." },
-  { q: "What happens when the internet drops?", a: "Your phone keeps working. Every change is saved on the phone and sent, in order, when the internet is back, so no screen drifts. Customers see a change once it has arrived." },
-  { q: "Who gets WhatsApp messages from my shop?", a: "Only customers who agreed. Order updates go to those who asked for them, and offers only to those who said yes to offers. Anyone can turn them off, from the next message." },
-  { q: "What does each online order cost?", a: "A flat ₹10 to you and a ₹5 handling fee to your customer, shown on their bill, only for orders and bookings that come through VyapaarMate and are completed. Nothing for counter bills, cancelled or not-collected orders. Both come from a small prepaid balance you top up by UPI, so there are no bills to chase; your first ₹150 is on us." },
-  { q: "Can I stop anytime?", a: "Yes. There is no contract and no setup fee. Stop paying and your shop moves to Free with all its data, or delete your account and your data with it." }
 ];
 
 /** W01 Home: one responsive page, the desktop board from 900px and the phone board below. */
