@@ -145,8 +145,8 @@ const CHIP: Record<ChipTone, { bg: string; fg: string }> = {
  * A state chip. Always says the state in words (colour is never the only sign):
  * new (blue), wait (amber), ok (green), bad (red), ink, plain.
  */
-export function Chip({ tone = "plain", children, icon, height = 28, size = 13, style }: { tone?: ChipTone; children: ReactNode; icon?: IconName; height?: number; size?: number; style?: StyleProp<ViewStyle> }) {
-  const c = CHIP[tone];
+export function Chip({ tone = "plain", fill, children, icon, height = 28, size = 13, style }: { tone?: ChipTone; /** Own colours (a staff role's), in place of the tone's */ fill?: { bg: string; fg: string }; children: ReactNode; icon?: IconName; height?: number; size?: number; style?: StyleProp<ViewStyle> }) {
+  const c = fill ?? CHIP[tone];
   return (
     <View style={[{ flexDirection: "row", alignItems: "center", gap: 6, height, paddingHorizontal: 10, borderRadius: radius.round, backgroundColor: c.bg, alignSelf: "flex-start" }, style]}>
       {icon && <Icon name={icon} size={size + 1} color={c.fg} />}

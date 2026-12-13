@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { areasOf, distanceKm, inIndia, MAX_REACH_KM, matchAreas, parsePin, reachOf, roundNear, ROUNDING_KM, withinReach } from "./geo";
+import { areasOf, distanceKm, inIndia, mapLinkOf, MAX_REACH_KM, matchAreas, parsePin, reachOf, roundNear, ROUNDING_KM, withinReach } from "./geo";
 import { applyChanges, runMutation, type Actor, type Mutation } from "./sync/model";
 import { seedWorld } from "./sync/seed";
 
@@ -51,6 +51,24 @@ test("pins: coordinates and Google Maps links, India only", () => {
   assert.equal(parsePin("80.6564, 16.4995"), null, "swapped numbers are refused");
   assert.equal(parsePin("Benz Circle"), null);
   assert.equal(inIndia({ lat: 28.61, lng: 77.21 }), true);
+  // What a short link opens to: a dropped pin's search page, or a place named by its numbers.
+  assert.deepEqual(parsePin("https://www.google.com/maps/search/16.4995,+80.6564?entry=tts&g_ep=EgoyMDI1"), benz);
+  assert.deepEqual(parsePin("https://www.google.com/maps/place/16.4995,80.6564/data=!4m2"), benz);
+  assert.deepEqual(parsePin("https://www.google.com/maps/search/?api=1&query=16.4995%2C80.6564"), benz);
+  assert.equal(parsePin("https://maps.app.goo.gl/AKr1XE5PbZq8uYxN7"), null, "a short link holds no numbers itself");
+  assert.equal(parsePin("100% sure %E0%A4"), null, "a stray percent sign is not an error");
+});
+
+test("map links: the link inside what the Maps app shares, Google hosts only", () => {
+  assert.equal(mapLinkOf("https://maps.app.goo.gl/AKr1XE5PbZq8uYxN7")?.href, "https://maps.app.goo.gl/AKr1XE5PbZq8uYxN7");
+  assert.equal(mapLinkOf("Sri Sai Tiffins, Benz Circle\nhttps://maps.app.goo.gl/AKr1XE5PbZq8uYxN7?g_st=ac")?.hostname, "maps.app.goo.gl");
+  assert.equal(mapLinkOf("https://goo.gl/maps/5URZH1fAZ6S6Ew2k9")?.hostname, "goo.gl");
+  assert.equal(mapLinkOf("https://maps.google.com/maps?q=Benz+Circle&ftid=0x3a35:0x93")?.hostname, "maps.google.com");
+  assert.equal(mapLinkOf("https://www.google.co.in/maps/place/Benz+Circle")?.hostname, "www.google.co.in");
+  assert.equal(mapLinkOf("https://goo.gl/abc123"), null, "a goo.gl link that is not a map");
+  assert.equal(mapLinkOf("https://example.com/maps/@16.4995,80.6564"), null);
+  assert.equal(mapLinkOf("http://maps.app.goo.gl.evil.example/x"), null);
+  assert.equal(mapLinkOf("16.4995, 80.6564"), null);
 });
 
 test("areas: grouped from pinned, approved shops, best match first", () => {

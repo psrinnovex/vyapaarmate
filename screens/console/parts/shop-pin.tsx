@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { DEFAULT_REACH_KM, MAX_REACH_KM, mapsLink, parsePin, REACH_CHOICES, reachOf, type LatLng } from "@/features/geo";
+import { DEFAULT_REACH_KM, MAX_REACH_KM, mapLinkOf, mapsLink, parsePin, pinFromLink, REACH_CHOICES, reachOf, type LatLng } from "@/features/geo";
 import { readPosition } from "@/features/sync/here";
 import { useClient, useSnapshot } from "@/features/sync/react";
 import { Icon, Inp, Seg, SEG_STYLE, toast } from "@/ui/vm";
@@ -27,6 +27,7 @@ export function PinEditor({
   const [busy, setBusy] = useState(false);
   const [paste, setPaste] = useState("");
   const [pasting, setPasting] = useState(false);
+  const [finding, setFinding] = useState(false);
   const km = reachOf({ reachKm: reach ?? DEFAULT_REACH_KM });
   const here = () => {
     setBusy(true);
@@ -35,15 +36,25 @@ export function PinEditor({
       .catch((error: Error) => toast(error.message, { tone: "bad", ms: 5000 }))
       .finally(() => setBusy(false));
   };
-  const applyPaste = () => {
-    const p = parsePin(paste);
-    if (!p) {
-      toast("Paste a Google Maps link to the shop, or numbers like 16.4995, 80.6564", { tone: "bad", ms: 5000 });
-      return;
-    }
+  const takePin = (p: LatLng) => {
     onPin(p);
     setPaste("");
     setPasting(false);
+  };
+  const applyPaste = () => {
+    if (finding) return;
+    const p = parsePin(paste);
+    if (p) return takePin(p);
+    // A short link (maps.app.goo.gl) holds no numbers: the server opens it and reads the place.
+    if (!mapLinkOf(paste)) {
+      toast("Paste a Google Maps link to the shop, or numbers like 16.4995, 80.6564", { tone: "bad", ms: 5000 });
+      return;
+    }
+    setFinding(true);
+    pinFromLink(paste)
+      .then(takePin)
+      .catch((error: Error) => toast(error.message, { tone: "bad", ms: 6000 }))
+      .finally(() => setFinding(false));
   };
   return (
     <div style={{ display: "grid", gap: 10 }}>
@@ -91,8 +102,8 @@ export function PinEditor({
             placeholder="16.4995, 80.6564"
             aria-label="Google Maps link or numbers"
             post={
-              <button type="button" className="btn ghost sm" onClick={applyPaste} style={{ marginRight: -8 }}>
-                Use
+              <button type="button" className="btn ghost sm" onClick={applyPaste} disabled={finding} aria-busy={finding} style={{ marginRight: -8 }}>
+                {finding ? "Finding" : "Use"}
               </button>
             }
           />

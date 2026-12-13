@@ -2,6 +2,7 @@
 
 import "@/screens/join/parts/forms.css";
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { roleTone } from "@/features/roles";
 import { api } from "@/features/sync/account";
 import { syncMode } from "@/features/sync/runtime";
 import { Act, Icon, Inp, Sheet, toast, useShortcuts } from "@/ui/vm";
@@ -133,7 +134,7 @@ export function StaffPeople() {
   return (
     <>
       <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", alignItems: "center" }}>
-        <h1 className="d" style={{ fontSize: "32px", flex: "1" }}>
+        <h1 className="d" style={{ fontSize: "32px", flex: "1 0 auto" }}>
           Staff and roles
         </h1>
         <button className="btn ink sm" type="button" onClick={() => open("new")} title="Invite (I)">
@@ -176,12 +177,14 @@ export function StaffPeople() {
                   </span>
                 </td>
                 <td>
-                  <span className={`chip${p.role === "Owner" ? " ink" : ""}`}>{p.role}</span>
+                  <span className="chip" style={{ background: roleTone(p.role).bg, color: roleTone(p.role).fg }}>
+                    {p.role}
+                  </span>
                 </td>
                 <td>{p.uses}</td>
                 <td>{p.last}</td>
                 <td>
-                  <Act style={{ fontWeight: "600" }} onClick={() => open(p)} aria-label={`Edit ${p.name}`}>
+                  <Act style={{ fontWeight: "600", color: roleTone(p.role).ink }} onClick={() => open(p)} aria-label={`Edit ${p.name}`}>
                     Edit
                   </Act>
                 </td>

@@ -66,14 +66,22 @@ export function kmText(km: number) {
 
 /**
  * A pin from what an owner pastes: "16.4995, 80.6564", or a Google Maps link (…/@16.49,80.65,17z,
- * ?q=16.49,80.65, ll=, or the !3d…!4d… form). Null when it holds no place in India.
+ * ?q=16.49,80.65, ll=, /search/16.49,+80.65, or the !3d…!4d… form). Null when it holds no place in
+ * India. A short link (maps.app.goo.gl) holds no numbers: the server follows it (resolveMapLink).
  */
 export function parsePin(text: string): LatLng | null {
-  const t = decodeURIComponent(String(text ?? "")).trim();
+  let t = String(text ?? "");
+  try {
+    t = decodeURIComponent(t);
+  } catch {
+    // A stray "%" is not a link to decode; read the text as it is.
+  }
+  t = t.trim();
   const tries = [
     /!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/,
     /@(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)/,
-    /[?&](?:q|ll|query|destination|center)=(?:loc:)?(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)/,
+    /[?&](?:q|ll|query|destination|center)=(?:loc:)?(-?\d{1,2}\.\d+),[\s+]*(-?\d{1,3}\.\d+)/,
+    /\/maps\/(?:search|place|dir)\/(-?\d{1,2}\.\d+),[\s+]*(-?\d{1,3}\.\d+)/,
     /^\s*(-?\d{1,2}\.\d+)\s*[,\s]\s*(-?\d{1,3}\.\d+)\s*$/
   ];
   for (const pattern of tries) {
@@ -83,6 +91,47 @@ export function parsePin(text: string): LatLng | null {
     if (inIndia(p)) return { lat: Math.round(p.lat * 1e5) / 1e5, lng: Math.round(p.lng * 1e5) / 1e5 };
   }
   return null;
+}
+
+/** Google hosts a Maps link may come from or pass through on its way to the place. */
+const MAP_HOSTS = new Set(["maps.app.goo.gl", "goo.gl", "maps.google.com", "maps.google.co.in", "google.com", "www.google.com", "google.co.in", "www.google.co.in"]);
+
+/**
+ * The Google Maps link in what an owner pastes (the Maps app shares "Name, address https://…"), or
+ * null when there is none. goo.gl counts only for its /maps/ links.
+ */
+export function mapLinkOf(text: string): URL | null {
+  const found = String(text ?? "").match(/https?:\/\/[^\s<>"']+/);
+  if (!found) return null;
+  let url: URL;
+  try {
+    url = new URL(found[0]);
+  } catch {
+    return null;
+  }
+  if (!MAP_HOSTS.has(url.hostname)) return null;
+  if (url.hostname === "goo.gl" && !url.pathname.startsWith("/maps/")) return null;
+  if (url.hostname.includes("google.") && !(url.hostname.startsWith("maps.") || url.pathname.startsWith("/maps"))) return null;
+  return url;
+}
+
+/**
+ * Asks the server for the pin a short Maps link opens to (GET /api/v2/geo/pin). `base` is the API
+ * origin on the phone app and empty on the web. Throws an Error whose message the owner can read.
+ */
+export async function pinFromLink(link: string, base = ""): Promise<LatLng> {
+  const url = mapLinkOf(link);
+  if (!url) throw new Error("Paste a Google Maps link to the shop, or numbers like 16.4995, 80.6564");
+  let response: Response;
+  try {
+    response = await fetch(`${base}/api/v2/geo/pin?link=${encodeURIComponent(url.href)}`);
+  } catch {
+    throw new Error("Couldn't open the link. Check your connection and try again");
+  }
+  const data = (await response.json().catch(() => ({}))) as { pin?: LatLng; error?: string };
+  const pin = data.pin ? { lat: Number(data.pin.lat), lng: Number(data.pin.lng) } : null;
+  if (response.ok && pin && inIndia(pin)) return pin;
+  throw new Error(data.error || "That link didn't open a place. Paste the numbers instead");
 }
 
 /** Opens the place in any maps app (a plain link, no key). */
