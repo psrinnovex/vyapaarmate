@@ -245,6 +245,43 @@ export function sendCode(to: string, purpose: Purpose, extra: Partial<Verify> = 
   return code;
 }
 
+// ---------- where to go after signing in ----------
+
+const AFTER_KEY = "vyapaarmate.after-sign-in";
+const AFTER_MS = 30 * 60_000;
+
+/** Remembers the page a guest was on (checkout), so signing in or creating an account comes back to it. */
+export function setAfterSignIn(to: string) {
+  try {
+    sessionStorage.setItem(AFTER_KEY, JSON.stringify({ to, at: Date.now() }));
+  } catch {
+    // Private mode: signing in then goes to the account page as usual.
+  }
+}
+
+/** The page to return to, if one was set in this tab in the last 30 minutes. */
+export function peekAfterSignIn(): string | null {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(AFTER_KEY) ?? "null") as { to?: unknown; at?: unknown } | null;
+    const to = typeof saved?.to === "string" ? saved.to : "";
+    const fresh = typeof saved?.at === "number" && Date.now() - saved.at < AFTER_MS;
+    return fresh && to.startsWith("/") && !to.startsWith("//") ? to : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The page to return to after signing in, used once. */
+export function takeAfterSignIn(): string | null {
+  const to = peekAfterSignIn();
+  try {
+    sessionStorage.removeItem(AFTER_KEY);
+  } catch {
+    // Nothing kept, nothing to clear.
+  }
+  return to;
+}
+
 export function ticketId() {
   return `T-${Math.floor(20000 + Math.random() * 79999)}`;
 }

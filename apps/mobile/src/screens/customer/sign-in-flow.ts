@@ -25,6 +25,18 @@ export interface PendingCode {
 
 let pending: PendingCode | null = null;
 
+/** Set when the cart sends a guest to sign in: checkout opens by itself once they are back (30 minutes at most). */
+let checkoutAfter = 0;
+export const markCheckoutAfterSignIn = () => {
+  checkoutAfter = Date.now();
+};
+export const checkoutAfterSignIn = () => Date.now() - checkoutAfter < 30 * 60_000;
+export const takeCheckoutAfterSignIn = () => {
+  const waiting = checkoutAfterSignIn();
+  checkoutAfter = 0;
+  return waiting;
+};
+
 export const pendingCode = () => pending;
 
 /** Where a pending code went: the phone, or the email address. */

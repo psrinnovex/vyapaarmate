@@ -1,6 +1,6 @@
 "use client";
 
-import { notFound } from "next/navigation";
+import { notFound, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef } from "react";
 import { useClient, useSnapshot } from "@/features/sync/react";
 import { deviceClient, ownerKey, syncMode } from "@/features/sync/runtime";
@@ -10,7 +10,7 @@ import { useAccount, useFollow } from "@/features/sync/account";
 import { cleanPhone, emptyWorld, type Order, type PayMethod, type Shop, type World } from "@/features/sync/model";
 import { toast } from "@/ui/vm";
 import { cartType, orderByKey, seedCatalog, shopBySlug } from "./data";
-import { clearCart, getShopState, setCheckout, setProfile, useShopState, type Cart } from "./store";
+import { clearCart, getShopState, setAfterSignIn, setCheckout, setProfile, useShopState, type Cart } from "./store";
 
 const EMPTY = emptyWorld();
 
@@ -51,6 +51,33 @@ export function useOrder(key: string) {
   if (ready && local.loaded && !order && !refused) notFound();
   const shop = order ? snap.world.shops[order.shopId] ?? null : null;
   return { ready: ready && local.loaded, world: snap.world, order, shop, refused, status: snap.status };
+}
+
+/**
+ * Whether a customer is signed in: the server's account with real data, the saved profile in the
+ * demo. null while that is still loading, so a screen waits instead of sending someone to sign in.
+ */
+export function useSignedIn(): boolean | null {
+  const { loaded: shopLoaded, profile } = useShopState();
+  const { loaded, account } = useAccount();
+  if (syncMode() === "remote") return loaded ? Boolean(account) : null;
+  return shopLoaded ? profile.signedIn : null;
+}
+
+/**
+ * Placing an order needs an account: a guest is sent to sign in (or create an account from there)
+ * and comes back to `to` afterwards. True while the screen should wait instead of showing itself.
+ */
+export function useSignInFirst(active: boolean, to: string) {
+  const router = useRouter();
+  const signedIn = useSignedIn();
+  const away = active && signedIn === false;
+  useEffect(() => {
+    if (!away) return;
+    setAfterSignIn(to);
+    router.replace("/signin", { transitionTypes: ["nav-forward"] });
+  }, [away, to, router]);
+  return active && signedIn !== true;
 }
 
 /** The phone this browser is known by: proven with a code, or typed at checkout. */

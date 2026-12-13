@@ -1,15 +1,16 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { inr, time } from "@shared/sync/format";
 import { isService, type Shop } from "@shared/sync/model";
 import { Act, arrive, Button, Chip, color, ErrorText, FoodMark, haptic, Num, Panel, Screen, Seg, Text, toast } from "@/ui";
-import { refresh, useClock, useSnapshot } from "@/sync";
+import { refresh, useAccount, useClock, useSnapshot } from "@/sync";
 import { routes } from "@/routes";
 import { cartType, laterOptions, orderByKey, orderTypes, shortDate, type Quote } from "@/screens/customer/data";
 import { useTarget } from "@/screens/customer/hooks";
 import { Empty, Loading, Stepper, TitleBar } from "@/screens/customer/kit";
+import { markCheckoutAfterSignIn, takeCheckoutAfterSignIn } from "@/screens/customer/sign-in-flow";
 import { getShopState, setCart, setQty, startCart } from "@/screens/customer/store";
 
 /**
@@ -23,6 +24,14 @@ export default function Cart() {
   const now = useClock(30_000);
   const [picking, setPicking] = useState(false);
   const filled = useRef(false);
+  // Orders belong to an account: a guest signs in or creates one, then checkout opens by itself.
+  const { loaded, account } = useAccount();
+  const guest = loaded && !account;
+  useFocusEffect(
+    useCallback(() => {
+      if (account && takeCheckoutAfterSignIn()) router.push(routes.customer.checkout);
+    }, [account])
+  );
 
   useEffect(() => {
     if (!reorder || filled.current || !ready) return;
@@ -67,8 +76,16 @@ export default function Cart() {
       dock={
         <>
           {blocked ? <ErrorText style={{ textAlign: "center" }}>{blocked}</ErrorText> : null}
-          <Button size="lg" full disabled={!!blocked} onPress={() => router.push(routes.customer.checkout)}>
-            Continue
+          <Button
+            size="lg"
+            full
+            disabled={!!blocked}
+            onPress={() => {
+              if (guest) markCheckoutAfterSignIn();
+              router.push(guest ? routes.customer.signIn : routes.customer.checkout);
+            }}
+          >
+            {guest ? "Sign in to continue" : "Continue"}
           </Button>
         </>
       }

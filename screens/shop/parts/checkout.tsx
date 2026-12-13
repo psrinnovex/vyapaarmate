@@ -13,10 +13,10 @@ import { Act, Icon, Inp, Otp, Qr, Seg, Tick, toast } from "@/ui/vm";
 import { codesByEmail, confirmCode, deleteAccount, signedInPhone, useAccount, useCodeRoutes, useFollow } from "@/features/sync/account";
 import { syncMode } from "@/features/sync/runtime";
 import { cartType, istDayOf, linesText, minutesOfDayIST, orderByKey, orderKey, orderTypes, parseHours, quote, shortDate, typePhrase, atIST } from "./data";
-import { claimPaid, doneHref, placeOrder } from "./hooks";
+import { claimPaid, doneHref, placeOrder, useSignedIn, useSignInFirst } from "./hooks";
 import { Arrive, FieldError, Skeleton, Stepper } from "./kit";
 import { FoodMark } from "./shop-page";
-import { codeTarget, getShopState, sendCode, setCart, setCheckout, setQty, update, useShopState, type Purpose } from "./store";
+import { codeTarget, getShopState, sendCode, setAfterSignIn, setCart, setCheckout, setQty, takeAfterSignIn, update, useShopState, type Purpose } from "./store";
 import { billing } from "@/features/billing/client";
 import { typedMobile } from "@/screens/join/parts/checks";
 
@@ -301,6 +301,7 @@ function Totals({ shop, q }: { shop: Shop; q: NonNullable<ReturnType<typeof useT
 export function CartDock() {
   const router = useRouter();
   const { shop, q } = useTarget();
+  const signedIn = useSignedIn();
   const now = useNow(30_000);
   if (!shop || !q || !q.count) return null;
   const closed = !shop.open || shop.status !== "APPROVED";
@@ -315,8 +316,17 @@ export function CartDock() {
           {blocked}
         </p>
       )}
-      <button type="button" className="btn signal lg" disabled={!!blocked} onClick={() => router.push("/checkout", { transitionTypes: ["nav-forward"] })}>
-        Continue
+      <button
+        type="button"
+        className="btn signal lg"
+        disabled={!!blocked}
+        onClick={() => {
+          // Orders belong to an account: a guest signs in or creates one, then comes back here.
+          if (signedIn === false) setAfterSignIn("/checkout");
+          router.push(signedIn === false ? "/signin" : "/checkout", { transitionTypes: ["nav-forward"] });
+        }}
+      >
+        {signedIn === false ? "Sign in to continue" : "Continue"}
       </button>
     </div>
   );
@@ -348,6 +358,7 @@ export function DetailsForm() {
   const { account } = useAccount();
   const emailCodes = codesByEmail(routes);
   const needEmail = emailCodes && !account;
+  const waiting = useSignInFirst(true, "/checkout");
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [tried, setTried] = useState(false);
   const refs = useRef<Record<string, HTMLInputElement | null>>({});
@@ -363,6 +374,7 @@ export function DetailsForm() {
   }, [ready]);
   if (!ready) return <Skeleton h={300} style={{ marginTop: 20 }} />;
   if (!shop || !q || !q.count) return <Empty title="Nothing to check out" text="Your cart is empty. Add something from a shop first." />;
+  if (waiting) return <Skeleton h={300} style={{ marginTop: 20 }} />;
   const delivery = cartType(shop, cart.type) === "DELIVERY";
   const errors = checkDetails(checkout, delivery, needEmail);
   const show = (k: keyof Errors) => ((tried || touched[k]) && errors[k]) || null;
@@ -520,7 +532,7 @@ export function DetailsForm() {
       <button type="button" data-submit hidden onClick={submit} />
       <DockPortal>
         <button type="button" className="btn signal lg" onClick={submit}>
-          {emailCodes && account ? "Continue to payment" : "Send code"}
+          {(emailCodes && account) || (profile.verified && profile.verified === cleanPhone(checkout.phone) && (syncMode() !== "remote" || signedInPhone() === profile.verified)) ? "Continue to payment" : "Send code"}
         </button>
       </DockPortal>
     </div>
@@ -648,7 +660,7 @@ export function VerifyCode() {
       router.push("/checkout/pay", { transitionTypes: ["nav-forward"] });
     } else {
       toast(verify.purpose === "signup" ? "Account created" : `Signed in${name ? ` as ${name}` : ""}`, { tone: "ok" });
-      router.push("/me", { transitionTypes: ["nav-forward"] });
+      router.push(takeAfterSignIn() ?? "/me", { transitionTypes: ["nav-forward"] });
     }
   };
   return (
@@ -779,7 +791,8 @@ export function PayScreen({ orderParam }: { orderParam?: string }) {
   const now = useNow(30_000);
   const [busy, setBusy] = useState(false);
   const counterPay = useCounterPay(t.shop ?? null, t.order ? t.order.total : (t.q?.total ?? 0), t.checkout.phone, t.world);
-  if (!t.ready) return <Skeleton h={300} style={{ marginTop: 20 }} />;
+  const waiting = useSignInFirst(!orderParam, "/checkout");
+  if (!t.ready || waiting) return <Skeleton h={300} style={{ marginTop: 20 }} />;
   const { shop, order, q, checkout } = t;
   if (!shop || (!order && !q?.count)) return <Empty title="Nothing to pay for" text="Your cart is empty and no order is waiting for payment." />;
   if (!order && (checkout.name.trim().length < 2 || !phonePattern.test(cleanPhone(checkout.phone)))) {
@@ -884,7 +897,9 @@ export function WaitingScreen({ orderParam, via }: { orderParam?: string; via?: 
   const [utr, setUtr] = useState("");
   const [utrError, setUtrError] = useState<string | null>(null);
   const { ready, shop, order, q } = t;
-  const valid = ready && shop && (order || q?.count) && (order || phonePattern.test(cleanPhone(t.checkout.phone)));
+  // A new order needs an account; nothing is placed while a guest is sent to sign in.
+  const waiting = useSignInFirst(!orderParam, "/checkout");
+  const valid = !waiting && ready && shop && (order || q?.count) && (order || phonePattern.test(cleanPhone(t.checkout.phone)));
 
   const succeed = () => {
     if (done.current || !shop) return;
@@ -958,7 +973,7 @@ export function WaitingScreen({ orderParam, via }: { orderParam?: string; via?: 
     router.replace(doneHref(placedShop, orderKey(placedOrder), !placedOrder.slot && isService(placedShop.kind)), { transitionTypes: ["nav-forward"] });
   }, [placedOrder, placedShop, router]);
 
-  if (!ready) return <Skeleton h={300} style={{ marginTop: 20 }} />;
+  if (!ready || waiting) return <Skeleton h={300} style={{ marginTop: 20 }} />;
   if (!valid || !shop) return <Empty title="Nothing to pay for" text="Your cart is empty and no order is waiting for payment." />;
   const amount = order ? order.total : (q?.total ?? 0);
 
