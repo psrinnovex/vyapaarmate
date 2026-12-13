@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { seal, unseal } from "./secrets";
+import { isSealed, seal, unseal } from "./secrets";
 
 test("a sealed secret opens again only for the same shop", () => {
   const sealed = seal("cfsk_ma_prod_abc123", "s_one");
@@ -23,9 +23,29 @@ test("a live site without VM_SECRETS_KEY refuses to seal", () => {
   const before = env.NODE_ENV;
   env.NODE_ENV = "production";
   delete env.VM_SECRETS_KEY;
-  assert.throws(() => seal("x", "s_one"), /isn't switched on/);
+  assert.throws(() => seal("x", "s_one"), /can't be saved yet/);
   env.VM_SECRETS_KEY = "k".repeat(40);
   assert.equal(unseal(seal("x", "s_one"), "s_one"), "x");
   delete env.VM_SECRETS_KEY;
   env.NODE_ENV = before;
+});
+
+test("the key can be changed: values sealed with the previous key still open", () => {
+  const env = process.env as Record<string, string | undefined>;
+  env.VM_SECRETS_KEY = "a".repeat(40);
+  const old = seal("cfsk_ma_prod_abc123", "s_one");
+  env.VM_SECRETS_KEY = "b".repeat(40);
+  assert.throws(() => unseal(old, "s_one"), "the new key alone can't open it");
+  env.VM_SECRETS_KEY_PREVIOUS = "a".repeat(40);
+  assert.equal(unseal(old, "s_one"), "cfsk_ma_prod_abc123");
+  const fresh = seal("x", "s_one");
+  delete env.VM_SECRETS_KEY_PREVIOUS;
+  assert.equal(unseal(fresh, "s_one"), "x", "new values use the new key");
+  delete env.VM_SECRETS_KEY;
+});
+
+test("sealed values are told apart from plain ones", () => {
+  assert.equal(isSealed(seal("JBSWY3DPEHPK3PXP", "a_admin")), true);
+  assert.equal(isSealed("JBSWY3DPEHPK3PXP"), false);
+  assert.equal(isSealed("ExponentPushToken[abc]"), false);
 });

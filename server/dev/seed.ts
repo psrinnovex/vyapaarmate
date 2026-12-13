@@ -10,6 +10,7 @@ import { TABLES, shopIdOf } from "../sync/store";
 import { hashPassword } from "../auth/passwords";
 import { newTotpSecret } from "../auth/totp";
 import { pepper, recoveryCode, sha256 } from "../auth/tokens";
+import { seal } from "../secrets";
 
 export function isLocalDatabase(url: string) {
   const host = (() => {
@@ -66,7 +67,8 @@ export async function seedLocal(url: string, options: { adminPassword?: string; 
     const totp = newTotpSecret();
     await client.query("INSERT INTO vm.account (id, phone, email, name, role, password_hash, totp_secret) VALUES ('a_admin', '9000000001', 'admin@pshrinnovex.in', 'Priya (Admin)', 'admin', $1, $2)", [
       await hashPassword(adminPassword),
-      totp
+      // Sealed as the app keeps it (server/auth/flows.ts sealAuthenticator).
+      seal(totp, "totp:a_admin")
     ]);
     const recovery = Array.from({ length: 10 }, () => recoveryCode());
     for (const code of recovery) await client.query("INSERT INTO vm.recovery_code (account_id, code_hash) VALUES ('a_admin', $1)", [sha256(`${code}:${pepper()}`)]);

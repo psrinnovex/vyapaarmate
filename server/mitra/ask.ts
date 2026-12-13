@@ -119,7 +119,9 @@ export async function askMitra(grant: Grant, input: { shopId: string; question: 
         messages: [{ role: "system", content: systemPrompt(facts.text, vyapaarmateKnowledge(), role) }, ...history, { role: "user", content: question }],
         max_tokens: 900,
         temperature: 0.3,
-        reasoning: { effort: "low", exclude: true }
+        reasoning: { effort: "low", exclude: true },
+        // Only providers that keep nothing and train on nothing (zero data retention).
+        providerOptions: { gateway: { zeroDataRetention: true } }
       }),
       signal: AbortSignal.timeout(25_000)
     });

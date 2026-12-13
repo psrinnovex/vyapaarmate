@@ -13,7 +13,7 @@ The code:
 | `server/payments/provider.ts` | One interface for every gateway: `sandbox` (the test gateway) and `cashfree`. |
 | `server/payments/events.ts` | Webhooks: checked, stored once, handled by a job. |
 | `server/payments/orders.ts` | The auto-confirm lane: the shop's own Cashfree keys, customers paying an order online, refunds. |
-| `server/secrets.ts` | Seals each shop's Cashfree secret key (AES-256-GCM with `VM_SECRETS_KEY`, bound to the shop). |
+| `server/secrets.ts` | Seals each shop's Cashfree App ID and secret key (AES-256-GCM with `VM_SECRETS_KEY`, bound to the shop). See docs/secrets.md. |
 | `server/migrations/0007_billing.sql`, `0015_vm_shop_gateway_keys.sql` | The tables. |
 | `server/billing/billing.test.ts` | End-to-end tests on the test gateway. |
 
@@ -124,7 +124,7 @@ The apps open the gateway's page in the phone's browser and come back through th
 | `NEXT_PUBLIC_APP_URL` (or `VM_APP_URL`) | The site's address, for return links and webhooks. |
 | `CASHFREE_ENV` | `sandbox` (Cashfree's test environment) or `production`. |
 | `CASHFREE_APP_ID`, `CASHFREE_SECRET_KEY` | The company's Cashfree keys, for plan payments and AutoPay only. Shops' customers never pay this account. |
-| `VM_SECRETS_KEY` | 32 or more random characters. Seals each shop's Cashfree secret key. Required on the live site before any shop can save keys; changing it means every shop pastes its keys again. |
+| `VM_SECRETS_KEY` | 32 or more random characters, saved in Vercel as Sensitive. Seals each shop's Cashfree keys, the admin authenticator secret and phones' push tokens. Required on the live site; to change it, see docs/secrets.md. |
 | `CASHFREE_API_VERSION` | The `x-api-version` header (default `2025-01-01`). |
 
 ## Trying it

@@ -4,7 +4,7 @@ import { query, tx } from "@/server/db";
 import { HttpError } from "@/server/http";
 import { enqueue } from "@/server/jobs/queue";
 import { commitSystem } from "@/server/sync/service";
-import { seal, unseal } from "@/server/secrets";
+import { isSealed, seal, unseal } from "@/server/secrets";
 import type { Grant } from "@/server/sync/visibility";
 import { appUrl, provider, shopProviderName, type Launch, type PaymentProvider, type ShopKeys } from "./provider";
 
@@ -61,9 +61,13 @@ async function account(shopId: string) {
   return found ?? null;
 }
 
+/** Both keys are stored sealed (server/secrets.ts), each bound to the shop; neither is ever sent back. */
+const sealAppId = (shopId: string, appId: string) => seal(appId, `${shopId}:app`);
+const openAppId = (shopId: string, stored: string) => (isSealed(stored) ? unseal(stored, `${shopId}:app`) : stored);
+
 function keysOf(shopId: string, gateway: Gateway | null): ShopKeys | null {
   if (!gateway?.app_id || !gateway.secret_sealed || !gateway.mode) return null;
-  return { appId: gateway.app_id, secret: unseal(gateway.secret_sealed, shopId), mode: gateway.mode };
+  return { appId: openAppId(shopId, gateway.app_id), secret: unseal(gateway.secret_sealed, shopId), mode: gateway.mode };
 }
 
 /** The shop's own keys, for its gateway's webhooks and calls. Null when it has none saved. */
@@ -325,7 +329,7 @@ export async function connectKeys(grant: Grant, shopId: string, input: { appId: 
     `INSERT INTO vm.gateway_account (shop_id, provider, status, app_id, secret_sealed, mode, checked_at) VALUES ($1, $2, 'active', $3, $4, $5, now())
      ON CONFLICT (shop_id) DO UPDATE SET provider = EXCLUDED.provider, status = 'active', app_id = EXCLUDED.app_id, secret_sealed = EXCLUDED.secret_sealed,
        mode = EXCLUDED.mode, checked_at = now(), merchant_ref = NULL, updated_at = now()`,
-    [shopId, name, appId, seal(secret, shopId), mode]
+    [shopId, name, sealAppId(shopId, appId), seal(secret, shopId), mode]
   );
   const { syncShop } = await import("@/server/billing/service");
   await syncShop(shopId);
@@ -342,7 +346,7 @@ export async function gatewayAccount(grant: Grant, shopId: string) {
     status: saved ? found!.status : "none",
     provider: found?.provider ?? null,
     mode: saved ? found!.mode : null,
-    appId: saved ? mask(found!.app_id) : null,
+    appId: saved ? mask(openAppId(shopId, found!.app_id!)) : null,
     checkedAt: saved && found!.checked_at ? new Date(found!.checked_at).getTime() : null,
     // The address to add in Cashfree's Whitelisting: the payment page opens there, on the website and in the apps.
     site: appUrl(),
@@ -353,7 +357,7 @@ export async function gatewayAccount(grant: Grant, shopId: string) {
 /** Removes the shop's keys; customers pay its UPI ID again. */
 export async function disconnect(grant: Grant, shopId: string) {
   if (!(grant.role === "admin" || (grant.role === "owner" && grant.shopId === shopId))) throw new HttpError(403, "Only the owner can do this.");
-  await query("UPDATE vm.gateway_account SET status = 'disconnected', secret_sealed = NULL, updated_at = now() WHERE shop_id = $1", [shopId]);
+  await query("UPDATE vm.gateway_account SET status = 'disconnected', app_id = NULL, secret_sealed = NULL, updated_at = now() WHERE shop_id = $1", [shopId]);
   const { syncShop } = await import("@/server/billing/service");
   await syncShop(shopId);
   return gatewayAccount(grant, shopId);

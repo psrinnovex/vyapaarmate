@@ -263,8 +263,8 @@ describe("plans and payments", { skip: !enabled && "set VM_DATABASE_URL to a loc
     assert.equal(saved.autoConfirm, true);
     assert.match(saved.site, /^https?:\/\//);
     const [sealed] = await query<{ secret_sealed: string; app_id: string }>("SELECT secret_sealed, app_id FROM vm.gateway_account WHERE shop_id = $1", [owner.shopId]);
-    assert.equal(sealed.app_id, "TEST1234567890");
     assert.ok(!sealed.secret_sealed.includes("rolls_secret"), "the secret key is stored sealed");
+    assert.ok(!sealed.app_id.includes("1234567890"), "the App ID is stored sealed too");
     await settle();
     assert.equal((await shopRow(owner.shopId!)).autoConfirm, true);
     // A customer's order.
@@ -325,8 +325,9 @@ describe("plans and payments", { skip: !enabled && "set VM_DATABASE_URL to a loc
     const off = await disconnect(owner, shop);
     assert.equal(off.status, "none");
     assert.equal(off.autoConfirm, false);
-    const [wiped] = await query<{ secret_sealed: string | null }>("SELECT secret_sealed FROM vm.gateway_account WHERE shop_id = $1", [shop]);
+    const [wiped] = await query<{ secret_sealed: string | null; app_id: string | null }>("SELECT secret_sealed, app_id FROM vm.gateway_account WHERE shop_id = $1", [shop]);
     assert.equal(wiped.secret_sealed, null);
+    assert.equal(wiped.app_id, null);
     await settle();
     assert.equal((await shopRow(shop)).autoConfirm, false);
   });

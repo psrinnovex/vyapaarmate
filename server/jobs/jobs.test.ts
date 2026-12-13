@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { isLocalDatabase, seedLocal } from "../dev/seed";
 import { pool, query } from "../db";
+import { pushKey, sealPushToken, sendPush } from "../notify/push";
 import { pull, push, snapshot } from "../sync/service";
 import type { Grant } from "../sync/visibility";
 import { claim, enqueue, failed, MAX_ATTEMPTS } from "./queue";
@@ -76,5 +77,29 @@ describe("background work", { skip: !enabled && "set VM_DATABASE_URL to a local 
     assert.equal(after2.floor, head.seq);
     const behind = await pull(owner, { s_sai: 0 });
     assert.equal(behind.shops.s_sai.reset, true);
+  });
+  test("phones' push tokens are kept sealed, still reach the phone, and dead ones are removed", async () => {
+    const token = "ExponentPushToken[sealedphone]";
+    await query("INSERT INTO vm.push_token (token, token_sealed, account_id, platform, app) VALUES ($1, $2, 'a_ramesh', 'ios', 'customer')", [pushKey(token), sealPushToken(token)]);
+    const stored = await query<{ token: string; token_sealed: string }>("SELECT token, token_sealed FROM vm.push_token WHERE token_sealed IS NOT NULL");
+    assert.equal(stored.length, 1);
+    assert.ok(!stored[0].token.includes("sealedphone") && !stored[0].token_sealed.includes("sealedphone"), "the token is not readable in the database");
+    const realFetch = globalThis.fetch;
+    let sent: string[] = [];
+    process.env.VM_PUSH_DRIVER = "expo";
+    try {
+      globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+        const messages = JSON.parse(String(init?.body)) as { to: string }[];
+        sent = messages.map((m) => m.to);
+        return new Response(JSON.stringify({ data: messages.map((m) => (m.to === token ? { status: "error", details: { error: "DeviceNotRegistered" } } : { status: "ok" })) }), { status: 200 });
+      }) as typeof fetch;
+      assert.equal(await sendPush({ to: { accountId: "a_ramesh" }, title: "Order ready", body: "Collect it at the counter" }), 1);
+    } finally {
+      globalThis.fetch = realFetch;
+      process.env.VM_PUSH_DRIVER = "log";
+    }
+    assert.deepEqual(sent.sort(), ["ExponentPushToken[ramesh]", token].sort(), "both the sealed and an older plain token are sent to");
+    const left = await query<{ token: string }>("SELECT token FROM vm.push_token WHERE account_id = 'a_ramesh'");
+    assert.deepEqual(left.map((r) => r.token), ["ExponentPushToken[ramesh]"], "the dead phone is removed by its key");
   });
 });

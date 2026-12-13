@@ -59,10 +59,18 @@ export function codeRoutes(): { phone: boolean; email: boolean } {
   };
 }
 
+/**
+ * The "log" drivers print codes and messages only where testing needs them (development, or a
+ * production build checked against a database on this machine). On a live site a log line says
+ * that something went, never the code, the message or the full number or address.
+ */
+const printable = () => process.env.NODE_ENV !== "production" || (process.env.VM_SHOW_TEST_CODES === "true" && localDatabase());
+export const hidden = (to: string) => (to.includes("@") ? `${to.slice(0, 1)}•••@${to.split("@")[1]}` : `••••••${to.slice(-4)}`);
+
 export async function sendCode(phone: string, code: string) {
   const driver = process.env.VM_OTP_DRIVER ?? (process.env.NODE_ENV === "production" ? "whatsapp" : "log");
   if (driver === "log") {
-    console.log(`[code] ${phone}: ${code}`);
+    console.log(printable() ? `[code] ${phone}: ${code}` : `[code] to ${hidden(phone)}: not printed on a live site`);
     return;
   }
   if (driver === "whatsapp") {
@@ -93,7 +101,7 @@ export async function sendCode(phone: string, code: string) {
 export async function sendEmail(to: string, email: Email) {
   const driver = process.env.VM_EMAIL_DRIVER ?? "log";
   if (driver === "log") {
-    console.log(`[email] to ${to}: ${email.subject}\n${email.text}`);
+    console.log(printable() ? `[email] to ${to}: ${email.subject}\n${email.text}` : `[email] to ${hidden(to)}: not printed on a live site`);
     return;
   }
   if (driver === "resend") {
@@ -112,7 +120,7 @@ export async function sendEmail(to: string, email: Email) {
 export async function sendWhatsApp(phone: string, text: string): Promise<{ id: string | null }> {
   const driver = process.env.VM_MSG_DRIVER ?? "log";
   if (driver === "log") {
-    console.log(`[whatsapp] ${phone}: ${text}`);
+    console.log(printable() ? `[whatsapp] ${phone}: ${text}` : `[whatsapp] to ${hidden(phone)}: not printed on a live site`);
     return { id: null };
   }
   if (driver === "whatsapp") {

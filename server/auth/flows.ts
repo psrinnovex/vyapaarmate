@@ -5,6 +5,7 @@ import { pool, query } from "@/server/db";
 import { body, clientIp, HttpError, json } from "@/server/http";
 import { resetEmail } from "@/server/notify/email";
 import { codeRoutes, sendEmail } from "@/server/notify/senders";
+import { isSealed, seal, unseal } from "@/server/secrets";
 import { checkAttempts, clearAttempts, failAttempt } from "./limits";
 import { startCode, startEmailCode, verifyCode } from "./otp";
 import { checkPassword, hashPassword, passwordProblem } from "./passwords";
@@ -208,6 +209,14 @@ export async function passwordSignIn(request: Request) {
   return signedIn(request, account, input.kind, account.role !== "admin");
 }
 
+/** The admin's authenticator secret is kept sealed (server/secrets.ts), bound to their account. */
+export const sealAuthenticator = (accountId: string, secret: string) => seal(secret, `totp:${accountId}`);
+
+function authenticatorSecret(accountId: string, stored: string | null) {
+  if (!stored) return null;
+  return isSealed(stored) ? unseal(stored, `totp:${accountId}`) : stored;
+}
+
 export async function twoStep(request: Request) {
   const input = await body(request, z.object({ code: z.string().max(20), recovery: z.boolean().default(false) }));
   const session = await readSession(request);
@@ -222,7 +231,12 @@ export async function twoStep(request: Request) {
     ok = Boolean(used);
     if (ok) left = (await query<{ n: number }>("SELECT count(*)::int AS n FROM vm.recovery_code WHERE account_id = $1 AND used_at IS NULL", [session.account.id]))[0].n;
   } else {
-    ok = Boolean(session.account.totp_secret) && checkTotp(session.account.totp_secret!, input.code);
+    const secret = authenticatorSecret(session.account.id, session.account.totp_secret);
+    ok = Boolean(secret) && checkTotp(secret!, input.code);
+    // An authenticator secret saved before sealing is sealed the first time it is used.
+    if (ok && session.account.totp_secret && !isSealed(session.account.totp_secret)) {
+      await query("UPDATE vm.account SET totp_secret = $2 WHERE id = $1", [session.account.id, sealAuthenticator(session.account.id, secret!)]).catch(() => undefined);
+    }
   }
   if (!ok) {
     await failAttempt(`two-step:${session.account.id}`);
