@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readdirSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { demoDocument, inDemoArea, isDemoPath, localKey, realPath, routeFor } from "./demo-scope";
 import { demoAddresses, demoPlan } from "../../scripts/demo-routes.mjs";
@@ -77,4 +77,23 @@ test("a demo address reads as the real page it copies", () => {
 test("outside a browser no page is a demo page, and storage keys stay as written", () => {
   assert.equal(demoDocument, false);
   assert.equal(localKey("vyapaarmate.customer.v1"), "vyapaarmate.customer.v1");
+});
+
+test("every browser storage key the console and shop pages use goes through localKey", () => {
+  // Files the demo pages run whose storage is shared on purpose: the language, its kept words, the
+  // device id (read only on demo pages) and the demo's own sample world.
+  const shared = new Set(["features/i18n/store.ts", "features/i18n/watch.tsx", "features/sync/device.ts", "features/sync/hub.ts", "features/media/upload.ts", "features/sync/account.tsx"]);
+  const files = (dir: string): string[] =>
+    readdirSync(join(root, dir)).flatMap((name) => {
+      const path = `${dir}/${name}`;
+      if (statSync(join(root, path)).isDirectory()) return files(path);
+      return /\.tsx?$/.test(name) && !name.endsWith(".test.ts") ? [path] : [];
+    });
+  const loose: string[] = [];
+  for (const path of [...files("features"), ...files("screens/console"), ...files("screens/shop"), ...files("screens/join"), ...files("ui")]) {
+    if (shared.has(path)) continue;
+    const text = readFileSync(join(root, path), "utf8");
+    if (/(localStorage|sessionStorage)\.(getItem|setItem|removeItem)/.test(text) && !text.includes("localKey(")) loose.push(path);
+  }
+  assert.deepEqual(loose, []);
 });
