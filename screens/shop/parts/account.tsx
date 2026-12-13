@@ -1,6 +1,6 @@
 "use client";
 
-import Link, { useRouter } from "@/ui/link";
+import Link, { demoStop, useRouter } from "@/ui/link";
 import { AnimatePresence } from "framer-motion";
 import { useState } from "react";
 import { Flash, useClient, useNow, useSnapshot } from "@/features/sync/react";
@@ -15,6 +15,7 @@ import { ShopBoard } from "./shop-page";
 import { sendCode, setProfile, startCart, useShopState } from "./store";
 import { codesByEmail, signOut, useAccount, useCodeRoutes, useFollow } from "@/features/sync/account";
 import { syncMode } from "@/features/sync/runtime";
+import { SIGN_OUT_NOTE } from "@/features/sync/demo-scope";
 import { LangPicker } from "@/features/i18n/picker";
 
 const rowStyle = { display: "flex", gap: 12, alignItems: "center", padding: "12px 0", borderBottom: "1px solid #dfe3dc", textDecoration: "none", color: "inherit" } as const;
@@ -426,6 +427,7 @@ export function SignOutRow() {
       className="shop-plain"
       style={{ ...rowStyle, width: "100%" }}
       onClick={() => {
+        if (demoStop(SIGN_OUT_NOTE)) return;
         setProfile({ signedIn: false });
         if (syncMode() === "remote") void signOut();
         toast("Signed out on this phone", { tone: "ok" });
@@ -709,6 +711,7 @@ export function Settings() {
               <Act
                 style={{ fontWeight: 600, color: "#c21f1f" }}
                 onClick={() => {
+                  if (demoStop(SIGN_OUT_NOTE)) return;
                   setProfile({ signedIn: false });
                   if (syncMode() === "remote") void signOut();
                   toast("Signed out on this phone", { tone: "ok" });

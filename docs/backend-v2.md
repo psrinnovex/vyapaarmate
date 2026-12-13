@@ -9,7 +9,10 @@ sends nothing to this server, while the real addresses keep real sign-in and dat
 (`features/sync/demo-scope.ts`). The demo pages are one-line copies of the real ones under
 `app/(demo)/demo`, written by `node scripts/demo-routes.mjs`; the build stops when a console or
 shop page has no copy. Links go through `@/ui/link` (lint enforces it), so a link never carries a
-page from one side to the other without a fresh load.
+page from one side to the other without a fresh load. The demo has no sign-in: its visitor is
+always the sample owner and the sample customer Priya Sharma, and a link to signing in, a new
+account, registering a shop, a plan payment or deleting an account shows a short note instead
+(as do the sign-out buttons).
 
 ## Pieces
 

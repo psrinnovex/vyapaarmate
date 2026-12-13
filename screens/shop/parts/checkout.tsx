@@ -11,6 +11,7 @@ import { LATER_TODAY_MS, UTR_PATTERN, cleanPhone, isService, phonePattern, type 
 import { Act, Icon, Inp, Otp, Qr, Seg, Tick, toast } from "@/ui/vm";
 import { codesByEmail, confirmCode, deleteAccount, signedInPhone, useAccount, useCodeRoutes, useFollow } from "@/features/sync/account";
 import { syncMode } from "@/features/sync/runtime";
+import { demoDocument } from "@/features/sync/demo-scope";
 import { cartType, istDayOf, linesText, minutesOfDayIST, orderByKey, orderKey, orderTypes, parseHours, quote, shortDate, typePhrase, atIST } from "./data";
 import { claimPaid, doneHref, placeOrder, useSignedIn, useSignInFirst } from "./hooks";
 import { Arrive, FieldError, Skeleton, Stepper } from "./kit";
@@ -398,8 +399,10 @@ export function DetailsForm() {
       router.push("/checkout/verify", { transitionTypes: ["nav-forward"] });
       return;
     }
-    if (profile.verified === phone && (syncMode() !== "remote" || signedInPhone() === phone)) {
-      toast("This number is already checked on this phone", { tone: "ok" });
+    const checked = profile.verified === phone && (syncMode() !== "remote" || signedInPhone() === phone);
+    // The demo sends no codes: its visitor is already signed in as a sample customer
+    if (checked || demoDocument) {
+      if (checked) toast("This number is already checked on this phone", { tone: "ok" });
       router.push("/checkout/pay", { transitionTypes: ["nav-forward"] });
       return;
     }
@@ -452,7 +455,7 @@ export function DetailsForm() {
           />
           <FieldError id="err-phone">{show("phone")}</FieldError>
           <span className="hint" id="hint-phone">
-            {emailCodes ? `${shop.name} calls this number if they need to.` : "We send a one-time code to check it is yours."}
+            {emailCodes || demoDocument ? `${shop.name} calls this number if they need to.` : "We send a one-time code to check it is yours."}
           </span>
         </label>
         {needEmail && (
@@ -531,7 +534,7 @@ export function DetailsForm() {
       <button type="button" data-submit hidden onClick={submit} />
       <DockPortal>
         <button type="button" className="btn signal lg" onClick={submit}>
-          {(emailCodes && account) || (profile.verified && profile.verified === cleanPhone(checkout.phone) && (syncMode() !== "remote" || signedInPhone() === profile.verified)) ? "Continue to payment" : "Send code"}
+          {demoDocument || (emailCodes && account) || (profile.verified && profile.verified === cleanPhone(checkout.phone) && (syncMode() !== "remote" || signedInPhone() === profile.verified)) ? "Continue to payment" : "Send code"}
         </button>
       </DockPortal>
     </div>

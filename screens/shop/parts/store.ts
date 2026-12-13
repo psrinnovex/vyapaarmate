@@ -10,7 +10,7 @@ import { useSyncExternalStore } from "react";
 import type { OrderType } from "@/features/sync/model";
 import { requestCode } from "@/features/sync/account";
 import { syncMode } from "@/features/sync/runtime";
-import { localKey } from "@/features/sync/demo-scope";
+import { demoDocument, localKey } from "@/features/sync/demo-scope";
 import type { CartLine } from "./data";
 
 export interface Cart {
@@ -130,20 +130,28 @@ let state: ShopState = initial;
 let started = false;
 const listeners = new Set<() => void>();
 
+/**
+ * The demo has no sign-in: its visitor is always signed in as one of the sample customers
+ * (features/sync/seed.ts), so ordering and the account pages work as for any signed-in customer.
+ */
+const DEMO_CUSTOMER = { name: "Priya Sharma", phone: "9000001002" };
+const asDemo = (s: ShopState): ShopState =>
+  demoDocument ? { ...s, profile: { ...s.profile, signedIn: true, name: s.profile.name || DEMO_CUSTOMER.name, phone: DEMO_CUSTOMER.phone, verified: DEMO_CUSTOMER.phone } } : s;
+
 function read(): ShopState {
   try {
     const raw = localStorage.getItem(KEY);
-    if (!raw) return { ...initial, loaded: true };
+    if (!raw) return asDemo({ ...initial, loaded: true });
     const saved = JSON.parse(raw) as Partial<ShopState>;
-    return {
+    return asDemo({
       loaded: true,
       cart: { ...initial.cart, ...saved.cart },
       checkout: { ...initial.checkout, ...saved.checkout },
       verify: saved.verify ?? null,
       profile: { ...emptyProfile, ...saved.profile, settings: { ...emptyProfile.settings, ...saved.profile?.settings } }
-    };
+    });
   } catch {
-    return { ...initial, loaded: true };
+    return asDemo({ ...initial, loaded: true });
   }
 }
 
@@ -185,7 +193,7 @@ export function getShopState() {
 /** Changes the local state and saves it. */
 export function update(fn: (s: ShopState) => Partial<Omit<ShopState, "loaded">>) {
   start();
-  state = { ...state, ...fn(state) };
+  state = asDemo({ ...state, ...fn(state) });
   try {
     const { loaded: _loaded, ...rest } = state;
     void _loaded;
