@@ -6,6 +6,7 @@ import { confirmCode, deleteAccount, SYNC_MODE, unregisterPushToken } from "@/sy
 import { routes } from "@/routes";
 import { useLeaveSignIn } from "@/screens/customer/account-actions";
 import { clearProfile } from "@/screens/customer/profile";
+import { forgetCustomer } from "@/screens/customer/store";
 import { clearPendingCode, codeTarget, pendingCode, sendCustomerCode } from "@/screens/customer/sign-in-flow";
 
 /**
@@ -64,6 +65,7 @@ export default function Code() {
         await unregisterPushToken();
         await deleteAccount();
         clearProfile();
+        forgetCustomer();
         haptic.success();
         toast("Your account is deleted. Shops keep bills for past orders, without your login.", { tone: "ok", ms: 5000 });
         if (router.canDismiss()) router.dismissAll();

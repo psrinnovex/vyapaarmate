@@ -1,10 +1,11 @@
 "use client";
 
-import Link, { usePathname, useRouter } from "@/ui/link";
-import { useMemo, useState, type ReactNode } from "react";
+import Link, { demoStop, usePathname, useRouter } from "@/ui/link";
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { LangSelect } from "@/features/i18n/picker";
-import { Icon, Sheet, ShopMark, ShortcutHelp, useShortcuts, type IconName } from "@/ui/vm";
-import { useAccount } from "@/features/sync/account";
+import { Act, Icon, Sheet, ShopMark, ShortcutHelp, useShortcuts, type IconName } from "@/ui/vm";
+import { signOut, useAccount } from "@/features/sync/account";
+import { SIGN_OUT_NOTE } from "@/features/sync/demo-scope";
 import { BUSINESS } from "@/features/sync/business";
 import { SyncProvider, useSnapshot } from "@/features/sync/react";
 import { ownerKey, syncMode } from "@/features/sync/runtime";
@@ -227,6 +228,24 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
   );
 }
 
+/** Ends the admin's session on this computer and replaces the page with sign-in, so Back can't open the console */
+function AdminSignOut({ style, icon }: { style?: CSSProperties; icon?: boolean }) {
+  const router = useRouter();
+  return (
+    <Act
+      style={style}
+      onClick={async () => {
+        if (demoStop(SIGN_OUT_NOTE)) return;
+        if (syncMode() === "remote") await signOut();
+        router.replace("/admin/sign-in", { transitionTypes: ["nav-forward"] });
+      }}
+    >
+      {icon && <Icon name="logout" size={20} />}
+      Sign out
+    </Act>
+  );
+}
+
 /** The VyapaarMate team console, on the night stage. */
 export function AdminShell({ children }: { children: ReactNode }) {
   const path = usePathname();
@@ -244,7 +263,10 @@ export function AdminShell({ children }: { children: ReactNode }) {
         </span>
         <SideLinks items={ADMIN_ITEMS} active={active} admin />
         <div style={{ marginTop: "auto", background: "#111611", borderRadius: 12, padding: 12, fontSize: 14, color: "#fff" }}>
-          <p style={{ fontSize: 12, color: "#a6ada3" }}>Signed in, two-step on</p>
+          <p style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, color: "#a6ada3" }}>
+            Signed in, two-step on
+            <AdminSignOut style={{ padding: "4px 0", margin: "-4px 0", fontSize: 13, fontWeight: 600, color: "#fff", textDecoration: "underline" }} />
+          </p>
           <p style={{ fontWeight: 600 }}>Admin, PSHR INNOVEX</p>
           <LangSelect style={{ marginTop: 10, color: "#000" }} />
         </div>
@@ -261,6 +283,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
       <Sheet open={open} onClose={() => setOpen(false)} label="Team console menu">
         <nav className="side" style={{ display: "grid", gap: 2 }} aria-label="Team console">
           <SideLinks items={ADMIN_ITEMS} active={active} onPick={() => setOpen(false)} />
+          <AdminSignOut icon />
         </nav>
       </Sheet>
       <ShortcutHelp

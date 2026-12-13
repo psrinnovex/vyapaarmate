@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { isSealed, open, reseal, seal, unseal } from "./secrets";
+import { pepper } from "./auth/tokens";
 
 test("a sealed secret opens again only for the same shop", () => {
   const sealed = seal("cfsk_ma_prod_abc123", "s_one");
@@ -28,6 +29,25 @@ test("a live site without VM_SECRETS_KEY refuses to seal", () => {
   assert.equal(unseal(seal("x", "s_one"), "s_one"), "x");
   delete env.VM_SECRETS_KEY;
   env.NODE_ENV = before;
+});
+
+test("a live site without VM_AUTH_SECRET refuses to sign codes and links", () => {
+  const env = process.env as Record<string, string | undefined>;
+  const before = { node: env.NODE_ENV, vm: env.VM_AUTH_SECRET, auth: env.AUTH_SECRET };
+  env.NODE_ENV = "production";
+  delete env.VM_AUTH_SECRET;
+  delete env.AUTH_SECRET;
+  try {
+    assert.throws(() => pepper(), /can't be checked yet/);
+    env.VM_AUTH_SECRET = "p".repeat(40);
+    assert.equal(pepper(), "p".repeat(40));
+  } finally {
+    env.NODE_ENV = before.node;
+    env.VM_AUTH_SECRET = before.vm;
+    env.AUTH_SECRET = before.auth;
+    if (before.vm === undefined) delete env.VM_AUTH_SECRET;
+    if (before.auth === undefined) delete env.AUTH_SECRET;
+  }
 });
 
 test("the key can be changed: values sealed with the previous key still open", () => {

@@ -12,7 +12,7 @@ import { useMine } from "./hooks";
 import { Arrive, Choices, FieldError, Skeleton } from "./kit";
 import { DockPortal } from "./checkout";
 import { ShopBoard } from "./shop-page";
-import { sendCode, setProfile, startCart, useShopState } from "./store";
+import { forgetCustomer, sendCode, setProfile, startCart, useShopState } from "./store";
 import { codesByEmail, signOut, useAccount, useCodeRoutes, useFollow } from "@/features/sync/account";
 import { syncMode } from "@/features/sync/runtime";
 import { SIGN_OUT_NOTE } from "@/features/sync/demo-scope";
@@ -417,6 +417,19 @@ export function AccountHead() {
   );
 }
 
+/**
+ * Signs out on this browser: ends the session, forgets the customer's details here (every open tab
+ * follows), and replaces the page with sign-in, so Back doesn't return to the account. The details
+ * are forgotten after the session ends, so the account sync can't copy them back in between.
+ */
+async function signOutHere(router: ReturnType<typeof useRouter>) {
+  if (demoStop(SIGN_OUT_NOTE)) return;
+  if (syncMode() === "remote") await signOut();
+  forgetCustomer();
+  toast("Signed out on this phone", { tone: "ok" });
+  router.replace("/signin", { transitionTypes: ["nav-forward"] });
+}
+
 export function SignOutRow() {
   const router = useRouter();
   const { profile, loaded } = useShopState();
@@ -426,13 +439,7 @@ export function SignOutRow() {
       type="button"
       className="shop-plain"
       style={{ ...rowStyle, width: "100%" }}
-      onClick={() => {
-        if (demoStop(SIGN_OUT_NOTE)) return;
-        setProfile({ signedIn: false });
-        if (syncMode() === "remote") void signOut();
-        toast("Signed out on this phone", { tone: "ok" });
-        router.push("/signin", { transitionTypes: ["nav-forward"] });
-      }}
+      onClick={() => void signOutHere(router)}
     >
       <span style={{ width: 30, display: "flex", justifyContent: "center" }}>
         <Icon name="logout" size={22} />
@@ -710,13 +717,7 @@ export function Settings() {
               <span className="chip ok">Now</span>
               <Act
                 style={{ fontWeight: 600, color: "#c21f1f" }}
-                onClick={() => {
-                  if (demoStop(SIGN_OUT_NOTE)) return;
-                  setProfile({ signedIn: false });
-                  if (syncMode() === "remote") void signOut();
-                  toast("Signed out on this phone", { tone: "ok" });
-                  router.push("/signin", { transitionTypes: ["nav-forward"] });
-                }}
+                onClick={() => void signOutHere(router)}
               >
                 Sign out
               </Act>
