@@ -116,7 +116,11 @@ export function Count({ value, format, from, ms = 600, className, style }: { val
     if (value === undefined) return;
     const start = last.current;
     last.current = value;
-    if (start === value) return;
+    // Nothing to count (a first value equal to `from`, such as 0 from 0): still show it.
+    if (start === value) {
+      frame.current = requestAnimationFrame(() => setShown((s) => (s === undefined ? value : s)));
+      return () => cancelAnimationFrame(frame.current);
+    }
     cancelAnimationFrame(frame.current);
     if (start === undefined || prefersReduced()) {
       frame.current = requestAnimationFrame(() => setShown(value));

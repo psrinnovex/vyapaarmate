@@ -58,12 +58,18 @@ describe("photo uploads", { skip: !enabled && "set VM_DATABASE_URL to a local da
     assert.ok(ref, done.ref);
     assert.equal(ref.width, 1200, "turned upright: portrait");
     assert.equal(ref.height, 1600);
+    assert.deepEqual(widthsFor(ref.width), [160, 320, 640, 960, 1200], "its own 1200 px width, not only 960");
     for (const w of widthsFor(ref.width)) {
       const file = await storage().read("public", `i/${id}/${w}.webp`);
       const meta = await sharp(file).metadata();
       assert.equal(meta.format, "webp");
       assert.equal(meta.width, w);
       assert.equal(meta.exif, undefined, "no EXIF left");
+      const avif = await storage().read("public", `i/${id}/${w}.avif`);
+      const small = await sharp(avif).metadata();
+      assert.equal(small.format, "heif", "AVIF beside the WebP");
+      assert.equal(small.width, w);
+      assert.equal(small.exif, undefined, "no EXIF left");
     }
     assert.equal(await storage().size("private", `o/${id}`), null, "the original is deleted");
     const again = await finishUpload(owner, id);

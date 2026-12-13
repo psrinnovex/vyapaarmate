@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { View, type StyleProp, type ViewStyle } from "react-native";
 import { Image, type ImageSource } from "expo-image";
-import { BLUR, parseRef, photoUrl, widthsFor } from "@shared/media/ref";
+import { BLUR, oldWidthsFor, parseRef, photoUrl, widthsFor } from "@shared/media/ref";
 import { MEDIA_BASE } from "@/sync/config";
 import { color } from "./theme";
 
@@ -34,12 +34,14 @@ export function Photo({
   const ref = parseRef(value);
   // A photo that can't load (offline, removed) keeps its colour block instead of a broken image.
   const [failed, setFailed] = useState<string | null>(null);
+  // A photo stored before the 960 px and own-width sizes: try its older WebP sizes first.
+  const [old, setOld] = useState<string | null>(null);
   const plain = !ref && value && /^(data:image\/|blob:|file:|content:|ph:|https?:\/\/)/.test(value) ? value : null;
   const sources = useMemo<ImageSource[] | null>(() => {
     const r = parseRef(value);
     if (!r) return null;
-    return widthsFor(r.width).map((w) => ({ uri: photoUrl(r, w, MEDIA_BASE), width: w, height: Math.round((w * r.height) / r.width) }));
-  }, [value]);
+    return (old === value ? oldWidthsFor(r.width) : widthsFor(r.width)).map((w) => ({ uri: photoUrl(r, w, MEDIA_BASE), width: w, height: Math.round((w * r.height) / r.width) }));
+  }, [value, old]);
   if (!ref && !plain) return <>{fallback}</>;
   const frame: ViewStyle = {
     overflow: "hidden",
@@ -61,7 +63,7 @@ export function Photo({
         recyclingKey={value ?? undefined}
         style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: ref?.color ?? color.counter }}
         accessible={false}
-        onError={() => setFailed(value ?? null)}
+        onError={() => (ref && old !== value ? setOld(value ?? null) : setFailed(value ?? null))}
       />
       )}
     </View>

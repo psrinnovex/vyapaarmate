@@ -152,7 +152,7 @@ The event is `order.billed`, so it never rings as a customer's new order and sen
 | --- | --- |
 | The device shrinks the photo (upright, at most 2048 px, WebP or JPEG) | `features/media/upload.ts` |
 | It asks for a slot (`POST /api/v2/media`), uploads straight to storage with progress and retries, then calls `POST /api/v2/media/<id>/done` | same |
-| The server checks the bytes (JPG, PNG, WebP; PDF for documents), makes WebP copies at 160/320/640/1280 px plus a 16 px blur, removes all metadata (location, camera), records the average colour and deletes the original | `server/media/service.ts` |
+| The server checks the bytes (JPG, PNG, WebP; PDF for documents), makes copies at 160/320/640/960/1280 px (and the photo's own width when it falls well between two, so a 1200 px photo keeps 1200) as WebP and, for public photos, AVIF (quality 58, about a quarter smaller at the same clarity; browsers that read it get it through `<picture>`), plus a 16 px blur, removes all metadata (location, camera), records the average colour and deletes the original | `server/media/service.ts` |
 | Rows store `m_<id>.<w>x<h>.<colour>`; `<Photo>` lays it out at that shape, paints the colour and blur, and lets the browser pick a size | `features/media/ref.ts`, `ui/vm/photo.tsx` |
 | A change naming a photo is refused unless it is a finished upload of the same business | `checkRefs` |
 | Business documents (PAN, bank proof, licences) stay private; the business and admins open them through five-minute links | `/api/v2/media/<id>/url`, `/api/v2/shops/<id>/documents` |
