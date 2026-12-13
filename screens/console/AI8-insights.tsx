@@ -10,7 +10,7 @@ export default function ScreenAi8Insights() {
         <h1 className="d" style={{ fontSize: "32px", flex: "1" }}>
           Insights
         </h1>
-        <Link className="btn ink sm" href="/console/mitra/ask" transitionTypes={["nav-forward"]}>
+        <Link className="btn ink sm" href="/console/mitra" transitionTypes={["nav-forward"]}>
           <Icon name="mic" size={18} />
           Ask Mitra
         </Link>
@@ -42,7 +42,7 @@ export default function ScreenAi8Insights() {
                   }}
                 ></span>
               </div>
-              <span className="num" style={{ fontSize: "13px" }}>
+              <span className="num" style={{ fontSize: "13px", lineHeight: "16px", minHeight: "32px", textAlign: "center" }}>
                 95 to 115
               </span>
               <span className="muted" style={{ fontSize: "12px" }}>
@@ -64,7 +64,7 @@ export default function ScreenAi8Insights() {
                   }}
                 ></span>
               </div>
-              <span className="num" style={{ fontSize: "13px" }}>
+              <span className="num" style={{ fontSize: "13px", lineHeight: "16px", minHeight: "32px", textAlign: "center" }}>
                 80 to 98
               </span>
               <span className="muted" style={{ fontSize: "12px" }}>
@@ -86,7 +86,7 @@ export default function ScreenAi8Insights() {
                   }}
                 ></span>
               </div>
-              <span className="num" style={{ fontSize: "13px" }}>
+              <span className="num" style={{ fontSize: "13px", lineHeight: "16px", minHeight: "32px", textAlign: "center" }}>
                 55 to 68
               </span>
               <span className="muted" style={{ fontSize: "12px" }}>
@@ -108,7 +108,7 @@ export default function ScreenAi8Insights() {
                   }}
                 ></span>
               </div>
-              <span className="num" style={{ fontSize: "13px" }}>
+              <span className="num" style={{ fontSize: "13px", lineHeight: "16px", minHeight: "32px", textAlign: "center" }}>
                 52 to 66
               </span>
               <span className="muted" style={{ fontSize: "12px" }}>
@@ -130,7 +130,7 @@ export default function ScreenAi8Insights() {
                   }}
                 ></span>
               </div>
-              <span className="num" style={{ fontSize: "13px" }}>
+              <span className="num" style={{ fontSize: "13px", lineHeight: "16px", minHeight: "32px", textAlign: "center" }}>
                 55 to 68
               </span>
               <span className="muted" style={{ fontSize: "12px" }}>
@@ -152,7 +152,7 @@ export default function ScreenAi8Insights() {
                   }}
                 ></span>
               </div>
-              <span className="num" style={{ fontSize: "13px" }}>
+              <span className="num" style={{ fontSize: "13px", lineHeight: "16px", minHeight: "32px", textAlign: "center" }}>
                 60 to 72
               </span>
               <span className="muted" style={{ fontSize: "12px" }}>
@@ -174,7 +174,7 @@ export default function ScreenAi8Insights() {
                   }}
                 ></span>
               </div>
-              <span className="num" style={{ fontSize: "13px" }}>
+              <span className="num" style={{ fontSize: "13px", lineHeight: "16px", minHeight: "32px", textAlign: "center" }}>
                 66 to 80
               </span>
               <span className="muted" style={{ fontSize: "12px" }}>

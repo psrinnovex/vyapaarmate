@@ -5,7 +5,9 @@
  * "m_<id>.doc" and are only opened through short signed links.
  */
 
-export const WIDTHS = [160, 320, 640, 1280] as const;
+export const WIDTHS = [160, 320, 640, 960, 1280] as const;
+/** The sizes photos stored before December 2026 have (no 960, no own width). */
+const OLD_WIDTHS = [160, 320, 640, 1280];
 export const BLUR = 16;
 
 export interface PhotoRef {
@@ -29,9 +31,21 @@ export function parseRef(value: string | null | undefined): PhotoRef | null {
 
 export const mediaIdOf = (value: string) => /^(m_[a-f0-9]{16})\./.exec(value)?.[1] ?? null;
 
-/** The sizes made for a photo of this width: every standard width it reaches, or its own if smaller. */
+/**
+ * The sizes made for a photo of this width: every standard width it reaches, and its own width when
+ * that sits well between two of them (a 1200 px wide photo keeps 1200, not just 960), or its own if smaller.
+ */
 export function widthsFor(width: number): number[] {
   const list: number[] = WIDTHS.filter((w) => w <= width);
+  if (!list.length) return [Math.max(1, width)];
+  const top = list[list.length - 1];
+  if (width < WIDTHS[WIDTHS.length - 1] && width > top * 1.1) list.push(width);
+  return list;
+}
+
+/** The sizes of a photo stored before the 960 and own-width sizes (shown if a new size is missing). */
+export function oldWidthsFor(width: number): number[] {
+  const list = OLD_WIDTHS.filter((w) => w <= width);
   return list.length ? list : [Math.max(1, width)];
 }
 
@@ -39,6 +53,7 @@ export function mediaBase() {
   return (process.env.NEXT_PUBLIC_MEDIA_BASE || "/api/v2/media/file/public").replace(/\/$/, "");
 }
 
-export function photoUrl(ref: PhotoRef, width: number, base = mediaBase()) {
-  return `${base}/i/${ref.id}/${width}.webp`;
+/** Each size is stored as AVIF (smallest, newer browsers) and WebP (everything else, the phone app). */
+export function photoUrl(ref: PhotoRef, width: number, base = mediaBase(), format: "webp" | "avif" = "webp") {
+  return `${base}/i/${ref.id}/${width}.${format}`;
 }

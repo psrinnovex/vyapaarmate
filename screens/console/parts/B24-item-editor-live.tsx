@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { Fragment, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { Act, Icon, Inp, Photo, Seg, toast, UploadVeil, usePhotoUpload } from "@/ui/vm";
 import { syncMode } from "@/features/sync/runtime";
+import { photoDataUrl, UploadError } from "@/features/media/upload";
 import { useClient } from "@/features/sync/react";
 import { inr } from "@/features/sync/format";
 import { isFood, type FoodType, type Item } from "@/features/sync/model";
@@ -145,16 +146,11 @@ function Editor({ item, extra, data }: { item: Item | null; extra: ItemExtra; da
       if (ref) setPhoto(ref);
       return;
     }
+    // On the device (demo): 640 px WebP, about the size the old 480 px JPEG was, and sharper.
     try {
-      const bitmap = await createImageBitmap(file);
-      const scale = Math.min(1, 480 / Math.max(bitmap.width, bitmap.height));
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.round(bitmap.width * scale);
-      canvas.height = Math.round(bitmap.height * scale);
-      canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-      setPhoto(canvas.toDataURL("image/jpeg", 0.82));
-    } catch {
-      toast("We couldn't read that photo. Try another one.", { tone: "bad" });
+      setPhoto(await photoDataUrl(file, 640));
+    } catch (error) {
+      toast(error instanceof UploadError ? error.message : "We couldn't read that photo. Try another one.", { tone: "bad" });
     }
   };
 

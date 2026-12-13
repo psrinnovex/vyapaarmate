@@ -26,7 +26,7 @@ const SHOP_ITEMS: Item[] = [
   { key: "insights", icon: "star", label: "Insights", href: "/console/insights", match: ["/console/insights", "/console/mitra"], keys: "g i" },
   { key: "reports", icon: "chart", label: "Reports", href: "/console/reports", match: ["/console/reports"], keys: "g r" },
   { key: "share", icon: "qr", label: "QR and share kit", href: "/console/qr", match: ["/console/qr"] },
-  { key: "settings", icon: "settings", label: "Settings", href: "/console/settings", match: ["/console/settings", "/console/staff$", "/console/more"], keys: "g s" }
+  { key: "settings", icon: "settings", label: "Settings", href: "/console/more", match: ["/console/settings", "/console/staff$", "/console/more"], keys: "g s" }
 ];
 
 const shopItems = (books: boolean) => (books ? SHOP_ITEMS : SHOP_ITEMS.filter((it) => it.key !== "bookings"));
@@ -149,6 +149,8 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   useNavShortcuts(SHOP_ITEMS);
   const tab = path === "/console" || active === "bill" ? "counter" : SHOP_TABS.find((t) => t.href !== "/console" && path.startsWith(t.href))?.key ?? (active === "settings" ? "more" : null);
+  // The counter and More set the shop's sign just under the top bar, so the bar leaves it out there.
+  const signBelow = path === "/console" || path === "/console/more";
   return (
     <div className="console-shell vm">
       <aside className="side console-side" aria-label="Console" style={{ viewTransitionName: "console-side" }}>
@@ -172,13 +174,15 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
         <button type="button" aria-label="Open menu" onClick={() => setOpen(true)} style={{ width: 44, height: 44, display: "flex", alignItems: "center", justifyContent: "center" }}>
           <Icon name="menu" size={24} />
         </button>
-        <WhoIs>
-          {(who) => (
-            <Link href="/console/settings" aria-label={`${who.name || "Your business"}, shop profile`} className="console-who" style={{ visibility: who.name ? undefined : "hidden" }}>
-              <ShopMark shop={who} size={15} logo={36} cover monogram oneLine />
-            </Link>
-          )}
-        </WhoIs>
+        {!signBelow && (
+          <WhoIs>
+            {(who) => (
+              <Link href="/console/settings" aria-label={`${who.name || "Your business"}, shop profile`} className="console-who" style={{ visibility: who.name ? undefined : "hidden" }}>
+                <ShopMark shop={who} size={15} logo={36} cover monogram oneLine />
+              </Link>
+            )}
+          </WhoIs>
+        )}
         <Link href="/console/notifications" aria-label="Notifications" style={{ marginLeft: "auto", width: 44, height: 44, display: "flex", alignItems: "center", justifyContent: "center", color: "inherit" }}>
           <Icon name="bell" />
         </Link>

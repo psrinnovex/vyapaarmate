@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { Act, Icon, Photo, Seg, SEG_STYLE, Sheet, toast, UploadVeil, usePhotoUpload } from "@/ui/vm";
 import { ownerKey, syncMode } from "@/features/sync/runtime";
+import { photoDataUrl, UploadError } from "@/features/media/upload";
 import { BUSINESS } from "@/features/sync/business";
 import { CHECKS } from "@/screens/join/parts/checks";
 import { Field, FormProvider, HoursField, useLocalForm } from "@/screens/join/parts/form";
@@ -12,22 +13,6 @@ import { useBoard, useBoardShop } from "./settings-form";
 
 const tile = { flex: "1", height: "90px", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px", fontSize: "13px", fontWeight: "600", border: 0, font: "inherit", color: "inherit", cursor: "pointer", overflow: "hidden", position: "relative" } as const;
 
-async function shrink(file: File, max = 480) {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = new Image();
-    img.src = url;
-    await img.decode();
-    const scale = Math.min(1, max / img.width);
-    const c = document.createElement("canvas");
-    c.width = Math.round(img.width * scale);
-    c.height = Math.round(img.height * scale);
-    c.getContext("2d")?.drawImage(img, 0, 0, c.width, c.height);
-    return c.toDataURL("image/jpeg", 0.72);
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
 
 type Slot = "logo" | "front" | "extra";
 const FIELD: Record<Slot, string> = { logo: "photoLogo", front: "photoFront", extra: "photoExtra" };
@@ -105,7 +90,12 @@ export function PhotoTiles() {
             if (ref) board.set(FIELD[slot], ref);
             return;
           }
-          board.set(FIELD[slot], await shrink(file, slot === "logo" ? 320 : 480));
+          // On the device (demo): the logo at 320 px, shop photos at 1080 px, sharp on any phone.
+          try {
+            board.set(FIELD[slot], await photoDataUrl(file, slot === "logo" ? 320 : 1080));
+          } catch (error) {
+            toast(error instanceof UploadError ? error.message : "We couldn't read that photo. Try another one", { tone: "bad" });
+          }
         }}
       />
     </>

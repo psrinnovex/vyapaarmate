@@ -149,7 +149,7 @@ function Bills() {
                     </td>
                     <td>
                       <button
-                        className="btn ghost sm"
+                        className="btn ghost sm pdf"
                         type="button"
                         tabIndex={-1}
                         onClick={(e) => {

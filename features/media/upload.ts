@@ -53,7 +53,7 @@ function webDevice() {
 }
 
 /** Shrinks and re-encodes a photo on the device. Documents (PDF) pass through. */
-export async function preparePhoto(file: Blob, maxEdge = MAX_EDGE): Promise<Blob> {
+export async function preparePhoto(file: Blob, maxEdge = MAX_EDGE, quality = 0.86): Promise<Blob> {
   if (file.type === "application/pdf") return file;
   if (file.type && !IMAGE.test(file.type)) throw new UploadError("Choose a JPG, PNG or WebP photo.", false);
   let bitmap: ImageBitmap;
@@ -73,9 +73,24 @@ export async function preparePhoto(file: Blob, maxEdge = MAX_EDGE): Promise<Blob
   bitmap.close();
   const encode = (type: string, quality: number): Promise<Blob | null> =>
     "convertToBlob" in canvas ? canvas.convertToBlob({ type, quality }).catch(() => null) : new Promise((resolve) => (canvas as HTMLCanvasElement).toBlob(resolve, type, quality));
-  const webp = await encode("image/webp", 0.86);
+  const webp = await encode("image/webp", quality);
   if (webp && webp.type === "image/webp") return webp;
-  return (await encode("image/jpeg", 0.86)) ?? file;
+  return (await encode("image/jpeg", quality)) ?? file;
+}
+
+/**
+ * A photo kept on the device (the demo keeps photos in the browser), shrunk to `maxEdge` as WebP:
+ * a small file that stays sharp at the size it is shown.
+ */
+export async function photoDataUrl(file: Blob, maxEdge: number): Promise<string> {
+  const blob = await preparePhoto(file, maxEdge, 0.8);
+  if (blob === file && file.size > 1024 * 1024) throw new UploadError("That photo is too large. Choose a smaller one.", false);
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new UploadError("We couldn't read that photo. Try another one.", false));
+    reader.readAsDataURL(blob);
+  });
 }
 
 async function call<T>(options: UploadOptions, path: string, body: unknown): Promise<T> {

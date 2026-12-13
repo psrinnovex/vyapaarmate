@@ -1,12 +1,14 @@
 "use client";
 
 import { useState, type CSSProperties, type ReactNode } from "react";
-import { BLUR, parseRef, photoUrl, widthsFor } from "@/features/media/ref";
+import { BLUR, oldWidthsFor, parseRef, photoUrl, widthsFor } from "@/features/media/ref";
 
 /**
  * A stored photo: laid out at its own shape (or `ratio`), painted in its average colour and a
- * blurred 16 px copy at once, then the right size fades in. Picks among the WebP sizes with
- * srcset, so a phone downloads a small one. Plain URLs (the demo's on-device photos) show as is.
+ * blurred 16 px copy at once, then the right size fades in. Picks among the sizes with srcset, as
+ * AVIF where the browser reads it and WebP otherwise, so a phone downloads a small file. A photo
+ * stored before the AVIF and 960 px sizes falls back to its WebP sizes. Plain URLs (the demo's
+ * on-device photos) show as is.
  */
 export function Photo({
   value,
@@ -30,6 +32,7 @@ export function Photo({
   fallback?: ReactNode;
 }) {
   const [loaded, setLoaded] = useState<string | null>(null);
+  const [old, setOld] = useState<string | null>(null);
   const ref = parseRef(value);
   const plain = !ref && value && /^(data:image\/|blob:|https?:\/\/|\/)/.test(value) ? value : null;
   if (!ref && !plain) return <>{fallback}</>;
@@ -42,23 +45,29 @@ export function Photo({
       </span>
     );
   }
-  const widths = widthsFor(ref!.width);
+  const legacy = old === value;
+  const widths = legacy ? oldWidthsFor(ref!.width) : widthsFor(ref!.width);
+  const set = (format: "webp" | "avif") => widths.map((w) => `${photoUrl(ref!, w, undefined, format)} ${w}w`).join(", ");
   return (
     <span className={className} style={frame}>
       <span aria-hidden style={{ position: "absolute", inset: -8, backgroundImage: `url(${photoUrl(ref!, BLUR)})`, backgroundSize: "cover", backgroundPosition: "center", filter: "blur(10px)", opacity: loaded === value ? 0 : 1, transition: "opacity 220ms ease" }} />
-      <img
-        src={photoUrl(ref!, widths[Math.min(1, widths.length - 1)])}
-        srcSet={widths.map((w) => `${photoUrl(ref!, w)} ${w}w`).join(", ")}
-        sizes={sizes}
-        alt={alt}
-        width={ref!.width}
-        height={ref!.height}
-        loading={priority ? "eager" : "lazy"}
-        decoding="async"
-        fetchPriority={priority ? "high" : "auto"}
-        onLoad={() => setLoaded(value ?? null)}
-        style={img}
-      />
+      <picture>
+        {!legacy && <source type="image/avif" srcSet={set("avif")} sizes={sizes} />}
+        <img
+          src={photoUrl(ref!, widths[Math.min(1, widths.length - 1)])}
+          srcSet={set("webp")}
+          sizes={sizes}
+          alt={alt}
+          width={ref!.width}
+          height={ref!.height}
+          loading={priority ? "eager" : "lazy"}
+          decoding="async"
+          fetchPriority={priority ? "high" : "auto"}
+          onLoad={() => setLoaded(value ?? null)}
+          onError={() => !legacy && setOld(value ?? null)}
+          style={img}
+        />
+      </picture>
     </span>
   );
 }

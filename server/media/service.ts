@@ -8,9 +8,10 @@ import { storage, type Area } from "./storage";
 
 /**
  * Uploaded images. The device asks for a slot, uploads the original straight to storage, then
- * says it is done; the server checks what arrived, makes WebP copies at a few widths (turned
- * upright, metadata such as location removed), a tiny blurred copy and the average colour, and
- * deletes the original. Photos are public; business documents stay private.
+ * says it is done; the server checks what arrived, makes copies at a few widths (turned upright,
+ * metadata such as location removed) as WebP and, for public photos, AVIF (about a quarter smaller
+ * at the same clarity), a tiny blurred copy and the average colour, and deletes the original.
+ * Photos are public; business documents stay private.
  */
 
 export type Purpose = "shop-logo" | "shop-cover" | "shop-photo" | "item" | "avatar" | "document";
@@ -125,8 +126,9 @@ export async function finishUpload(grant: Grant, id: string) {
     const widths = widthsFor(width);
     for (const w of widths) {
       // Output carries no metadata: no camera details, no location.
-      const out = await base().resize({ width: w, withoutEnlargement: true }).webp({ quality: 80, effort: 4 }).toBuffer();
-      await store.write(area, `${folder}/${id}/${w}.webp`, out, "image/webp");
+      const sized = () => base().resize({ width: w, withoutEnlargement: true });
+      await store.write(area, `${folder}/${id}/${w}.webp`, await sized().webp({ quality: 80, effort: 4 }).toBuffer(), "image/webp");
+      if (!row.private) await store.write(area, `${folder}/${id}/${w}.avif`, await sized().avif({ quality: 58, effort: 2 }).toBuffer(), "image/avif");
     }
     const tiny = await base().resize({ width: BLUR }).webp({ quality: 40 }).toBuffer();
     await store.write(area, `${folder}/${id}/${BLUR}.webp`, tiny, "image/webp");
