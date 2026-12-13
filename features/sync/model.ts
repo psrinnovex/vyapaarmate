@@ -1175,6 +1175,7 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
       status: "OPEN",
       at: ctx.now,
       phone: order.phone,
+      ...(order.account ? { account: order.account } : {}),
       orderId: order.id,
       detail: `${shop.name} marked ${isService(shop.kind) ? "booking" : "order"} #${order.token} (${inr(order.total)}) as not collected; the customer says they collected it.`
     };

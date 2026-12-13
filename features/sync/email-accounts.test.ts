@@ -75,3 +75,16 @@ test("an email account's report is answered on its own account", () => {
   assert.equal(world.tickets[ticket.id].thread?.at(-1)?.by, "customer");
   assert.throws(() => run(world, otherEmail, "ticket.reply", { ticketId: ticket.id, text: "Hello" }), /only the team/i);
 });
+
+test("a not-collected dispute from an email account is followed on that account", () => {
+  let world = place(seedWorld(NOW), byEmail);
+  const order = last(world);
+  world = run(world, owner, "order.status", { orderId: order.id, status: "ACCEPTED" });
+  world = run(world, owner, "order.status", { orderId: order.id, status: "READY" });
+  const later = NOW + 40 * 60_000;
+  const m = { id: `e${++n}`, name: "order.noshow", args: { orderId: order.id }, at: later } as Mutation;
+  world = applyChanges(world, runMutation(world, m, owner, later).changes);
+  world = run(world, byEmail, "order.dispute", { orderId: order.id });
+  const ticket = Object.values(world.tickets).find((t) => t.orderId === order.id)!;
+  assert.equal(ticket.account, "a_asha");
+});
