@@ -17,7 +17,7 @@ export default function Help() {
   const [open, setOpen] = useState<string | null>(null);
   const [chat, setChat] = useState(false);
   const list = searchFaqs(query);
-  const tickets = ticketsOf(world, account?.phone ?? null);
+  const tickets = ticketsOf(world, account);
 
   return (
     <Screen
