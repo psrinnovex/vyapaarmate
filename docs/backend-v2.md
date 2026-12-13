@@ -218,6 +218,7 @@ node --import tsx --test server/jobs/jobs.test.ts              # messages, notif
 node --import tsx --test server/billing/billing.test.ts        # plans, payments, renewals, invoices (docs/billing.md)
 node --import tsx --test server/auth/two-step.test.ts         # the admin's sealed authenticator
 node --import tsx --test server/reseal.test.ts                 # stored keys sealed again after a key change (docs/secrets.md)
+node --import tsx --test server/migrations.test.ts             # every v2 table closed to Supabase's API roles
 npx tsx scripts/qa/v2-api-smoke.ts                             # the API as the apps call it
 python3 scripts/qa/remote_flow.py                              # two people in two browsers
 ```
