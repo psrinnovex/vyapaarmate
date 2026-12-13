@@ -18,9 +18,10 @@ export const DEMO_DIR = "app/(demo)/demo";
 
 /** What the demo copies: the whole console, the customer pages, and the console's full-screen boards */
 const SOURCES = [
-  { dir: "app/console" },
-  // Password resets mail a real link, so the demo has none
-  { dir: "app/(shop)", skip: ["reset-password"] },
+  // The demo has no sign-in (features/sync/demo-scope.ts): its visitor is already the sample owner
+  { dir: "app/console", skip: ["(bare)/sign-in"] },
+  // ...and a sample customer, so no sign-in, new account, password reset or account deletion either
+  { dir: "app/(shop)", skip: ["reset-password", "signin", "signup", "me/delete"] },
   // Payments (pay, invoice) and maintenance are real pages only
   { dir: "app/(bare)", only: ["layout.tsx", "console/layout.tsx", "console/kitchen/page.tsx", "console/waiting-room/page.tsx"] }
 ];
@@ -108,7 +109,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       mkdirSync(dirname(join(root, path)), { recursive: true });
       writeFileSync(join(root, path), text);
     }
-    for (const path of plan.stale) rmSync(join(root, path));
+    for (const path of plan.stale) {
+      rmSync(join(root, path));
+      // Folders the removed copy leaves empty go too
+      for (let dir = dirname(join(root, path)); dir !== join(root, DEMO_DIR) && !readdirSync(dir).length; dir = dirname(dir)) rmSync(dir, { recursive: true });
+    }
     console.log(`[demo-routes] ${plan.write.length} written, ${plan.stale.length} removed, ${plan.count} in all.`);
   }
 }

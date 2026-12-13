@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { demoDocument, inDemoArea, isDemoPath, localKey, realPath, routeFor } from "./demo-scope";
+import { accountNote, demoDocument, inDemoArea, isDemoPath, localKey, realPath, routeFor, SIGN_OUT_NOTE } from "./demo-scope";
 import { demoAddresses, demoPlan } from "../../scripts/demo-routes.mjs";
 
 const root = join(__dirname, "..", "..");
@@ -25,7 +25,7 @@ test("every demo copy matches its real page, and none is left over", () => {
   const plan = demoPlan();
   assert.deepEqual(plan.write.map(([path]) => path), []);
   assert.deepEqual(plan.stale, []);
-  assert.ok(plan.count > 100);
+  assert.ok(plan.count > 90);
 });
 
 test("links stay in the demo exactly for the pages it has a copy of", () => {
@@ -36,8 +36,34 @@ test("links stay in the demo exactly for the pages it has a copy of", () => {
   for (const address of copied) assert.ok(sitePages().includes(address), `${address} copies no real page`);
 });
 
-test("pages that take payments, reset passwords or run the team console stay real only", () => {
-  for (const path of ["/pay/x", "/invoice/x", "/reset-password", "/admin", "/join", "/maintenance", "/demo", "/pricing", "/"]) assert.equal(inDemoArea(path), false, path);
+test("pages that take payments, sign in, register or run the team console stay real only", () => {
+  for (const path of ["/pay/x", "/invoice/x", "/reset-password", "/admin", "/join", "/maintenance", "/demo", "/pricing", "/", "/signin", "/signin/email", "/signup", "/console/sign-in", "/me/delete"]) assert.equal(inDemoArea(path), false, path);
+  for (const path of ["/console/pin", "/console/more", "/me", "/me/settings", "/checkout/verify"]) assert.equal(inDemoArea(path), true, path);
+});
+
+test("on a demo page, sign-in, new account and register links show a note and stay put", () => {
+  const notes = new Map([
+    ["/signin", "No sign-in in the demo, you're already signed in as a sample customer"],
+    ["/signin?add=phone", "No sign-in in the demo, you're already signed in as a sample customer"],
+    ["/signin/email", "No sign-in in the demo, you're already signed in as a sample customer"],
+    ["/reset-password/new?email=a%40b.in", "No sign-in in the demo, you're already signed in as a sample customer"],
+    ["/signup", "No new accounts in the demo, you're already signed in as a sample customer"],
+    ["/console/sign-in", "No sign-in in the demo, you're already signed in as the sample owner"],
+    ["/demo/console/sign-in", "No sign-in in the demo, you're already signed in as the sample owner"],
+    ["/join", "No shop registration in the demo, it runs on sample data only"],
+    ["/join/verify", "No shop registration in the demo, it runs on sample data only"],
+    ["/join/pay?plan=pro&from=plan", "No plan payments in the demo, it runs on sample data only"],
+    ["/me/delete", "No account deletion in the demo, it runs on sample data only"]
+  ]);
+  for (const [href, note] of notes) assert.deepEqual(routeFor(href, true), { href, reload: false, note }, href);
+  // Pages that only share the start of a name are not account pages
+  for (const href of ["/signing", "/joined", "/me/deleted", "/console/sign-in-help"]) assert.equal(accountNote(href), null, href);
+  // Every note is one sentence with no full stop or exclamation mark (docs/unslop.md)
+  for (const note of [...notes.values(), SIGN_OUT_NOTE]) assert.match(note, /^[A-Z][^.!]*[a-z]$/, note);
+});
+
+test("on a real page, sign-in and register links open the real pages", () => {
+  for (const href of ["/signin", "/signup", "/console/sign-in", "/join", "/join/pay?plan=pro", "/me/delete", "/reset-password"]) assert.deepEqual(routeFor(href, false), { href, reload: false }, href);
 });
 
 test("on a real page, links stay real and a demo link loads fresh", () => {

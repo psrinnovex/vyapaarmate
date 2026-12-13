@@ -6,6 +6,8 @@ import { SyncProvider, useWorld } from "@/features/sync/react";
 import { ownerKey, syncMode } from "@/features/sync/runtime";
 import { BUSINESS } from "@/features/sync/business";
 import { Act, Icon, Sheet, toast } from "@/ui/vm";
+import { demoStop } from "@/ui/link";
+import { SIGN_OUT_NOTE } from "@/features/sync/demo-scope";
 import { Field, FieldError, FormProvider, SelectField, useLocalForm } from "@/screens/join/parts/form";
 import { csv, download } from "@/screens/join/parts/pdf";
 import { istDate, istTime } from "@/screens/join/parts/checks";
@@ -286,7 +288,13 @@ function DemoDeviceList() {
           {d.chip ? (
             <span className="chip ok">{d.chip}</span>
           ) : (
-            <Act style={{ fontWeight: "600", color: "#c21f1f" }} onClick={() => setAsk(d)}>
+            <Act
+              style={{ fontWeight: "600", color: "#c21f1f" }}
+              onClick={() => {
+                if (d.action === "Sign out" && demoStop(SIGN_OUT_NOTE)) return;
+                setAsk(d);
+              }}
+            >
               {d.action}
             </Act>
           )}
