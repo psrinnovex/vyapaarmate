@@ -3,8 +3,8 @@ import type { Change, Table, World } from "@/features/sync/model";
 /**
  * Who may see what. A business's own people and VyapaarMate admins see everything of that
  * business. Anyone else sees the public menu (shop, sections, items, offers) plus their own
- * orders, payments, messages and customer record, found by the phone they verified or by an
- * order's tracking link.
+ * orders, payments, messages and customer record, found by the phone they verified, by the
+ * account that placed the order (someone signed in by email) or by an order's tracking link.
  */
 
 export interface Grant {
@@ -21,6 +21,11 @@ export interface Grant {
 
 export const PUBLIC = "*";
 export const BUSINESS = "";
+
+/** Who may see an order and what hangs off it: the phone on it, the account that placed it, a tracking link. */
+export function orderAudience(order: Record<string, unknown>) {
+  return `p:${order.phone}|o:${order.id}${order.account ? `|a:${order.account}` : ""}`;
+}
 
 /** Shop fields only the business and admins see. */
 const PRIVATE_SHOP_FIELDS = ["reviewNote", "plan", "addons", "planEnds", "planStatus", "planClaim", "fees", "geoAnchor", "pendingChange"] as const;
@@ -40,12 +45,12 @@ export function audienceOf(change: Change, before: World, after: World): string 
       return PUBLIC;
     case "orders": {
       const order = row("orders");
-      return order ? `p:${order.phone}|o:${order.id}` : BUSINESS;
+      return order ? orderAudience(order) : BUSINESS;
     }
     case "payments": {
       const payment = row("payments");
       const order = payment ? ((after.orders[String(payment.orderId)] ?? before.orders[String(payment.orderId)]) as unknown as Record<string, unknown> | undefined) : undefined;
-      return order ? `p:${order.phone}|o:${order.id}` : BUSINESS;
+      return order ? orderAudience(order) : BUSINESS;
     }
     case "customers": {
       const customer = row("customers");
@@ -53,12 +58,13 @@ export function audienceOf(change: Change, before: World, after: World): string 
     }
     case "tickets": {
       const ticket = row("tickets");
-      return ticket?.phone ? `p:${ticket.phone}${ticket.orderId ? `|o:${ticket.orderId}` : ""}` : BUSINESS;
+      return ticket?.phone ? `p:${ticket.phone}${ticket.orderId ? `|o:${ticket.orderId}` : ""}${ticket.account ? `|a:${ticket.account}` : ""}` : BUSINESS;
     }
     case "messages": {
       const message = row("messages");
       const customer = message ? ((after.customers[String(message.customerId)] ?? before.customers[String(message.customerId)]) as unknown as Record<string, unknown> | undefined) : undefined;
-      const order = message?.orderId ? `|o:${message.orderId}` : "";
+      const placed = message?.orderId ? ((after.orders[String(message.orderId)] ?? before.orders[String(message.orderId)]) as unknown as Record<string, unknown> | undefined) : undefined;
+      const order = message?.orderId ? `|o:${message.orderId}${placed?.account ? `|a:${placed.account}` : ""}` : "";
       return customer ? `p:${customer.phone}${order}` : BUSINESS;
     }
     default:
@@ -71,6 +77,7 @@ export function canSee(grant: Grant, audience: string) {
   if (!audience) return false;
   for (const part of audience.split("|")) {
     if (grant.phone && part === `p:${grant.phone}`) return true;
+    if (grant.accountId && part === `a:${grant.accountId}`) return true;
     if (grant.orderIds && part.startsWith("o:") && grant.orderIds.has(part.slice(2))) return true;
   }
   return false;

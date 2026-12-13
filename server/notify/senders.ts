@@ -34,11 +34,27 @@ function localDatabase() {
  * development; or a production build checked locally with VM_SHOW_TEST_CODES=true, which works
  * only against a database on this machine, so a live deployment can never show codes.
  */
-export function showCodesInDevelopment() {
-  const logs = (process.env.VM_OTP_DRIVER ?? (process.env.NODE_ENV === "production" ? "whatsapp" : "log")) === "log" && (process.env.VM_EMAIL_DRIVER ?? "log") === "log";
+export function showCodesInDevelopment(channel?: "phone" | "email") {
+  const phoneLogs = (process.env.VM_OTP_DRIVER ?? (process.env.NODE_ENV === "production" ? "whatsapp" : "log")) === "log";
+  const emailLogs = (process.env.VM_EMAIL_DRIVER ?? "log") === "log";
+  // A code is shown only when its own route just prints; with no route named, both must print.
+  const logs = channel === "phone" ? phoneLogs : channel === "email" ? emailLogs : phoneLogs && emailLogs;
   if (!logs) return false;
   if (process.env.NODE_ENV !== "production") return true;
   return process.env.VM_SHOW_TEST_CODES === "true" && localDatabase();
+}
+
+/**
+ * Where sign-in codes can go right now. A "log" driver only prints, so it counts in development
+ * (and a local production check that shows codes), never on a live site.
+ */
+export function codeRoutes(): { phone: boolean; email: boolean } {
+  const otp = process.env.VM_OTP_DRIVER ?? (process.env.NODE_ENV === "production" ? "whatsapp" : "log");
+  const mail = process.env.VM_EMAIL_DRIVER ?? "log";
+  return {
+    phone: otp === "log" ? showCodesInDevelopment("phone") : otp === "whatsapp" && Boolean(process.env.WHATSAPP_PHONE_NUMBER_ID && process.env.WHATSAPP_ACCESS_TOKEN),
+    email: mail === "log" ? showCodesInDevelopment("email") : mail === "resend" && Boolean(process.env.RESEND_API_KEY && process.env.VM_EMAIL_FROM)
+  };
 }
 
 export async function sendCode(phone: string, code: string) {

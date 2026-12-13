@@ -5,7 +5,7 @@ import { applyChanges, emptyWorld, MutationError, runMutation, type Actor, type 
 import { pool, query, tx, type Db } from "@/server/db";
 import { parseMutation } from "./args";
 import { checkRefs } from "@/server/media/service";
-import { audienceOf, BUSINESS, isStaffOf, PUBLIC, shapeChange, shapeRow, type Grant } from "./visibility";
+import { audienceOf, BUSINESS, isStaffOf, orderAudience, PUBLIC, shapeChange, shapeRow, type Grant } from "./visibility";
 import { loadFor, PLATFORM, targetShop, writeRows } from "./store";
 
 /**
@@ -30,7 +30,9 @@ export function actorFor(grant: Grant): Actor {
     shopId: grant.shopId,
     device: grant.device,
     // The verified phone; the rules check it only when someone orders or cancels as a customer.
-    phone: grant.phone
+    phone: grant.phone,
+    // Someone signed in with an email code owns their orders through the account.
+    account: grant.accountId
   };
 }
 
@@ -208,7 +210,8 @@ async function queueFollowUps(db: PoolClient, draft: { kind: string; summary: st
     if (ticket) {
       const note = { title: "VyapaarMate support", body: `Reply on "${ticket.subject}"`, data: { kind: "support", ticketId: ticket.id } };
       const at = ticket.thread?.length ?? 0;
-      if (ticket.phone) await job("push.send", { to: { phone: ticket.phone }, ...note }, `push:support:${ticket.id}:${at}`);
+      if (ticket.account) await job("push.send", { to: { accountId: ticket.account }, ...note }, `push:support:${ticket.id}:${at}`);
+      else if (ticket.phone) await job("push.send", { to: { phone: ticket.phone }, ...note }, `push:support:${ticket.id}:${at}`);
       else if (ticket.shopId) await job("push.send", { to: { shopStaff: ticket.shopId }, ...note }, `push:support:${ticket.id}:${at}`);
     }
   }
@@ -216,11 +219,14 @@ async function queueFollowUps(db: PoolClient, draft: { kind: string; summary: st
   const order = orderChange ? (after.orders[orderChange.id] ?? before.orders[orderChange.id]) : undefined;
   const shop = after.shops[shopId] ?? before.shops[shopId];
   if (!order || !shop) return queued;
+  // The customer's own phones: those signed in to the account that placed it, else the number on it.
+  const customer = order.account ? { accountId: order.account } : { phone: order.phone };
   // Orders made through VyapaarMate: their fees and the customer's record (server/billing/fees, server/trust).
   if (order.source === "app") {
     await job("fees.sync", { shopId, orderId: order.id }, `fees:${order.id}:${draft.kind}:${order.status}:${order.pay}:${order.disputed ? 1 : 0}`);
     const was = before.orders[order.id];
-    if (order.phone && shop.kind !== "clinic") {
+    // A number typed by someone signed in by email was never checked: it may not be theirs, so it earns no marks.
+    if (order.phone && !order.typedPhone && shop.kind !== "clinic") {
       if (order.status === "DELIVERED" && was?.status !== "DELIVERED") await markOrder(db, order.phone, order.id, shopId, "done");
       if (draft.kind === "order.noshow") await markOrder(db, order.phone, order.id, shopId, "no_show");
       if (order.lateCancel && !was?.lateCancel) await markOrder(db, order.phone, order.id, shopId, "late_cancel");
@@ -240,14 +246,14 @@ async function queueFollowUps(db: PoolClient, draft: { kind: string; summary: st
     await job("push.send", { to: { shopStaff: shopId }, title: `New order #${order.token}`, body: `${order.customer}, ${amount}`, data: { kind: "order", orderId: order.id } }, `push:placed:${order.id}`);
   } else if (draft.kind === "order.cancelled" && draft.summary.includes("by the customer")) {
     await job("push.send", { to: { shopStaff: shopId }, title: `#${order.token} cancelled`, body: `${order.customer} cancelled their order.`, data: { kind: "order", orderId: order.id } }, `push:cancelled:${order.id}`);
-  } else if (CUSTOMER_WORDS[draft.kind] && order.phone) {
-    await job("push.send", { to: { phone: order.phone }, title: shop.name, body: `Your order #${order.token} ${CUSTOMER_WORDS[draft.kind]}`, data: { kind: "order", key: order.publicToken } }, `push:${draft.kind}:${order.id}`);
+  } else if (CUSTOMER_WORDS[draft.kind] && (order.account || order.phone)) {
+    await job("push.send", { to: customer, title: shop.name, body: `Your order #${order.token} ${CUSTOMER_WORDS[draft.kind]}`, data: { kind: "order", key: order.publicToken } }, `push:${draft.kind}:${order.id}`);
   } else if (draft.kind === "payment.claimed") {
     // The customer says they paid: the shop's phones ring so someone checks the UPI app.
     const claim = order.claim;
     await job("push.send", { to: { shopStaff: shopId }, title: `#${order.token} says paid ${amount}`, body: `${order.customer}${claim?.ref ? `, UPI reference ending ${claim.ref.slice(-4)}` : ""}. Check your UPI app, then tap Received.`, data: { kind: "order", orderId: order.id } }, `push:claimed:${order.id}:${claim?.at ?? 0}`);
-  } else if (draft.kind === "payment.received" && order.phone) {
-    await job("push.send", { to: { phone: order.phone }, title: shop.name, body: `${amount} received for order #${order.token}`, data: { kind: "order", key: order.publicToken } }, `push:paid:${order.id}`);
+  } else if (draft.kind === "payment.received" && (order.account || order.phone)) {
+    await job("push.send", { to: customer, title: shop.name, body: `${amount} received for order #${order.token}`, data: { kind: "order", key: order.publicToken } }, `push:paid:${order.id}`);
   }
   return queued;
 }
@@ -456,15 +462,25 @@ export async function snapshot(grant: Grant, scope: Scope): Promise<SnapshotResu
     }
     if (scope.directory && scope.near && inIndia(scope.near)) collected.push(...(await directoryNear(db, scope.near)));
     const mineShops = new Set<string>();
-    if (scope.mine && grant.phone) {
+    if (scope.mine && (grant.phone || grant.accountId)) {
+      // By the phone they checked, and by the account (someone signed in with an email code has no phone).
       const before = collected.length;
-      await take("SELECT tbl, id, shop_id, data FROM vm.row WHERE tbl IN ('orders', 'customers') AND data->>'phone' = $1", [grant.phone]);
+      if (grant.phone) await take("SELECT tbl, id, shop_id, data FROM vm.row WHERE tbl IN ('orders', 'customers') AND data->>'phone' = $1", [grant.phone]);
+      if (grant.accountId) {
+        const seen = new Set(collected.slice(before).map((r) => r.id));
+        const { rows } = await db.query("SELECT tbl, id, shop_id, data FROM vm.row WHERE tbl = 'orders' AND data->>'account' = $1", [grant.accountId]);
+        collected.push(...(rows as RowRecord[]).filter((r) => !seen.has(r.id)));
+      }
       const mine = collected.slice(before);
       const orders = mine.filter((r) => r.tbl === "orders").map((r) => r.id);
       const customers = mine.filter((r) => r.tbl === "customers").map((r) => r.id);
       await take("SELECT tbl, id, shop_id, data FROM vm.row WHERE tbl = 'payments' AND data->>'orderId' = ANY($1::text[])", [orders]);
-      await take("SELECT tbl, id, shop_id, data FROM vm.row WHERE tbl = 'messages' AND data->>'customerId' = ANY($1::text[]) AND (data->>'at')::bigint >= $2", [customers, since]);
-      await take("SELECT tbl, id, shop_id, data FROM vm.row WHERE tbl = 'tickets' AND data->>'phone' = $1", [grant.phone]);
+      await take(
+        "SELECT tbl, id, shop_id, data FROM vm.row WHERE tbl = 'messages' AND (data->>'customerId' = ANY($1::text[]) OR data->>'orderId' = ANY($2::text[])) AND (data->>'at')::bigint >= $3",
+        [customers, orders, since]
+      );
+      if (grant.phone) await take("SELECT tbl, id, shop_id, data FROM vm.row WHERE tbl = 'tickets' AND data->>'phone' = $1", [grant.phone]);
+      if (grant.accountId) await take("SELECT tbl, id, shop_id, data FROM vm.row WHERE tbl = 'tickets' AND data->>'account' = $1", [grant.accountId]);
       for (const row of mine) mineShops.add(row.shop_id);
     }
     if (tracked.length) {
@@ -513,18 +529,19 @@ function rowAudience(row: RowRecord, index: Map<string, Record<string, unknown>>
     case "offers":
       return PUBLIC;
     case "orders":
-      return `p:${row.data.phone}|o:${row.id}`;
+      return orderAudience({ ...row.data, id: row.id });
     case "customers":
       return `p:${row.data.phone}`;
     case "payments": {
       const order = index.get(`orders/${row.data.orderId}`);
-      return order ? `p:${order.phone}|o:${order.id}` : BUSINESS;
+      return order ? orderAudience(order) : BUSINESS;
     }
     case "tickets":
-      return row.data.phone ? `p:${row.data.phone}${row.data.orderId ? `|o:${row.data.orderId}` : ""}` : BUSINESS;
+      return row.data.phone ? `p:${row.data.phone}${row.data.orderId ? `|o:${row.data.orderId}` : ""}${row.data.account ? `|a:${row.data.account}` : ""}` : BUSINESS;
     case "messages": {
       const customer = index.get(`customers/${row.data.customerId}`);
-      const order = row.data.orderId ? `o:${row.data.orderId}` : "";
+      const placed = row.data.orderId ? index.get(`orders/${row.data.orderId}`) : undefined;
+      const order = row.data.orderId ? `o:${row.data.orderId}${placed?.account ? `|a:${placed.account}` : ""}` : "";
       if (customer) return order ? `p:${customer.phone}|${order}` : `p:${customer.phone}`;
       return order || BUSINESS;
     }

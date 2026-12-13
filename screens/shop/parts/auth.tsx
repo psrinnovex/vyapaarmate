@@ -9,7 +9,7 @@ import { Act, Icon, Inp, Tick, toast } from "@/ui/vm";
 import { DockPortal } from "./checkout";
 import { FieldError } from "./kit";
 import { sendCode, setProfile, useShopState } from "./store";
-import { passwordSignIn, requestReset, resetPassword } from "@/features/sync/account";
+import { codesByEmail, passwordSignIn, requestReset, resetPassword, useCodeRoutes } from "@/features/sync/account";
 import { syncMode } from "@/features/sync/runtime";
 import { typedMobile } from "@/screens/join/parts/checks";
 
@@ -42,6 +42,41 @@ function PhoneField({ value, onChange, error, onBlur, inputRef }: { value: strin
         pre={<span style={{ fontWeight: 600, paddingRight: 10, borderRight: "1px solid #dfe3dc" }}>+91</span>}
       />
       <FieldError id="err-phone">{error}</FieldError>
+    </label>
+  );
+}
+
+function emailError(value: string) {
+  const v = value.trim();
+  if (!v) return "Enter your email.";
+  if (!emailPattern.test(v)) return "That doesn't look like an email address.";
+  return null;
+}
+
+/** Email box for a sign-in code (phone codes are off until WhatsApp is set up). */
+function EmailField({ value, onChange, error, onBlur, inputRef, hint }: { value: string; onChange: (v: string) => void; error: string | null; onBlur: () => void; inputRef: React.Ref<HTMLInputElement>; hint?: string }) {
+  return (
+    <label className="lbl" style={{ marginTop: 14 }}>
+      Email
+      <Inp
+        ref={inputRef as React.Ref<HTMLInputElement | HTMLTextAreaElement>}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onBlur={onBlur}
+        type="email"
+        inputMode="email"
+        autoComplete="email"
+        placeholder="name@gmail.com"
+        invalid={!!error}
+        aria-describedby={hint ? "err-email hint-email" : "err-email"}
+        style={{ height: 48, gap: 8 }}
+      />
+      <FieldError id="err-email">{error}</FieldError>
+      {hint && (
+        <span className="hint" id="hint-email">
+          {hint}
+        </span>
+      )}
     </label>
   );
 }
@@ -79,27 +114,47 @@ function PasswordField({ label, value, onChange, error, id, autoComplete, onBlur
 export function SignIn({ adding }: { adding?: boolean }) {
   const router = useRouter();
   const { profile, loaded } = useShopState();
+  // Until WhatsApp is set up, codes go to an email address instead of the phone.
+  const routes = useCodeRoutes();
+  const byEmail = codesByEmail(routes);
   const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
   const [touched, setTouched] = useState(false);
   const ref = useRef<HTMLInputElement>(null);
-  const error = touched ? phoneError(phone) : null;
+  const check = () => (byEmail ? emailError(email) : phoneError(phone));
+  const error = touched ? check() : null;
   const send = () => {
+    if (syncMode() === "remote" && !routes) return;
     setTouched(true);
-    const e = phoneError(phone);
-    if (e) {
+    if (check()) {
       ref.current?.focus();
       return;
     }
-    sendCode(cleanPhone(phone), "signin");
+    sendCode(byEmail ? email.trim().toLowerCase() : cleanPhone(phone), "signin");
     router.push("/checkout/verify", { transitionTypes: ["nav-forward"] });
   };
+  if (adding && byEmail) {
+    return (
+      <div>
+        <h1 className="d" style={{ fontSize: 40, marginTop: 14 }}>
+          Add your phone
+        </h1>
+        <p style={{ fontSize: 16, marginTop: 10 }}>Adding a phone number opens later. For now you sign in with a code sent to your email</p>
+        <Link className="btn signal lg" style={{ width: "100%", marginTop: 18 }} href="/me" transitionTypes={["nav-forward"]}>
+          Go to your account
+        </Link>
+      </div>
+    );
+  }
   return (
     <div data-form>
       <img src="/clay/waving_hand.png" alt="" width={80} height={80} style={{ display: "block", width: 80, height: 80, marginTop: 4 }} />
       <h1 className="d" style={{ fontSize: 40, marginTop: 14 }}>
         {adding ? "Add your phone" : "Sign in"}
       </h1>
-      <p style={{ fontSize: 16, marginTop: 10 }}>{adding ? "Add the number you order with once. Next time you sign in with a code instead of a password." : "Use the phone number you order with. We send a 6-digit code by SMS."}</p>
+      <p style={{ fontSize: 16, marginTop: 10 }}>
+        {adding ? "Add the number you order with once. Next time you sign in with a code instead of a password." : byEmail ? "Use your email. We send a 6-digit code to it." : "Use the phone number you order with. We send a 6-digit code by SMS."}
+      </p>
       {loaded && profile.signedIn && !adding && (
         <p className="panel" role="status" style={{ marginTop: 14, padding: "10px 14px", fontSize: 14 }}>
           You&apos;re signed in{profile.name ? ` as ${profile.name}` : ""}.{" "}
@@ -109,7 +164,11 @@ export function SignIn({ adding }: { adding?: boolean }) {
         </p>
       )}
       <div style={{ marginTop: 10 }}>
-        <PhoneField value={phone} onChange={setPhone} error={error} onBlur={() => phone && setTouched(true)} inputRef={ref} />
+        {byEmail ? (
+          <EmailField value={email} onChange={setEmail} error={error} onBlur={() => email && setTouched(true)} inputRef={ref} />
+        ) : (
+          <PhoneField value={phone} onChange={setPhone} error={error} onBlur={() => phone && setTouched(true)} inputRef={ref} />
+        )}
       </div>
       <button type="button" data-submit className="btn signal lg" style={{ width: "100%", marginTop: 18 }} onClick={send}>
         Send code
@@ -158,6 +217,7 @@ function nameFromEmail(email: string) {
 
 export function SignInEmail() {
   const router = useRouter();
+  const phoneCodesOff = codesByEmail(useCodeRoutes());
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -182,7 +242,7 @@ export function SignInEmail() {
         .then(({ account }) => {
           setBusy(false);
           setProfile((p) => ({ signedIn: true, email: clean, name: account.name || p.name || nameFromEmail(clean), phone: account.phone ?? p.phone, verified: account.phone ?? p.verified }));
-          if (account.phone) {
+          if (account.phone || phoneCodesOff) {
             toast("Signed in", { tone: "ok" });
             router.push("/me", { transitionTypes: ["nav-forward"] });
           } else {
@@ -258,6 +318,8 @@ export function SignInEmail() {
 
 export function CreateAccount() {
   const router = useRouter();
+  const routes = useCodeRoutes();
+  const byEmail = codesByEmail(routes);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -270,12 +332,13 @@ export function CreateAccount() {
   const adultRef = useRef<HTMLSpanElement>(null);
   const errors = {
     name: name.trim().length < 2 ? "Add your name." : null,
-    phone: phoneError(phone),
-    email: email.trim() && !emailPattern.test(email.trim()) ? "That doesn't look like an email address." : null,
+    phone: byEmail ? null : phoneError(phone),
+    email: byEmail ? emailError(email) : email.trim() && !emailPattern.test(email.trim()) ? "That doesn't look like an email address." : null,
     adult: adult ? null : "You need to be 18 or older to make an account."
   };
   const show = (k: keyof typeof errors) => ((tried || touched[k]) && errors[k]) || null;
   const submit = () => {
+    if (syncMode() === "remote" && !routes) return;
     setTried(true);
     const first = (["name", "phone", "email", "adult"] as const).find((k) => errors[k]);
     if (first) {
@@ -283,7 +346,8 @@ export function CreateAccount() {
       else ({ name: nameRef, phone: phoneRef, email: emailRef })[first].current?.focus();
       return;
     }
-    sendCode(cleanPhone(phone), "signup", { name: name.trim(), email: email.trim().toLowerCase() });
+    if (byEmail) sendCode(email.trim().toLowerCase(), "signup", { name: name.trim() });
+    else sendCode(cleanPhone(phone), "signup", { name: name.trim(), email: email.trim().toLowerCase() });
     router.push("/checkout/verify", { transitionTypes: ["nav-forward"] });
   };
   const blur = (k: string, v: string) => () => v && setTouched((t) => ({ ...t, [k]: true }));
@@ -302,27 +366,33 @@ export function CreateAccount() {
         <Inp ref={nameRef as React.Ref<HTMLInputElement | HTMLTextAreaElement>} value={name} onChange={(e) => setName(e.target.value)} onBlur={blur("name", name)} autoComplete="name" invalid={!!show("name")} aria-describedby="err-name" style={{ height: 48, gap: 8 }} />
         <FieldError id="err-name">{show("name")}</FieldError>
       </label>
-      <PhoneField value={phone} onChange={setPhone} error={show("phone")} onBlur={blur("phone", phone)} inputRef={phoneRef} />
-      <label className="lbl" style={{ marginTop: 14 }}>
-        Email (optional)
-        <Inp
-          ref={emailRef as React.Ref<HTMLInputElement | HTMLTextAreaElement>}
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          onBlur={blur("email", email)}
-          placeholder="For receipts by email"
-          type="email"
-          inputMode="email"
-          autoComplete="email"
-          invalid={!!show("email")}
-          aria-describedby="err-email hint-email"
-          style={{ height: 48, gap: 8 }}
-        />
-        <FieldError id="err-email">{show("email")}</FieldError>
-        <span className="hint" id="hint-email">
-          We never send ads to this address.
-        </span>
-      </label>
+      {byEmail ? (
+        <EmailField value={email} onChange={setEmail} error={show("email")} onBlur={blur("email", email)} inputRef={emailRef} hint="We send a 6-digit code here to check it is yours." />
+      ) : (
+        <>
+          <PhoneField value={phone} onChange={setPhone} error={show("phone")} onBlur={blur("phone", phone)} inputRef={phoneRef} />
+          <label className="lbl" style={{ marginTop: 14 }}>
+            Email (optional)
+            <Inp
+              ref={emailRef as React.Ref<HTMLInputElement | HTMLTextAreaElement>}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              onBlur={blur("email", email)}
+              placeholder="For receipts by email"
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              invalid={!!show("email")}
+              aria-describedby="err-email hint-email"
+              style={{ height: 48, gap: 8 }}
+            />
+            <FieldError id="err-email">{show("email")}</FieldError>
+            <span className="hint" id="hint-email">
+              We never send ads to this address.
+            </span>
+          </label>
+        </>
+      )}
       <span ref={adultRef} style={{ display: "block", marginTop: 18 }}>
         <Tick on={adult} onChange={(on) => (setAdult(on), setTouched((t) => ({ ...t, adult: true })))}>
           <span>I am 18 or older</span>

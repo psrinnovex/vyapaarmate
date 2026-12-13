@@ -64,14 +64,17 @@ export function useMine() {
   const snap = useSnapshot();
   const followed = useFollow({ mine: true });
   const { profile, loaded } = useShopState();
+  const { account } = useAccount();
   const phone = profile.signedIn ? profile.verified || profile.phone : "";
+  // Someone signed in with an email code finds their orders by the account, not a phone.
+  const accountId = profile.signedIn ? (account?.id ?? "") : "";
   const mine = profile.mine;
   const orders = useMemo(() => {
     const ids = new Set(mine);
     return Object.values(snap.world.orders)
-      .filter((o) => ids.has(o.id) || (phone && o.phone === phone))
+      .filter((o) => ids.has(o.id) || (phone && o.phone === phone) || (accountId && o.account === accountId))
       .sort((a, b) => b.createdAt - a.createdAt);
-  }, [snap.world.orders, mine, phone]);
+  }, [snap.world.orders, mine, phone, accountId]);
   return { ready: snap.ready && loaded && followed, world: snap.world, orders };
 }
 

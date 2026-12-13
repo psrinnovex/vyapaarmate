@@ -176,6 +176,10 @@ export interface Order {
   customerId: string;
   customer: string;
   phone: string;
+  /** The account that placed it online (set by the server), so it is theirs on every device. */
+  account?: string;
+  /** The number was typed by someone signed in with an email code, not checked with a code. */
+  typedPhone?: boolean;
   type: OrderType;
   lines: Line[];
   subtotal: Paise;
@@ -277,6 +281,8 @@ export interface Ticket {
   at: number;
   /** A customer's report about an order: who sent it (to show them their tickets) and what happened. */
   phone?: string | null;
+  /** The account that placed the order, so someone signed in by email can follow the ticket. */
+  account?: string;
   orderId?: string | null;
   detail?: string;
   /** The conversation with the VyapaarMate team, oldest first (the last 60 messages). */
@@ -441,6 +447,11 @@ export interface Actor {
   device: string;
   /** A customer's phone, proven with a code. Set by the server; a device's own guess is not trusted. */
   phone?: string | null;
+  /**
+   * The signed-in account, set by the server. Someone who signed in with an email code has no
+   * checked phone yet: their orders are theirs through this account.
+   */
+  account?: string | null;
   /**
    * Whether this customer may order now and pay at the counter, from their record across every
    * shop (server/trust). Set by the server; undefined on devices, where the server decides.
@@ -643,6 +654,15 @@ function actsAsCustomer(ctx: MutatorContext, shopId: string) {
   return ctx.actor.role === "customer" || (ctx.actor.role === "owner" && ctx.actor.shopId !== shopId);
 }
 
+/**
+ * Whether the person acting placed this order: by the phone they checked, or by their account.
+ * Undefined on a device, where only the server knows who is signed in.
+ */
+function placedBy(actor: Actor, order: Order) {
+  if (actor.phone === undefined) return undefined;
+  return (Boolean(actor.phone) && actor.phone === order.phone) || (Boolean(actor.account) && actor.account === order.account);
+}
+
 function requireOwner(ctx: MutatorContext, shopId: string) {
   if (ctx.actor.role === "admin" || ctx.actor.role === "system") return;
   if (ctx.actor.role !== "owner" || ctx.actor.shopId !== shopId) fail("Only this shop's owner can do that.");
@@ -753,7 +773,8 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     if (name.length < 2) fail("Add your name so the shop knows whose order it is.");
     if (!phonePattern.test(phone)) fail("Enter a 10-digit Indian mobile number.");
     // On the server a customer's phone comes from the code they verified; the order must use it.
-    if (asCustomer && ctx.actor.phone !== undefined && ctx.actor.phone !== phone) {
+    // Someone signed in with an email code has no checked phone yet and orders on the number they type.
+    if (asCustomer && ctx.actor.phone !== undefined && ctx.actor.phone !== phone && !(ctx.actor.phone === null && ctx.actor.account)) {
       fail(ctx.actor.phone ? "Orders are placed on the number you verified. Sign in again to use another number." : "Verify your phone number to place the order.");
     }
     if (!Array.isArray(args.lines) || !args.lines.length) fail("Your cart is empty.");
@@ -813,7 +834,9 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     // Clinics never refuse a patient for this; they may ask new patients to pay when booking.
     if (asCustomer && args.method === "CASH") {
       const clinic = shop.kind === "clinic";
-      if (!clinic && ctx.actor.payAtCounter === false) fail("Pay now by UPI for this order. Paying at the counter opens again once you collect a few orders on time.");
+      if (!clinic && ctx.actor.payAtCounter === false) {
+        fail(ctx.actor.phone === null ? "Pay now by UPI for this order. Paying at the counter needs a phone number checked with a code." : "Pay now by UPI for this order. Paying at the counter opens again once you collect a few orders on time.");
+      }
       if (shop.counterPay === "off") fail(`${shop.name} takes payment when you ${isService(shop.kind) ? "book" : "order"}. Pay now by UPI.`);
       if (shop.counterPay === "known" && !(existing && existing.orders > 0 && existing.spent > 0)) fail(`${shop.name} asks first-time customers to pay when they ${isService(shop.kind) ? "book" : "order"}. Pay now by UPI.`);
       if (shop.counterMax && total > shop.counterMax) fail(`${isService(shop.kind) ? "Bookings" : "Orders"} above ${inr(shop.counterMax)} are paid when you ${isService(shop.kind) ? "book" : "order"} at ${shop.name}. Pay now by UPI.`);
@@ -834,6 +857,8 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
       customerId: customer.id,
       customer: name,
       phone,
+      ...(asCustomer && ctx.actor.account ? { account: ctx.actor.account } : {}),
+      ...(asCustomer && ctx.actor.phone === null && ctx.actor.account ? { typedPhone: true } : {}),
       type: args.type,
       lines,
       subtotal,
@@ -1019,7 +1044,7 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     const byCustomer = actsAsCustomer(ctx, shop.id);
     let late = false;
     if (byCustomer) {
-      if (!ctx.actor.phone || ctx.actor.phone !== order.phone) fail("Only the person who placed this order can cancel it.");
+      if (placedBy(ctx.actor, order) !== true) fail("Only the person who placed this order can cancel it.");
       const booking = isService(shop.kind);
       const early = order.status === "NEW" || (booking && order.status === "ACCEPTED" && order.slot !== null && order.slot - ctx.now > 2 * 60 * 60 * 1000);
       // An order the shop has accepted is being made: cancelling it then would leave the shop with
@@ -1074,7 +1099,7 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     const order = ctx.world.orders[args.orderId] ?? fail("This order no longer exists.");
     const shop = requireShop(ctx, order.shopId);
     if (!actsAsCustomer(ctx, shop.id)) fail("The customer says when they have paid; the shop taps Received.");
-    if (ctx.actor.phone !== undefined && ctx.actor.phone !== order.phone) fail("Only the person who placed this order can say it is paid.");
+    if (placedBy(ctx.actor, order) === false) fail("Only the person who placed this order can say it is paid.");
     if (order.pay === "COMPLETED") fail(`${shop.name} has already received this payment.`);
     if (order.status === "CANCELLED") fail("This order was cancelled, so there is nothing to pay.");
     const ref = String(args.ref ?? "").replace(/\s+/g, "");
@@ -1137,7 +1162,7 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     const order = ctx.world.orders[args.orderId] ?? fail("This order no longer exists.");
     const shop = requireShop(ctx, order.shopId);
     if (!actsAsCustomer(ctx, shop.id)) fail("Only the customer can say this.");
-    if (ctx.actor.phone !== undefined && ctx.actor.phone !== order.phone) fail("Only the person who placed this order can say this.");
+    if (placedBy(ctx.actor, order) === false) fail("Only the person who placed this order can say this.");
     if (!order.noShow) fail("This order isn't marked as not collected.");
     if (order.disputed) fail("The VyapaarMate team already has this and will call you.");
     if (ctx.now - order.updatedAt > 7 * 24 * 60 * 60_000) fail("This was more than 7 days ago. Write to us from Help.");
@@ -1587,7 +1612,7 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     const order = ctx.world.orders[args.orderId] ?? fail("This order no longer exists.");
     const shop = requireShop(ctx, order.shopId);
     if (!actsAsCustomer(ctx, shop.id)) fail("Reports come from the customer.");
-    if (ctx.actor.phone !== undefined && ctx.actor.phone !== order.phone) fail("Only the person who placed this order can report it.");
+    if (placedBy(ctx.actor, order) === false) fail("Only the person who placed this order can report it.");
     const subject = String(args.subject ?? "").trim().slice(0, 80);
     if (!subject) fail("Choose what went wrong.");
     const serious = /money|charged|paid|refund|unsafe|sick/i.test(subject);
@@ -1600,6 +1625,7 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
       status: "OPEN",
       at: ctx.now,
       phone: order.phone,
+      ...(order.account ? { account: order.account } : {}),
       orderId: order.id,
       detail: String(args.detail ?? "").trim().slice(0, 600)
     };
@@ -1610,7 +1636,7 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     const order = ctx.world.orders[args.orderId] ?? fail("This order no longer exists.");
     const shop = requireShop(ctx, order.shopId);
     if (!actsAsCustomer(ctx, shop.id)) fail("Ratings come from the customer.");
-    if (ctx.actor.phone !== undefined && ctx.actor.phone !== order.phone) fail("Only the person who placed this order can rate it.");
+    if (placedBy(ctx.actor, order) === false) fail("Only the person who placed this order can rate it.");
     if (shop.kind === "clinic") fail("Clinics are never rated.");
     if (order.status !== "DELIVERED") fail("You can rate the order once it is done.");
     const stars = Math.round(Number(args.stars));
@@ -1655,7 +1681,7 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     } else if (ticket.shopId && ctx.actor.role === "owner" && ctx.actor.shopId === ticket.shopId) {
       by = "shop";
       name = ctx.world.shops[ticket.shopId]?.owner || ticket.from;
-    } else if (ticket.phone && ctx.actor.phone !== undefined && ctx.actor.phone === ticket.phone) {
+    } else if (ctx.actor.phone !== undefined && ((ticket.phone && ctx.actor.phone === ticket.phone) || (ticket.account && ctx.actor.account === ticket.account))) {
       by = "customer";
       name = ticket.from;
     } else if (ticket.phone && ctx.actor.role === "customer" && ctx.actor.phone === undefined) {

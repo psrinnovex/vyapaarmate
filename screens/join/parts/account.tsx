@@ -6,7 +6,7 @@ import { Act, Icon, Otp, PhoneScreen, toast } from "@/ui/vm";
 import { cleanMobile } from "./checks";
 import { Field, FieldError, FormProvider, TickField } from "./form";
 import { BackLink, joinStore, StepBar, useJoinForm, useStepNav } from "./join";
-import { confirmCode, confirmEmailCode, requestCode, requestEmailCode } from "@/features/sync/account";
+import { codesByEmail, confirmCode, confirmEmailCode, requestCode, requestEmailCode, useCodeRoutes } from "@/features/sync/account";
 import { syncMode } from "@/features/sync/runtime";
 import { LangMenu } from "@/features/i18n/picker";
 
@@ -23,10 +23,31 @@ export function AccountStep() {
   const { form } = useJoinForm();
   const go = useStepNav();
   const [busy, setBusy] = useState(false);
+  // Until WhatsApp is set up, the code goes to the email; the team checks the number when approving.
+  const routes = useCodeRoutes();
+  const byEmail = codesByEmail(routes);
   const submit = () => {
     if (!form.validateAll() || busy) return;
     const d = joinStore.get();
     if (syncMode() === "remote") {
+      if (!routes) return;
+      if (byEmail) {
+        if (d.emailOk && d.emailOtp) return go("/join/verify");
+        const email = d.email.trim().toLowerCase();
+        setBusy(true);
+        requestCode(email, "join")
+          .then((sent) => {
+            setBusy(false);
+            joinStore.set({ emailOtp: sent, emailOk: false, phoneOk: false, phoneOtp: null });
+            toast(`Code sent to ${email}`, { tone: "ok" });
+            go("/join/verify");
+          })
+          .catch((error: Error) => {
+            setBusy(false);
+            toast(error.message, { tone: "bad", ms: 6000 });
+          });
+        return;
+      }
       if (d.phoneOk && d.phoneOtp) return go("/join/verify");
       setBusy(true);
       requestCode(cleanMobile(d.phone), "join")
@@ -91,10 +112,20 @@ export function AccountStep() {
                 +91
               </span>
             }
-            hint="You sign in with this number. We send a code to check it."
+            hint={byEmail ? "The VyapaarMate team checks this number before your shop goes live." : "You sign in with this number. We send a code to check it."}
             onValue={() => joinStore.set({ phoneOk: false })}
           />
-          <Field name="email" placeholder="name@example.com" label="Email" check="email" type="email" inputMode="email" autoComplete="email" hint="For invoices and important notices" onValue={() => joinStore.set({ emailOk: false })} />
+          <Field
+            name="email"
+            placeholder="name@example.com"
+            label="Email"
+            check="email"
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            hint={byEmail ? "You sign in with this email. We send a code to check it." : "For invoices and important notices"}
+            onValue={() => joinStore.set({ emailOk: false })}
+          />
         </div>
         <div style={{ display: "grid", gap: "12px", marginTop: "18px" }}>
           <TickField name="adult" required="You must be 18 or older to register a shop.">
@@ -207,6 +238,8 @@ function CodeBox({
 export function VerifyStep() {
   const data = joinStore.use();
   const go = useStepNav();
+  // Phone codes off: the email code signs the owner in, and the number waits for the team's check.
+  const byEmail = codesByEmail(useCodeRoutes());
   const [phoneErr, setPhoneErr] = useState<string | null>(null);
   const [emailErr, setEmailErr] = useState<string | null>(null);
   const [left, setLeft] = useState(45);
@@ -233,7 +266,8 @@ export function VerifyStep() {
     const d = joinStore.get();
     if (!d.emailOtp) return "The email code is still on its way.";
     try {
-      await confirmEmailCode(d.emailOtp.otpId, d.email.trim().toLowerCase(), typed);
+      if (byEmail) await confirmCode({ otpId: d.emailOtp.otpId, email: d.email.trim().toLowerCase(), code: typed, purpose: "join", name: d.owner.trim() });
+      else await confirmEmailCode(d.emailOtp.otpId, d.email.trim().toLowerCase(), typed);
       return null;
     } catch (error) {
       return (error as Error).message;
@@ -242,6 +276,11 @@ export function VerifyStep() {
   const resend = async () => {
     const d = joinStore.get();
     try {
+      if (byEmail) {
+        if (!d.emailOk) joinStore.set({ emailOtp: await requestCode(d.email.trim().toLowerCase(), "join") });
+        toast("New code sent", { tone: "ok" });
+        return;
+      }
       if (!d.phoneOk) joinStore.set({ phoneOtp: await requestCode(cleanMobile(d.phone), "join") });
       if (d.phoneOk && !d.emailOk) await sendEmailCode();
       toast("New code sent", { tone: "ok" });
@@ -255,7 +294,7 @@ export function VerifyStep() {
     return () => window.clearTimeout(t);
   }, [left]);
   const submit = () => {
-    const p = data.phoneOk ? null : "Type the 6-digit code we sent by SMS.";
+    const p = data.phoneOk || byEmail ? null : "Type the 6-digit code we sent by SMS.";
     const e = data.emailOk ? null : "Type the 6-digit code we sent to your email.";
     setPhoneErr(p);
     setEmailErr(e);
@@ -284,19 +323,26 @@ export function VerifyStep() {
       </p>
       <StepBar n={2} />
       <h1 className="d" style={{ fontSize: "32px", marginTop: "14px" }}>
-        Check your phone and email
+        {byEmail ? "Check your email" : "Check your phone and email"}
       </h1>
-      <CodeBox
-        label="6-digit code sent by SMS"
-        sentTo={fmtMobile(data.phone)}
-        code={remote ? "" : DEMO_PHONE_CODE}
-        ok={data.phoneOk}
-        onOk={() => joinStore.set({ phoneOk: true })}
-        error={phoneErr}
-        setError={setPhoneErr}
-        boxRef={phoneBox}
-        check={remote ? checkPhone : undefined}
-      />
+      {byEmail && (
+        <p className="muted" style={{ fontSize: "14px", marginTop: "8px" }}>
+          The VyapaarMate team checks {fmtMobile(data.phone)} before your shop goes live.
+        </p>
+      )}
+      {!byEmail && (
+        <CodeBox
+          label="6-digit code sent by SMS"
+          sentTo={fmtMobile(data.phone)}
+          code={remote ? "" : DEMO_PHONE_CODE}
+          ok={data.phoneOk}
+          onOk={() => joinStore.set({ phoneOk: true })}
+          error={phoneErr}
+          setError={setPhoneErr}
+          boxRef={phoneBox}
+          check={remote ? checkPhone : undefined}
+        />
+      )}
       <CodeBox
         label="6-digit code sent by email"
         sentTo={data.email}
@@ -307,7 +353,7 @@ export function VerifyStep() {
         setError={setEmailErr}
         boxRef={emailBox}
         check={remote ? checkEmail : undefined}
-        waiting={remote && !data.emailOtp ? (data.phoneOk ? `Sending a code to ${data.email}…` : "We email you a code once your phone number is checked.") : undefined}
+        waiting={remote && !data.emailOtp && !byEmail ? (data.phoneOk ? `Sending a code to ${data.email}…` : "We email you a code once your phone number is checked.") : undefined}
       />
       <p className="muted" style={{ fontSize: "14px", marginTop: "10px" }} aria-live="polite">
         Didn&apos;t get it? Check spam, or{" "}

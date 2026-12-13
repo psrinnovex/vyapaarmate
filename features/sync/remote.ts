@@ -216,12 +216,14 @@ export class RemoteLink implements HubLink {
   /** The actor the shared rules check on this device, from the signed-in account. */
   actor(): Actor {
     const a = this.account;
-    if (!a) return { role: "customer", shopId: null, device: this.options.device, phone: null };
+    if (!a) return { role: "customer", shopId: null, device: this.options.device, phone: null, account: null };
     return {
       role: a.role === "staff" ? "owner" : a.role,
       shopId: a.role === "owner" || a.role === "staff" ? a.shopId : null,
       device: this.options.device,
-      phone: a.phone
+      phone: a.phone,
+      // Someone signed in with an email code owns their orders through the account.
+      account: a.id
     };
   }
 

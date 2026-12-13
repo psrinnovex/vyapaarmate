@@ -38,7 +38,7 @@ async function newShop(name: string, city: string, state: string, phone: string)
   const accountId = `a_${phone}`;
   await query("INSERT INTO vm.account (id, phone, name, role) VALUES ($1, $2, $3, 'customer') ON CONFLICT DO NOTHING", [accountId, phone, name]);
   const customer: Grant = { accountId, role: "customer", shopId: null, phone, device: `${phone}-phone` };
-  const register = m("shop.register", { name, local: "", script: "te", kind: "tiffin", area: "Main Road", city, state, phone, owner: name, legalName: `${name} Foods`, address: "1 Main Road", gstin: "", fssai: "12345678901234", upi: `${phone}@okaxis`, plan: "PRO" });
+  const register = m("shop.register", { name, local: "", script: "te", kind: "tiffin", area: "Main Road", city, state, phone, owner: name, legalName: `${name} Foods`, address: "1 Main Road", gstin: "", fssai: "12345678901234", upi: `${phone}@okaxis`, plan: "PRO", geo: { lat: 12.9716, lng: 77.5946 } });
   const [made] = await push(customer, [register]);
   assert.equal(made.ok, true, made.error);
   const shopId = `s_${register.id}`;
@@ -91,7 +91,7 @@ describe("plans and payments", { skip: !enabled && "set VM_DATABASE_URL to a loc
 
   test("the invoice's buyer: a typed GSTIN must be valid, a saved one that isn't is left off; the address is not repeated", async () => {
     const owner = await newShop("Hosur Snacks", "Hosur", "Tamil Nadu", "9876511020");
-    await query("UPDATE vm.row SET data = jsonb_set(data, '{gstin}', '\"29ABCDE1234F1ZW\"') WHERE tbl = 'shops' AND id = $1", [owner.shopId]);
+    await query("UPDATE vm.row SET data = jsonb_set(data, '{gstin}', '\"29ABCDE1234F1Z5\"') WHERE tbl = 'shops' AND id = $1", [owner.shopId]);
     const details = await billingDetails(owner.shopId!, owner.accountId);
     assert.equal(details.gstin, null);
     assert.equal(details.address, "1 Main Road, Hosur, Tamil Nadu", "area, city and state are not repeated");

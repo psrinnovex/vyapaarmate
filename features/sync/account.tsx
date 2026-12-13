@@ -94,9 +94,40 @@ export function useAccount(): State {
 
 export type CodePurpose = "customer" | "business" | "join";
 
-export function requestCode(phone: string, purpose: CodePurpose) {
-  return api<{ otpId: string; resendIn: number; devCode?: string }>("/api/v2/auth/code", { phone, purpose });
+/** Sends a sign-in code to a phone number, or to an email address (while phone codes are off). */
+export function requestCode(to: string, purpose: CodePurpose) {
+  return api<{ otpId: string; resendIn: number; devCode?: string }>("/api/v2/auth/code", to.includes("@") ? { email: to, purpose } : { phone: to, purpose });
 }
+
+export type CodeRoutes = { phone: boolean; email: boolean };
+const DEMO_ROUTES: CodeRoutes = { phone: true, email: false };
+let routes: Promise<CodeRoutes> | null = null;
+
+/** Where sign-in codes can go right now. Phone codes need WhatsApp set up; until then they go by email. */
+export function codeRoutes(): Promise<CodeRoutes> {
+  if (syncMode() !== "remote") return Promise.resolve(DEMO_ROUTES);
+  routes ??= api<CodeRoutes>("/api/v2/auth/code").catch(() => {
+    routes = null;
+    return DEMO_ROUTES;
+  });
+  return routes;
+}
+
+/** The same for a screen: null until known (real data only; the demo uses phone codes). */
+export function useCodeRoutes(): CodeRoutes | null {
+  const [known, setKnown] = useState<CodeRoutes | null>(() => (syncMode() === "remote" ? null : DEMO_ROUTES));
+  useEffect(() => {
+    let live = true;
+    void codeRoutes().then((r) => live && setKnown(r));
+    return () => {
+      live = false;
+    };
+  }, []);
+  return known;
+}
+
+/** Codes go to an email address: phone codes are off and email works. */
+export const codesByEmail = (r: CodeRoutes | null) => Boolean(r && !r.phone && r.email);
 
 async function signedIn(data: { account: Account; next: "two-step" | null }, scope: Scope) {
   set({ loaded: true, account: data.account, next: data.next });
@@ -104,7 +135,8 @@ async function signedIn(data: { account: Account; next: "two-step" | null }, sco
   return data;
 }
 
-export async function confirmCode(input: { otpId: string; phone: string; code: string; purpose: CodePurpose; name?: string; email?: string }) {
+/** Checks a code. A phone code may carry an email to save; an email code has `email` and no `phone`. */
+export async function confirmCode(input: { otpId: string; phone?: string; code: string; purpose: CodePurpose; name?: string; email?: string }) {
   const data = await api<{ account: Account; next: null }>("/api/v2/auth/code/verify", { ...input, kind: "web" });
   return signedIn(data, scopeFor(data.account));
 }

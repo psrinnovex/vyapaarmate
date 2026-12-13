@@ -11,7 +11,7 @@ the browser; with `NEXT_PUBLIC_SYNC_MODE=remote` it talks to this server.
 | Store | `server/migrations/*.sql`, schema `vm` | Current rows (`vm.row`), one gap-free event log per business (`vm.event`, `vm.shop_head`), every change id seen (`vm.mutation`), accounts, sessions, codes, jobs, images. |
 | Sync API | `app/api/v2/sync/*` | `push` (run queued changes, each once), `snapshot` (what this person may see), `pull` (events after each cursor), `stream` (server-sent events: each change as it commits, see Live sync at scale). |
 | Who sees what | `server/sync/visibility.ts` | A business's people and admins see all of it; anyone else sees menus and their own orders (by verified phone or tracking link). |
-| Sign-in | `server/auth/*`, `app/api/v2/auth/*` | Customers: phone code, or email and password. Businesses: phone code or email and password. Admins: email, password and an authenticator code (or a recovery code). Sessions are random tokens; only their SHA-256 is stored. Web uses an httpOnly cookie, the apps a bearer token. |
+| Sign-in | `server/auth/*`, `app/api/v2/auth/*` | Customers: phone code, or email and password. Businesses: phone code or email and password. While phone codes are not set up (`GET /api/v2/auth/code` answers `{ phone, email }`), customers, businesses and new registrations get the code by email instead: such an account has no checked phone, orders on the number it types, owns its orders through the account (`order.account`), and pays by UPI first. Admins: email, password and an authenticator code (or a recovery code). Sessions are random tokens; only their SHA-256 is stored. Web uses an httpOnly cookie, the apps a bearer token. |
 | Client link | `features/sync/remote.ts` | Gives the SyncClient one local sequence over many businesses' logs, follows more as screens need them, reconnects, and keeps unsent changes in storage. |
 
 ## Live sync at scale
@@ -229,7 +229,7 @@ python3 scripts/qa/remote_flow.py                              # two people in t
 | `VM_MIGRATE_ON_DEPLOY` | `1` makes each Production build apply the waiting v2 database updates (`server/migrations`) before building, over `VM_DATABASE_DIRECT_URL`, else `VM_DATABASE_URL`, else `DIRECT_URL` (when v2 shares the main database). A transaction pooler URL (port 6543) stops the build: set `VM_DATABASE_DIRECT_URL` then. Off by default: then they are applied by hand with `scripts/db/migrate.ts`. |
 | `VM_DATABASE_CA` | Supabase's CA certificate (Database settings, SSL configuration, Download certificate), as PEM text or with `\n` for line breaks. Needed with Supabase: node-postgres checks the certificate for `sslmode=require`, and Supabase's is signed by its own CA, so without this the v2 server, live stream, job worker and `scripts/db/migrate.ts` fail with "self-signed certificate in certificate chain". With it the connection stays encrypted and verified (`server/db-url.ts`). |
 | `VM_AUTH_SECRET` | Pepper for one-time codes. |
-| `VM_OTP_DRIVER` | `log` (development) or `whatsapp` (authentication template). |
+| `VM_OTP_DRIVER` | `log` (development) or `whatsapp` (authentication template). Without `WHATSAPP_PHONE_NUMBER_ID` and `WHATSAPP_ACCESS_TOKEN`, phone codes are off and sign-in codes go by email. |
 | `VM_EMAIL_DRIVER` | `log` or `resend` (with `RESEND_API_KEY`, `VM_EMAIL_FROM`). |
 | `VM_MSG_DRIVER` | `log` or `whatsapp` (with `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`). |
 | `NEXT_PUBLIC_SYNC_MODE` | `remote` for real data; anything else keeps the in-browser demo. |

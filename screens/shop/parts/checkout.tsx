@@ -10,13 +10,13 @@ import { inr, phone as fmtPhone, plural, time } from "@/features/sync/format";
 import { dayHours } from "@/features/hours";
 import { LATER_TODAY_MS, UTR_PATTERN, cleanPhone, isService, phonePattern, type Order, type OrderType, type Shop, type World } from "@/features/sync/model";
 import { Act, Icon, Inp, Otp, Qr, Seg, Tick, toast } from "@/ui/vm";
-import { confirmCode, deleteAccount, signedInPhone, useFollow } from "@/features/sync/account";
+import { codesByEmail, confirmCode, deleteAccount, signedInPhone, useAccount, useCodeRoutes, useFollow } from "@/features/sync/account";
 import { syncMode } from "@/features/sync/runtime";
 import { cartType, istDayOf, linesText, minutesOfDayIST, orderByKey, orderKey, orderTypes, parseHours, quote, shortDate, typePhrase, atIST } from "./data";
 import { claimPaid, doneHref, placeOrder } from "./hooks";
 import { Arrive, FieldError, Skeleton, Stepper } from "./kit";
 import { FoodMark } from "./shop-page";
-import { getShopState, sendCode, setCart, setCheckout, setQty, update, useShopState, type Purpose } from "./store";
+import { codeTarget, getShopState, sendCode, setCart, setCheckout, setQty, update, useShopState, type Purpose } from "./store";
 import { billing } from "@/features/billing/client";
 import { typedMobile } from "@/screens/join/parts/checks";
 
@@ -324,14 +324,17 @@ export function CartDock() {
 
 // ---------- C06 Your details ----------
 
-type Errors = Partial<Record<"name" | "phone" | "address" | "adult", string>>;
+type Errors = Partial<Record<"name" | "phone" | "email" | "address" | "adult", string>>;
 
-function checkDetails(v: { name: string; phone: string; address: string; adult: boolean }, delivery: boolean): Errors {
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+function checkDetails(v: { name: string; phone: string; email?: string; address: string; adult: boolean }, delivery: boolean, needEmail: boolean): Errors {
   const e: Errors = {};
   if (v.name.trim().length < 2) e.name = "Add your name so the shop knows whose order it is.";
   const p = cleanPhone(v.phone);
   if (!p) e.phone = "Enter your mobile number.";
   else if (!phonePattern.test(p)) e.phone = p.length !== 10 ? "Enter a 10-digit Indian mobile number." : "Indian mobile numbers start with 6, 7, 8 or 9.";
+  if (needEmail && !emailPattern.test((v.email ?? "").trim())) e.email = (v.email ?? "").trim() ? "Enter an email address like name@gmail.com." : "Enter your email. We send the code there.";
   if (delivery && v.address.trim().length < 10) e.address = "Add the full address: house, street and area.";
   if (!v.adult) e.adult = "You need to be 18 or older to order.";
   return e;
@@ -340,6 +343,11 @@ function checkDetails(v: { name: string; phone: string; address: string; adult: 
 export function DetailsForm() {
   const router = useRouter();
   const { ready, shop, q, cart, checkout, profile } = useTarget();
+  // Phone codes off (no WhatsApp yet): the code goes to an email, and the number is for the shop to call.
+  const routes = useCodeRoutes();
+  const { account } = useAccount();
+  const emailCodes = codesByEmail(routes);
+  const needEmail = emailCodes && !account;
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [tried, setTried] = useState(false);
   const refs = useRef<Record<string, HTMLInputElement | null>>({});
@@ -356,17 +364,29 @@ export function DetailsForm() {
   if (!ready) return <Skeleton h={300} style={{ marginTop: 20 }} />;
   if (!shop || !q || !q.count) return <Empty title="Nothing to check out" text="Your cart is empty. Add something from a shop first." />;
   const delivery = cartType(shop, cart.type) === "DELIVERY";
-  const errors = checkDetails(checkout, delivery);
+  const errors = checkDetails(checkout, delivery, needEmail);
   const show = (k: keyof Errors) => ((tried || touched[k]) && errors[k]) || null;
   const submit = () => {
+    if (syncMode() === "remote" && !routes) return;
     setTried(true);
-    const first = (["name", "phone", "address", "adult"] as const).find((k) => errors[k]);
+    const first = (["name", "phone", "email", "address", "adult"] as const).find((k) => errors[k]);
     if (first) {
       refs.current[first]?.focus();
       return;
     }
     const phone = cleanPhone(checkout.phone);
     setCheckout({ phone, name: checkout.name.trim() });
+    if (emailCodes && account) {
+      router.push("/checkout/pay", { transitionTypes: ["nav-forward"] });
+      return;
+    }
+    if (needEmail) {
+      const email = (checkout.email ?? "").trim().toLowerCase();
+      setCheckout({ email });
+      sendCode(email, "checkout", { name: checkout.name.trim() });
+      router.push("/checkout/verify", { transitionTypes: ["nav-forward"] });
+      return;
+    }
     if (profile.verified === phone && (syncMode() !== "remote" || signedInPhone() === phone)) {
       toast("This number is already checked on this phone", { tone: "ok" });
       router.push("/checkout/pay", { transitionTypes: ["nav-forward"] });
@@ -421,9 +441,32 @@ export function DetailsForm() {
           />
           <FieldError id="err-phone">{show("phone")}</FieldError>
           <span className="hint" id="hint-phone">
-            We send a one-time code to check it is yours.
+            {emailCodes ? `${shop.name} calls this number if they need to.` : "We send a one-time code to check it is yours."}
           </span>
         </label>
+        {needEmail && (
+          <label className="lbl">
+            Email
+            <Inp
+              ref={(el) => {
+                refs.current.email = el as HTMLInputElement;
+              }}
+              value={checkout.email ?? ""}
+              onChange={(e) => setCheckout({ email: e.target.value })}
+              onBlur={blur("email")}
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              placeholder="name@gmail.com"
+              invalid={!!show("email")}
+              aria-describedby="err-email hint-email"
+            />
+            <FieldError id="err-email">{show("email")}</FieldError>
+            <span className="hint" id="hint-email">
+              We send a one-time code here to check it is yours.
+            </span>
+          </label>
+        )}
         {delivery && (
           <label className="lbl">
             Delivery address
@@ -477,7 +520,7 @@ export function DetailsForm() {
       <button type="button" data-submit hidden onClick={submit} />
       <DockPortal>
         <button type="button" className="btn signal lg" onClick={submit}>
-          Send code
+          {emailCodes && account ? "Continue to payment" : "Send code"}
         </button>
       </DockPortal>
     </div>
@@ -559,11 +602,14 @@ export function VerifyCode() {
         return;
       }
       setBusy(true);
-      confirmCode({ otpId: verify.otpId, phone: verify.phone, code: value, purpose: "customer", name: verify.name, email: verify.email || undefined })
+      const sent = verify.byEmail
+        ? { otpId: verify.otpId, email: verify.email, code: value, purpose: "customer" as const, name: verify.name }
+        : { otpId: verify.otpId, phone: verify.phone, code: value, purpose: "customer" as const, name: verify.name, email: verify.email || undefined };
+      confirmCode(sent)
         .then(async ({ account }) => {
           if (verify.purpose === "delete") await deleteAccount();
           setBusy(false);
-          signedIn(account.name);
+          signedIn(account.name, account);
         })
         .catch((failure: Error) => {
           setBusy(false);
@@ -583,7 +629,7 @@ export function VerifyCode() {
     const known = Object.values(snap.world.customers).find((c) => c.phone === verify.phone);
     signedIn(known?.name ?? "");
   };
-  const signedIn = (knownName: string) => {
+  const signedIn = (knownName: string, account?: { phone: string | null; email: string | null }) => {
     if (verify.purpose === "delete") {
       update((s) => ({ verify: null, profile: { ...s.profile, signedIn: false, name: "", phone: "", email: "", verified: "", saved: [], mine: [], consent: {}, consentLog: [], requests: [], tickets: [], ratings: {} } }));
       toast("Your account is deleted. Shops keep bills for past orders, without your login.", { tone: "ok", ms: 5000 });
@@ -593,7 +639,10 @@ export function VerifyCode() {
     const name = verify.name || getShopState().profile.name || getShopState().checkout.name || knownName || "";
     update((s) => ({
       verify: null,
-      profile: { ...s.profile, signedIn: true, verified: verify.phone, phone: verify.phone, name: name || s.profile.name, email: verify.email ?? s.profile.email }
+      // Signed in with an email code: no phone is checked until the account has one.
+      profile: account
+        ? { ...s.profile, signedIn: true, verified: account.phone ?? "", phone: account.phone ?? s.profile.phone, name: name || s.profile.name, email: account.email ?? verify.email ?? s.profile.email }
+        : { ...s.profile, signedIn: true, verified: verify.phone, phone: verify.phone, name: name || s.profile.name, email: verify.email ?? s.profile.email }
     }));
     if (verify.purpose === "checkout") {
       router.push("/checkout/pay", { transitionTypes: ["nav-forward"] });
@@ -610,12 +659,21 @@ export function VerifyCode() {
       <h1 className="d" style={{ fontSize: 36, marginTop: 16 }}>
         Enter the code
       </h1>
-      <p style={{ fontSize: 16, marginTop: 10 }}>
-        We sent a 6-digit code to <b>{fmtPhone(verify.phone)}</b> by SMS.{" "}
-        <Link style={{ fontWeight: 600 }} href={changeHref[verify.purpose]} transitionTypes={["nav-back"]}>
-          Change number
-        </Link>
-      </p>
+      {verify.byEmail ? (
+        <p style={{ fontSize: 16, marginTop: 10 }}>
+          We sent a 6-digit code to <b style={{ overflowWrap: "anywhere" }}>{verify.email}</b>. Check the spam folder too.{" "}
+          <Link style={{ fontWeight: 600 }} href={changeHref[verify.purpose]} transitionTypes={["nav-back"]}>
+            Change email
+          </Link>
+        </p>
+      ) : (
+        <p style={{ fontSize: 16, marginTop: 10 }}>
+          We sent a 6-digit code to <b>{fmtPhone(verify.phone)}</b> by SMS.{" "}
+          <Link style={{ fontWeight: 600 }} href={changeHref[verify.purpose]} transitionTypes={["nav-back"]}>
+            Change number
+          </Link>
+        </p>
+      )}
       <Otp key={round} length={6} height={60} fontSize={30} label="6-digit code" style={{ marginTop: 28 }} error={!!error} onChange={(v) => (setCode(v), error && v.length < 6 && setError(null))} onComplete={finish} />
       <FieldError id="err-code">{error}</FieldError>
       <p className="muted" style={{ fontSize: 15, marginTop: 16 }} aria-live="polite">
@@ -630,7 +688,7 @@ export function VerifyCode() {
           <Act
             style={{ fontWeight: 600, color: "#000" }}
             onClick={() => {
-              sendCode(verify.phone, verify.purpose, { name: verify.name, email: verify.email });
+              sendCode(codeTarget(verify), verify.purpose, { name: verify.name, email: verify.email });
               setRound((r) => r + 1);
               setError(null);
               toast("A new code is on its way", { tone: "ok" });
@@ -661,7 +719,9 @@ export function VerifyCode() {
       <div className="panel" style={{ marginTop: 14, padding: "14px 16px", fontSize: 14, lineHeight: 1.5 }}>
         {verify.purpose === "delete"
           ? "Entering the code deletes your account on this phone and every other device."
-          : "You only do this once on this phone. It keeps your order history safe, because nobody else can order with your number."}
+          : verify.byEmail
+            ? "You only do this once on this phone. It keeps your orders safe, because only you can open them."
+            : "You only do this once on this phone. It keeps your order history safe, because nobody else can order with your number."}
       </div>
       <DockPortal>
         <button type="button" className={`btn ${verify.purpose === "delete" ? "danger" : "signal"} lg${busy ? " busy" : ""}`} aria-busy={busy} onClick={() => finish(code)}>
@@ -686,13 +746,13 @@ function summary(world: World, shop: Shop, target: { order: Order | null; q: Ret
 
 /** Whether this customer can choose to pay at the counter here, and why not (the server decides too). */
 function useCounterPay(shop: Shop | null, amount: number, phone: string, world: World) {
-  const [record, setRecord] = useState<{ payAtCounter: boolean; strikes: number } | null>(null);
+  const [record, setRecord] = useState<{ verified: boolean; payAtCounter: boolean; strikes: number } | null>(null);
   useEffect(() => {
     if (syncMode() !== "remote") return;
     let live = true;
     fetch("/api/v2/trust", { credentials: "same-origin", cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => live && d && setRecord(d as { payAtCounter: boolean; strikes: number }))
+      .then((d) => live && d && setRecord(d as { verified: boolean; payAtCounter: boolean; strikes: number }))
       .catch(() => undefined);
     return () => {
       live = false;
@@ -706,6 +766,8 @@ function useCounterPay(shop: Shop | null, amount: number, phone: string, world: 
     if (!regular) return { ok: false, why: `${shop.name} asks first-time customers to pay when they ${verb}` };
   }
   if (shop.counterMax && amount > shop.counterMax) return { ok: false, why: `Above ${inr(shop.counterMax)}, ${shop.name} takes payment when you ${verb}` };
+  // Signed in with an email code: the number on the order was typed, not checked.
+  if (shop.kind !== "clinic" && record && !record.verified) return { ok: false, why: "Paying at the counter needs a phone number checked with a code" };
   if (shop.kind !== "clinic" && record && !record.payAtCounter) return { ok: false, why: "Some recent orders weren't collected, so pay by UPI for now. Paying at the counter opens again after a few orders" };
   return { ok: true, why: "", warn: shop.kind !== "clinic" && record && record.strikes === 1 };
 }

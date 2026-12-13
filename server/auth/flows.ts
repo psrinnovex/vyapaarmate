@@ -3,7 +3,7 @@ import { z } from "zod";
 import { cleanPhone, phonePattern } from "@/features/sync/model";
 import { pool, query } from "@/server/db";
 import { body, clientIp, HttpError, json } from "@/server/http";
-import { sendEmail } from "@/server/notify/senders";
+import { codeRoutes, sendEmail } from "@/server/notify/senders";
 import { checkAttempts, clearAttempts, failAttempt } from "./limits";
 import { startCode, startEmailCode, verifyCode } from "./otp";
 import { checkPassword, hashPassword, passwordProblem } from "./passwords";
@@ -15,6 +15,8 @@ import { newId, newToken, pepper, sha256 } from "./tokens";
  * Sign-in for the three apps.
  * - Customers: phone and a code (or, for older accounts, email and password).
  * - Businesses: phone and password, or phone and a code.
+ * - Customers, businesses and new registrations can also get the code by email, while phone codes
+ *   are not set up (no WhatsApp yet): such an account has no checked phone.
  * - Admins: work email and password, then an authenticator code (or a recovery code).
  */
 
@@ -26,11 +28,26 @@ const phone = z
   .refine((v) => phonePattern.test(v), "Enter a 10-digit Indian mobile number.");
 const kind = z.enum(["web", "app"]).default("web");
 const purpose = z.enum(["customer", "business", "join"]);
+const email = z.string().trim().toLowerCase().email("Enter an email address like name@example.com.").max(120);
 
 async function accountByPhone(value: string) {
   const [account] = await query<Account>(`SELECT ${ACCOUNT_COLUMNS} FROM vm.account WHERE phone = $1`, [value]);
   return account ?? null;
 }
+
+async function accountByEmail(value: string) {
+  const [account] = await query<Account>(`SELECT ${ACCOUNT_COLUMNS} FROM vm.account WHERE email = $1`, [value]);
+  return account ?? null;
+}
+
+/** Reads a request body already parsed as JSON, like `body` does. */
+function checked<S extends z.ZodTypeAny>(data: unknown, schema: S): z.output<S> {
+  const parsed = schema.safeParse(data);
+  if (!parsed.success) throw new HttpError(400, parsed.error.issues[0]?.message ?? "That request could not be read.");
+  return parsed.data;
+}
+
+const worksForBusiness = (account: Account | null) => Boolean(account && (account.role === "owner" || account.role === "staff"));
 
 function deviceOf(request: Request) {
   return cleanDevice(request.headers.get(DEVICE_HEADER)) ?? newId("dev").replace("_", "");
@@ -48,8 +65,14 @@ async function signedIn(request: Request, account: Account, sessionKind: "web" |
 
 // ---------- Codes ----------
 
+/** Where codes can go right now, so the screens offer only what works: { phone, email }. */
+export async function codeOptions() {
+  return json(codeRoutes());
+}
+
 export async function requestCode(request: Request) {
-  const input = await body(request, z.object({ phone, purpose }));
+  const input = await body(request, z.union([z.object({ phone, purpose }), z.object({ email, purpose })]));
+  if ("email" in input) return requestEmailSignInCode(request, input.email, input.purpose);
   if (input.purpose === "business") {
     const account = await accountByPhone(input.phone);
     if (!account || (account.role !== "owner" && account.role !== "staff")) {
@@ -61,8 +84,11 @@ export async function requestCode(request: Request) {
 }
 
 export async function confirmCode(request: Request) {
-  const input = await body(
-    request,
+  const raw = await body(request, z.record(z.string(), z.unknown()));
+  // A code sent by email comes back with the address and no phone.
+  if (raw.phone === undefined && typeof raw.email === "string") return confirmEmailSignIn(request, raw);
+  const input = checked(
+    raw,
     z.object({
       otpId: z.string().max(40),
       phone,
@@ -101,6 +127,38 @@ export async function confirmCode(request: Request) {
     account = { ...account, name: input.name };
   }
   if (account.role === "admin") throw new HttpError(403, "Admins sign in with their work email.");
+  return signedIn(request, account, input.kind);
+}
+
+// ---------- Signing in with a code sent by email ----------
+
+async function requestEmailSignInCode(request: Request, address: string, why: z.infer<typeof purpose>) {
+  if (why === "business" && !worksForBusiness(await accountByEmail(address))) {
+    throw new HttpError(404, "No business uses this email. Check it, or register your business first.");
+  }
+  return json(await startEmailCode(address, why, clientIp(request)));
+}
+
+async function confirmEmailSignIn(request: Request, raw: Record<string, unknown>) {
+  const input = checked(
+    raw,
+    z.object({ otpId: z.string().max(40), email, code: z.string().max(10), purpose, kind, name: z.string().trim().max(80).optional() })
+  );
+  await verifyCode(input.otpId, input.email, input.code, input.purpose);
+  let account = await accountByEmail(input.email);
+  if (input.purpose === "business") {
+    if (!account || !worksForBusiness(account)) throw new HttpError(404, "No business uses this email.");
+  } else if (input.purpose === "join" && account?.shop_id) {
+    throw new HttpError(409, "This email already runs a business on VyapaarMate. Sign in to the console instead.");
+  } else if (!account) {
+    const id = newId("a");
+    await query("INSERT INTO vm.account (id, email, name, role) VALUES ($1, $2, $3, 'customer')", [id, input.email, input.name ?? ""]);
+    account = (await accountByEmail(input.email))!;
+  } else if (input.name && !account.name) {
+    await query("UPDATE vm.account SET name = $2 WHERE id = $1", [account.id, input.name]);
+    account = { ...account, name: input.name };
+  }
+  if (account.role === "admin") throw new HttpError(403, "Admins sign in with their work email and password.");
   return signedIn(request, account, input.kind);
 }
 
