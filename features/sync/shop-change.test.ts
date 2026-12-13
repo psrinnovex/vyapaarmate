@@ -20,15 +20,33 @@ test("an approved shop's new name waits for the team; hours change at once", () 
   world = run(world, owner, "shop.update", { shopId: "s_sai", patch: { name: "Sri Sai Tiffin Centre", hours: "7 am to 10 pm" } });
   assert.equal(world.shops.s_sai.name, name);
   assert.equal(world.shops.s_sai.hours, "7 am to 10 pm");
-  assert.deepEqual(world.shops.s_sai.pendingChange?.patch, { name: "Sri Sai Tiffin Centre" });
+  assert.deepEqual(world.shops.s_sai.pendingChange?.patch, { name: "Sri Sai Tiffin Centre", local: "శ్రీ సాయి టిఫిన్ సెంటర్" });
   // A second request adds to the first.
   world = run(world, owner, "shop.update", { shopId: "s_sai", patch: { address: "Shop 9, MG Road, Vijayawada" } });
-  assert.deepEqual(world.shops.s_sai.pendingChange?.patch, { name: "Sri Sai Tiffin Centre", address: "Shop 9, MG Road, Vijayawada" });
+  assert.deepEqual(world.shops.s_sai.pendingChange?.patch, { name: "Sri Sai Tiffin Centre", local: "శ్రీ సాయి టిఫిన్ సెంటర్", address: "Shop 9, MG Road, Vijayawada" });
   // The owner can't approve their own change.
   assert.throws(() => run(world, owner, "shop.change", { shopId: "s_sai", decision: "APPROVED" }), /VyapaarMate team/);
   world = run(world, admin, "shop.change", { shopId: "s_sai", decision: "APPROVED" });
   assert.equal(world.shops.s_sai.name, "Sri Sai Tiffin Centre");
+  assert.equal(world.shops.s_sai.local, "శ్రీ సాయి టిఫిన్ సెంటర్");
   assert.equal(world.shops.s_sai.address, "Shop 9, MG Road, Vijayawada");
+  assert.equal(world.shops.s_sai.pendingChange, null);
+});
+
+test("an owner never writes the name in the shop's language: it comes from the name, and the team fixes its spelling", () => {
+  let world = seedWorld(NOW);
+  const local = world.shops.s_sai.local;
+  // A blank or hand-typed local name is replaced by the one written from the new name.
+  world = run(world, owner, "shop.update", { shopId: "s_sai", patch: { name: "PSHR INNOVEX", local: "" } });
+  assert.deepEqual(world.shops.s_sai.pendingChange?.patch, { name: "PSHR INNOVEX", local: "పీఎస్‌హెచ్ఆర్ ఇన్నోవెక్స్" });
+  // The local name alone can't be changed by the owner.
+  assert.throws(() => run(seedWorld(NOW), owner, "shop.update", { shopId: "s_sai", patch: { local: "శ్రీ సాయి" } }), /Nothing changed/);
+  // The team corrects the spelling as it approves; only the team can.
+  assert.throws(() => run(world, owner, "shop.change", { shopId: "s_sai", decision: "WITHDRAWN", local: "x" }), /team/);
+  world = run(world, admin, "shop.change", { shopId: "s_sai", decision: "APPROVED", local: "పి.ఎస్.హెచ్.ఆర్ ఇన్నోవెక్స్" });
+  assert.equal(world.shops.s_sai.name, "PSHR INNOVEX");
+  assert.equal(world.shops.s_sai.local, "పి.ఎస్.హెచ్.ఆర్ ఇన్నోవెక్స్");
+  assert.notEqual(world.shops.s_sai.local, local);
   assert.equal(world.shops.s_sai.pendingChange, null);
 });
 

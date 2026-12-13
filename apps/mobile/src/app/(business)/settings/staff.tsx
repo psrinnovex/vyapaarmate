@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { View, type TextInput } from "react-native";
 import { Act, Arrive, Button, Chip, color, Field, FieldPrefix, Headline, haptic, Muted, Screen, Sheet, Skeleton, Text, toast } from "@/ui";
 import { SYNC_MODE } from "@/sync";
+import { roleTone } from "@shared/roles";
 import { routes } from "@/routes";
 import { cleanMobile } from "@/screens/business/checks";
 import { ChipChoice, TitleHead } from "@/screens/business/forms";
@@ -69,7 +70,7 @@ export default function StaffSettings() {
               <View style={{ flex: 1, gap: 2 }}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                   <Text weight={600}>{p.name}</Text>
-                  <Chip tone={p.role === "Owner" ? "ink" : "plain"} height={24} size={12}>
+                  <Chip fill={roleTone(p.role)} height={24} size={12}>
                     {p.role}
                   </Chip>
                 </View>
@@ -77,7 +78,7 @@ export default function StaffSettings() {
                 <Muted size={13}>{p.last.startsWith("Invited") ? `${p.uses}, ${p.last.charAt(0).toLowerCase()}${p.last.slice(1)}` : `${p.uses}, last active ${p.last.charAt(0).toLowerCase()}${p.last.slice(1)}`}</Muted>
               </View>
               <Text>
-                <Act onPress={() => setEditing(p)} accessibilityLabel={`Edit ${p.name}`}>
+                <Act color={roleTone(p.role).ink} onPress={() => setEditing(p)} accessibilityLabel={`Edit ${p.name}`}>
                   Edit
                 </Act>
               </Text>

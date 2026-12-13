@@ -25,10 +25,44 @@ const WORDS: Record<string, string> = {
   fresh: "phrEsh", fruits: "phruuTs", vegetables: "vEjiTabuls", chicken: "chikan", mutton: "maTan", fish: "phish", dosa: "dosa",
   idli: "iDlii", chai: "chaay", tiffinz: "Tiphins", lakshmi: "lakShmii", laxmi: "lakShmii", mahalakshmi: "mahaalakShmii", shanti: "shaanti", santosh: "santoSh", ganesh: "gaNesh", ganesha: "gaNesha",
   venkateswara: "vEnkaTeshvara", venkata: "vEnkaTa", venkat: "vEnkaT", venkatesh: "vEnkaTeSh", durga: "durgaa", krishna: "kRShNa", balaji: "baalaajii", annapurna: "annapuurNa",
-  rama: "raama", ram: "raam", raju: "raaju", reddy: "reDDii", rao: "raav", glow: "glo", srinivasa: "shriinivaasa", padma: "padma",
+  rama: "raama", ram: "raam", raju: "raaju", reddy: "rEDDi", rao: "raav", glow: "glo", srinivasa: "shriinivaasa", padma: "padma",
   hair: "her", studio: "sTuDiyo", dental: "DEnTal", care: "ker", health: "hElt", and: "anD", sons: "sans", brothers: "braadars",
-  enterprises: "EnTarpraijas", traders: "TreDars", bhavan: "bhavan", bhavani: "bhavaanii", vilas: "vilaas", nilayam: "nilayam"
+  enterprises: "EnTarpraijas", traders: "TreDars", bhavan: "bhavan", bhavani: "bhavaanii", vilas: "vilaas", nilayam: "nilayam",
+  dr: "Daa", pvt: "praiveT", ltd: "limiTED"
 };
+
+/**
+ * Initials (PSHR, KFC, S.V.) are read out letter by letter, as signboards write them. Telugu and
+ * Kannada write the short e of F, H, L, M, N, S, X and Z, and keep a closing consonant's virama.
+ */
+const LETTERS: Record<string, string> = {
+  a: "ए", b: "बी", c: "सी", d: "डी", e: "ई", f: "ऎफ्", g: "जी", h: "हॆच्", i: "ऐ", j: "जे", k: "के", l: "ऎल्", m: "ऎं",
+  n: "ऎन्", o: "ओ", p: "पी", q: "क्यू", r: "आर्", s: "ऎस्", t: "टी", u: "यू", v: "वी", w: "डब्ल्यू", x: "ऎक्स्", y: "वै", z: "जॆड्"
+};
+const LETTERS_HI: Record<string, string> = {
+  a: "ए", b: "बी", c: "सी", d: "डी", e: "ई", f: "एफ़", g: "जी", h: "एच", i: "आई", j: "जे", k: "के", l: "एल", m: "एम",
+  n: "एन", o: "ओ", p: "पी", q: "क्यू", r: "आर", s: "एस", t: "टी", u: "यू", v: "वी", w: "डब्ल्यू", x: "एक्स", y: "वाई", z: "ज़ेड"
+};
+/** Zero-width non-joiner: keeps ఎస్ and హెచ్ apart instead of joining them into one letter. */
+const ZWNJ = "\u200c";
+
+/** Initials in Devanagari: each letter's name, kept apart where a virama meets a consonant. */
+function spell(word: string, script: SignScript): string {
+  const names = script === "hi" ? LETTERS_HI : LETTERS;
+  let out = "";
+  for (const ch of word.toLowerCase()) {
+    const name = names[ch] ?? "";
+    if (out.endsWith(VIRAMA) && /^[\u0915-\u0939]/.test(name)) out += ZWNJ;
+    out += name;
+  }
+  return out;
+}
+
+/** Whether a word is initials: one letter, no vowel at all, or up to three capitals in a mixed-case name. */
+function initials(word: string, mixedCase: boolean): boolean {
+  if (word.length === 1 || !/[aeiouy]/i.test(word)) return !(word.toLowerCase() in WORDS);
+  return mixedCase && word.length <= 3 && word === word.toUpperCase() && !(word.toLowerCase() in WORDS);
+}
 
 /** Sounds, longest first. Each maps to a Devanagari consonant, or a vowel (letter, sign). */
 const CONS: Record<string, string> = {
@@ -60,6 +94,8 @@ function sounds(word: string, script: SignScript): string {
     .replace(/ck/g, "k")
     .replace(/c(?=[eiy])/g, "s")
     .replace(/q/g, "k")
+    // "ex" is a short e in Telugu and Kannada: ఇన్నోవెక్స్, ఎక్స్‌ప్రెస్
+    .replace(/ex/g, script === "hi" ? "eks" : "Eks")
     .replace(/x/g, "ks")
     .replace(/w/g, "v")
     .replace(/z/g, "Z");
@@ -74,8 +110,10 @@ function sounds(word: string, script: SignScript): string {
     .replace(/f/g, "ph")
     .replace(/c/g, "k")
     .replace(/ksh/g, "kSh")
-    .replace(/th/g, "t")
+    // "th" in Indian names is the soft t (త: Sampath, Geetha); a plain t is the hard one (ట).
+    .replace(/th/g, "\u03b8")
     .replace(/(^|[^n])t(?!h)/g, "$1T")
+    .replace(/\u03b8/g, "t")
     // Telugu and Kannada names write a closing "sh" as ష, ಷ (రమేష్); Hindi as श (रमेश).
     .replace(/sh$/, script === "hi" ? "sh" : "Sh");
 }
@@ -128,10 +166,12 @@ function shift(text: string, script: SignScript) {
 
 /** The name in the signboard script; digits, punctuation and unknown signs stay as they are. */
 export function transliterate(name: string, script: SignScript): string {
+  const mixedCase = /[a-z]/.test(name) && /[A-Z]/.test(name);
   return name
     .split(/(\s+|[^A-Za-z\s]+)/)
     .map((part) => {
       if (!/^[A-Za-z]+$/.test(part)) return part;
+      if (initials(part, mixedCase)) return shift(spell(part, script), script);
       const word = part.toLowerCase();
       return shift(draw(sounds(word, script), script !== "hi"), script);
     })

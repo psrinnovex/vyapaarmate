@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Linking, View } from "react-native";
 import * as Location from "expo-location";
-import { DEFAULT_REACH_KM, MAX_REACH_KM, mapsLink, parsePin, REACH_CHOICES, reachOf, type LatLng } from "@shared/geo";
+import { DEFAULT_REACH_KM, MAX_REACH_KM, mapLinkOf, mapsLink, parsePin, pinFromLink, REACH_CHOICES, reachOf, type LatLng } from "@shared/geo";
+import { API_URL } from "@/sync";
 import { Act, Button, color, Field, haptic, Icon, Panel, Seg, Text, toast } from "@/ui";
 
 /**
@@ -12,6 +13,7 @@ export function PinCard({ pin, reach, onPin, onReach }: { pin: LatLng | null | u
   const [busy, setBusy] = useState(false);
   const [pasting, setPasting] = useState(false);
   const [paste, setPaste] = useState("");
+  const [finding, setFinding] = useState(false);
   const km = reachOf({ reachKm: reach ?? DEFAULT_REACH_KM });
 
   const here = async () => {
@@ -40,16 +42,30 @@ export function PinCard({ pin, reach, onPin, onReach }: { pin: LatLng | null | u
     }
   };
 
+  const takePin = (p: LatLng) => {
+    haptic.success();
+    onPin(p);
+    setPaste("");
+    setPasting(false);
+  };
   const applyPaste = () => {
+    if (finding) return;
     const p = parsePin(paste);
-    if (!p) {
+    if (p) return takePin(p);
+    // A short link (maps.app.goo.gl) holds no numbers: the server opens it and reads the place.
+    if (!mapLinkOf(paste)) {
       haptic.error();
       toast("Paste a Google Maps link to the shop, or numbers like 16.4995, 80.6564", { tone: "bad", ms: 5000 });
       return;
     }
-    onPin(p);
-    setPaste("");
-    setPasting(false);
+    setFinding(true);
+    pinFromLink(paste, API_URL)
+      .then(takePin)
+      .catch((error: Error) => {
+        haptic.error();
+        toast(error.message, { tone: "bad", ms: 6000 });
+      })
+      .finally(() => setFinding(false));
   };
 
   return (
@@ -87,7 +103,7 @@ export function PinCard({ pin, reach, onPin, onReach }: { pin: LatLng | null | u
           onSubmitEditing={applyPaste}
           hint="In Google Maps, long-press the shop, then share or copy the link"
           post={
-            <Button size="sm" tone="ghost" onPress={applyPaste} style={{ marginRight: -12 }}>
+            <Button size="sm" tone="ghost" busy={finding} onPress={applyPaste} style={{ marginRight: -12 }}>
               Use
             </Button>
           }

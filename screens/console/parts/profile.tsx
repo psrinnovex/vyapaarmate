@@ -228,16 +228,15 @@ const CHANGE_LABEL: Record<string, string> = { name: "Shop name", local: "Name i
 
 /**
  * The shop's name, its name in the signboard script and its address. Once the team has approved the
- * shop these show as checked, locked fields; "Ask to change" opens them, and a saved change waits for
- * the team before customers see it. The local-language name is written from the shop name (on the
- * device, features/i18n/translit) and stays locked unless the owner fixes its spelling.
+ * shop these show as checked, locked fields; "Ask to change" opens the name and address, and a saved
+ * change waits for the team before customers see it. The local-language name is always written from
+ * the shop name (features/i18n/translit) and stays locked: the team fixes its spelling as it approves.
  */
 export function ShopDetails() {
   const board = useBoard();
   const shop = useBoardShop();
   const approved = shop?.status === "APPROVED";
   const [editing, setEditing] = useState(false);
-  const [fixLocal, setFixLocal] = useState(false);
   const locked = approved && !editing;
   const script = shop?.script ?? "te";
   const pending = shop?.pendingChange ?? null;
@@ -259,11 +258,11 @@ export function ShopDetails() {
   return (
     <div style={{ marginTop: "12px" }}>
       {pending && !pending.declined && (
-        <div className="panel" role="status" style={{ padding: "12px 14px", display: "grid", gap: "6px", fontSize: "14px" }}>
-          <p style={{ fontWeight: 600 }}>Waiting for the VyapaarMate team to check</p>
+        <div className="panel" role="status" style={{ padding: "12px 14px", display: "grid", gap: "6px", fontSize: "14px", background: "#fff1d6", color: "#5c3d00" }}>
+          <p style={{ fontWeight: 600, color: "#8a5a00" }}>Waiting for the VyapaarMate team to check</p>
           {Object.entries(pending.patch).map(([k, v]) => (
             <p key={k}>
-              <span className="muted">{CHANGE_LABEL[k] ?? k}: </span>
+              <span style={{ color: "#8a5a00" }}>{CHANGE_LABEL[k] ?? k}: </span>
               {String(v)}
             </p>
           ))}
@@ -298,29 +297,17 @@ export function ShopDetails() {
         readOnly={locked}
         post={lock}
         {...field}
-        onValue={(v) => {
-          if (!fixLocal) board.set("local", transliterate(v, script));
-        }}
+        onValue={(v) => board.set("local", transliterate(v, script))}
       />
       <Field
         name="local"
         label="Name in your language"
         placeholder={transliterate("Sri Sai Tiffins", script)}
         className="sign"
-        readOnly={locked || !fixLocal}
-        post={locked || !fixLocal ? <Icon name="lock" size={16} /> : undefined}
-        hint={
-          locked ? undefined : fixLocal ? (
-            `Type it the way your signboard spells it in ${SCRIPT_NAME[script]}`
-          ) : (
-            <>
-              Written from your shop name in {SCRIPT_NAME[script]}.{" "}
-              <Act onClick={() => setFixLocal(true)} style={{ fontWeight: 600 }}>
-                Fix the spelling
-              </Act>
-            </>
-          )
-        }
+        readOnly
+        tabIndex={-1}
+        post={<Icon name="lock" size={16} />}
+        hint={locked ? undefined : `Written from your shop name in ${SCRIPT_NAME[script]}; the VyapaarMate team checks the spelling`}
         {...field}
       />
       <Field name="address" label="Address" check="address" placeholder="Shop 4, MG Road, Benz Circle, Vijayawada" type="text" autoComplete="street-address" readOnly={locked} post={lock} {...field} />

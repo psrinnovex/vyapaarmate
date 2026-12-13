@@ -327,19 +327,28 @@ export function ShopDetail({ slug }: { slug: string }) {
 
 const CHANGE_LABEL: Record<string, string> = { name: "Shop name", local: "Name in its language", legalName: "Legal name", address: "Address", area: "Area", city: "City", phone: "Phone", upi: "UPI ID", gstin: "GSTIN", fssai: "FSSAI" };
 
-/** New details an approved shop asked for: the team checks them against the documents and approves or declines. */
+/**
+ * New details an approved shop asked for: the team checks them against the documents and approves or
+ * declines. A new name comes with its name in the shop's language, written from it; the team fixes
+ * that spelling here before approving, because owners can't type it.
+ */
 function ChangeWaiting({ shopId }: { shopId: string }) {
   const client = useClient();
   const shop = useSnapshot().world.shops[shopId];
   const [note, setNote] = useState("");
+  const [spelling, setSpelling] = useState<{ at: number; text: string } | null>(null);
   const change = shop?.pendingChange;
   if (!shop || !change || change.declined) return null;
+  const asked = typeof change.patch.local === "string" ? change.patch.local : null;
+  const spelt = spelling?.at === change.at ? spelling.text.trim() : "";
   const decide = (decision: "APPROVED" | "REJECTED") => {
-    const res = client.mutate("shop.change", { shopId, decision, at: change.at, ...(decision === "REJECTED" ? { note: note.trim() } : {}) });
+    const fixed = decision === "APPROVED" && asked !== null && spelt && spelt !== asked ? { local: spelt } : {};
+    const res = client.mutate("shop.change", { shopId, decision, at: change.at, ...(decision === "REJECTED" ? { note: note.trim() } : {}), ...fixed });
     if (!res.ok) return void toast(res.error, { tone: "bad" });
     audit(decision === "APPROVED" ? "Approved shop details" : "Declined shop details", `Shop: ${shop.name}`, "shop");
     toast(decision === "APPROVED" ? `${shop.name}'s new details are live` : `${shop.name} was told why`, { tone: "ok" });
     setNote("");
+    setSpelling(null);
   };
   return (
     <section className="panel" aria-label="Change waiting" style={{ padding: "14px 16px", marginTop: "14px", display: "grid", gap: "8px" }}>
@@ -358,6 +367,13 @@ function ChangeWaiting({ shopId }: { shopId: string }) {
           ))}
         </tbody>
       </table>
+      {asked !== null && (
+        <label className="lbl">
+          Name in its language, as it goes live
+          <Inp value={spelling?.at === change.at ? spelling.text : asked} onChange={(e) => setSpelling({ at: change.at, text: e.target.value })} aria-label="Name in its language, as it goes live" />
+          <span className="hint">Written from the new name; fix the spelling to match the signboard before approving</span>
+        </label>
+      )}
       <Inp value={note} onChange={(e) => setNote(e.target.value)} placeholder="Why it can't go live (needed to decline)" aria-label="Reason for declining" />
       <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
         <button type="button" className="btn signal sm" onClick={() => decide("APPROVED")}>Approve the new details</button>

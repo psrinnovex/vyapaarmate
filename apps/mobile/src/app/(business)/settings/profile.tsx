@@ -6,6 +6,7 @@ import { PinCard } from "@/screens/business/pin";
 import { routes } from "@/routes";
 import { CHECKS } from "@/screens/business/checks";
 import { hoursText, rangesOf } from "@shared/hours";
+import { transliterate } from "@shared/i18n/translit";
 import { SettingRow, TitleHead } from "@/screens/business/forms";
 import { LeaveGuard, useBoard, type Board } from "@/screens/business/settings/board";
 
@@ -27,8 +28,9 @@ const DEFAULTS = {
  */
 export default function ShopProfile() {
   const [tried, setTried] = useState(false);
-  const localRef = useRef<TextInput>(null);
   const addressRef = useRef<TextInput>(null);
+  const shopId = useBusinessId();
+  const script = useSnapshot().world.shops[shopId ?? ""]?.script ?? "te";
   const board = useBoard("B41", DEFAULTS, {
     sync: "profile",
     check: (v) => {
@@ -65,14 +67,26 @@ export default function ShopProfile() {
       <Field
         label="Shop name"
         value={name}
-        onChangeText={(v) => board.set("name", v)}
+        onChangeText={(v) => {
+          board.set("name", v);
+          // The name in the shop's language is always written from its name; the team checks the spelling.
+          board.set("local", transliterate(v, script));
+        }}
         autoComplete="organization"
         height={44}
-        next={localRef}
+        next={addressRef}
         error={tried ? CHECKS.name(name) : null}
         style={{ marginTop: 12 }}
       />
-      <Field ref={localRef} label="Name in your language" value={board.get<string>("local")} onChangeText={(v) => board.set("local", v)} height={44} next={addressRef} style={{ marginTop: 12 }} />
+      <Field
+        label="Name in your language"
+        value={board.get<string>("local")}
+        editable={false}
+        post={<Icon name="lock" size={16} />}
+        hint="Written from your shop name; the VyapaarMate team checks the spelling"
+        height={44}
+        style={{ marginTop: 12 }}
+      />
       <Field
         ref={addressRef}
         label="Address"
