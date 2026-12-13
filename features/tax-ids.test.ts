@@ -63,6 +63,9 @@ test("a GSTIN from another state than the shop is caught", () => {
   assert.match(gstinPlaceError("37" + valid.slice(2), "Shop 4, MG Road, Bengaluru 560001") ?? "", /Andhra Pradesh.*Karnataka/);
   assert.match(gstinPlaceError("37" + valid.slice(2), "Chennai 600001") ?? "", /Tamil Nadu or Puducherry/);
   assert.equal(gstinPlaceError("34" + valid.slice(2), "Puducherry 605001"), null);
+  // Diu (362xxx) and Daman or Silvassa (396xxx) share pincode ranges with Gujarat
+  assert.equal(gstinPlaceError("26" + valid.slice(2), "Fort Road, Diu 362520"), null);
+  assert.equal(gstinPlaceError("26" + valid.slice(2), "Silvassa 396230"), null);
   assert.equal(gstinPlaceError(valid, ""), null);
   assert.equal(gstinPlaceError("", "560001"), null);
 });
