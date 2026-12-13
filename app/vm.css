@@ -197,6 +197,9 @@ html[data-kb="open"] .sheet-panel:not(.as-dialog) { bottom: var(--kb); max-heigh
 }
 
 /* Console */
+/* The demo site's line above every page (features/shell/demo-ribbon.tsx) */
+.demo-ribbon { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 12px; padding: 8px 16px; background: #000; color: #fff; font-size: 14px; line-height: 20px; text-align: center; }
+.demo-ribbon a { color: #1ec926; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
 .console-shell { display: flex; min-height: 100dvh; background: #f2f4f0; }
 .console-shell.admin { background: #000; }
 .console-side { position: sticky; top: 0; height: 100dvh; overflow-y: auto; flex: 0 0 248px; padding: 20px 14px; display: flex; flex-direction: column; gap: 4px; }

@@ -1,7 +1,10 @@
 import type { MetadataRoute } from "next";
 import { absoluteUrl, getSiteOrigin } from "@/lib/site";
+import { demoSite } from "@/lib/demo-site";
 
 export default function robots(): MetadataRoute.Robots {
+  // The demo site repeats the real pages with sample data, so search engines leave all of it out.
+  if (demoSite) return { rules: { userAgent: "*", disallow: "/" } };
   return {
     rules: {
       userAgent: "*",

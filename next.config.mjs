@@ -28,6 +28,11 @@ const contentSecurityPolicy = [
   .filter(Boolean)
   .join("; ");
 
+// The demo is its own site (lib/demo-site.ts): the real site sends "Try demo" there, and search
+// engines leave the demo's copy of the pages out.
+const demoSite = process.env.NEXT_PUBLIC_VM_SITE === "demo";
+const demoUrl = process.env.NEXT_PUBLIC_SYNC_MODE === "remote" ? originOf(process.env.NEXT_PUBLIC_DEMO_URL) : "";
+
 const securityHeaders = [
   { key: "X-Frame-Options", value: "DENY" },
   { key: "X-Content-Type-Options", value: "nosniff" },
@@ -38,6 +43,7 @@ const securityHeaders = [
   { key: "X-DNS-Prefetch-Control", value: "on" },
   { key: "X-Permitted-Cross-Domain-Policies", value: "none" },
   { key: "Content-Security-Policy", value: contentSecurityPolicy },
+  ...(demoSite ? [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] : []),
   ...(isProduction
     ? [{ key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" }]
     : [])
@@ -90,7 +96,8 @@ const nextConfig = {
         has: [{ type: "host", value: "www.vypaarmate.com" }],
         destination: "https://www.vyapaarmate.com/:path*",
         permanent: true
-      }
+      },
+      ...(demoUrl ? [{ source: "/demo", destination: `${demoUrl}/demo`, permanent: false }] : [])
     ];
   },
   async headers() {

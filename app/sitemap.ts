@@ -35,7 +35,9 @@ const pages: [path: string, priority: number, changeFrequency: Freq][] = [
 export default function sitemap(): MetadataRoute.Sitemap {
   const lastModified = new Date();
   const image = absoluteUrl("/opengraph-image");
-  return pages.map(([path, priority, changeFrequency]) => {
+  // With real data, /demo forwards to the demo site (next.config.mjs), so it leaves this list.
+  const demoElsewhere = process.env.NEXT_PUBLIC_SYNC_MODE === "remote" && Boolean(process.env.NEXT_PUBLIC_DEMO_URL);
+  return pages.filter(([path]) => !(demoElsewhere && path === "/demo")).map(([path, priority, changeFrequency]) => {
     const url = absoluteUrl(path);
     return {
       url,

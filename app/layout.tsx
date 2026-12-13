@@ -8,6 +8,7 @@ import { company, getSiteOrigin, siteConfig } from "@/lib/site";
 import { KeyboardManager, TableFit, Toaster } from "@/ui/vm";
 import { IssueWatch } from "@/features/ops/watch";
 import { LangWatch } from "@/features/i18n/watch";
+import { DemoRibbon } from "@/features/shell/demo-ribbon";
 import "./globals.css";
 import "./vm.css";
 
@@ -112,6 +113,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: LANG_WAIT }} />
       </head>
       <body>
+        <DemoRibbon />
         <MarketingTags />
         {children}
         <Toaster />
