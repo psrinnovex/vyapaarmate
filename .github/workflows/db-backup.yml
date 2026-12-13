@@ -1,0 +1,66 @@
+name: Nightly database backup
+
+# A full copy of the VyapaarMate database every night at 02:30 IST, locked with the owner's
+# passphrase and kept for 30 days as a private download of this repository. Supabase's Free plan
+# keeps no backups of its own. How to restore: docs/backups.md.
+
+on:
+  schedule:
+    - cron: "0 21 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check the backup settings
+        env:
+          DB: ${{ secrets.VM_BACKUP_DATABASE_URL }}
+          PASS: ${{ secrets.VM_BACKUP_PASSPHRASE }}
+        run: |
+          missing=""
+          [ -n "$DB" ] || missing="$missing VM_BACKUP_DATABASE_URL"
+          [ "${#PASS}" -ge 24 ] || missing="$missing VM_BACKUP_PASSPHRASE (24 characters or more)"
+          if [ -n "$missing" ]; then
+            echo "::error::Add these in GitHub, Settings, Secrets and variables, Actions:$missing"
+            exit 1
+          fi
+
+      - name: Copy the database
+        env:
+          DB: ${{ secrets.VM_BACKUP_DATABASE_URL }}
+        run: |
+          # pg_dump 17 matches the Supabase server; every schema VyapaarMate writes (vm, vm_migrations
+          # and the older app's public tables). Ownership and grants are left out so it restores anywhere.
+          docker run --rm -e DB postgres:17 sh -c 'pg_dump "$DB" --format=custom --no-owner --no-privileges --schema=vm --schema=vm_migrations --schema=public' > db.dump
+          test -s db.dump
+          docker run --rm -v "$PWD:/b" postgres:17 pg_restore --list /b/db.dump | grep -c "TABLE DATA" | xargs echo "Tables copied:"
+
+      - name: Lock the copy
+        env:
+          PASS: ${{ secrets.VM_BACKUP_PASSPHRASE }}
+        run: |
+          name="vyapaarmate-db-$(TZ=Asia/Kolkata date +%Y-%m-%d-%H%M)"
+          printf '%s' "$PASS" | gpg --batch --yes --quiet --pinentry-mode loopback --passphrase-fd 0 \
+            --symmetric --cipher-algo AES256 --s2k-digest-algo SHA512 --s2k-count 65011712 \
+            --output "$name.dump.gpg" db.dump
+          shred -u db.dump
+          echo "NAME=$name" >> "$GITHUB_ENV"
+          ls -l "$name.dump.gpg"
+
+      - name: Keep it for 30 days
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.NAME }}
+          path: ${{ env.NAME }}.dump.gpg
+          retention-days: 30
+          compression-level: 0
+          if-no-files-found: error

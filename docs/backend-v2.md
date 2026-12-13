@@ -163,6 +163,36 @@ Storage, AWS S3, R2, MinIO) with `VM_S3_ENDPOINT`, `VM_S3_REGION`, `VM_S3_ACCESS
 public bucket's URL or a CDN in front of it). The private bucket needs CORS allowing `PUT` from the
 app's origins.
 
+On vyapaarmate.com (Supabase project `leavfxauztmjgftipvuc`, region `ap-northeast-2`), set up on
+13 Dec 2026:
+
+| Bucket | Access | Limit | Types |
+| --- | --- | --- | --- |
+| `vm-public` | Public: anyone with a photo's link can open it; nobody can list the bucket | 5 MB | `image/webp`, `image/avif` (the server's copies) |
+| `vm-private` | Private: only through the server's signed links | 15 MB | `image/jpeg`, `image/png`, `image/webp`, `application/pdf` (originals, documents) |
+
+Only the server touches them, with Supabase's S3 access keys, which bypass row level security. A
+restrictive policy keeps the Storage API closed to `anon` and signed-in users even if a broad
+policy is added later; public photo links still work because a public bucket serves files without
+it. To recreate them:
+
+```sql
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types) values
+  ('vm-public', 'vm-public', true, 5242880, array['image/webp', 'image/avif']),
+  ('vm-private', 'vm-private', false, 15728640, array['image/jpeg', 'image/png', 'image/webp', 'application/pdf']);
+create policy "VyapaarMate buckets: server only" on storage.objects as restrictive for all
+  to anon, authenticated
+  using (bucket_id not in ('vm-public', 'vm-private'))
+  with check (bucket_id not in ('vm-public', 'vm-private'));
+```
+
+Production settings: `VM_STORAGE_DRIVER=s3`,
+`VM_S3_ENDPOINT=https://leavfxauztmjgftipvuc.storage.supabase.co/storage/v1/s3`,
+`VM_S3_REGION=ap-northeast-2`, `VM_S3_PUBLIC_BUCKET=vm-public`, `VM_S3_PRIVATE_BUCKET=vm-private`,
+`NEXT_PUBLIC_MEDIA_BASE=https://leavfxauztmjgftipvuc.supabase.co/storage/v1/object/public/vm-public`,
+and the access key pair from Storage settings (S3 connection) as Sensitive `VM_S3_ACCESS_KEY` and
+`VM_S3_SECRET_KEY`.
+
 ## Background work
 
 Work that follows a change is saved in the same transaction as a job (`vm.job`), so nothing is
@@ -228,7 +258,7 @@ python3 scripts/qa/remote_flow.py                              # two people in t
 | Variable | Use |
 | --- | --- |
 | `VM_DATABASE_URL` | Postgres for the `vm` schema (falls back to `DATABASE_URL`). |
-| `VM_DATABASE_DIRECT_URL` | A direct (session) connection for the live stream's LISTEN, when `VM_DATABASE_URL` is a transaction pooler. |
+| `VM_DATABASE_DIRECT_URL` | A direct (session) connection for the live stream's LISTEN, when `VM_DATABASE_URL` is a transaction pooler. When v2 shares the main database (no `VM_DATABASE_URL`), the stream listens on `DIRECT_URL` instead of `DATABASE_URL`, whose transaction pooler drops LISTEN (`server/db.ts` `listenUrl`). |
 | `VM_MIGRATE_ON_DEPLOY` | `1` makes each Production build apply the waiting v2 database updates (`server/migrations`) before building, over `VM_DATABASE_DIRECT_URL`, else `VM_DATABASE_URL`, else `DIRECT_URL` (when v2 shares the main database). A transaction pooler URL (port 6543) stops the build: set `VM_DATABASE_DIRECT_URL` then. Off by default: then they are applied by hand with `scripts/db/migrate.ts`. |
 | `VM_DATABASE_CA` | Supabase's CA certificate (Database settings, SSL configuration, Download certificate), as PEM text or with `\n` for line breaks. Needed with Supabase: node-postgres checks the certificate for `sslmode=require`, and Supabase's is signed by its own CA, so without this the v2 server, live stream, job worker and `scripts/db/migrate.ts` fail with "self-signed certificate in certificate chain". With it the connection stays encrypted and verified (`server/db-url.ts`). |
 | `VM_AUTH_SECRET` | Pepper for one-time codes. |

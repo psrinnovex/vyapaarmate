@@ -1,5 +1,5 @@
 import { Client } from "pg";
-import { databaseUrl, pool } from "./db";
+import { listenUrl, pool } from "./db";
 import { pgConfig } from "./db-url";
 import type { EventRow } from "./sync/service";
 
@@ -10,8 +10,8 @@ import type { EventRow } from "./sync/service";
  * serves for that business; each stream shapes it for its viewer and sends it straight down. So a
  * change seen by a thousand phones costs one database read per instance, not a thousand pulls.
  *
- * It needs a direct (session) connection: set VM_DATABASE_DIRECT_URL when VM_DATABASE_URL goes
- * through a transaction pooler.
+ * It needs a direct (session) connection (listenUrl): set VM_DATABASE_DIRECT_URL when
+ * VM_DATABASE_URL goes through a transaction pooler.
  */
 
 export interface LiveListener {
@@ -70,7 +70,7 @@ class LiveHub {
   private async connect() {
     if (this.client) return;
     this.connecting ??= (async () => {
-      const client = new Client(pgConfig(process.env.VM_DATABASE_DIRECT_URL || databaseUrl()));
+      const client = new Client(pgConfig(listenUrl()));
       client.on("notification", (message) => this.notified(message.payload ?? ""));
       const drop = () => {
         if (this.client !== client) return;
