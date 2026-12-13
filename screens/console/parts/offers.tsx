@@ -1,8 +1,7 @@
 "use client";
 
 import "@/screens/join/parts/forms.css";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import Link, { useRouter } from "@/ui/link";
 import { Fragment, useMemo, useState } from "react";
 import { SyncProvider, useClient, useWorld } from "@/features/sync/react";
 import { ownerKey } from "@/features/sync/runtime";

@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/ui/link";
 import { useParams } from "next/navigation";
 import { Icon, PhoneScreen, toast } from "@/ui/vm";
 import { inr, time } from "@/features/sync/format";

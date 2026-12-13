@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/ui/link";
 import { toast } from "@/ui/vm";
 import { setLocal } from "./shop-ops-store";
 

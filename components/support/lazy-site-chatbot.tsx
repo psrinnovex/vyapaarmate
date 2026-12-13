@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type ComponentType } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname } from "@/ui/link";
 
 const hiddenPathPrefixes = [
   "/login",

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/ui/link";
 import { Icon, PhoneScreen } from "@/ui/vm";
 import { FssaiCard, GstCard } from "./parts/money-settings";
 

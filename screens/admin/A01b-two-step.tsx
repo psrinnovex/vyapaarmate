@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/ui/link";
 import { Screen } from "@/ui/vm";
 import { TwoStepForm } from "./parts/sign-in";
 

@@ -3,6 +3,7 @@
 import type { Order, Payment, Shop, World } from "@/features/sync/model";
 import { kitchenTicket, shopBill } from "./receipt";
 import { printDocument, printSettings } from "./web";
+import { localKey } from "@/features/sync/demo-scope";
 
 /** The bill for an order on this device's printer (paper, footer, QR and copies from Printer and bills). */
 export function printBill(order: Order, shop: Shop, world?: Pick<World, "payments"> | null, opts: { duplicate?: boolean; paper?: "58" | "80" | "a4"; dialog?: boolean } = {}) {
@@ -23,7 +24,7 @@ const printed = new Set<string>();
 /** Prints the kitchen ticket once per order on this device, when Kitchen tickets is on. */
 export function autoKitchen(order: Order, shop: Shop) {
   if (!printSettings().kitchen) return;
-  const key = `kot:${order.id}`;
+  const key = localKey(`kot:${order.id}`);
   try {
     if (printed.has(key) || sessionStorage.getItem(key)) return;
     sessionStorage.setItem(key, "1");

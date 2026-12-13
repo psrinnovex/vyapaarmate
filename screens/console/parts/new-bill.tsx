@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/ui/link";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Act, Icon, Inp, Photo, Qr, Sheet, ShopLogo, Switch, toast, useShortcuts } from "@/ui/vm";
 import { useClient, useSnapshot } from "@/features/sync/react";

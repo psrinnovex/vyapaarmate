@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/ui/link";
 import { SitePage } from "@/ui/vm";
 import { Billing, BillingSeg, Per, Price } from "./parts/home-bits";
 import { FoundingLeft } from "./parts/founding-left";

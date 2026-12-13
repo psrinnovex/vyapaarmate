@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import Link from "@/ui/link";
 import { ArrowUpRight, Menu, Store, UserPlus, X } from "lucide-react";
 import { company } from "@/lib/constants";
 import { sessionHomePath } from "@/lib/session-routing";

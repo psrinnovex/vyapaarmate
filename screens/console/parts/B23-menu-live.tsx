@@ -1,7 +1,6 @@
 "use client";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import Link, { useRouter } from "@/ui/link";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useRef, useState, type KeyboardEvent } from "react";
 import { Icon, Inp, Photo, Switch, toast } from "@/ui/vm";

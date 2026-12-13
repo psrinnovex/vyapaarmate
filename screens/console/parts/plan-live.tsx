@@ -1,7 +1,6 @@
 "use client";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import Link, { useRouter } from "@/ui/link";
 import { Fragment, useState } from "react";
 import { billing, useBillingSummary, when, type BillingSummary } from "@/features/billing/client";
 import { FOUNDING_PRO_MONTHLY, MONTHLY_PRICE, PLAN_NAMES, PLAN_RANK, RENEWAL_REMINDERS, type PlanId } from "@/features/billing/plans";

@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+import Link, { usePathname } from "@/ui/link";
 import { ArrowRight, Element3, Logout, ShieldTick } from "@/components/ui/iconsax";
 import { CalendarCheck2, Home, LogOut, Menu, Settings, UserRound } from "lucide-react";
 import { cn } from "@/lib/utils";

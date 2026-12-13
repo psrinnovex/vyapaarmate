@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/ui/link";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { toast } from "@/ui/vm";
 import { SyncProvider, useClient, useNow, useSnapshot } from "@/features/sync/react";

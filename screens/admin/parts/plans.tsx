@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/ui/link";
 import { useRef, useState } from "react";
 import { Icon, Inp, Switch, toast } from "@/ui/vm";
 import { inr } from "@/features/sync/format";

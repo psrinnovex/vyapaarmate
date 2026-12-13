@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/ui/link";
 import { FlaskConical } from "lucide-react";
 import { demoModeUiEnabled } from "@/lib/demo-mode";
 

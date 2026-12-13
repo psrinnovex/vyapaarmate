@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/ui/link";
 import { Fragment, type ReactNode } from "react";
 import { SitePage } from "@/ui/vm";
 import { ARTICLES, topicById, type Article } from "./parts/help-articles";

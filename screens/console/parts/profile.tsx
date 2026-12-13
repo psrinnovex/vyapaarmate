@@ -108,9 +108,10 @@ const SUNDAY = ["Usual hours", "Own hours", "Closed"];
  * Opening hours, shown from the page's answers, edited in a sheet with time pickers and saved with
  * the page (on the shop, so customers see them). Sunday can follow the other days or be closed.
  */
-export function HoursRow({ name, label, defaultValue, editable = true, sunday = false }: { name: string; label: string; defaultValue: string; editable?: boolean; sunday?: boolean }) {
+/** `sample` is the demo shop's hours; a real shop starts with none until the owner sets them */
+export function HoursRow({ name, label, sample, editable = true, sunday = false }: { name: string; label: string; sample: string; editable?: boolean; sunday?: boolean }) {
   const board = useBoard();
-  const value = (board.get(name) as string | undefined) ?? defaultValue;
+  const value = (board.get(name) as string | undefined) ?? (syncMode() === "remote" ? "" : sample);
   const [open, setOpen] = useState(false);
   const modeOf = (v: string) => (!sunday ? 1 : !v.trim() ? 0 : /^closed$/i.test(v.trim()) ? 2 : 1);
   const { form, vals, reset } = useLocalForm({ hours: modeOf(value) === 1 ? value : "", mode: modeOf(value) });

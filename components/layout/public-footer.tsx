@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/ui/link";
 import { Mail, Phone } from "lucide-react";
 import { BrandMark } from "@/components/ui/brand-mark";
 import { company } from "@/lib/constants";

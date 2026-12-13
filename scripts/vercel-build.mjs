@@ -138,6 +138,9 @@ if (isVercelBuild && !["production", "preview", "development"].includes(vercelEn
   fail("Vercel must expose VERCEL_ENV or VERCEL_TARGET_ENV before building.");
 }
 
+// Every console and shop page has its demo copy under /demo, before anything touches the database
+runNodeCli("scripts/demo-routes.mjs", ["--check"], "Demo pages check");
+
 const isVercelProduction = vercelEnvironment === "production";
 let migrationGate = "not-applicable";
 let cronSecretGate = "not-applicable";

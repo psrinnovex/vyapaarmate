@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type MutableRefObject, type ReactNode } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname } from "@/ui/link";
 import Lottie from "lottie-react";
 import { Bot, Loader2, Send, ShieldCheck, Star, X } from "lucide-react";
 import { company } from "@/lib/constants";

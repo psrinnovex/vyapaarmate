@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/ui/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { AlertTriangle, CheckCircle2, Clock3, LockKeyhole, Mail, ShieldCheck, Trash2 } from "lucide-react";
 import { Button, ButtonLink } from "@/components/ui/button";

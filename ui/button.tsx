@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/ui/link";
 import { clsx } from "clsx";
 import type { ButtonHTMLAttributes, ComponentProps, ReactNode } from "react";
 

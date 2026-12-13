@@ -1,5 +1,5 @@
 import * as React from "react"
-import Link from "next/link"
+import Link from "@/ui/link";
 import { cva, type VariantProps } from "class-variance-authority"
 import { Slot } from "radix-ui"
 

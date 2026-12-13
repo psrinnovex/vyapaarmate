@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { localKey } from "@/features/sync/demo-scope";
 
 /**
  * Settings the demo sync model has no table for yet (staff hours, doctors, queue skips, booking
@@ -14,7 +15,8 @@ export interface LocalStore<T> {
   initial: T;
 }
 
-export function localStore<T>(key: string, initial: T): LocalStore<T> {
+export function localStore<T>(name: string, initial: T): LocalStore<T> {
+  const key = localKey(name);
   let raw: string | null | undefined;
   let cache: T = initial;
   const listeners = new Set<() => void>();

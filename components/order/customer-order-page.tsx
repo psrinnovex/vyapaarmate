@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
+import Link from "@/ui/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, ArrowLeft, Banknote, CheckCircle2, ChevronLeft, Clock3, ExternalLink, LoaderCircle, LockKeyhole, MapPin, MessageCircle, Minus, Plus, ReceiptText, Search, ShieldCheck, Sparkles, TicketPercent, Trash2, Wallet, X } from "lucide-react";
 import { BusinessHoursDisclosure } from "@/components/businesses/business-hours-disclosure";

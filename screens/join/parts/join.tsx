@@ -1,7 +1,6 @@
 "use client";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import Link, { useRouter } from "@/ui/link";
 import { useMemo, type ReactNode } from "react";
 import { deviceClient, syncMode } from "@/features/sync/runtime";
 import { becomeOwnerOf } from "@/features/sync/account";

@@ -1,8 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+import Link, { usePathname } from "@/ui/link";
 import { ArrowUpRight, CalendarCheck2, Clock3, Download, Home, Mail, MapPin, Phone, ReceiptText, Settings, ShieldCheck, Store, Trash2, UserRound, WalletCards } from "lucide-react";
 import { ClayIllustration, illustrationNameForBusinessType, type ClayIllustrationName } from "@/components/illustrations/clay-illustrations";
 import { ScrollReveal } from "@/components/landing/scroll-reveal";

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/ui/link";
 import { Screen } from "@/ui/vm";
 import { LangMenu } from "@/features/i18n/picker";
 import { SignInForm, SignInLivePanel } from "./parts/B62-console-sign-in-live";

@@ -1,7 +1,7 @@
 "use client";
 
 import Script from "next/script";
-import { usePathname } from "next/navigation";
+import { usePathname } from "@/ui/link";
 import { useSyncExternalStore } from "react";
 import { MarketingRuntime } from "@/components/marketing/marketing-runtime";
 

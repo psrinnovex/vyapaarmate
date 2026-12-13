@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/ui/link";
 import { Icon, PhoneScreen } from "@/ui/vm";
 import { HelpLive } from "./parts/B40-help-live";
 import "./shop-ops.css";

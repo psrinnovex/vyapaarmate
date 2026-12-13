@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/ui/link";
 import { useMemo, useRef, useState } from "react";
 import { Icon, Inp, Pager, toast, usePaged } from "@/ui/vm";
 import { date, inr, phone } from "@/features/sync/format";

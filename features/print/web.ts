@@ -5,6 +5,7 @@ import { toast } from "@/ui/vm";
 import { DOTS, drawDoc, escposFromCanvas } from "./escpos";
 import { toHtml } from "./html";
 import type { Paper, PrintDoc } from "./receipt";
+import { localKey } from "../sync/demo-scope";
 
 /**
  * Printing on this device, set in Printer and bills (each counter keeps its own printer):
@@ -32,7 +33,7 @@ export interface PrintSettings {
   printerName: string | null;
 }
 
-const KEY = "vm.print.v1";
+const KEY = localKey("vm.print.v1");
 export const DEFAULT_PRINT: PrintSettings = { paper: "80", mode: "browser", autoBill: false, kitchen: false, copies: 1, footer: "", payQr: true, printerName: null };
 
 let cache: PrintSettings | null = null;

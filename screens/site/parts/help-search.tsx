@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/ui/link";
 import { useMemo, useRef, useState } from "react";
 import { ChipFilter, Icon, Inp, useShortcuts } from "@/ui/vm";
 import { ARTICLES, TOPICS, type Audience } from "./help-articles";

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/ui/link";
 import { ViewTransition, type CSSProperties, type ReactNode } from "react";
 import { Icon } from "./icon";
 

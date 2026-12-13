@@ -10,6 +10,7 @@ import { useSyncExternalStore } from "react";
 import type { OrderType } from "@/features/sync/model";
 import { requestCode } from "@/features/sync/account";
 import { syncMode } from "@/features/sync/runtime";
+import { localKey } from "@/features/sync/demo-scope";
 import type { CartLine } from "./data";
 
 export interface Cart {
@@ -124,7 +125,7 @@ const initial: ShopState = {
   profile: emptyProfile
 };
 
-const KEY = "vyapaarmate.customer.v1";
+const KEY = localKey("vyapaarmate.customer.v1");
 let state: ShopState = initial;
 let started = false;
 const listeners = new Set<() => void>();
@@ -247,7 +248,7 @@ export function sendCode(to: string, purpose: Purpose, extra: Partial<Verify> = 
 
 // ---------- where to go after signing in ----------
 
-const AFTER_KEY = "vyapaarmate.after-sign-in";
+const AFTER_KEY = localKey("vyapaarmate.after-sign-in");
 const AFTER_MS = 30 * 60_000;
 
 /** Remembers the page a guest was on (checkout), so signing in or creating an account comes back to it. */

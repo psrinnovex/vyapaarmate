@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/ui/link";
 import { SitePage } from "@/ui/vm";
 import { PublicStat } from "./parts/founding-left";
 

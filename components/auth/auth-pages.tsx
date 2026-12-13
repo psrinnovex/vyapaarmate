@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import Link from "@/ui/link";
 import { BrandMark } from "@/components/ui/brand-mark";
 import { ShopIllustration } from "@/components/illustrations/clay-illustrations";
 import { Sticker } from "@/components/ui/sticker";

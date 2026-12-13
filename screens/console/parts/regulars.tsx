@@ -1,7 +1,7 @@
 "use client";
 
 import "@/screens/join/parts/forms.css";
-import Link from "next/link";
+import Link from "@/ui/link";
 import { useState } from "react";
 import { Icon, PhoneScreen, Sheet, toast } from "@/ui/vm";
 import { inr } from "@/screens/join/parts/checks";

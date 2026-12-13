@@ -1,7 +1,6 @@
 "use client";
 
-import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import Link, { usePathname, useRouter } from "@/ui/link";
 import { useMemo, useState, type ReactNode } from "react";
 import { LangSelect } from "@/features/i18n/picker";
 import { Icon, Sheet, ShopMark, ShortcutHelp, useShortcuts, type IconName } from "@/ui/vm";

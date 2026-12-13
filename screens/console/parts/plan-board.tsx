@@ -1,8 +1,7 @@
 "use client";
 
 import "@/screens/join/parts/forms.css";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import Link, { useRouter } from "@/ui/link";
 import { Fragment, useState } from "react";
 import { Act, Seg, toast } from "@/ui/vm";
 import { inr } from "@/screens/join/parts/checks";

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/ui/link";
 import { Icon, Qr, SitePage } from "@/ui/vm";
 import { DayStory } from "./parts/day-story";
 import { Billing, BillingSeg, Per, Price, Questions, StreetWalk } from "./parts/home-bits";
@@ -75,7 +75,7 @@ export default function ScreenW01Home() {
               <Link className="btn out lg" href="/ai">
                 See how it works
               </Link>
-              <Link className="btn signal lg" href="/console/mitra">
+              <Link className="btn signal lg" href="/demo/console/mitra">
                 Try it in the demo
               </Link>
             </div>
@@ -197,7 +197,7 @@ export default function ScreenW01Home() {
             <p className="d" style={{ fontSize: 24, marginTop: 4 }}>
               Sri Sai Tiffins
             </p>
-            <Link href="/s/sri-sai-tiffins" aria-label="Open Sri Sai Tiffins, the sample shop" style={{ display: "block", width: 176, height: 176, margin: "14px auto 0" }}>
+            <Link href="/demo/s/sri-sai-tiffins" aria-label="Open Sri Sai Tiffins, the sample shop" style={{ display: "block", width: 176, height: 176, margin: "14px auto 0" }}>
               <Qr kind="shop" />
             </Link>
             <figcaption className="muted" style={{ fontSize: 13, marginTop: 10 }}>

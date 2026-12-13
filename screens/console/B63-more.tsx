@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/ui/link";
 import { Icon, PhoneScreen } from "@/ui/vm";
 import { SignOut } from "./parts/B63-more-live";
 import { LiveShopSign } from "./parts/shop-sign";

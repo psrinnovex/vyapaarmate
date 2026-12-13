@@ -1,5 +1,6 @@
 import { browserDevice } from "../sync/device";
 import { createReporter, type Reporter } from "./report";
+import { demoDocument } from "../sync/demo-scope";
 
 /** Which side of VyapaarMate a page belongs to, for grouping problems. */
 export function areaOf(path: string) {
@@ -12,9 +13,9 @@ export function areaOf(path: string) {
 
 let instance: Reporter | null = null;
 
-/** The website's reporter (null on the server). */
+/** The website's reporter (null on the server, and on demo pages, which send nothing to VyapaarMate). */
 export function webReporter(): Reporter | null {
-  if (typeof window === "undefined") return null;
+  if (typeof window === "undefined" || demoDocument) return null;
   instance ??= createReporter({
     base: "",
     app: "web",

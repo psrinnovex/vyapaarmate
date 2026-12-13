@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname } from "@/ui/link";
 import { CheckCircle2, Loader2, XCircle } from "lucide-react";
 import { useSupportAssignmentAlertFeed } from "@/hooks/use-support-assignment-alert";
 import { cn } from "@/lib/utils";

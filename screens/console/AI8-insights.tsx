@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/ui/link";
 import { Icon, ConsoleMain } from "@/ui/vm";
 import { DrawOnView } from "./parts/mitra";
 

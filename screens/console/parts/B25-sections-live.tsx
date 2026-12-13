@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/ui/link";
 import { Reorder, useDragControls } from "framer-motion";
 import { useRef, useState, type KeyboardEvent } from "react";
 import { Icon, Inp, PhoneScreen, toast } from "@/ui/vm";

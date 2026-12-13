@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/ui/link";
 import { clsx } from "clsx";
 import { Menu } from "lucide-react";
 import { useEffect, useState } from "react";

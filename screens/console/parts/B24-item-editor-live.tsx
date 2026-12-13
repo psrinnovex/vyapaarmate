@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import Link, { useRouter } from "@/ui/link";
+import { useParams } from "next/navigation";
 import { Fragment, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { Act, Icon, Inp, Photo, Seg, toast, UploadVeil, usePhotoUpload } from "@/ui/vm";
 import { syncMode } from "@/features/sync/runtime";

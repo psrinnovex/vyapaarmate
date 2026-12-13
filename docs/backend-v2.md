@@ -3,6 +3,14 @@
 The web apps and the phone apps share one sync engine (`features/sync`). In the demo it runs in
 the browser; with `NEXT_PUBLIC_SYNC_MODE=remote` it talks to this server.
 
+With real data the demo still lives on the same site, under `/demo` (`/demo/console`,
+`/demo/s/sri-sai-tiffins`): every page that opens there runs on sample data in the browser and
+sends nothing to this server, while the real addresses keep real sign-in and data
+(`features/sync/demo-scope.ts`). The demo pages are one-line copies of the real ones under
+`app/(demo)/demo`, written by `node scripts/demo-routes.mjs`; the build stops when a console or
+shop page has no copy. Links go through `@/ui/link` (lint enforces it), so a link never carries a
+page from one side to the other without a fresh load.
+
 ## Pieces
 
 | Part | Where | What it does |
@@ -265,7 +273,7 @@ python3 scripts/qa/remote_flow.py                              # two people in t
 | `VM_OTP_DRIVER` | `log` (development) or `whatsapp` (authentication template). Without `WHATSAPP_PHONE_NUMBER_ID` and `WHATSAPP_ACCESS_TOKEN`, phone codes are off and sign-in codes go by email. |
 | `VM_EMAIL_DRIVER` | `log` or `resend` (with `RESEND_API_KEY`, `VM_EMAIL_FROM`, optional `VM_EMAIL_REPLY_TO`). Every email uses one layout, `server/notify/email.ts`: sign-in codes, password resets and owner notices (plan, payments, refunds). |
 | `VM_MSG_DRIVER` | `log` or `whatsapp` (with `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`). |
-| `NEXT_PUBLIC_SYNC_MODE` | `remote` for real data; anything else keeps the in-browser demo. |
+| `NEXT_PUBLIC_SYNC_MODE` | `remote` for real data; anything else keeps the in-browser demo. Pages under `/demo/` always run the demo. |
 | `VM_PUSH_DRIVER` | `log` or `expo` (optional `EXPO_ACCESS_TOKEN`). |
 | `CRON_SECRET` | Lets the scheduler call `/api/v2/jobs/run`. |
 | `VM_PAYMENT_PROVIDER`, `VM_ALLOW_TEST_PAYMENTS`, `VM_COMPANY_STATE_CODE`, `CASHFREE_*` | Plans, payments and invoices: the test gateway or Cashfree. All of them are in [billing.md](billing.md#settings). |

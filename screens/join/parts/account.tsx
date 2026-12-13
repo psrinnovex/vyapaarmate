@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/ui/link";
 import { useEffect, useRef, useState } from "react";
 import { Act, Icon, Otp, PhoneScreen, toast } from "@/ui/vm";
 import { cleanMobile } from "./checks";

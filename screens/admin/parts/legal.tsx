@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/ui/link";
 import { useState } from "react";
 import { Sheet, toast } from "@/ui/vm";
 import { useNow } from "@/features/sync/react";

@@ -1,7 +1,6 @@
 "use client";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import Link, { useRouter } from "@/ui/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { SyncProvider, useNow, useWorld } from "@/features/sync/react";
 import { Act, Icon, PhoneScreen, toast } from "@/ui/vm";

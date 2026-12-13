@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/ui/link";
 import { Icon, PhoneScreen, CountUp } from "@/ui/vm";
 import { DrawOnView } from "./parts/mitra";
 

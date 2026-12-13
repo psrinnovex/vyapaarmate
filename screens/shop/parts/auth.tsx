@@ -1,7 +1,6 @@
 "use client";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import Link, { useRouter } from "@/ui/link";
 import { useRef, useState } from "react";
 import { useNow } from "@/features/sync/react";
 import { cleanPhone, phonePattern } from "@/features/sync/model";

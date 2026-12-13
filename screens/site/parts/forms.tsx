@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/ui/link";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { cleanPhone, phonePattern } from "@/features/sync/model";
 import { Icon, Inp, Otp, Tick } from "@/ui/vm";

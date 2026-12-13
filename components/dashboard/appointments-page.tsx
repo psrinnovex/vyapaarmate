@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/ui/link";
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BrainCircuit,
