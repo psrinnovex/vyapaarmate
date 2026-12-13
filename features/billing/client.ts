@@ -32,6 +32,18 @@ export interface BillingSummary {
   };
 }
 
+/** The shop's own Cashfree account (server/payments/orders gatewayAccount). The secret key never comes back. */
+export interface GatewayAccount {
+  status: "none" | "onboarding" | "active" | "suspended" | "disconnected";
+  mode: "sandbox" | "production" | null;
+  /** Masked, for example "TEST••••7890". */
+  appId: string | null;
+  checkedAt: number | null;
+  /** The website address to add in Cashfree's Whitelisting (the payment page opens there). */
+  site: string;
+  autoConfirm: boolean;
+}
+
 export interface FeeSummary {
   balance: number;
   open: number;
@@ -82,9 +94,9 @@ export const billing = {
   stopAutopay: () => call<BillingSummary>("/api/v2/billing/autopay", { method: "DELETE" }),
   invoice: (id: string) => call<{ url: string }>(`/api/v2/billing/invoices/${id}`),
   founding: () => call<{ left: Record<string, number>; total: number; days: number }>("/api/v2/billing/founding"),
-  account: () => call<{ status: "none" | "onboarding" | "active" | "suspended" | "disconnected"; autoConfirm: boolean }>("/api/v2/payments/account"),
-  connect: (returnTo?: string) => call<{ url: string }>("/api/v2/payments/account", { body: { returnTo } }),
-  disconnect: () => call<{ status: string; autoConfirm: boolean }>("/api/v2/payments/account", { method: "DELETE" }),
+  account: () => call<GatewayAccount>("/api/v2/payments/account"),
+  connect: (keys: { appId: string; secret: string }) => call<GatewayAccount>("/api/v2/payments/account", { body: keys }),
+  disconnect: () => call<GatewayAccount>("/api/v2/payments/account", { method: "DELETE" }),
   claim: (input: { purpose?: "plan" | "fees"; plan?: PaidPlan; cycle?: Cycle; periods?: number; amountPaise: number; via: "upi" | "bank" | "cheque"; ref: string; note?: string }) =>
     call<{ id: string; status: "open" }>("/api/v2/billing/claim", { body: input }),
   fees: () => call<FeeSummary>("/api/v2/billing/fees"),

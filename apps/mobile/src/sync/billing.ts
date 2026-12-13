@@ -1,18 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useFocusEffect } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import type { BillingSummary, Quote } from "@shared/billing/client";
+import type { BillingSummary, GatewayAccount, Quote } from "@shared/billing/client";
 import type { Addons, Cycle, PaidPlan, PlanId, Renewal } from "@shared/billing/plans";
 import { api, ApiError } from "./account";
 import { API_URL, VARIANT } from "./config";
 import { appFetch, authHeaders } from "./runtime";
 
-export type { BillingSummary, Quote };
+export type { BillingSummary, GatewayAccount, Quote };
 
 /**
  * The apps' calls to the billing API (server/billing): the plan, quotes, checkout through the
  * gateway's page (opened in the phone's browser and back into the app), changes and invoices; and
- * the Pro lane (the shop's own gateway account, customers paying an order online).
+ * the shop's own Cashfree keys and customers paying an order online through them.
  */
 
 /** The app's own address for coming back from the payment page. */
@@ -42,9 +42,9 @@ export const billing = {
   stopAutopay: () => send<BillingSummary>("/api/v2/billing/autopay", "DELETE"),
   invoiceUrl: async (id: string) => (await api<{ url: string }>(`/api/v2/billing/invoices/${id}`)).url,
   founding: () => api<{ left: Record<string, number>; total: number; days: number }>("/api/v2/billing/founding"),
-  account: () => api<{ status: "none" | "onboarding" | "active" | "suspended" | "disconnected"; autoConfirm: boolean }>("/api/v2/payments/account"),
-  connect: () => api<{ url: string }>("/api/v2/payments/account", { returnTo: RETURN_URL }),
-  disconnect: () => send<{ status: string; autoConfirm: boolean }>("/api/v2/payments/account", "DELETE"),
+  account: () => api<GatewayAccount>("/api/v2/payments/account"),
+  connect: (keys: { appId: string; secret: string }) => api<GatewayAccount>("/api/v2/payments/account", keys),
+  disconnect: () => send<GatewayAccount>("/api/v2/payments/account", "DELETE"),
   payOrder: (orderId: string, key?: string | null) => api<{ id: string; url: string }>("/api/v2/payments/order", { orderId, key, returnTo: RETURN_URL }),
   orderPayment: (id: string) => api<{ status: string; total: number }>(`/api/v2/payments/order/${id}`)
 };

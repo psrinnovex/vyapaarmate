@@ -4,14 +4,15 @@
  * Skipped without a local database. The database is reseeded first.
  */
 import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 import { DAY } from "@/features/billing/plans";
 import { isLocalDatabase, seedLocal } from "../dev/seed";
 import { pool, query } from "../db";
 import { runJobs } from "../jobs/run";
 import { receiveWebhook, recordWebhook } from "../payments/events";
-import { connect, gatewayAccount, startOrderPayment } from "../payments/orders";
-import { sandboxAct, sandboxMerchantAct, signSandbox } from "../payments/sandbox";
+import { connectKeys, disconnect, gatewayAccount, startOrderPayment } from "../payments/orders";
+import { sandboxAct, signSandbox } from "../payments/sandbox";
 import { addPerson } from "../team";
 import { push } from "../sync/service";
 import type { Grant } from "../sync/visibility";
@@ -247,19 +248,24 @@ describe("plans and payments", { skip: !enabled && "set VM_DATABASE_URL to a loc
     assert.equal(f.plan, "growth");
   });
 
-  test("Pro auto-confirm lane: connect the shop's account, a customer pays online, a cancel refunds it", async () => {
+  test("Own Cashfree keys on any plan: a customer pays online, a cancel refunds it", async () => {
     const owner = await newShop("Rajahmundry Rolls", "Chennai", "Tamil Nadu", "9876511010");
-    await pay(owner, { shopId: owner.shopId!, plan: "pro", cycle: "month", method: "once" });
-    // Opened from the business app: the set-up page comes back through /pay/back to the app's address.
-    await connect(owner, owner.shopId!, "com.pshrinnovex.vyapaarmate.business://payment");
-    const [onboarding] = await query<{ detail: { returnUrl: string } }>("SELECT detail FROM vm.sandbox_session WHERE kind = 'merchant' AND id = $1", [`merchant:${owner.shopId}`]);
-    assert.match(onboarding.detail.returnUrl, /\/pay\/back\?to=com\.pshrinnovex\.vyapaarmate\.business%3A%2F%2Fpayment$/);
-    await connect(owner, owner.shopId!, "https://elsewhere.example/steal");
-    const [plain] = await query<{ detail: { returnUrl: string } }>("SELECT detail FROM vm.sandbox_session WHERE kind = 'merchant' AND id = $1", [`merchant:${owner.shopId}`]);
-    assert.match(plain.detail.returnUrl, /\/console\/settings\/bank$/);
-    await sandboxMerchantAct(owner.shopId!, "active");
+    // No plan bought: keys work on every plan. Only the owner adds them, and the gateway must accept them.
+    const staff: Grant = { ...owner, role: "staff", accountId: "a_staff_rolls" };
+    await assert.rejects(connectKeys(staff, owner.shopId!, { appId: "TEST1234567890", secret: "cfsk_ma_test_rolls_secret" }), /Only the owner/);
+    await assert.rejects(connectKeys(owner, owner.shopId!, { appId: "LIVE1234567890", secret: "cfsk_ma_prod_rolls_secret" }), /didn't accept/);
+    await assert.rejects(connectKeys(owner, owner.shopId!, { appId: "TEST 12", secret: "x" }), /App ID/);
+    assert.equal((await gatewayAccount(owner, owner.shopId!)).status, "none");
+    const saved = await connectKeys(owner, owner.shopId!, { appId: " TEST1234567890 ", secret: "cfsk_ma_test_rolls_secret" });
+    assert.equal(saved.status, "active");
+    assert.equal(saved.mode, "sandbox");
+    assert.equal(saved.appId, "TEST••••7890", "the App ID is shown masked");
+    assert.equal(saved.autoConfirm, true);
+    assert.match(saved.site, /^https?:\/\//);
+    const [sealed] = await query<{ secret_sealed: string; app_id: string }>("SELECT secret_sealed, app_id FROM vm.gateway_account WHERE shop_id = $1", [owner.shopId]);
+    assert.equal(sealed.app_id, "TEST1234567890");
+    assert.ok(!sealed.secret_sealed.includes("rolls_secret"), "the secret key is stored sealed");
     await settle();
-    assert.equal((await gatewayAccount(owner, owner.shopId!)).autoConfirm, true);
     assert.equal((await shopRow(owner.shopId!)).autoConfirm, true);
     // A customer's order.
     const shop = owner.shopId!;
@@ -292,6 +298,37 @@ describe("plans and payments", { skip: !enabled && "set VM_DATABASE_URL to a loc
     assert.deepEqual(payments.map((x) => x.status), ["refunded"]);
     const [refundPayment] = await query<{ data: Record<string, unknown> }>("SELECT data FROM vm.row WHERE tbl = 'payments' AND data->>'orderId' = $1", [order.id]);
     assert.equal(refundPayment.data.status, "REFUNDED");
+
+    // A shop's own Cashfree webhook is checked with that shop's secret and may only speak about its own payments.
+    const [op] = await query<{ id: string }>("SELECT id FROM vm.order_payment WHERE order_id = $1", [order.id]);
+    const cashfreeHook = (orderId: string, secret: string) => {
+      const raw = JSON.stringify({ type: "PAYMENT_SUCCESS_WEBHOOK", data: { order: { order_id: orderId }, payment: { cf_payment_id: `cf${Date.now()}`, payment_status: "SUCCESS", payment_amount: 240 } } });
+      const timestamp = String(Date.now());
+      const signature = createHmac("sha256", secret).update(timestamp + raw).digest("base64");
+      return { raw, headers: new Headers({ "x-webhook-timestamp": timestamp, "x-webhook-signature": signature }) };
+    };
+    const own = cashfreeHook(op.id, "cfsk_ma_test_rolls_secret");
+    assert.equal(await receiveWebhook("cashfree", own.raw, own.headers, shop), 1);
+    const forged = cashfreeHook(op.id, "someone-elses-secret");
+    await assert.rejects(receiveWebhook("cashfree", forged.raw, forged.headers, shop), /Invalid signature/);
+    const other = await newShop("Kakinada Kaja", "Chennai", "Tamil Nadu", "9876511012");
+    await connectKeys(other, other.shopId!, { appId: "TEST0000000001", secret: "cfsk_ma_test_kaja_secret" });
+    const crossShop = cashfreeHook(op.id, "cfsk_ma_test_kaja_secret");
+    assert.equal(await receiveWebhook("cashfree", crossShop.raw, crossShop.headers, other.shopId!), 0, "another shop's key can't mark this shop's payment");
+    // Our own account's webhook never carries a shop's payment.
+    process.env.CASHFREE_SECRET_KEY = "our-own-secret";
+    const platform = cashfreeHook(op.id, "our-own-secret");
+    assert.equal(await receiveWebhook("cashfree", platform.raw, platform.headers), 0);
+    delete process.env.CASHFREE_SECRET_KEY;
+
+    // Removing the keys wipes the secret and turns online payments off.
+    const off = await disconnect(owner, shop);
+    assert.equal(off.status, "none");
+    assert.equal(off.autoConfirm, false);
+    const [wiped] = await query<{ secret_sealed: string | null }>("SELECT secret_sealed FROM vm.gateway_account WHERE shop_id = $1", [shop]);
+    assert.equal(wiped.secret_sealed, null);
+    await settle();
+    assert.equal((await shopRow(shop)).autoConfirm, false);
   });
 
   test("invoices carry the buyer, lines and totals", async () => {

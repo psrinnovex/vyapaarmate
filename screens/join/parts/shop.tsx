@@ -1,11 +1,11 @@
 "use client";
 
-import { useRef, useState, type KeyboardEvent } from "react";
-import { Act, Icon, PhoneScreen, Seg, Sheet, toast } from "@/ui/vm";
+import { useRef, type KeyboardEvent } from "react";
+import { Act, Icon, PhoneScreen, Seg, toast } from "@/ui/vm";
 import { transliterate, type SignScript } from "@/features/i18n/translit";
-import { bankFor, CHECKS } from "./checks";
+import { CHECKS } from "./checks";
 import { gstinPlaceError, panLegalError, panOfGstin } from "@/features/tax-ids";
-import { Field, FormProvider, HoursField, MonthField, RadioRows, SwitchField, useLocalForm } from "./form";
+import { Field, FormProvider, HoursField, MonthField, RadioRows, SwitchField } from "./form";
 import { PinEditor } from "@/screens/console/parts/shop-pin";
 import { InlineHead, isFoodKind, joinStore, KINDS, legalNameOf, TitleHead, upiNameOf, useJoinForm, useStepNav, type Kind } from "./join";
 
@@ -281,54 +281,10 @@ export function LegalClinicStep() {
   );
 }
 
-/** Connecting Cashfree (Pro): the settlement bank account, checked by IFSC. */
-function CashfreeSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const owner = joinStore.get();
-  const { form, vals } = useLocalForm({ holder: legalNameOf(owner), account: "", account2: "", ifsc: "" });
-  const [busy, setBusy] = useState(false);
-  const bank = bankFor(String(vals.ifsc ?? ""));
-  const connect = () => {
-    if (!form.validateAll()) return;
-    setBusy(true);
-    window.setTimeout(() => {
-      const account = String(vals.account).replace(/\D/g, "");
-      joinStore.set({ cashfree: { holder: String(vals.holder), account: account.slice(-4), ifsc: String(vals.ifsc), bank: bank ?? "" } });
-      setBusy(false);
-      onClose();
-      toast("Cashfree connected. Payments will confirm by themselves.", { tone: "ok" });
-    }, 1200);
-  };
-  return (
-    <Sheet open={open} onClose={onClose} label="Connect Cashfree" dialog>
-      <FormProvider form={form}>
-        <div data-form style={{ display: "grid", gap: "12px" }}>
-          <p className="d" style={{ fontSize: "24px" }}>
-            Connect Cashfree
-          </p>
-          <p className="muted" style={{ fontSize: "14px", marginTop: "-6px" }}>
-            Where Cashfree sends your money, the next working day. Demo: nothing is connected for real.
-          </p>
-          <Field name="holder" placeholder="Name on the bank account" label="Account holder" check="name" autoComplete="name" />
-          <Field name="account" placeholder="Account number" label="Account number" check="account" inputMode="numeric" transform="digits" autoComplete="off" />
-          <Field name="account2" placeholder="Type it again" label="Account number again" check={(v) => (v.replace(/\D/g, "") !== String(form.values.get("account") ?? "").replace(/\D/g, "") ? "The two account numbers don't match." : null)} inputMode="numeric" transform="digits" autoComplete="off" />
-          <Field name="ifsc" placeholder="SBIN0001234" label="IFSC" check="ifsc" transform="upper" maxLength={11} autoComplete="off" hint={bank ? `${bank}, from the IFSC` : "On your cheque book or passbook"} />
-          <button type="button" className={`btn signal lg${busy ? " busy" : ""}`} data-submit onClick={connect}>
-            {busy ? "Connecting" : "Connect"}
-          </button>
-          <button type="button" className="btn ghost" onClick={onClose}>
-            Not now
-          </button>
-        </div>
-      </FormProvider>
-    </Sheet>
-  );
-}
-
-/** B05: UPI ID (checked with a ₹1 test), cash, and Cashfree for Pro. */
+/** B05: UPI ID (checked with a ₹1 test), cash, and the shop's own Cashfree account (added after approval). */
 export function BankStep() {
   const { data, form } = useJoinForm();
   const go = useStepNav();
-  const [sheet, setSheet] = useState(false);
   const upiRef = useRef<HTMLDivElement>(null);
   const upiOk = !CHECKS.upi(data.upi);
   const submit = () => {
@@ -390,42 +346,17 @@ export function BankStep() {
         <div className="card" style={{ padding: "14px", marginTop: "12px" }}>
           <p style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <b>Automatic confirmation</b>
-            {data.cashfree ? <span className="chip ok">Connected</span> : <span className="chip">Pro</span>}
+            <span className="chip">After approval</span>
           </p>
           <p style={{ fontSize: "14px", marginTop: "6px", lineHeight: "1.45" }}>
-            {data.cashfree
-              ? `Payments confirm by themselves. Settles to ${data.cashfree.bank} ••${data.cashfree.account}, the next working day.`
-              : "Connect your own Cashfree account and payments confirm themselves, with cards and netbanking too. Money still settles to your bank, not to us."}
+            Once your shop is approved, add your own Cashfree keys in Settings, Getting paid. Customers can then pay by UPI, card or netbanking, orders show Paid by themselves, and
+            the money settles to your bank, never to us. It works on every plan.
           </p>
-          {data.cashfree ? (
-            <button
-              className="btn out sm"
-              style={{ marginTop: "10px" }}
-              type="button"
-              onClick={() => {
-                const before = data.cashfree;
-                joinStore.set({ cashfree: null });
-                toast("Cashfree disconnected", { action: { label: "Undo", onClick: () => joinStore.set({ cashfree: before }) } });
-              }}
-            >
-              Disconnect
-            </button>
-          ) : (
-            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginTop: "10px" }}>
-              <button className="btn ink sm" type="button" onClick={() => setSheet(true)}>
-                Connect now
-              </button>
-              <button className="btn out sm" type="button" onClick={() => toast("Fine. Connect it any time from Settings, Getting paid.")}>
-                Connect Cashfree later
-              </button>
-            </div>
-          )}
         </div>
         <div className="panel" style={{ padding: "14px 16px", marginTop: "12px", fontSize: "14px", lineHeight: "1.5" }}>
-          Customers pay your UPI ID directly. You tap Received when the money shows in your bank app, and the order says Confirmed by shop.
+          Until then, customers pay your UPI ID directly. You tap Received when the money shows in your bank app, and the order says Confirmed by shop.
         </div>
       </PhoneScreen>
-      <CashfreeSheet open={sheet} onClose={() => setSheet(false)} />
     </FormProvider>
   );
 }

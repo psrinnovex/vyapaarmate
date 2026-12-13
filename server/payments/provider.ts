@@ -4,15 +4,21 @@ import { HttpError } from "@/server/http";
 /**
  * One interface for every payment gateway VyapaarMate talks to (docs/billing.md):
  * - our plan payments (one-time checkout, or a UPI AutoPay mandate that we charge each period);
- * - a Pro shop's own gateway account, used to take its customers' order payments;
- * - refunds and merchant onboarding for that account.
+ * - a shop's own Cashfree account (its own keys), used to take its customers' order payments;
+ * - refunds through that same account.
  * The built-in test gateway ("sandbox") and Cashfree implement it. Results arrive by webhook and are
  * double-checked with status(), so a missed webhook never loses a payment.
  */
 
 export type PayStatus = "pending" | "paid" | "failed" | "expired";
 export type MandateStatus = "pending" | "active" | "paused" | "cancelled" | "failed";
-export type MerchantStatus = "onboarding" | "active" | "suspended";
+
+/** A shop's own gateway keys, pasted by its owner. Calls with them act on the shop's account. */
+export interface ShopKeys {
+  appId: string;
+  secret: string;
+  mode: "sandbox" | "production";
+}
 
 export interface Party {
   id: string;
@@ -32,8 +38,10 @@ export interface CheckoutInput {
   payer: Party;
   returnUrl: string;
   expiresAt: Date;
-  /** The shop's own gateway account, for order payments. */
-  merchant?: string | null;
+  /** The shop's own keys, for order payments (absent for our plan payments). */
+  merchant?: ShopKeys | null;
+  /** The shop, so its gateway's webhook comes back to that shop's address. */
+  shopId?: string;
 }
 
 export interface MandateInput {
@@ -52,8 +60,8 @@ export interface MandateInput {
 }
 
 export interface ProviderEvent {
-  kind: "payment" | "mandate" | "charge" | "refund" | "merchant";
-  /** Our id: billing order, order payment, refund or shop. */
+  kind: "payment" | "mandate" | "charge" | "refund";
+  /** Our id: billing order, order payment or refund. */
   id: string;
   status: string;
   ref?: string;
@@ -65,19 +73,19 @@ export interface ProviderEvent {
 export interface PaymentProvider {
   name: "sandbox" | "cashfree";
   checkout(input: CheckoutInput): Promise<{ ref: string; launch: Launch }>;
-  status(id: string, merchant?: string | null): Promise<{ status: PayStatus; paymentRef?: string; amountPaise?: number }>;
+  status(id: string, merchant?: ShopKeys | null): Promise<{ status: PayStatus; paymentRef?: string; amountPaise?: number }>;
   mandate(input: MandateInput): Promise<{ ref: string; launch: Launch }>;
   mandateStatus(ref: string): Promise<MandateStatus>;
   /** Debits a mandate. The result arrives later (webhook or chargeStatus). */
   charge(input: { mandateRef: string; id: string; amountPaise: number; note: string }): Promise<{ ref: string }>;
   chargeStatus(id: string, mandateRef: string): Promise<PayStatus>;
   cancelMandate(ref: string): Promise<void>;
-  refund(input: { paymentId: string; refundId: string; amountPaise: number; reason: string; merchant?: string | null }): Promise<{ ref: string }>;
-  refundStatus(input: { paymentId: string; refundId: string; merchant?: string | null }): Promise<"pending" | "done" | "failed">;
-  onboard(input: { shopId: string; name: string; phone: string; email?: string | null; returnUrl: string }): Promise<{ ref: string; url: string }>;
-  merchantStatus(ref: string): Promise<MerchantStatus>;
-  /** Checks a webhook's signature; throws when it is not from this gateway. */
-  verify(raw: string, headers: Headers): void;
+  refund(input: { paymentId: string; refundId: string; amountPaise: number; reason: string; merchant?: ShopKeys | null }): Promise<{ ref: string }>;
+  refundStatus(input: { paymentId: string; refundId: string; merchant?: ShopKeys | null }): Promise<"pending" | "done" | "failed">;
+  /** Which of the gateway's environments a shop's keys belong to, or null when the gateway refuses them. */
+  checkKeys(keys: { appId: string; secret: string }): Promise<"sandbox" | "production" | null>;
+  /** Checks a webhook's signature (with a shop's secret for its own payments); throws when it is not from this gateway. */
+  verify(raw: string, headers: Headers, secret?: string): void;
   /** What a verified webhook means, in our terms. */
   events(payload: Record<string, unknown>): ProviderEvent[];
 }
@@ -90,6 +98,16 @@ export function appUrl() {
 /** Which gateway takes payments: VM_PAYMENT_PROVIDER, "sandbox" until Cashfree keys are added. */
 export function providerName(): "sandbox" | "cashfree" {
   return process.env.VM_PAYMENT_PROVIDER === "cashfree" ? "cashfree" : "sandbox";
+}
+
+/**
+ * Which gateway a shop's own keys are for. A live site always uses Cashfree (the shop's keys need
+ * no setting of ours); a test site uses the test gateway unless VM_PAYMENT_PROVIDER=cashfree.
+ */
+export function shopProviderName(): "sandbox" | "cashfree" {
+  if (process.env.VM_PAYMENT_PROVIDER === "cashfree") return "cashfree";
+  if (process.env.NODE_ENV === "production" && process.env.VM_ALLOW_TEST_PAYMENTS !== "true") return "cashfree";
+  return "sandbox";
 }
 
 /**

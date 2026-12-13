@@ -8,7 +8,7 @@
   - Money lands in the shop's bank in seconds, and small merchants pay 0%.
   - The shop taps "Received" after its own bank or soundbox alert. The order then shows **"Confirmed by shop"**, never "Paid".
   - Cash is recorded the same way.
-- **Opt-in "auto-confirm" lane (Pro):** the shop gets **its own Cashfree account**, opened through Cashfree's embedded onboarding. The gateway verifies each payment, refunds go back automatically, and the shop pays Cashfree's fee directly.
+- **Opt-in "auto-confirm" lane (every plan, decided 13 Dec 2026):** the shop opens **its own Cashfree account** directly with Cashfree and pastes its own API keys in Getting paid. VyapaarMate holds no gateway account or partner key for the shops' money. The gateway verifies each payment, refunds go back automatically through the shop's account, and the shop pays Cashfree's fee directly.
 - **Fallback while a shop's UPI ID or Cashfree KYC is not yet verified:** "Pay at counter" (cash or the shop's existing QR). Orders still flow, and nothing is marked paid by us.
 - **Never:**
   - a PSHR wallet or payouts;
@@ -22,7 +22,7 @@
 | Option | Fee to shop | Money reaches shop | KYC for a tiny shop | Refunds and chargebacks | Our role and risk |
 |---|---|---|---|---|---|
 | **(a) Cashfree Easy Split** (PSHR is the merchant; Cashfree pays out to vendors) | 1.95% + GST, plus 0.20–0.25% per split ([Cashfree](https://www.cashfree.com/payment-gateway-charges/)) | T+2 for vendors ([Cashfree FAQ](https://www.cashfree.com/docs/payments/split/faq)) | Vendor details collected through us | **PSHR is merchant of record**, so we own disputes | Looks like a marketplace: GST e-commerce operator and E-Commerce Rules exposure. **Reject.** |
-| **(b) Shop's own Cashfree account** (embedded onboarding) | 0% on the first ₹20 lakh for merchants new after 21 Jul 2026, until 31 Mar 2027; then 1.95% + GST ([Cashfree](https://www.cashfree.com/payment-gateway-charges/)) | T+1 guaranteed during the offer; instant for 0.30% (same source) | PAN, Aadhaar, bank account; GSTIN optional ([Cashfree onboarding](https://www.cashfree.com/docs/partners/embedded/embedded-merchant-onboarding)) | Shop owns them, through Cashfree | Software only. **Auto-confirm lane.** |
+| **(b) Shop's own Cashfree account** (the shop's own keys) | 0% on the first ₹20 lakh for merchants new after 21 Jul 2026, until 31 Mar 2027; then 1.95% + GST ([Cashfree](https://www.cashfree.com/payment-gateway-charges/)) | T+1 guaranteed during the offer; instant for 0.30% (same source) | PAN, Aadhaar, bank account; GSTIN optional ([Cashfree onboarding](https://www.cashfree.com/docs/partners/embedded/embedded-merchant-onboarding)) | Shop owns them, through Cashfree | Software only. **Auto-confirm lane.** |
 | **(c) Direct UPI to the shop's own UPI ID** | 0% today. NPCI's planned fee spares payments up to ₹2,000 and small merchants receiving up to ₹1 lakh a month by QR ([PayU](https://payu.in/blog/upi-mdr-2026-what-the-new-charge-means-for-businesses/)) | Instant | None from us; the shop's bank already did KYC | Shop refunds by UPI; banks reverse failed debits | Software only, no funds handled. **Primary.** |
 | **(d1) Razorpay standard / Route** | 2% + GST, UPI included; a new-merchant offer gives 0% up to ₹5 lakh or 90 days, plus a ₹199 KYC fee ([Razorpay](https://razorpay.com/blog/razorpay-payment-gateway-pricing-explained/)) | T+2 (same source) | Route needs a turnover threshold and compliance proofs ([Route docs](https://razorpay.com/docs/payments/route/)) | Platform model, same issue as (a) | Fallback gateway only |
 | **(d2) PhonePe PG** | Says UPI is zero-MDR and free for many small merchants; no fixed small-merchant rate published ([PhonePe](https://business.phonepe.com/articles/payment-gateway-charges-in-india-complete-mdr-and-fee-breakdown)) | UPI "instant… per your gateway agreement"; cards T+1 to T+3 (same source) | Gateway KYC | Shop, through PhonePe | Ask for a quote. A strong alternative for (b). |
@@ -52,7 +52,7 @@ We cannot see the shop's bank: no public API links us to its UPI app or soundbox
 
 ## 4. Shop experience
 
-| | Direct UPI (default) | Auto-confirm (Pro) |
+| | Direct UPI (default) | Auto-confirm (own Cashfree, any plan) |
 |---|---|---|
 | Money in bank | Seconds | T+1 during the Cashfree offer; instant for 0.30% |
 | Fees | 0% | 0% up to ₹20 lakh until 31 Mar 2027, then 1.95% + GST |
@@ -82,5 +82,5 @@ We cannot see the shop's bank: no public API links us to its UPI app or soundbox
 - **Delete** the wallet ledger, payouts and the platform-fee path (`BusinessWalletEntry`, `BusinessPayout`, `platformFeeBps`) before any live payments.
 - **Payment status labels:** "Confirmed by shop" (direct UPI or cash) and "Paid, verified by Cashfree" (auto-confirm lane) everywhere: B15, B16, B17, B26, receipts and WhatsApp texts.
 - **Screens:** B04 captures and verifies the UPI ID, B47 shows the shop's own UPI ID and name, and B37 adds statement matching.
-- **Pro:** add "Connect Cashfree" (embedded onboarding) and its webhooks. Get a PhonePe quote as the fallback gateway.
+- **Every plan:** the owner pastes their own Cashfree keys; each payment names the shop's own webhook address. Get a PhonePe quote as the fallback gateway.
 - **Ask counsel:** confirm in writing that per-order UPI links to a merchant's own UPI ID, with shop-confirmed status, are outside the PA and PA-P definitions.
