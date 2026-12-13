@@ -152,6 +152,18 @@ export async function twoStep(code: string, recovery = false) {
   return data;
 }
 
+/** An admin's first sign-in: whether an authenticator still has to be added, and a new secret for it. */
+export function twoStepSetup() {
+  return api<{ needed: false } | { needed: true; secret: string; uri: string; ticket: string }>("/api/v2/auth/two-step/setup");
+}
+
+/** Saves the authenticator with a code from it; answers with the 10 recovery codes, shown this once. */
+export async function finishTwoStepSetup(secret: string, ticket: string, code: string) {
+  const data = await api<{ account: Account; next: null; recoveryCodes: string[] }>("/api/v2/auth/two-step/setup", { secret, ticket, code });
+  await signedIn(data, scopeFor(data.account));
+  return data;
+}
+
 export async function signOut() {
   await api("/api/v2/auth/sign-out", {}).catch(() => undefined);
   set({ loaded: true, account: null, next: null });

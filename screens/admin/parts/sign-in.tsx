@@ -1,19 +1,21 @@
 "use client";
 
-import { useRouter } from "@/ui/link";
+import Link, { useRouter } from "@/ui/link";
 import { useEffect, useRef, useState } from "react";
-import { Icon, Inp, Otp, Tick, toast } from "@/ui/vm";
-import { passwordSignIn, requestReset, twoStep } from "@/features/sync/account";
+import { Icon, Inp, Otp, Qr, Tick, toast } from "@/ui/vm";
+import { finishTwoStepSetup, passwordSignIn, requestReset, twoStep, twoStepSetup, useAccount } from "@/features/sync/account";
 import { syncMode } from "@/features/sync/runtime";
+import { download } from "@/screens/join/parts/pdf";
 import { ME_EMAIL } from "./data";
 import { audit, update, useAdmin } from "./store";
 
-const WORK = /^[a-z0-9._%+-]+@pshrinnovex\.in$/i;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** A01: work email and password, then the two-step code. */
+/** A01: email and password, then the two-step code. */
 export function SignInForm() {
   const router = useRouter();
-  const [email, setEmail] = useState(ME_EMAIL);
+  // The demo fills in the sample admin; real sign-in starts empty
+  const [email, setEmail] = useState(syncMode() === "remote" ? "" : ME_EMAIL);
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
@@ -22,7 +24,7 @@ export function SignInForm() {
   const passRef = useRef<HTMLInputElement>(null);
 
   const check = (field: "email" | "password", value: string) => {
-    if (field === "email") return !value.trim() ? "Enter your work email." : WORK.test(value.trim()) ? undefined : "Use your @pshrinnovex.in work email.";
+    if (field === "email") return !value.trim() ? "Enter your email." : EMAIL.test(value.trim()) ? undefined : "Enter a full email address, like name@gmail.com.";
     return !value ? "Enter your password." : value.length < 8 ? "Team passwords have at least 8 characters. Check it and try again." : undefined;
   };
 
@@ -56,7 +58,7 @@ export function SignInForm() {
       }}
     >
       <label className="lbl" style={{ marginTop: "20px" }}>
-        Work email
+        Email
         <Inp
           ref={emailRef as React.Ref<HTMLInputElement>}
           value={email}
@@ -121,10 +123,36 @@ export function SignInForm() {
   );
 }
 
-/** A01b: the authenticator code. Any 6 digits work in the demo. */
+type Setup = { secret: string; uri: string; ticket: string };
+
+/**
+ * A01b: the authenticator code. Any 6 digits work in the demo. With real sign-in, an admin who has
+ * no authenticator yet (a new admin account) adds one here first and saves their recovery codes.
+ */
 export function TwoStepForm() {
+  const remote = syncMode() === "remote";
+  const [setup, setSetup] = useState<Setup | false | null>(remote ? null : false);
+  const [codes, setCodes] = useState<string[] | null>(null);
+  useEffect(() => {
+    if (!remote) return;
+    let live = true;
+    twoStepSetup()
+      .then((r) => live && setSetup(r.needed ? { secret: r.secret, uri: r.uri, ticket: r.ticket } : false))
+      .catch(() => live && setSetup(false));
+    return () => {
+      live = false;
+    };
+  }, [remote]);
+  if (codes) return <RecoveryCodes codes={codes} />;
+  if (setup) return <AddAuthenticator setup={setup} onDone={setCodes} />;
+  if (setup === null) return <div aria-busy="true" style={{ minHeight: "320px" }} />;
+  return <CodeForm />;
+}
+
+function CodeForm() {
   const router = useRouter();
   const admin = useAdmin();
+  const { account } = useAccount();
   const [code, setCode] = useState("");
   const [trust, setTrust] = useState(false);
   const [error, setError] = useState("");
@@ -170,8 +198,11 @@ export function TwoStepForm() {
 
   return (
     <>
+      <h1 className="d" style={{ fontSize: "32px", marginTop: "24px" }}>
+        Enter the 6-digit code
+      </h1>
       <p className="muted" style={{ fontSize: "15px", marginTop: "8px" }}>
-        From the authenticator app on your phone, for {admin.base ? admin.session.email : ME_EMAIL}.
+        From the authenticator app on your phone, for {syncMode() === "remote" ? (account?.email ?? "") : admin.base ? admin.session.email : ME_EMAIL}.
       </p>
       <div ref={box}>
         <Otp
@@ -199,6 +230,138 @@ export function TwoStepForm() {
       <button type="button" className={`btn signal lg${busy ? " busy" : ""}`} style={{ width: "100%", marginTop: "20px" }} onClick={() => submit()} aria-busy={busy}>
         Sign in
       </button>
+      <p style={{ fontSize: "15px", marginTop: "16px", textAlign: "center" }}>
+        <Link style={{ fontWeight: "600" }} href="/admin/sign-in/lost" transitionTypes={["nav-forward"]}>
+          Use a recovery code instead
+        </Link>
+      </p>
+    </>
+  );
+}
+
+/** A new admin's first sign-in: scan a new authenticator secret, then prove it with a code from the app. */
+function AddAuthenticator({ setup, onDone }: { setup: Setup; onDone: (codes: string[]) => void }) {
+  const [code, setCode] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+
+  const submit = (value = code) => {
+    if (busy) return;
+    if (value.length < 6) {
+      setError("Enter all 6 digits from your authenticator app.");
+      box.current?.querySelector<HTMLInputElement>(".otp-cell:not(.filled)")?.focus();
+      return;
+    }
+    setError("");
+    setBusy(true);
+    finishTwoStepSetup(setup.secret, setup.ticket, value)
+      .then((data) => {
+        update((s) => ({ ...s, session: { ...s.session, recoveryLeft: data.recoveryCodes.length, signedInAt: Date.now() } }));
+        audit("Signed in", "Two-step: authenticator added", "sign-in");
+        onDone(data.recoveryCodes);
+      })
+      .catch((error: Error) => {
+        setBusy(false);
+        setError(error.message);
+        box.current?.querySelector<HTMLInputElement>(".otp-cell")?.focus();
+      });
+  };
+
+  return (
+    <>
+      <h1 className="d" style={{ fontSize: "32px", marginTop: "24px" }}>
+        Turn on two-step sign-in
+      </h1>
+      <p className="muted" style={{ fontSize: "15px", marginTop: "8px" }}>
+        Scan this with an authenticator app on your phone, such as Google Authenticator or Microsoft Authenticator
+      </p>
+      <div style={{ width: "184px", height: "184px", margin: "20px auto 0" }}>
+        <Qr kind="shop" value={setup.uri} />
+      </div>
+      <p className="muted" style={{ fontSize: "14px", marginTop: "12px", textAlign: "center" }}>
+        Can&apos;t scan it? Type this key in the app instead
+      </p>
+      <p className="num" style={{ fontSize: "16px", marginTop: "4px", textAlign: "center", wordSpacing: "4px", userSelect: "all" }}>
+        {setup.secret.match(/.{1,4}/g)?.join(" ")}
+      </p>
+      <p style={{ fontWeight: "600", marginTop: "20px" }}>Then enter the 6-digit code the app shows</p>
+      <div ref={box}>
+        <Otp
+          length={6}
+          height={56}
+          fontSize={28}
+          label="6-digit code"
+          style={{ marginTop: "8px" }}
+          error={!!error}
+          onChange={(v) => {
+            setCode(v);
+            if (error) setError("");
+          }}
+          onComplete={(v) => submit(v)}
+        />
+      </div>
+      {error && (
+        <p className="field-error" role="alert" style={{ marginTop: 8 }}>
+          {error}
+        </p>
+      )}
+      <button type="button" className={`btn signal lg${busy ? " busy" : ""}`} style={{ width: "100%", marginTop: "20px" }} onClick={() => submit()} aria-busy={busy}>
+        Turn on two-step
+      </button>
+    </>
+  );
+}
+
+/** The 10 recovery codes, shown once right after the authenticator is added (only their hashes are kept). */
+function RecoveryCodes({ codes }: { codes: string[] }) {
+  const router = useRouter();
+  const { account } = useAccount();
+  const text = `VyapaarMate team recovery codes for ${account?.email ?? ""}\nEach code signs you in once, if you lose your authenticator\n\n${codes.join("\n")}\n`;
+  const done = () => {
+    toast("Signed in, two-step is on", { tone: "ok" });
+    const back = new URLSearchParams(window.location.search).get("next");
+    router.push(back?.startsWith("/admin") ? back : "/admin", { transitionTypes: ["nav-forward"] });
+  };
+  return (
+    <>
+      <h1 className="d" style={{ fontSize: "32px", marginTop: "24px" }}>
+        Save your recovery codes
+      </h1>
+      <p className="muted" style={{ fontSize: "15px", marginTop: "8px" }}>
+        Each code signs you in once if you lose your phone, and this is the only time they are shown
+      </p>
+      <ol className="num" style={{ listStyle: "none", padding: 0, margin: "16px 0 0", display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", fontSize: "18px" }}>
+        {codes.map((code) => (
+          <li key={code} className="panel" style={{ padding: "8px 12px", textAlign: "center", userSelect: "all" }}>
+            {code}
+          </li>
+        ))}
+      </ol>
+      <div style={{ display: "flex", gap: "8px", marginTop: "12px" }}>
+        <button
+          type="button"
+          className="btn out sm"
+          onClick={() => download(new Blob([text], { type: "text/plain;charset=utf-8" }), "vyapaarmate-recovery-codes.txt")}
+        >
+          Download
+        </button>
+        <button
+          type="button"
+          className="btn out sm"
+          onClick={() =>
+            navigator.clipboard
+              .writeText(text)
+              .then(() => toast("Codes copied", { tone: "ok" }))
+              .catch(() => toast("Could not copy them, download them instead", { tone: "bad" }))
+          }
+        >
+          Copy
+        </button>
+      </div>
+      <button type="button" className="btn signal lg" style={{ width: "100%", marginTop: "20px" }} onClick={done}>
+        I saved them, continue
+      </button>
     </>
   );
 }
@@ -207,6 +370,11 @@ export function TwoStepForm() {
 export function LostAccess() {
   const router = useRouter();
   const admin = useAdmin();
+  const { account } = useAccount();
+  const remote = syncMode() === "remote";
+  // Real sign-in asks for the address (the sample admin's is only for the demo)
+  const [typed, setTyped] = useState<string | null>(null);
+  const [emailError, setEmailError] = useState("");
   const [sentAt, setSentAt] = useState(0);
   const [wait, setWait] = useState(0);
   const [code, setCode] = useState("");
@@ -224,7 +392,8 @@ export function LostAccess() {
     };
   }, [sentAt]);
 
-  const email = admin.base ? admin.session.email : ME_EMAIL;
+  const remembered = account?.email ?? (admin.base && admin.session.email !== ME_EMAIL ? admin.session.email : "");
+  const email = remote ? (typed ?? remembered).trim().toLowerCase() : admin.base ? admin.session.email : ME_EMAIL;
   const use = () => {
     const clean = code.trim().toUpperCase();
     if (!/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(clean)) {
@@ -256,12 +425,36 @@ export function LostAccess() {
 
   return (
     <>
+      {remote && (
+        <label className="lbl" style={{ marginTop: "10px" }}>
+          Email
+          <Inp
+            value={typed ?? remembered}
+            onChange={(e) => {
+              setTyped(e.target.value);
+              if (emailError) setEmailError("");
+            }}
+            invalid={!!emailError}
+            aria-describedby={emailError ? "lost-email-error" : undefined}
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            style={{ height: "48px", gap: "8px" }}
+          />
+          {emailError && (
+            <p id="lost-email-error" className="field-error" role="alert">
+              {emailError}
+            </p>
+          )}
+        </label>
+      )}
       <button
         className="btn out sm"
         style={{ width: "100%", marginTop: "10px" }}
         type="button"
         disabled={wait > 0}
         onClick={() => {
+          if (remote && !EMAIL.test(email)) return setEmailError("Enter the email you sign in with.");
           setSentAt(Date.now());
           setWait(30);
           if (syncMode() === "remote") void requestReset(email).catch(() => undefined);
