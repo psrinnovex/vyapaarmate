@@ -246,7 +246,10 @@ VM_SEED_ADMIN_PASSWORD=admin-local-pass npx tsx scripts/db/seed.ts   # demo busi
 NEXT_PUBLIC_SYNC_MODE=remote npx next dev --webpack -p 3100
 ```
 
-The seed prints the admin's authenticator secret and recovery codes. In development, sign-in codes
+The seed prints the admin's authenticator secret and recovery codes. On a real database a new admin
+account is only a row in `vm.account` (role `admin`, an email, no password): the person sets a
+password from the emailed link (Can't sign in on /admin/sign-in), then the two-step page has them
+scan a new authenticator and save 10 recovery codes before the console opens. In development, sign-in codes
 are printed by the server and shown on screen as "Testing: your code is ...".
 
 ## Checks
@@ -257,7 +260,7 @@ node --import tsx --test server/sync/service.test.ts           # the server agai
 node --import tsx --test server/media/*.test.ts                # uploads, S3 signing
 node --import tsx --test server/jobs/jobs.test.ts              # messages, notifications, retries, clean-up
 node --import tsx --test server/billing/billing.test.ts        # plans, payments, renewals, invoices (docs/billing.md)
-node --import tsx --test server/auth/two-step.test.ts         # the admin's sealed authenticator
+node --import tsx --test server/auth/two-step.test.ts         # the admin's sealed authenticator and first-time setup
 node --import tsx --test server/reseal.test.ts                 # stored keys sealed again after a key change (docs/secrets.md)
 node --import tsx --test server/migrations.test.ts             # every v2 table closed to Supabase's API roles
 npx tsx scripts/qa/v2-api-smoke.ts                             # the API as the apps call it

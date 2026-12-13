@@ -9,7 +9,7 @@ sent back to a screen, printed in a live-site log, or sent to Mitra's model.
 | What | How it is kept | Code |
 | --- | --- | --- |
 | A shop's Cashfree App ID and secret key | Sealed, bound to the shop; the screen shows the App ID masked (TEST••••7890); removing the keys wipes both | `server/payments/orders.ts` |
-| Admin authenticator (two-step) secret | Sealed, bound to the account; an older plain one is sealed the first time it is used | `server/auth/flows.ts` |
+| Admin authenticator (two-step) secret | Sealed, bound to the account; an older plain one is sealed the first time it is used. A new admin adds theirs at first sign-in (`/api/v2/auth/two-step/setup`): the server makes the secret, saves it only after a code from the app checks out, and never replaces one already set | `server/auth/flows.ts` |
 | Phones' push tokens | Sealed; the row is found by a SHA-256 of the token | `server/notify/push.ts`, migration 0017 |
 | Passwords | bcrypt hash (cost 12) | `server/auth/passwords.ts` |
 | Sign-in sessions, reset links | SHA-256 of a random token; the browser keeps its token in an httpOnly cookie, the apps in the phone's Keychain or Keystore | `server/auth/session.ts` |

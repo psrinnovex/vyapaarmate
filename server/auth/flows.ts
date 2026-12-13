@@ -1,7 +1,8 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { cleanPhone, phonePattern } from "@/features/sync/model";
-import { pool, query } from "@/server/db";
+import { pool, query, tx } from "@/server/db";
 import { body, clientIp, HttpError, json } from "@/server/http";
 import { resetEmail } from "@/server/notify/email";
 import { codeRoutes, sendEmail } from "@/server/notify/senders";
@@ -10,8 +11,8 @@ import { checkAttempts, clearAttempts, failAttempt } from "./limits";
 import { startCode, startEmailCode, verifyCode } from "./otp";
 import { checkPassword, hashPassword, passwordProblem } from "./passwords";
 import { cleanDevice, clearSessionCookie, createSession, DEVICE_HEADER, endSession, publicAccount, readSession, requireSession, setSessionCookie, type Account } from "./session";
-import { checkTotp } from "./totp";
-import { newId, newToken, pepper, sha256 } from "./tokens";
+import { checkTotp, newTotpSecret, otpauthUrl } from "./totp";
+import { newId, newToken, pepper, recoveryCode, sha256 } from "./tokens";
 
 /**
  * Sign-in for the three apps.
@@ -248,6 +249,50 @@ export async function twoStep(request: Request) {
   await clearAttempts(`two-step:${session.account.id}`);
   await query("UPDATE vm.session SET two_step_ok = true WHERE token_hash = $1", [session.tokenHash]);
   return json({ account: publicAccount(session.account), next: null, recoveryCodesLeft: left });
+}
+
+// ---------- First-time authenticator ----------
+
+/** Ties a new authenticator secret to the admin it was made for, so setup only takes a secret this server made. */
+const setupTicket = (accountId: string, secret: string) => createHmac("sha256", pepper()).update(`totp-setup:${accountId}:${secret}`).digest("base64url");
+
+/** An admin who signed in with their password but has no authenticator yet: a new secret to add to one. */
+export async function twoStepSetup(request: Request) {
+  const session = await readSession(request);
+  if (!session || session.account.role !== "admin") throw new HttpError(401, "Sign in with your email and password first.");
+  if (session.account.totp_secret) return json({ needed: false });
+  const secret = newTotpSecret();
+  return json({ needed: true, secret, uri: otpauthUrl(secret, session.account.email ?? session.account.id), ticket: setupTicket(session.account.id, secret) });
+}
+
+/**
+ * Saves the authenticator once a code from it checks out (sealed, as twoStep reads it), finishes
+ * this sign-in, and gives 10 new recovery codes. Only their hashes are kept, so this is the one
+ * time they are shown. An account that already has an authenticator can't be given another here.
+ */
+export async function finishTwoStepSetup(request: Request) {
+  const input = await body(request, z.object({ secret: z.string().max(64), ticket: z.string().max(100), code: z.string().max(20) }));
+  const session = await readSession(request);
+  if (!session || session.account.role !== "admin") throw new HttpError(401, "Sign in with your email and password first.");
+  const id = session.account.id;
+  await checkAttempts(`two-step:${id}`, 6, 15);
+  const expected = Buffer.from(setupTicket(id, input.secret));
+  const given = Buffer.from(input.ticket);
+  if (expected.length !== given.length || !timingSafeEqual(expected, given)) throw new HttpError(400, "This setup code has expired. Reload the page and scan the new one.");
+  if (!checkTotp(input.secret, input.code)) {
+    await failAttempt(`two-step:${id}`);
+    throw new HttpError(401, "That code is not right. Check the time on your phone and try the newest code.");
+  }
+  const recovery = Array.from({ length: 10 }, () => recoveryCode());
+  await tx(async (db) => {
+    const { rowCount } = await db.query("UPDATE vm.account SET totp_secret = $2 WHERE id = $1 AND totp_secret IS NULL", [id, sealAuthenticator(id, input.secret)]);
+    if (!rowCount) throw new HttpError(409, "Two-step is already set up for this account. Sign in with a code from your authenticator.");
+    await db.query("DELETE FROM vm.recovery_code WHERE account_id = $1", [id]);
+    for (const code of recovery) await db.query("INSERT INTO vm.recovery_code (account_id, code_hash) VALUES ($1, $2)", [id, sha256(`${code}:${pepper()}`)]);
+    await db.query("UPDATE vm.session SET two_step_ok = true WHERE token_hash = $1", [session.tokenHash]);
+  });
+  await clearAttempts(`two-step:${id}`);
+  return json({ account: publicAccount(session.account), next: null, recoveryCodes: recovery });
 }
 
 export async function me(request: Request) {
