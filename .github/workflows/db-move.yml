@@ -1,0 +1,72 @@
+name: Move the database to Mumbai
+
+# Run once, by hand: Actions, Move the database to Mumbai, Run workflow. Copies the live database
+# (Seoul) into the new, empty Supabase project in Mumbai and checks the copy
+# (scripts/db/move-database.sh). It only reads the live database, and it writes only to an empty
+# project in ap-south-1: it stops before writing if the target is anything else. The site keeps
+# using the live database until its Vercel settings are changed.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-move
+  cancel-in-progress: false
+
+jobs:
+  move:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the two database addresses
+        env:
+          FROM: ${{ secrets.VM_MOVE_FROM_DATABASE_URL }}
+          TO: ${{ secrets.VM_MOVE_TO_DATABASE_URL }}
+        run: |
+          missing=""
+          [ -n "$FROM" ] || missing="$missing VM_MOVE_FROM_DATABASE_URL"
+          [ -n "$TO" ] || missing="$missing VM_MOVE_TO_DATABASE_URL"
+          if [ -n "$missing" ]; then
+            echo "::error::Add these in GitHub, Settings, Secrets and variables, Actions:$missing"
+            exit 1
+          fi
+          python3 - <<'PY'
+          import os, sys, urllib.parse
+
+          def parts(name):
+              url = urllib.parse.urlsplit(os.environ[name])
+              return url.hostname or "", url.port, (url.username or "").partition(".")[2]
+
+          errors = []
+          for secret, env in (("VM_MOVE_FROM_DATABASE_URL", "FROM"), ("VM_MOVE_TO_DATABASE_URL", "TO")):
+              host, port, ref = parts(env)
+              if not host.endswith(".pooler.supabase.com") or port != 5432 or not ref:
+                  errors.append(f"{secret} must be the Supabase session pooler address (port 5432, user postgres.<project>)")
+              extra = set(urllib.parse.parse_qs(urllib.parse.urlsplit(os.environ[env]).query)) - {"sslmode"}
+              if extra:
+                  errors.append(f"{secret} has settings psql does not take ({', '.join(sorted(extra))}): use the address from Supabase's Connect panel without them")
+          from_host, _, from_ref = parts("FROM")
+          to_host, _, to_ref = parts("TO")
+          if not errors and "ap-south-1" not in to_host:
+              errors.append("VM_MOVE_TO_DATABASE_URL is not a project in Mumbai (ap-south-1)")
+          if not errors and from_ref == to_ref:
+              errors.append("Both addresses are the same Supabase project")
+          for error in errors:
+              print(f"::error::{error}")
+          if errors:
+              sys.exit(1)
+          print(f"From project {from_ref} ({from_host}) to project {to_ref} ({to_host})")
+          PY
+
+      - name: Copy and check
+        env:
+          FROM: ${{ secrets.VM_MOVE_FROM_DATABASE_URL }}
+          TO: ${{ secrets.VM_MOVE_TO_DATABASE_URL }}
+        run: |
+          # Postgres 17 tools, the same version as both Supabase projects
+          docker run --rm -e FROM -e TO -e PGSSLMODE=require -v "$PWD/scripts/db:/s:ro" postgres:17 bash /s/move-database.sh
