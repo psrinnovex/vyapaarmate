@@ -3,7 +3,7 @@
 import Link, { useRouter } from "@/ui/link";
 import { useEffect, useRef, useState } from "react";
 import { Icon, Inp, Otp, Qr, Tick, toast } from "@/ui/vm";
-import { finishTwoStepSetup, passwordSignIn, requestReset, twoStep, twoStepSetup, useAccount } from "@/features/sync/account";
+import { ApiError, finishTwoStepSetup, passwordSignIn, requestReset, twoStep, twoStepSetup, useAccount } from "@/features/sync/account";
 import { syncMode } from "@/features/sync/runtime";
 import { download } from "@/screens/join/parts/pdf";
 import { ME_EMAIL } from "./data";
@@ -133,18 +133,48 @@ export function TwoStepForm() {
   const remote = syncMode() === "remote";
   const [setup, setSetup] = useState<Setup | false | null>(remote ? null : false);
   const [codes, setCodes] = useState<string[] | null>(null);
+  // Why asking failed (no internet, server down), with a way to ask again; not signed in shows the code form
+  const [failed, setFailed] = useState("");
+  const [tries, setTries] = useState(0);
   useEffect(() => {
     if (!remote) return;
     let live = true;
     twoStepSetup()
       .then((r) => live && setSetup(r.needed ? { secret: r.secret, uri: r.uri, ticket: r.ticket } : false))
-      .catch(() => live && setSetup(false));
+      .catch((error: ApiError) => {
+        if (!live) return;
+        if (error.status === 401) setSetup(false);
+        else setFailed(error.message);
+      });
     return () => {
       live = false;
     };
-  }, [remote]);
+  }, [remote, tries]);
   if (codes) return <RecoveryCodes codes={codes} />;
   if (setup) return <AddAuthenticator setup={setup} onDone={setCodes} />;
+  if (failed) {
+    return (
+      <>
+        <h1 className="d" style={{ fontSize: "32px", marginTop: "24px" }}>
+          Enter the 6-digit code
+        </h1>
+        <p className="field-error" role="alert" style={{ marginTop: "12px" }}>
+          {failed}
+        </p>
+        <button
+          type="button"
+          className="btn out lg"
+          style={{ width: "100%", marginTop: "16px" }}
+          onClick={() => {
+            setFailed("");
+            setTries((n) => n + 1);
+          }}
+        >
+          Try again
+        </button>
+      </>
+    );
+  }
   if (setup === null) return <div aria-busy="true" style={{ minHeight: "320px" }} />;
   return <CodeForm />;
 }
