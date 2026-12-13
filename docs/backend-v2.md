@@ -253,9 +253,6 @@ npx tsx scripts/qa/v2-api-smoke.ts                             # the API as the 
 python3 scripts/qa/remote_flow.py                              # two people in two browsers
 ```
 
-Backups: Supabase's Free plan keeps none, so a nightly GitHub workflow takes a locked copy of the
-database and keeps it 30 days ([backups.md](backups.md)).
-
 ## Settings
 
 | Variable | Use |
@@ -269,7 +266,6 @@ database and keeps it 30 days ([backups.md](backups.md)).
 | `VM_EMAIL_DRIVER` | `log` or `resend` (with `RESEND_API_KEY`, `VM_EMAIL_FROM`, optional `VM_EMAIL_REPLY_TO`). Every email uses one layout, `server/notify/email.ts`: sign-in codes, password resets and owner notices (plan, payments, refunds). |
 | `VM_MSG_DRIVER` | `log` or `whatsapp` (with `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`). |
 | `NEXT_PUBLIC_SYNC_MODE` | `remote` for real data; anything else keeps the in-browser demo. |
-| `NEXT_PUBLIC_VM_SITE`, `NEXT_PUBLIC_DEMO_URL` | The demo is its own site: a second Vercel project with `NEXT_PUBLIC_VM_SITE=demo`, sample data in the browser, a "sample data" line above every page and no search indexing. Its build refuses any database, key or email setting (`scripts/vercel-build.mjs`). On the real site `NEXT_PUBLIC_DEMO_URL` (the demo site's address) sends `/demo` there (`lib/demo-site.ts`). |
 | `VM_PUSH_DRIVER` | `log` or `expo` (optional `EXPO_ACCESS_TOKEN`). |
 | `CRON_SECRET` | Lets the scheduler call `/api/v2/jobs/run`. |
 | `VM_PAYMENT_PROVIDER`, `VM_ALLOW_TEST_PAYMENTS`, `VM_COMPANY_STATE_CODE`, `CASHFREE_*` | Plans, payments and invoices: the test gateway or Cashfree. All of them are in [billing.md](billing.md#settings). |

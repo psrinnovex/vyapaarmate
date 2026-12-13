@@ -138,40 +138,9 @@ if (isVercelBuild && !["production", "preview", "development"].includes(vercelEn
   fail("Vercel must expose VERCEL_ENV or VERCEL_TARGET_ENV before building.");
 }
 
-/**
- * The demo site (NEXT_PUBLIC_VM_SITE=demo, lib/demo-site.ts) runs on sample data in the browser.
- * It must never hold a way into real data, so it refuses to build next to any of these.
- */
-const REAL_DATA_SETTINGS = [
-  "DATABASE_URL",
-  "DIRECT_URL",
-  "VM_DATABASE_URL",
-  "VM_DATABASE_DIRECT_URL",
-  "VM_AUTH_SECRET",
-  "VM_SECRETS_KEY",
-  "VM_S3_ACCESS_KEY",
-  "VM_S3_SECRET_KEY",
-  "RESEND_API_KEY",
-  "WHATSAPP_ACCESS_TOKEN",
-  "CASHFREE_SECRET_KEY",
-  "AI_GATEWAY_API_KEY"
-];
-
-function validateDemoSite() {
-  const present = REAL_DATA_SETTINGS.filter((name) => process.env[name]?.trim());
-  if (present.length) fail(`The demo site must not hold real-data settings; remove ${present.join(", ")} from its Vercel project.`);
-  if (process.env.NEXT_PUBLIC_SYNC_MODE === "remote") fail("The demo site runs on sample data; remove NEXT_PUBLIC_SYNC_MODE from its Vercel project.");
-}
-
-const demoSite = process.env.NEXT_PUBLIC_VM_SITE?.trim() === "demo";
-const isVercelProduction = vercelEnvironment === "production" && !demoSite;
+const isVercelProduction = vercelEnvironment === "production";
 let migrationGate = "not-applicable";
 let cronSecretGate = "not-applicable";
-
-if (demoSite) {
-  validateDemoSite();
-  console.log("[production-build] Demo site: sample data only, no database or keys.");
-}
 
 if (isVercelProduction) {
   validateCronSecret();
