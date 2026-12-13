@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { isLocalDatabase, seedLocal } from "../dev/seed";
 import { pool, query } from "../db";
-import { isSealed } from "../secrets";
+import { isSealed, open, seal } from "../secrets";
 import { twoStep } from "./flows";
 import { createSession, SESSION_COOKIE, type Account } from "./session";
 import { totpAt } from "./totp";
@@ -51,5 +51,23 @@ describe("admin two-step sign-in", { skip: !enabled && "set VM_DATABASE_URL to a
     const saved = await stored();
     assert.ok(isSealed(saved) && !saved.includes(secret));
     assert.equal((await adminTries(totpAt(secret, Date.now()))).status, 200);
+  });
+
+  test("a secret sealed with the previous key is sealed with the new one once used", async () => {
+    const env = process.env as Record<string, string | undefined>;
+    env.VM_SECRETS_KEY = "a".repeat(40);
+    await query("UPDATE vm.account SET totp_secret = $1 WHERE id = 'a_admin'", [seal(secret, "totp:a_admin")]);
+    env.VM_SECRETS_KEY = "b".repeat(40);
+    env.VM_SECRETS_KEY_PREVIOUS = "a".repeat(40);
+    await query("DELETE FROM vm.attempt");
+    try {
+      assert.equal((await adminTries(totpAt(secret, Date.now()))).status, 200);
+      assert.equal(open(await stored(), "totp:a_admin").stale, false, "now uses the new key");
+      delete env.VM_SECRETS_KEY_PREVIOUS;
+      assert.equal((await adminTries(totpAt(secret, Date.now()))).status, 200, "works after the old key is removed");
+    } finally {
+      delete env.VM_SECRETS_KEY_PREVIOUS;
+      delete env.VM_SECRETS_KEY;
+    }
   });
 });

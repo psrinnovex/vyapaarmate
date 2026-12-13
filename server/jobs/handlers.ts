@@ -83,6 +83,8 @@ async function retention() {
     await storage().remove("private", media.original_key).catch(() => undefined);
     await query("UPDATE vm.media SET status = 'deleted' WHERE id = $1", [media.id]);
   }
+  // After a secrets key change, keys still sealed with the old one are sealed with the new one.
+  await (await import("@/server/reseal")).resealOld();
 }
 
 /** Tells someone they were added to a business's team. */

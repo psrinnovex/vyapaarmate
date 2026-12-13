@@ -7,7 +7,8 @@ import { HttpError } from "@/server/http";
  * (kept only in Vercel as a Sensitive variable, never in the database). The context (for example
  * the shop id) is bound in, so a sealed value copied to another row does not open. Stored as
  * "v1.iv.tag.data". To change the key, move the old one to VM_SECRETS_KEY_PREVIOUS: values sealed
- * with it still open, and new ones use the new key.
+ * with it still open, new ones use the new key, and the daily clean-up seals the old ones again
+ * (server/reseal.ts) so the old key can then be removed.
  */
 
 const DEV_KEY = "vyapaarmate-local-development-only-secrets";
@@ -35,19 +36,29 @@ export function seal(value: string, context: string) {
   return ["v1", b64(iv), b64(cipher.getAuthTag()), b64(data)].join(".");
 }
 
-export function unseal(sealed: string, context: string) {
+/** Opens a sealed value; stale is true when it was sealed with VM_SECRETS_KEY_PREVIOUS and should be sealed again. */
+export function open(sealed: string, context: string) {
   const [version, iv, tag, data] = sealed.split(".");
   if (version !== "v1" || !iv || !tag || data === undefined) throw new Error("Not a sealed value.");
   let failure: unknown;
-  for (const key of keys()) {
+  for (const [index, key] of keys().entries()) {
     try {
       const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(iv, "base64url"));
       decipher.setAAD(Buffer.from(context, "utf8"));
       decipher.setAuthTag(Buffer.from(tag, "base64url"));
-      return Buffer.concat([decipher.update(Buffer.from(data, "base64url")), decipher.final()]).toString("utf8");
+      const value = Buffer.concat([decipher.update(Buffer.from(data, "base64url")), decipher.final()]).toString("utf8");
+      return { value, stale: index > 0 };
     } catch (error) {
       failure = error;
     }
   }
   throw failure;
+}
+
+export const unseal = (sealed: string, context: string) => open(sealed, context).value;
+
+/** The value sealed again with the current key, or null when it already uses it. */
+export function reseal(sealed: string, context: string) {
+  const { value, stale } = open(sealed, context);
+  return stale ? seal(value, context) : null;
 }

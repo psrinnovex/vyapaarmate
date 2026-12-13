@@ -216,6 +216,8 @@ node --import tsx --test server/sync/service.test.ts           # the server agai
 node --import tsx --test server/media/*.test.ts                # uploads, S3 signing
 node --import tsx --test server/jobs/jobs.test.ts              # messages, notifications, retries, clean-up
 node --import tsx --test server/billing/billing.test.ts        # plans, payments, renewals, invoices (docs/billing.md)
+node --import tsx --test server/auth/two-step.test.ts         # the admin's sealed authenticator
+node --import tsx --test server/reseal.test.ts                 # stored keys sealed again after a key change (docs/secrets.md)
 npx tsx scripts/qa/v2-api-smoke.ts                             # the API as the apps call it
 python3 scripts/qa/remote_flow.py                              # two people in two browsers
 ```

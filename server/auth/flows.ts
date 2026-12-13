@@ -5,7 +5,7 @@ import { pool, query } from "@/server/db";
 import { body, clientIp, HttpError, json } from "@/server/http";
 import { resetEmail } from "@/server/notify/email";
 import { codeRoutes, sendEmail } from "@/server/notify/senders";
-import { isSealed, seal, unseal } from "@/server/secrets";
+import { isSealed, open, seal } from "@/server/secrets";
 import { checkAttempts, clearAttempts, failAttempt } from "./limits";
 import { startCode, startEmailCode, verifyCode } from "./otp";
 import { checkPassword, hashPassword, passwordProblem } from "./passwords";
@@ -212,9 +212,12 @@ export async function passwordSignIn(request: Request) {
 /** The admin's authenticator secret is kept sealed (server/secrets.ts), bound to their account. */
 export const sealAuthenticator = (accountId: string, secret: string) => seal(secret, `totp:${accountId}`);
 
+/** The secret, and whether the saved copy should be sealed again: saved plain, or with the previous key. */
 function authenticatorSecret(accountId: string, stored: string | null) {
   if (!stored) return null;
-  return isSealed(stored) ? unseal(stored, `totp:${accountId}`) : stored;
+  if (!isSealed(stored)) return { secret: stored, reseal: true };
+  const { value, stale } = open(stored, `totp:${accountId}`);
+  return { secret: value, reseal: stale };
 }
 
 export async function twoStep(request: Request) {
@@ -231,11 +234,11 @@ export async function twoStep(request: Request) {
     ok = Boolean(used);
     if (ok) left = (await query<{ n: number }>("SELECT count(*)::int AS n FROM vm.recovery_code WHERE account_id = $1 AND used_at IS NULL", [session.account.id]))[0].n;
   } else {
-    const secret = authenticatorSecret(session.account.id, session.account.totp_secret);
-    ok = Boolean(secret) && checkTotp(secret!, input.code);
-    // An authenticator secret saved before sealing is sealed the first time it is used.
-    if (ok && session.account.totp_secret && !isSealed(session.account.totp_secret)) {
-      await query("UPDATE vm.account SET totp_secret = $2 WHERE id = $1", [session.account.id, sealAuthenticator(session.account.id, secret!)]).catch(() => undefined);
+    const found = authenticatorSecret(session.account.id, session.account.totp_secret);
+    ok = Boolean(found) && checkTotp(found!.secret, input.code);
+    // A secret saved before sealing, or sealed with the previous key, is sealed with the current key once used.
+    if (ok && found!.reseal) {
+      await query("UPDATE vm.account SET totp_secret = $2 WHERE id = $1", [session.account.id, sealAuthenticator(session.account.id, found!.secret)]).catch(() => undefined);
     }
   }
   if (!ok) {

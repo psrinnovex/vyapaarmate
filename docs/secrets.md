@@ -35,8 +35,14 @@ nobody can read it back, not in the dashboard and not through the API; only the 
 1. Put the current value of `VM_SECRETS_KEY` into `VM_SECRETS_KEY_PREVIOUS` (Sensitive).
 2. Set `VM_SECRETS_KEY` to a new value of 32 or more random characters (Sensitive), and redeploy.
 
-Values sealed with the old key still open; new ones use the new key. Keep the old key until
-shops have saved their keys again. If `VM_SECRETS_KEY` is lost, sealed values can't be opened:
+Values sealed with the old key still open; new ones use the new key. The daily clean-up (4 AM
+IST, `server/reseal.ts`) seals every stored key again with the new one: shop Cashfree App IDs and
+secrets, admin authenticators and phone push tokens. An admin's authenticator is also sealed again
+at their next sign-in.
+
+3. After the next daily clean-up has run, remove `VM_SECRETS_KEY_PREVIOUS` and redeploy.
+
+If `VM_SECRETS_KEY` is lost, sealed values can't be opened:
 shops paste their Cashfree keys again, the admin sets up the authenticator again, and phones
 register again on their next launch.
 
