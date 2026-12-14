@@ -363,15 +363,23 @@ function busy({ scope, kind }: Ctx, period: Period | null): Out {
   return { title: "Busy hours", text: oneLine(parts), kind: "exact" };
 }
 
+/** The next 7 days' forecasts added up, or null until there are enough earlier days. */
+function nextWeek(scope: Scope): { low: number; high: number } | null {
+  const days = pastDays(scope);
+  const today = istDay(scope.now);
+  const next = Array.from({ length: 7 }, (_, i) => forecastDay(days, addDays(today, i + 1)));
+  if (next.some((f) => !f)) return null;
+  return { low: next.reduce((s, f) => s + f!.low, 0), high: next.reduce((s, f) => s + f!.high, 0) };
+}
+
 function forecast({ scope, kind }: Ctx, period: Period | null): Out {
   const days = pastDays(scope);
   const today = istDay(scope.now);
   const unit = unitOf(kind);
   if (period === "week" || period === "last7") {
-    const next = Array.from({ length: 7 }, (_, i) => forecastDay(days, addDays(today, i + 1)));
-    if (next.some((f) => !f)) return { title: "Forecast for the next 7 days", text: `I need at least 3 earlier days of ${unit} before I forecast; so far I have ${plural(days.length, "day")}`, kind: "none" };
-    const low = next.reduce((s, f) => s + f!.low, 0);
-    const high = next.reduce((s, f) => s + f!.high, 0);
+    const week = nextWeek(scope);
+    if (!week) return { title: "Forecast for the next 7 days", text: `I need at least 3 earlier days of ${unit} before I forecast; so far I have ${plural(days.length, "day")}`, kind: "none" };
+    const { low, high } = week;
     return { title: "Forecast for the next 7 days", text: oneLine([`Next 7 days: ${rangeWords({ low, high })} ${unit} in all.`, "A range from your own earlier days, not a promise; holidays and weather move it."]), kind: "forecast" };
   }
   const day = period === "today" ? today : addDays(today, 1);
@@ -471,6 +479,7 @@ const LOCAL = {
     cancelled: "రద్దైనవి",
     waiting: "ఒప్పుకోవాల్సినవి",
     forecast: "అంచనా",
+    next7: "వచ్చే 7 రోజులు",
     to: "నుండి"
   },
   hi: {
@@ -486,6 +495,7 @@ const LOCAL = {
     cancelled: "रद्द",
     waiting: "स्वीकार करने बाकी",
     forecast: "अनुमान",
+    next7: "अगले 7 दिन",
     to: "से"
   }
 } as const;
@@ -528,6 +538,11 @@ function localOf(u: Understood, scope: Scope, kind: ShopKind | undefined): strin
     case "waiting":
       return `${L.waiting}: ${count(ordersOf(scope).filter((o) => o.status === "NEW").length)} ${unit}`;
     case "forecast": {
+      // The same range as the English answer: the next 7 days added up when the week was asked.
+      if (u.period === "week" || u.period === "last7") {
+        const w = nextWeek(scope);
+        return w ? `${L.next7} ${L.forecast}: ${rangeWords(w).replace(" to ", ` ${L.to} `)} ${unit}` : undefined;
+      }
       const f = forecastDay(pastDays(scope), addDays(istDay(scope.now), u.period === "today" ? 0 : 1));
       return f ? `${L.period[u.period === "today" ? "today" : "tomorrow"]} ${L.forecast}: ${rangeWords(f).replace(" to ", ` ${L.to} `)} ${unit}` : undefined;
     }

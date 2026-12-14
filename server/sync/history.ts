@@ -9,8 +9,11 @@ import { DAY_MS } from "@/features/mitra/engine";
  * device has today's orders live.
  */
 
-/** Days back covered: enough for "last month" on the last day of a long month. */
-export const HISTORY_DAYS = 63;
+/**
+ * Days back covered: "last month" and the month before it, which its sales are compared with,
+ * whole on any day (31 December reaches back to 1 October, 91 days). history.test.ts checks it.
+ */
+export const HISTORY_DAYS = 92;
 
 interface Db {
   query: (text: string, values?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;

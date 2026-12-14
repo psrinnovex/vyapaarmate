@@ -57,6 +57,17 @@ function order(createdAt: number, part: Partial<Order> = {}): Order {
   };
 }
 
+test("the days sent cover last month and the month before it, on any day of the year", () => {
+  // "Sales last month" is compared with the month before, so both must be whole on every day.
+  for (let t = Date.parse("2024-01-01T12:00:00+05:30"); t < Date.parse("2029-01-01T12:00:00+05:30"); t += DAY) {
+    const today = istDay(t);
+    const [y, m] = today.split("-").map(Number);
+    const monthBeforeLast = new Date(Date.UTC(y, m - 3, 1)).toISOString().slice(0, 10);
+    const oldest = istDay(t - HISTORY_DAYS * DAY);
+    assert.ok(oldest <= monthBeforeLast, `${today}: history starts ${oldest}, the month before last starts ${monthBeforeLast}`);
+  }
+});
+
 describe("day totals", { skip: !enabled && "set VM_DATABASE_URL to a local database" }, () => {
   const now = Date.now();
   const orders: Order[] = [];

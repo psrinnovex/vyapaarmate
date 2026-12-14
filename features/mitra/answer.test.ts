@@ -158,6 +158,15 @@ test("for days older than the device holds, unpaid and bookings say so instead o
   assert.equal(b.kind, "none");
 });
 
+test("a forecast for the week asked in Telugu or Hindi gives the same seven-day range", () => {
+  for (const script of ["hi", "te"] as const) {
+    const a = answerFor({ topic: "forecast", period: "week", script }, scope(world()));
+    const [, low, high] = a.text.match(/^Next 7 days: ([\d,]+) to ([\d,]+) orders in all/) ?? [];
+    assert.ok(low && high, a.text);
+    assert.equal(a.local, script === "hi" ? `अगले 7 दिन अनुमान: ${low} से ${high} ऑर्डर` : `వచ్చే 7 రోజులు అంచనా: ${low} నుండి ${high} ఆర్డర్లు`);
+  }
+});
+
 test("best sellers count quantity, and name the money maker when it differs", () => {
   const a = ask("best selling item today");
   assert.equal(a.text, "Most sold today: Masala dosa, 6 sold for ₹360; and Filter coffee, 3 sold for ₹75");
