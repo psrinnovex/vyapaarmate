@@ -159,6 +159,27 @@ export function scriptOf(q: string): Understood["script"] {
   return "latin";
 }
 
+/** The days a message names ("yesterday", "last week"), with or without a topic: for follow-ups like "and yesterday?". */
+export function periodIn(question: string): Period | null {
+  return periodOf(clean(question), null);
+}
+
+/**
+ * Questions that need thinking, not only counting: why something happened, advice, plans,
+ * comparisons and writing. The language model answers these when it can, from the shop's facts;
+ * the numbers answer stays as the fallback.
+ */
+const THINKING = any(
+  /\b(why|reasons?|explain|suggest|suggestions?|advice|advise|tips?|ideas?|improve|increase|boost|grow|reduce|cut down|strategy|plan for|compare|comparison|analy[sz]e|analysis|insights?|recommend|recommendations?|what should i do|how can i|how do i|how to|write|draft|compose|caption|poster|translate|summari[sz]e|summary)\b/,
+  /\b(kyun|kyon|kyu|kyo|enduku|salah|sujhav|badhau|badhaun|badhaye|badhayein|penchali|ela penchali)\b/,
+  /ఎందుకు|సలహా|ఐడియా|ఎలా పెంచాలి|రాసి ఇవ్వు|రాయండి/,
+  /क्यों|क्यूँ|सलाह|सुझाव|कैसे बढ़ा|आइडिया|लिखो|लिखिए|लिख दो/
+);
+
+export function needsThinking(question: string): boolean {
+  return THINKING(clean(question));
+}
+
 export function understand(question: string): Understood {
   const t = clean(question);
   const script = scriptOf(t);

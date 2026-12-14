@@ -1,14 +1,16 @@
-import { answerQuestion, BASIS, FALLBACK, spanOf, suggestions, type AnswerKind } from "@shared/mitra/answer";
+import { answerQuestion, BASIS, FALLBACK, spanOf, suggestions, type AnswerKind, type MitraAnswer } from "@shared/mitra/answer";
+import { replyTo, type LastTurn } from "@shared/mitra/converse";
 import { dayFor } from "@shared/mitra/days";
 import type { Topic } from "@shared/mitra/understand";
 import { addDays, dayParts, daysBetween, WEEKDAYS_SHORT, weekdayOf } from "@shared/mitra/words";
 import type { Scope } from "./engine";
 
 /**
- * Ask Mitra (AI2) on the phone: the shared engine (features/mitra/answer.ts, the same as the
- * website's) answers from the shop's own records, on this phone, with no network: counts and money
- * exactly, forecasts as ranges, suggestions marked as such. A question it doesn't place goes to the
- * server's language model (app/(business)/mitra/ask.tsx).
+ * Ask Mitra (AI2) on the phone: the shared engine (features/mitra/converse.ts, the same as the
+ * website's) answers small talk and questions about the shop's numbers on this phone, from its own
+ * records, with no network: counts and money exactly, forecasts as ranges, suggestions marked as
+ * such. A question that needs thinking, or that it doesn't place, goes to the server's language
+ * model (app/(business)/mitra/ask.tsx).
  */
 
 /** The demo's starting questions. */
@@ -39,7 +41,30 @@ export interface Answer {
 /** Answers a question from the shop's records on this phone. */
 export function answer(question: string, scope: Scope): Answer {
   const a = answerQuestion(question, scope);
-  if (!a.topic || !a.text) return { intent: null, title: "", text: FALLBACK, basis: BASIS.none, kind: "none" };
+  if (!a.topic || !a.text) return NONE;
+  return fromRecords(a, scope);
+}
+
+const NONE: Answer = { intent: null, title: "", text: FALLBACK, basis: BASIS.none, kind: "none" };
+
+/** Who answers a message: this phone (small talk, the shop's numbers), or the server's model, with the numbers answer kept for when it can't. */
+export type Reply = { by: "phone"; answer: Answer; chat?: boolean } | { by: "server"; fallback: Answer | null };
+
+export function reply(question: string, scope: Scope, opts: { remote: boolean; last?: LastTurn | null }): Reply {
+  const r = replyTo(question, scope, opts);
+  switch (r.kind) {
+    case "chat":
+      return { by: "phone", chat: true, answer: { intent: null, title: "", text: r.text, basis: "" } };
+    case "local":
+      return { by: "phone", answer: fromRecords(r.answer, scope) };
+    case "model":
+      return { by: "server", fallback: r.fallback ? fromRecords(r.fallback, scope) : null };
+    case "none":
+      return { by: "phone", answer: NONE };
+  }
+}
+
+function fromRecords(a: MitraAnswer, scope: Scope): Answer {
   const out: Answer = { intent: a.topic, title: a.title, text: a.text, basis: BASIS[a.kind], kind: a.kind };
   if (a.local) out.local = a.local;
   if (a.local && a.script === "te") out.telugu = a.local;

@@ -8,7 +8,7 @@ import { SYNC_MODE } from "@/sync";
 import { ApiError } from "@/sync/account";
 import { askMitra } from "@/sync/mitra";
 import { routes } from "@/routes";
-import { answer, FALLBACK, SPOKEN, SUGGESTED, suggestions, type Answer } from "@/screens/mitra/ask";
+import { FALLBACK, reply, SPOKEN, SUGGESTED, suggestions, type Answer } from "@/screens/mitra/ask";
 import { Bars, MitraChip, MitraHead, useMitraData } from "@/screens/mitra/parts";
 import { speakTelugu } from "@/screens/mitra/speak";
 
@@ -23,16 +23,22 @@ interface Turn {
   pending?: boolean;
   /** A message about Mitra itself (a limit reached), not an answer about the shop. */
   notice?: boolean;
+  /** Mitra's own reply to small talk (hello, thanks), with nothing about the shop in it. */
+  chat?: boolean;
 }
+
+/** Messages the server or the phone says as they are: a plan limit, Mitra switched off, no internet. */
+const SAID = new Set([0, 429, 503]);
 
 const WORD_MS = 45;
 /** A question about VyapaarMate itself, answered by the server, beside the business's own questions. */
 const APP_QUESTION = "How do customers pay me online?";
 
 /**
- * AI2 Ask: questions about the shop. The shared engine answers on this phone from the shop's own
- * records (screens/mitra/ask.ts, the same as the website): exact counts and money, forecasts as
- * ranges. Only a question it doesn't place goes to the server (server/mitra), which answers from
+ * AI2 Ask: questions about the shop. The shared engine answers small talk and the shop's numbers on
+ * this phone from its own records (screens/mitra/ask.ts, the same as the website): exact counts and
+ * money, forecasts as ranges. A question that needs thinking, or that it doesn't place, goes to the
+ * server (server/mitra), which answers from
  * the shop's records and VyapaarMate's help with a language model. The question field rides above
  * the keyboard; answers arrive word by word (all at once with Reduce Motion); suggested questions
  * for the business's kind sit under the thread.
@@ -83,22 +89,25 @@ export default function MitraAsk() {
     haptic.tap();
     setDraft("");
     const id = ++seq.current;
-    const local = answer(q, scope);
-    // Questions about the shop's numbers are answered here, from its records, with no network and no limit.
-    if (SYNC_MODE === "demo" || local.intent) {
-      setThread((all) => [...all, { id, q, spoken, answer: local, words: local.text.split(" "), shown: 0 }]);
+    const answered = thread.filter((t) => !t.notice && !t.pending && !t.chat);
+    const prior = answered[answered.length - 1];
+    const r = reply(q, scope, { remote: SYNC_MODE !== "demo", last: prior ? { topic: prior.answer.intent, answer: prior.answer.text } : null });
+    // Small talk and questions about the shop's numbers are answered here, with no network and no limit.
+    if (r.by === "phone") {
+      setThread((all) => [...all, { id, q, spoken, answer: r.answer, chat: r.chat, words: r.answer.text.split(" "), shown: 0 }]);
       return;
     }
     const settle = (a: Answer, notice = false) =>
       setThread((all) => all.map((x) => (x.id === id ? { ...x, answer: a, words: a.text.split(" "), shown: notice ? a.text.split(" ").length : 0, pending: false, notice } : x)));
-    const history = thread.filter((t) => !t.notice && !t.pending).map((t) => ({ q: t.q, a: t.answer.text }));
+    const history = answered.map((t) => ({ q: t.q, a: t.answer.text }));
     setThread((all) => [...all, { id, q, spoken, answer: { intent: null, title: "", text: "", basis: "" }, words: [], shown: 0, pending: true }]);
     askMitra(q, history)
-      .then((r) => settle({ intent: null, title: "", text: r.answer, basis: r.basis }))
+      .then((res) => settle({ intent: null, title: "", text: res.answer, basis: res.basis }))
       .catch((e: unknown) => {
+        // The numbers answer when there is one; otherwise a limit or an outage said as it is, or what Mitra can always answer.
+        if (r.fallback) return settle(r.fallback);
         const status = e instanceof ApiError ? e.status : 0;
-        // A plan limit is said as it is; otherwise say what Mitra can always answer.
-        settle({ intent: null, title: "", text: status === 429 && e instanceof Error ? e.message : FALLBACK, basis: "" }, true);
+        settle({ intent: null, title: "", text: SAID.has(status) && e instanceof Error ? e.message : FALLBACK, basis: "" }, true);
       });
   };
 

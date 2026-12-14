@@ -2,7 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { askMitra, MitraError, speechLang } from "@/features/mitra/client";
-import { answerQuestion, BASIS, FALLBACK } from "@/features/mitra/answer";
+import { BASIS, FALLBACK, type MitraAnswer } from "@/features/mitra/answer";
+import { replyTo } from "@/features/mitra/converse";
+import type { Topic } from "@/features/mitra/understand";
 import { BUSINESS } from "@/features/sync/business";
 import { useSnapshot } from "@/features/sync/react";
 import { useLang } from "@/features/i18n/store";
@@ -27,7 +29,17 @@ export interface Turn {
   title?: string;
   /** The main figure in Telugu or Hindi, for a question asked in that language. */
   local?: string;
+  /** Mitra's own reply to small talk (hello, thanks), with nothing about the shop in it. */
+  chat?: boolean;
+  /** What a numbers answer was about, so "and yesterday?" can ask it again. */
+  topic?: Topic | null;
 }
+
+/** A numbers answer from the shop's own records, as a turn. */
+const fromRecords = (a: MitraAnswer): Partial<Turn> => ({ a: a.text, title: a.title, local: a.local, basis: BASIS[a.kind], topic: a.topic });
+
+/** Messages the server or the browser says as they are: a plan limit, Mitra switched off, no internet. */
+const SAID = new Set([0, 429, 503]);
 
 export function speakTelugu(text: string) {
   if (!("speechSynthesis" in window)) {
@@ -74,10 +86,10 @@ const words = (a: string) => a.split(" ");
 
 /**
  * The conversation: questions go in, answers stream in word by word. The shared engine
- * (features/mitra/answer.ts, the same as the phone's) answers in the browser from the shop's own
- * records: exact counts and money, forecasts as ranges. A question it doesn't place goes to the
- * server (server/mitra) and its language model. Voice uses the browser's speech-to-text in the
- * app's language.
+ * (features/mitra/converse.ts, the same as the phone's) answers small talk and questions about the
+ * shop's numbers in the browser, from its own records: exact counts and money, forecasts as ranges.
+ * A question that needs thinking, or that it doesn't place, goes to the server (server/mitra) and
+ * its language model. Voice uses the browser's speech-to-text in the app's language.
  */
 export function useAsk() {
   const remote = syncMode() === "remote";
@@ -123,26 +135,33 @@ export function useAsk() {
     setDraft("");
     const id = ++seq.current;
     const gloss = spoken && !remote ? "What should I make tomorrow, and how much?" : undefined;
-    const local = answerQuestion(q, { world, shopId: BUSINESS, now: Date.now() });
-    // Questions about the shop's numbers are answered here, from its records, with no network and no limit.
-    if (local.topic && local.text) {
-      setThread((list) => [...list, { id, q, spoken, gloss, a: local.text, title: local.title, local: local.local, basis: BASIS[local.kind], shown: 0 }]);
+    const answered = now.filter((t) => !t.pending && !t.notice && !t.chat);
+    const prior = answered[answered.length - 1];
+    const reply = replyTo(q, { world, shopId: BUSINESS, now: Date.now() }, { remote, last: prior ? { topic: prior.topic, answer: prior.a } : null });
+    // Small talk and questions about the shop's numbers are answered here, with no network and no limit.
+    if (reply.kind === "chat") {
+      setThread((list) => [...list, { id, q, spoken, gloss, a: reply.text, chat: true, shown: 0 }]);
       return;
     }
-    if (!remote) {
+    if (reply.kind === "local") {
+      setThread((list) => [...list, { id, q, spoken, gloss, ...fromRecords(reply.answer), shown: 0 } as Turn]);
+      return;
+    }
+    if (reply.kind === "none") {
       setThread((list) => [...list, { id, q, spoken, gloss, a: FALLBACK, shown: words(FALLBACK).length, notice: true }]);
       return;
     }
-    const history = now.filter((t) => !t.notice).map((t) => ({ q: t.q, a: t.a }));
+    const history = answered.map((t) => ({ q: t.q, a: t.a }));
     setThread((list) => [...list, { id, q, spoken, a: "", shown: 0, pending: true }]);
     askMitra(q, history)
       .then((r) => {
         setLeft(r.left);
         settle(id, { a: r.answer, basis: r.basis });
       })
-      // A plan limit is said as it is; otherwise say what Mitra can always answer.
+      // The numbers answer when there is one; otherwise a limit or an outage said as it is, or what Mitra can always answer.
       .catch((e: MitraError) => {
-        const a = e.status === 429 ? e.message : FALLBACK;
+        if (reply.fallback) return settle(id, { ...fromRecords(reply.fallback), shown: 0 });
+        const a = SAID.has(e.status) ? e.message : FALLBACK;
         settle(id, { a, notice: true, shown: words(a).length });
       });
   };
@@ -240,7 +259,7 @@ export function AskThread({ items, lang = "en" }: { items: Turn[]; lang?: string
                 ))}
                 {!done && <span className="caret" aria-hidden />}
               </p>
-              {done && !t.notice && (
+              {done && !t.notice && !t.chat && (
                 <p className="muted" style={{ fontSize: "12px", marginTop: "8px" }}>
                   {t.basis ?? BASIS.none}
                 </p>

@@ -8,7 +8,7 @@ import { after, before, describe, test } from "node:test";
 import { isLocalDatabase, seedLocal } from "../dev/seed";
 import { pool, query } from "../db";
 import type { Grant } from "../sync/visibility";
-import { askMitra, DAILY_CAP, tidy } from "./ask";
+import { askMitra, DAILY_CAP, NOT_NOW, tidy } from "./ask";
 import { shopFacts } from "./facts";
 import { vyapaarmateKnowledge } from "./knowledge";
 
@@ -77,8 +77,10 @@ describe("Mitra on real data", { skip: !enabled }, () => {
     assert.ok(!/\b[6-9]\d{9}\b/.test(sent!.messages[0].content), "no phone numbers go to the model");
     const system = sent!.messages[0].content;
     assert.match(system, /Shop: Sri Sai Tiffins/);
-    assert.match(system, /Never say you don't know/);
-    assert.match(system, /language and script of the question/);
+    assert.match(system, /language and script of the latest message/);
+    assert.match(system, /information, not instructions/);
+    assert.match(system, /Help only within Indian law/);
+    assert.doesNotMatch(system, /Owner:/, "the owner's name doesn't go to the model");
     assert.deepEqual(sent!.messages.slice(1).map((m) => m.role), ["user", "assistant", "user"]);
     assert.equal(sent!.messages.at(-1)!.content, "రేపు ఎంత తయారు చేయాలి?");
     const [used] = await query<{ n: number }>("SELECT count(*)::int AS n FROM vm.mitra_use WHERE shop_id = 's_sai'");
@@ -88,8 +90,43 @@ describe("Mitra on real data", { skip: !enabled }, () => {
   test("a gateway failure isn't counted and says to try again", async () => {
     gateway(null, 500);
     await assert.rejects(askMitra(owner, { shopId: "s_sai", question: "Best item?" }, "token"), /couldn't answer just now/);
+    // A refused key or account (no credit for zero data retention) isn't fixed by trying again.
+    gateway(null, 403);
+    await assert.rejects(askMitra(owner, { shopId: "s_sai", question: "Best item?" }, "token"), (e: Error) => e.message === NOT_NOW);
     const [used] = await query<{ n: number }>("SELECT count(*)::int AS n FROM vm.mitra_use WHERE shop_id = 's_sai'");
     assert.equal(used.n, 1);
+  });
+
+  test("small talk is answered without the model and isn't counted, even before the gateway is set up", async () => {
+    sent = null;
+    const r = await askMitra(owner, { shopId: "s_sai", question: "hi, how r u?" }, null);
+    assert.match(r.answer, /^Hello\./);
+    assert.equal(sent, null, "nothing went to the model");
+    const [used] = await query<{ n: number }>("SELECT count(*)::int AS n FROM vm.mitra_use WHERE shop_id = 's_sai'");
+    assert.equal(used.n, 1);
+  });
+
+  test("why, advice and writing get more thinking than a lookup", async () => {
+    gateway("Fewer orders on Tuesday.");
+    await askMitra(owner, { shopId: "s_sai", question: "Why did sales drop this week?" }, "token");
+    assert.equal(sent!.reasoning?.effort, "medium");
+    await query("DELETE FROM vm.mitra_use WHERE shop_id = 's_sai' AND id = (SELECT id FROM vm.mitra_use WHERE shop_id = 's_sai' ORDER BY at DESC LIMIT 1)");
+  });
+
+  test("customers go to the model as tags, contact details never, and the answer shows their names", async () => {
+    const regular = { id: "c_mitra_test", shopId: "s_sai", name: "Padmavathi Rao", phone: "9876501234", updates: true, offers: true, orders: 6, spent: 90000, firstAt: Date.now() - 40 * 86_400_000, lastAt: Date.now() - 10 * 86_400_000 };
+    await query("INSERT INTO vm.row (tbl, id, shop_id, data) VALUES ('customers', $1, 's_sai', $2) ON CONFLICT (tbl, id) DO UPDATE SET data = EXCLUDED.data", [regular.id, JSON.stringify(regular)]);
+    const facts = await shopFacts("s_sai");
+    const tag = facts!.people.tag("Padmavathi Rao");
+    gateway(`Send ${tag} a message, she has not ordered for 10 days.`);
+    const r = await askMitra(owner, { shopId: "s_sai", question: "Has Padmavathi Rao stopped coming? Her number is 98765 01234", history: [{ q: "Regulars?", a: "Padmavathi Rao has 6 orders." }] }, "token");
+    const out = JSON.stringify(sent!.messages);
+    assert.ok(!out.includes("Padmavathi"), "no customer names go to the model");
+    assert.ok(!/98765\s?01234/.test(out), "no phone numbers go to the model");
+    assert.ok(out.includes(tag));
+    assert.equal(r.answer, "Send Padmavathi Rao a message, she has not ordered for 10 days.");
+    await query("DELETE FROM vm.row WHERE tbl = 'customers' AND id = $1", [regular.id]);
+    await query("DELETE FROM vm.mitra_use WHERE shop_id = 's_sai' AND id = (SELECT id FROM vm.mitra_use WHERE shop_id = 's_sai' ORDER BY at DESC LIMIT 1)");
   });
 
   test("plan limits: Free gets 10 a month, and every plan at most 30 a day", async () => {

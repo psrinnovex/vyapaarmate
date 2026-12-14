@@ -114,10 +114,11 @@ export function legalText(doc: LegalDoc): LegalText {
               "The shop you order from or book with",
               "Companies that run parts of VyapaarMate for us under contract: hosting and database, file storage, email delivery, WhatsApp messages through Meta, app notifications through Expo, Google and Apple, and address search",
               "The payment company a shop uses for its own online payments, such as Cashfree, to process your payment",
+              "The AI service that writes Mitra's answers for a business: it gets that business's own figures and the question asked, with customers' names replaced by tags and phone numbers, emails and UPI IDs removed, and may not keep them or learn from them",
               "Government authorities, courts and regulators, only when the law requires it",
             ],
             after: [
-              "These companies may use your data only to do their work for us. Our database and servers are in India, in Mumbai. Some of these companies, such as email and notification services, may process limited data outside India; we use them only where the law allows that transfer.",
+              "These companies may use your data only to do their work for us. Our database and servers are in India, in Mumbai. Some of these companies, such as email, notification and AI services, may process limited data outside India; we use them only where the law allows that transfer.",
             ],
           },
           {
@@ -127,6 +128,7 @@ export function legalText(doc: LegalDoc): LegalText {
               "Your account: until you delete it",
               "Bills and payment records: as long as tax law requires the shop and us to keep them, which can be up to eight years, even after you delete your account",
               "Sign-in codes: one day",
+              "Questions to Mitra: not kept; we keep only which account asked and when, for 62 days, to count a plan's questions",
               "Signed-out and expired sessions: removed every day",
             ],
           },
@@ -312,6 +314,7 @@ export function legalText(doc: LegalDoc): LegalText {
             heading: "What we provide",
             paras: [
               "Your shop page and link, the business app and counter screen, order, booking and billing tools, and WhatsApp updates on paid plans. We provide software: we do not buy or sell what you sell, take your customers' money, or deliver orders.",
+              "Mitra, the assistant, answers from your own shop's records. Answers its AI writes can be wrong, and forecasts and suggestions are not promises, so check the figures that matter before you rely on them.",
             ],
           },
           {
@@ -358,7 +361,7 @@ export function legalText(doc: LegalDoc): LegalText {
             list: [
               "Process it only to run VyapaarMate for you as this agreement describes, and never sell it",
               "Keep it secure with reasonable security safeguards, and let only the people in our team who need it see it",
-              "Use other processors, such as hosting, storage and messaging, only under contracts that hold them to the same duties",
+              "Use other processors, such as hosting, storage, messaging and the AI service behind Mitra, only under contracts that hold them to the same duties",
               "Tell you without delay about a personal data breach that affects your customers, with what we know, so you can tell them and the Data Protection Board of India",
               "Help you answer customers' requests to see, correct or erase their data",
               "Erase it when you close your business account, except bills and records the law requires to be kept",

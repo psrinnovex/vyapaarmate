@@ -1,11 +1,14 @@
 import { query } from "@/server/db";
 import { DAY_PATTERN, offerState, offerWords } from "@/features/sync/offers";
+import { People, scrub } from "./privacy";
 
 /**
  * What Mitra knows about one shop, worked out in the database from the shop's own rows: its
  * details and menu, today so far, the last 28 days by day and by hour, what sells, who stopped
  * coming, payments, cancellations and ratings. Nothing from other shops. Written as short lines
- * of plain text for the model, with money already in rupees and times in India time.
+ * of plain text for the model, with money already in rupees and times in India time. Customers
+ * appear as tags ([C1]), never by name, and no phone numbers, emails or UPI IDs are sent
+ * (server/mitra/privacy.ts).
  */
 
 const DAY_MS = 86_400_000;
@@ -15,10 +18,12 @@ const inr = (paise: number) => `₹${(Math.round(paise) / 100).toLocaleString("e
 const istDay = (at: number) => new Date(at + 330 * 60_000).toISOString().slice(0, 10);
 const weekdayOf = (day: string) => new Date(`${day}T12:00:00+05:30`).getUTCDay();
 const clean = (s: unknown, max = 80) =>
-  String(s ?? "")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, max);
+  scrub(
+    String(s ?? "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, max)
+  );
 
 type Row = Record<string, unknown>;
 
@@ -36,6 +41,8 @@ export interface ShopFacts {
   text: string;
   /** How many orders the numbers rest on. */
   orders: number;
+  /** The customers named in the facts, as the tags the model sees. */
+  people: People;
 }
 
 export async function shopFacts(shopId: string, now = Date.now()): Promise<ShopFacts | null> {
@@ -109,7 +116,7 @@ export async function shopFacts(shopId: string, now = Date.now()): Promise<ShopF
 
   const lines: string[] = [];
   const kind = clean(shop.kind, 20);
-  lines.push(`Shop: ${clean(shop.name)} (${kind}) in ${clean(shop.area)}, ${clean(shop.city)}. Owner: ${clean(shop.owner, 60)}.`);
+  lines.push(`Shop: ${clean(shop.name)} (${kind}) in ${clean(shop.area)}, ${clean(shop.city)}.`);
   lines.push(`Today is ${WEEKDAYS[weekdayOf(today)]} ${today}; the time in India is ${new Date(now + 330 * 60_000).toISOString().slice(11, 16)}.`);
   lines.push(
     `Hours: ${clean(shop.hours, 60) || "not set"}${shop.hoursSun ? `; Sunday ${clean(shop.hoursSun, 40)}` : ""}. Open for orders now: ${shop.open ? "yes" : "no"}.${
@@ -159,10 +166,11 @@ export async function shopFacts(shopId: string, now = Date.now()): Promise<ShopF
   if (tops.size) lines.push(`Top item of the day, from daily totals: ${[...tops].sort((a, b) => b[1] - a[1]).map(([name, n]) => `${name} on ${n} of ${kept.size} days`).join("; ")}.`);
   if (top.length) lines.push(`What sells in orders with item details, last 28 days (item, quantity, money, orders it was in): ${top.map((r) => `${clean(r.name, 40)} ${r.qty} ${inr(Number(r.money))} ${r.orders}`).join("; ")}.`);
   lines.push(`Customers: ${customers[0]?.total ?? 0} in all, ${customers[0]?.fresh ?? 0} new in the last 28 days.`);
+  const people = new People();
   if (away.length) {
     lines.push(
-      `Regulars not seen for over a week (name, orders, last order, agreed to offers): ${away
-        .map(({ data: c }) => `${clean(c.name, 40)} ${Number(c.orders)} ${istDay(Number(c.lastAt))} ${c.offers ? "yes" : "no"}`)
+      `Regulars not seen for over a week (customer, orders, last order, agreed to offers): ${away
+        .map(({ data: c }) => `${clean(c.name, 40) ? people.tag(clean(c.name, 40)) : "[unnamed]"} ${Number(c.orders)} ${istDay(Number(c.lastAt))} ${c.offers ? "yes" : "no"}`)
         .join("; ")}.`
     );
   } else lines.push("Regulars not seen for over a week: none.");
@@ -179,5 +187,5 @@ export async function shopFacts(shopId: string, now = Date.now()): Promise<ShopF
     .filter((o) => offerState(o.offer, today) === "on");
   if (usable.length) lines.push(`Offers customers can use today: ${usable.map((o) => `${o.code} ${offerWords(o.offer, today)}, used ${o.uses} times`).join("; ")}.`);
 
-  return { name: clean(shop.name), kind, text: lines.join("\n"), orders: counted };
+  return { name: clean(shop.name), kind, text: lines.join("\n"), orders: counted, people };
 }

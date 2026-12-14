@@ -1,6 +1,6 @@
 import { istDay } from "@shared/sync/model";
 import { seedWorld } from "@shared/sync/seed";
-import { answer, FALLBACK, SPOKEN, SUGGESTED, suggestions } from "./ask";
+import { answer, FALLBACK, reply, SPOKEN, SUGGESTED, suggestions } from "./ask";
 import { addDays, hourSpan, hourWord, listWords, longDate, oneLine, rangeLong, rangeShort, share, shortDate, weekdayOf } from "./words";
 
 const NOW = Date.parse("2026-12-01T11:00:00+05:30");
@@ -59,5 +59,16 @@ describe("Ask, with the website's engine", () => {
 
   it("sends what it can't place on, with what it can always answer", () => {
     expect(answer("hello", scope)).toEqual({ intent: null, title: "", text: FALLBACK, basis: "Nothing from other shops", kind: "none" });
+  });
+
+  it("answers small talk on the phone, keeps numbers on the phone, and sends thinking to the server", () => {
+    const hi = reply("hello", scope, { remote: true });
+    expect(hi).toMatchObject({ by: "phone", chat: true, answer: { basis: "" } });
+    expect(hi.by === "phone" && hi.answer.text).toMatch(/^Hello\./);
+    expect(reply("How many orders today?", scope, { remote: true })).toMatchObject({ by: "phone", answer: { intent: "orders" } });
+    expect(reply("Why did sales drop this week?", scope, { remote: true })).toMatchObject({ by: "server", fallback: { intent: "sales" } });
+    expect(reply("How do customers pay me online?", scope, { remote: true })).toEqual({ by: "server", fallback: null });
+    expect(reply("How do customers pay me online?", scope, { remote: false })).toMatchObject({ by: "phone", answer: { text: FALLBACK } });
+    expect(reply("and yesterday?", scope, { remote: true, last: { topic: "orders", answer: "Orders today: 4 so far." } })).toMatchObject({ by: "phone", answer: { intent: "orders", title: "Orders yesterday" } });
   });
 });
