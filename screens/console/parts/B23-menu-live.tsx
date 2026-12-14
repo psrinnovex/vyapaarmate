@@ -20,7 +20,7 @@ const row = { display: "flex", gap: "10px", alignItems: "center", padding: "10px
 
 export function FoodMark({ food }: { food?: Item["food"] }) {
   if (!food) return null;
-  return <span className={food === "VEG" ? "veg" : "nonveg"} title={food === "VEG" ? "Veg" : food === "EGG" ? "Egg" : "Non-veg"} />;
+  return <span className={food === "VEG" ? "veg" : food === "EGG" ? "egg" : "nonveg"} title={food === "VEG" ? "Veg" : food === "EGG" ? "Egg" : "Non-veg"} />;
 }
 
 function Menu() {

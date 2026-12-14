@@ -14,7 +14,9 @@ export const color = {
   /** Switch border when off. */
   stone: "#7C847A",
   veg: "#0F8A2C",
-  nonVeg: "#8B4513",
+  nonVeg: "#C62828",
+  /** Egg: the non-veg triangle in amber. */
+  egg: "#B7791F",
   pending: "#8A5A00",
   pendingBg: "#FFF1D6",
   alert: "#C21F1F",

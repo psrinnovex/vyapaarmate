@@ -10,6 +10,8 @@ import { cleanMobile } from "./checks";
 import { useFormController, type FormValues } from "./form";
 import { createStore } from "./store";
 import { stateOf } from "@/features/billing/place";
+import { saveDraft, type MenuDraft } from "@/features/menu-draft";
+import { setLocal } from "@/screens/console/parts/shop-ops-store";
 
 export type Kind = "tiffin" | "restaurant" | "bakery" | "kirana" | "salon" | "clinic" | "other";
 export const KINDS: { value: Kind; label: string }[] = [
@@ -22,6 +24,11 @@ export const KINDS: { value: Kind; label: string }[] = [
   { value: "other", label: "Other" }
 ];
 export const isFoodKind = (k: string) => k === "tiffin" || k === "restaurant" || k === "bakery";
+/**
+ * Where FSSAI applies: food shops must have it; a kirana sells packaged food, so it may give one.
+ * Salons, clinics and other businesses are never asked for it.
+ */
+export const fssaiApplies = (k: string) => isFoodKind(k) || k === "kirana";
 
 export interface DocFile {
   name: string;
@@ -103,6 +110,8 @@ export interface JoinData {
   ready: Record<string, boolean>;
   menuText: string;
   menuAdded: number;
+  /** The menu built while joining: sections and their items, kept here until the owner adds it. */
+  menuDraft: MenuDraft | null;
   /** The shop's pin and how far its customers come from (docs/reach.md). */
   geo: { lat: number; lng: number } | null;
   reachKm: number;
@@ -170,6 +179,7 @@ const DEMO_JOIN: JoinData = {
   ready: { menu: true, hours: true, upi: true, whatsapp: true, qr: false, staff: false, test: false },
   menuText: "Idli 2 pcs 40\nMasala dosa 80\nGhee podi dosa 90\nPesarattu 70\nFilter coffee 25",
   menuAdded: 0,
+  menuDraft: null,
   geo: { lat: 16.4995, lng: 80.6564 },
   reachKm: 10
 };
@@ -204,6 +214,7 @@ export const JOIN_DEFAULTS: JoinData = {
   agreeTrue: false,
   ready: { menu: false, hours: false, upi: false, whatsapp: false, qr: false, staff: false, test: false },
   menuText: "",
+  menuDraft: null,
   geo: null,
   samplesCleared: true
 };
@@ -369,7 +380,7 @@ export function registerShop(d: JoinData): { ok: true; shopId: string } | { ok: 
     legalName: legalNameOf(d),
     address: `${d.address}, ${d.pincode}`,
     gstin: d.gst === "none" || d.kind === "clinic" ? "" : d.gstin,
-    fssai: isFoodKind(d.kind) ? d.fssai.replace(/\D/g, "") : "",
+    fssai: fssaiApplies(d.kind) ? d.fssai.replace(/\D/g, "") : "",
     upi: d.upi,
     plan: d.plan === "free" ? "FREE" : "PRO",
     geo: d.geo,
@@ -435,6 +446,26 @@ async function withOwnShop(client: ReturnType<typeof deviceClient>, shopId: stri
 export function teamReview(shopId: string, decision: "APPROVED" | "REJECTED", note?: string) {
   if (syncMode() === "remote") return Promise.resolve(false);
   return withShop("admin:web", shopId, (client) => client.getSnapshot().world.shops[shopId].status === decision || client.mutate("shop.review", { shopId, decision, note }).ok);
+}
+
+/**
+ * Makes the menu built while joining the shop's own, as its owner (features/menu-draft.ts). Photos
+ * already uploaded go on the items; the demo keeps its pictures on this device.
+ */
+export async function saveMenuDraft(shopId: string, draft: MenuDraft, food: boolean): Promise<{ added: number; error: string | null }> {
+  const remote = syncMode() === "remote";
+  let result: { added: number; error: string | null } = { added: 0, error: "Your shop is still loading. Try again in a moment" };
+  await withShop(`owner:${shopId}`, shopId, (client) => {
+    result = saveDraft({ mutate: (name, args) => client.mutate(name, args), world: () => client.getSnapshot().world }, shopId, draft, {
+      food,
+      photoOf: (photo) => (remote && photo && !/^(data|blob):/.test(photo) ? photo : undefined),
+      kept: (item, itemId) => {
+        if (!remote && item.photo) setLocal((st) => ({ items: { ...st.items, [itemId]: { ...st.items[itemId], photo: item.photo ?? undefined } } }));
+      }
+    });
+    return !result.error;
+  });
+  return result;
 }
 
 /** Adds the quick-menu items to the new shop's first section, as its owner. */

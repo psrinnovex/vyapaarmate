@@ -321,7 +321,7 @@ export function OrderBody() {
           const food = world.items[line.itemId]?.food;
           return (
             <p key={line.itemId} style={{ display: "flex", gap: "10px", alignItems: "center", padding: "8px 0", borderBottom: "1px solid #dfe3dc" }}>
-              {food && <span className={food === "VEG" ? "veg" : "nonveg"} role="img" aria-label={food === "VEG" ? "Veg" : "Non-veg"} />}
+              {food && <span className={food === "VEG" ? "veg" : food === "EGG" ? "egg" : "nonveg"} role="img" aria-label={food === "VEG" ? "Veg" : food === "EGG" ? "Egg" : "Non-veg"} />}
               <span style={{ flex: "1", fontWeight: "600" }}>{line.name}</span>
               <span className="num" style={{ fontSize: "17px" }}>
                 ×{line.qty}

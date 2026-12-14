@@ -17,14 +17,13 @@ const GST_TYPES = {
 type GstType = keyof typeof GST_TYPES;
 const remote = SYNC_MODE === "remote";
 
-/** B43 Tax and licences: the GST type (and GSTIN) bills use, and the FSSAI licence with its renewal. */
+/** B43 Tax and licences: the GST type (and GSTIN) bills use, and, where it applies, the FSSAI licence with its renewal. */
 export default function TaxSettings() {
   return (
     <Screen pad={[48, 18, 0]}>
       <TitleHead title="Tax and licences" back={routes.business.more} />
       <GstCard />
       <FssaiCard />
-      <Note style={{ marginTop: 12 }}>If it expires, your shop page shows &quot;FSSAI renewal pending&quot; until you upload the new one. Orders keep working.</Note>
     </Screen>
   );
 }
@@ -177,65 +176,59 @@ function FssaiCard() {
   };
 
   const Box = renewed || remote ? Card : Slip;
-  // Real data: a shop that isn't a food business and has no number has nothing to renew.
-  if (remote && shop && !number && !isFood(shop.kind)) {
-    return (
-      <Card style={{ padding: 16, marginTop: 12 }}>
-        <Text weight={600}>FSSAI registration</Text>
-        <Text size={14} style={{ marginTop: 4 }}>
-          No FSSAI number on your shop
-        </Text>
-      </Card>
-    );
-  }
+  // FSSAI applies to food shops, or a shop that gave a number (a kirana): salons, clinics and others never see it.
+  if (remote && (!shop || (!number && !isFood(shop.kind)))) return null;
   return (
-    <Box style={{ padding: 16, marginTop: 12 }}>
-      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-        <Text weight={600}>FSSAI registration</Text>
-        {renewed ? <Chip tone="ok">Valid</Chip> : remote ? null : <Chip tone="bad">Expires in 30 days</Chip>}
-      </View>
-      <Text size={14} style={{ marginTop: 4 }}>
-        {number
-          ? `No. ${number}${renewed ? `, valid till ${renewed.validTo}` : remote ? "" : ", valid till 26 Dec 2026"}. It shows on your shop page and bills.`
-          : "No FSSAI number on your shop yet. Food shops add it to go live."}
-      </Text>
-      <Button
-        tone={renewed || remote ? "out" : "signal"}
-        size="sm"
-        style={{ marginTop: 12 }}
-        onPress={() => {
-          setFile(null);
-          setFileError(null);
-          setValidTo("");
-          setTried(false);
-          setOpen(true);
-        }}
-      >
-        {renewed ? "Replace certificate" : "Upload renewed certificate"}
-      </Button>
-      <Sheet open={open} onClose={() => setOpen(false)} label="Upload renewed FSSAI certificate" title="Renewed FSSAI certificate">
-        <View style={{ gap: 12 }}>
-          <Card onPress={() => void choose()} role="button" style={{ padding: 16, flexDirection: "row", gap: 12, alignItems: "center" }}>
-            <Icon name={file ? "doc" : "upload"} size={22} />
-            <Text style={{ flex: 1 }}>{file ? `${file.name}, ${mb(file.size)}` : "Choose a photo or PDF, up to 5 MB"}</Text>
-            {file ? <Chip tone="ok">Added</Chip> : null}
-          </Card>
-          {fileError ? <ErrorText>{fileError}</ErrorText> : null}
-          <Field
-            label="Valid till (month/year)"
-            value={validTo}
-            onChangeText={setValidTo}
-            placeholder="12/2031"
-            keyboardType="numbers-and-punctuation"
-            returnKeyType="done"
-            onSubmitEditing={() => void save()}
-            error={tried ? validProblem : null}
-          />
-          <Button size="lg" full busy={busy} onPress={() => void save()} haptic="none">
-            Add certificate
-          </Button>
+    <>
+      <Box style={{ padding: 16, marginTop: 12 }}>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+          <Text weight={600}>FSSAI registration</Text>
+          {renewed ? <Chip tone="ok">Valid</Chip> : remote ? null : <Chip tone="bad">Expires in 30 days</Chip>}
         </View>
-      </Sheet>
-    </Box>
+        <Text size={14} style={{ marginTop: 4 }}>
+          {number
+            ? `No. ${number}${renewed ? `, valid till ${renewed.validTo}` : remote ? "" : ", valid till 26 Dec 2026"}. It shows on your shop page and bills.`
+            : "No FSSAI number on your shop yet. Food shops add it to go live."}
+        </Text>
+        <Button
+          tone={renewed || remote ? "out" : "signal"}
+          size="sm"
+          style={{ marginTop: 12 }}
+          onPress={() => {
+            setFile(null);
+            setFileError(null);
+            setValidTo("");
+            setTried(false);
+            setOpen(true);
+          }}
+        >
+          {renewed ? "Replace certificate" : "Upload renewed certificate"}
+        </Button>
+        <Sheet open={open} onClose={() => setOpen(false)} label="Upload renewed FSSAI certificate" title="Renewed FSSAI certificate">
+          <View style={{ gap: 12 }}>
+            <Card onPress={() => void choose()} role="button" style={{ padding: 16, flexDirection: "row", gap: 12, alignItems: "center" }}>
+              <Icon name={file ? "doc" : "upload"} size={22} />
+              <Text style={{ flex: 1 }}>{file ? `${file.name}, ${mb(file.size)}` : "Choose a photo or PDF, up to 5 MB"}</Text>
+              {file ? <Chip tone="ok">Added</Chip> : null}
+            </Card>
+            {fileError ? <ErrorText>{fileError}</ErrorText> : null}
+            <Field
+              label="Valid till (month/year)"
+              value={validTo}
+              onChangeText={setValidTo}
+              placeholder="12/2031"
+              keyboardType="numbers-and-punctuation"
+              returnKeyType="done"
+              onSubmitEditing={() => void save()}
+              error={tried ? validProblem : null}
+            />
+            <Button size="lg" full busy={busy} onPress={() => void save()} haptic="none">
+              Add certificate
+            </Button>
+          </View>
+        </Sheet>
+      </Box>
+      <Note style={{ marginTop: 12 }}>If it expires, your shop page shows &quot;FSSAI renewal pending&quot; until you upload the new one. Orders keep working.</Note>
+    </>
   );
 }

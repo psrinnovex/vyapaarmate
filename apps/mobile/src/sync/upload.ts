@@ -3,6 +3,7 @@ import { Platform } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
+import { uploadEdge } from "@shared/media/ref";
 import { API_URL } from "./config";
 import { appFetch, authHeaders } from "./runtime";
 
@@ -53,7 +54,7 @@ export interface UploadOptions {
   signal?: AbortSignal;
 }
 
-const MAX_EDGE = 2048;
+const MAX_EDGE = uploadEdge("photo");
 const QUALITY = 0.86;
 
 // ---------- Picking ----------
@@ -81,16 +82,16 @@ export async function pickDocument(): Promise<Picked | null> {
 
 // ---------- Shrinking ----------
 
-/** Re-encodes a photo upright at most 2048 px on its long edge, as WebP (JPEG where WebP fails). PDFs pass through. */
-export async function shrinkPhoto(file: Picked): Promise<Picked> {
+/** Re-encodes a photo upright at most 2048 px on its long edge (1600 for a menu item), as WebP (JPEG where WebP fails). PDFs pass through. */
+export async function shrinkPhoto(file: Picked, maxEdge = MAX_EDGE): Promise<Picked> {
   if (file.type === "application/pdf") return file;
   if (!/^image\//.test(file.type)) throw new UploadError("Choose a JPG, PNG or WebP photo.", false);
   try {
     const context = ImageManipulator.manipulate(file.uri);
     let image = await context.renderAsync();
     const long = Math.max(image.width, image.height);
-    if (long > MAX_EDGE) {
-      context.resize(image.width >= image.height ? { width: MAX_EDGE, height: null } : { width: null, height: MAX_EDGE });
+    if (long > maxEdge) {
+      context.resize(image.width >= image.height ? { width: maxEdge, height: null } : { width: null, height: maxEdge });
       image = await context.renderAsync();
     }
     const save = async (format: SaveFormat, type: string) => {
@@ -181,7 +182,7 @@ export async function sendMedia(file: Picked, options: UploadOptions, deps: Uplo
 /** Shrinks then uploads a picked photo or document. */
 export async function uploadMedia(file: Picked, options: UploadOptions): Promise<Uploaded> {
   options.onProgress?.({ stage: "preparing", value: 0.02 });
-  const ready = await shrinkPhoto(file);
+  const ready = await shrinkPhoto(file, uploadEdge(options.purpose));
   return sendMedia(ready, options);
 }
 

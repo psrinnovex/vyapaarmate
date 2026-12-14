@@ -196,10 +196,10 @@ export function ChipFilter({
   );
 }
 
-/** The veg / non-veg mark on menus (.veg, .nonveg). Egg uses the non-veg mark. */
+/** The veg, non-veg and egg mark on menus (.veg, .nonveg, .egg): green dot, red triangle, amber triangle. */
 export function FoodMark({ food }: { food: "VEG" | "NON_VEG" | "EGG" }) {
   const veg = food === "VEG";
-  const tint = veg ? color.veg : color.nonVeg;
+  const tint = veg ? color.veg : food === "EGG" ? color.egg : color.nonVeg;
   return (
     <View
       accessible

@@ -8,6 +8,7 @@ import { Field, FieldError, FormProvider, MonthField, RadioRows, useLocalForm } 
 import { settingsStore } from "./settings-form";
 import { useSnapshot } from "@/features/sync/react";
 import { syncMode } from "@/features/sync/runtime";
+import { isFood } from "@/features/sync/model";
 import { OwnerSync, SHOP_ID } from "./shop-ops";
 
 const DEMO_CODE = "481920";
@@ -254,8 +255,27 @@ export function GstCard() {
   );
 }
 
-/** B43: FSSAI card; uploading the renewed certificate clears the warning. */
+/**
+ * B43: the FSSAI card, only where FSSAI applies: a food shop, or a shop that gave a number (a kirana).
+ * Salons, clinics and other businesses never see it.
+ */
 export function FssaiCard() {
+  if (syncMode() !== "remote") return <FssaiCardView />;
+  return (
+    <OwnerSync>
+      <LiveFssaiCard />
+    </OwnerSync>
+  );
+}
+
+function LiveFssaiCard() {
+  const shop = useSnapshot().world.shops[SHOP_ID];
+  if (!shop || (!isFood(shop.kind) && !shop.fssai)) return null;
+  return <FssaiCardView />;
+}
+
+/** Uploading the renewed certificate clears the warning. */
+function FssaiCardView() {
   const [renewed, setRenewed] = useBoardData<{ name: string; validTo: string } | null>("fssai", null);
   const [open, setOpen] = useState(false);
   const [file, setFile] = useState<File | null>(null);
@@ -271,62 +291,67 @@ export function FssaiCard() {
     toast("Renewed licence added. Your page shows the new date.", { tone: "ok" });
   };
   return (
-    <div className={renewed ? "card" : "slip"} style={{ padding: "14px", marginTop: "12px" }}>
-      <p style={{ display: "flex", justifyContent: "space-between" }}>
-        <b>FSSAI registration</b>
-        {renewed ? <span className="chip ok arrive">Valid</span> : <span className="chip bad">Expires in 30 days</span>}
-      </p>
-      <p style={{ fontSize: "14px", marginTop: "4px" }}>
-        No. 10019022000123, valid till {renewed ? renewed.validTo : "26 Dec 2026"}. It shows on your shop page and bills.
-      </p>
-      <button
-        className={`btn ${renewed ? "out" : "signal"} sm`}
-        style={{ marginTop: "10px" }}
-        type="button"
-        onClick={() => {
-          reset({ validTo: "" });
-          setFile(null);
-          setFileError(null);
-          setOpen(true);
-        }}
-      >
-        {renewed ? "Replace certificate" : "Upload renewed certificate"}
-      </button>
-      <Sheet open={open} onClose={() => setOpen(false)} label="Upload renewed FSSAI certificate" dialog>
-        <FormProvider form={form}>
-          <div data-form style={{ display: "grid", gap: "12px" }}>
-            <p className="d" style={{ fontSize: "24px" }}>
-              Renewed FSSAI certificate
-            </p>
-            <button type="button" className="card row-btn" style={{ padding: "14px", display: "flex", gap: "12px", alignItems: "center" }} onClick={() => input.current?.click()}>
-              <Icon name={file ? "doc" : "upload"} size={22} />
-              <span style={{ flex: 1 }}>{file ? `${file.name}, ${(file.size / 1048576).toFixed(1)} MB` : "Choose a photo or PDF, up to 5 MB"}</span>
-              {file && <span className="chip ok">Added</span>}
-            </button>
-            {fileError && <FieldError>{fileError}</FieldError>}
-            <input
-              ref={input}
-              type="file"
-              accept="image/*,application/pdf"
-              className="sr-only"
-              tabIndex={-1}
-              aria-hidden
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                e.target.value = "";
-                if (!f) return;
-                if (f.size > 5 * 1048576) return setFileError("Choose a file up to 5 MB.");
-                setFileError(null);
-                setFile(f);
-              }}
-            />
-            <MonthField name="validTo" label="Valid till" check="validTo" />
-            <button type="button" className="btn signal lg" data-submit onClick={save}>
-              Add certificate
-            </button>
-          </div>
-        </FormProvider>
-      </Sheet>
-    </div>
+    <>
+      <div className={renewed ? "card" : "slip"} style={{ padding: "14px", marginTop: "12px" }}>
+        <p style={{ display: "flex", justifyContent: "space-between" }}>
+          <b>FSSAI registration</b>
+          {renewed ? <span className="chip ok arrive">Valid</span> : <span className="chip bad">Expires in 30 days</span>}
+        </p>
+        <p style={{ fontSize: "14px", marginTop: "4px" }}>
+          No. 10019022000123, valid till {renewed ? renewed.validTo : "26 Dec 2026"}. It shows on your shop page and bills.
+        </p>
+        <button
+          className={`btn ${renewed ? "out" : "signal"} sm`}
+          style={{ marginTop: "10px" }}
+          type="button"
+          onClick={() => {
+            reset({ validTo: "" });
+            setFile(null);
+            setFileError(null);
+            setOpen(true);
+          }}
+        >
+          {renewed ? "Replace certificate" : "Upload renewed certificate"}
+        </button>
+        <Sheet open={open} onClose={() => setOpen(false)} label="Upload renewed FSSAI certificate" dialog>
+          <FormProvider form={form}>
+            <div data-form style={{ display: "grid", gap: "12px" }}>
+              <p className="d" style={{ fontSize: "24px" }}>
+                Renewed FSSAI certificate
+              </p>
+              <button type="button" className="card row-btn" style={{ padding: "14px", display: "flex", gap: "12px", alignItems: "center" }} onClick={() => input.current?.click()}>
+                <Icon name={file ? "doc" : "upload"} size={22} />
+                <span style={{ flex: 1 }}>{file ? `${file.name}, ${(file.size / 1048576).toFixed(1)} MB` : "Choose a photo or PDF, up to 5 MB"}</span>
+                {file && <span className="chip ok">Added</span>}
+              </button>
+              {fileError && <FieldError>{fileError}</FieldError>}
+              <input
+                ref={input}
+                type="file"
+                accept="image/*,application/pdf"
+                className="sr-only"
+                tabIndex={-1}
+                aria-hidden
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = "";
+                  if (!f) return;
+                  if (f.size > 5 * 1048576) return setFileError("Choose a file up to 5 MB.");
+                  setFileError(null);
+                  setFile(f);
+                }}
+              />
+              <MonthField name="validTo" label="Valid till" check="validTo" />
+              <button type="button" className="btn signal lg" data-submit onClick={save}>
+                Add certificate
+              </button>
+            </div>
+          </FormProvider>
+        </Sheet>
+      </div>
+      <div className="panel" style={{ padding: "14px 16px", marginTop: "12px", fontSize: "14px", lineHeight: "1.5" }}>
+        If it expires, your shop page shows &quot;FSSAI renewal pending&quot; until you upload the new one. Orders keep working.
+      </div>
+    </>
   );
 }

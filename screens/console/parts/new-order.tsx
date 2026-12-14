@@ -13,7 +13,7 @@ import { chime, COUNTER_SHOP, Connecting, findOrder, ordinal, payChip, typeWord,
 function FoodMark({ world, itemId }: { world: World; itemId: string }) {
   const food = world.items[itemId]?.food;
   if (!food) return null;
-  return <span className={food === "VEG" ? "veg" : "nonveg"} aria-label={food === "VEG" ? "Veg" : food === "EGG" ? "Egg" : "Non-veg"} role="img" />;
+  return <span className={food === "VEG" ? "veg" : food === "EGG" ? "egg" : "nonveg"} aria-label={food === "VEG" ? "Veg" : food === "EGG" ? "Egg" : "Non-veg"} role="img" />;
 }
 
 /** The B15 board's content: who ordered what, ready to accept. */

@@ -37,7 +37,7 @@ function typesFor(shop: Shop): { type: BillType; label: string }[] {
 
 function FoodDot({ item }: { item: Item }) {
   if (!item.food) return null;
-  return <span className={item.food === "VEG" ? "veg" : "nonveg"} role="img" aria-label={item.food === "VEG" ? "Veg" : item.food === "EGG" ? "Egg" : "Non-veg"} />;
+  return <span className={item.food === "VEG" ? "veg" : item.food === "EGG" ? "egg" : "nonveg"} role="img" aria-label={item.food === "VEG" ? "Veg" : item.food === "EGG" ? "Egg" : "Non-veg"} />;
 }
 
 /** One item to tap: its photo, name and price; the count it has on this bill. */

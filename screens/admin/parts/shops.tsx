@@ -236,10 +236,9 @@ function ShopFor({ row }: { row: ShopRow }) {
                 "Not registered (declared)"
               )}
             </KV>
+            {(isFood(shop.kind) || shop.fssai) && (
             <KV k="FSSAI">
-              {!isFood(shop.kind) ? (
-                "Not a food business"
-              ) : shop.fssai ? (
+              {shop.fssai ? (
                 <>
                   {shop.fssai} <NumberCheck problem={fssaiError(shop.fssai)} />
                   <br />
@@ -249,6 +248,7 @@ function ShopFor({ row }: { row: ShopRow }) {
                 "Missing"
               )}
             </KV>
+            )}
             <KV k="UPI ID">{shop.upi}, name matched</KV>
             <KV k="Cashfree">Not connected</KV>
             <KV k="Shop pin">

@@ -97,9 +97,12 @@ export function checksFor(shop: Shop, items: Item[]): Check[] {
     shop.gstin
       ? { name: "GST", gave: `Regular, ${shop.gstin}`, result: { text: "Passed", tone: "ok" } }
       : { name: "GST", gave: "Not registered (declared)", result: { text: "Nothing to check", tone: "" } },
-    food
-      ? { name: "FSSAI", gave: `${shop.fssai}, registration certificate uploaded`, result: { text: "Expiry date missing", tone: "wait" } }
-      : { name: "FSSAI", gave: "Not a food business", result: { text: "Nothing to check", tone: "" } },
+    // FSSAI is checked only where it applies: food shops, or a shop that gave a number (a kirana).
+    ...(food
+      ? [{ name: "FSSAI", gave: `${shop.fssai}, registration certificate uploaded`, result: { text: "Expiry date missing", tone: "wait" } }]
+      : shop.fssai
+        ? [{ name: "FSSAI", gave: `${shop.fssai}, given by the shop`, result: { text: "Given", tone: "ok" } }]
+        : []),
     { name: "Address", gave: shop.address, result: shop.address.trim().length >= 10 ? { text: "Given", tone: "ok" } : { text: "Too short", tone: "bad" } },
     pinCheck(shop),
     {

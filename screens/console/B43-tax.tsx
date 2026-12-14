@@ -29,9 +29,6 @@ export default function ScreenB43Tax() {
       </div>
       <GstCard />
       <FssaiCard />
-      <div className="panel" style={{ padding: "14px 16px", marginTop: "12px", fontSize: "14px", lineHeight: "1.5" }}>
-        If it expires, your shop page shows &quot;FSSAI renewal pending&quot; until you upload the new one. Orders keep working.
-      </div>
     </PhoneScreen>
   );
 }
