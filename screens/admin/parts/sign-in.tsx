@@ -36,9 +36,8 @@ export function SignInForm() {
     setBusy(true);
     update((s) => ({ ...s, session: { ...s.session, email: email.trim().toLowerCase() } }));
     if (syncMode() === "remote") {
-      const back = new URLSearchParams(window.location.search).get("next");
       passwordSignIn(email.trim().toLowerCase(), password, "admin")
-        .then(() => router.push(`/admin/sign-in/code${back ? `?next=${encodeURIComponent(back)}` : ""}`, { transitionTypes: ["nav-forward"] }))
+        .then(() => router.push("/admin/sign-in/code", { transitionTypes: ["nav-forward"] }))
         .catch((error: Error) => {
           setBusy(false);
           setErrors({ password: error.message });
@@ -203,13 +202,12 @@ function CodeForm() {
     setError("");
     setBusy(true);
     if (syncMode() === "remote") {
-      const back = new URLSearchParams(window.location.search).get("next");
       twoStep(value)
         .then(() => {
           update((s) => ({ ...s, session: { ...s.session, trusted: trust, signedInAt: Date.now() } }));
           audit("Signed in", "Two-step: authenticator", "sign-in");
           toast("Signed in. Two-step is on.", { tone: "ok" });
-          router.push(back?.startsWith("/admin") ? back : "/admin", { transitionTypes: ["nav-forward"] });
+          router.push("/admin", { transitionTypes: ["nav-forward"] });
         })
         .catch((error: Error) => {
           setBusy(false);
@@ -350,8 +348,7 @@ function RecoveryCodes({ codes }: { codes: string[] }) {
   const text = `VyapaarMate team recovery codes for ${account?.email ?? ""}\nEach code signs you in once, if you lose your authenticator\n\n${codes.join("\n")}\n`;
   const done = () => {
     toast("Signed in, two-step is on", { tone: "ok" });
-    const back = new URLSearchParams(window.location.search).get("next");
-    router.push(back?.startsWith("/admin") ? back : "/admin", { transitionTypes: ["nav-forward"] });
+    router.push("/admin", { transitionTypes: ["nav-forward"] });
   };
   return (
     <>

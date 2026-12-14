@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { Redirect } from "expo-router";
 import { isService } from "@shared/sync/model";
@@ -18,6 +18,21 @@ export default function ChooseShop() {
   const { world, ready } = useSnapshot();
   const now = useClock(30_000);
   const [busy, setBusy] = useState(false);
+  const opened = useRef(false);
+  const shopStatus = shopId ? world.shops[shopId]?.status : undefined;
+  // Continue waits for the shop's review status, so a shop still with the team opens the waiting
+  // screen; offline it gives up after 3 seconds and opens the counter, as the app's start does.
+  useEffect(() => {
+    if (!busy) return;
+    const open = () => {
+      if (opened.current) return;
+      opened.current = true;
+      void openCounter(shopStatus);
+    };
+    if (shopStatus) return open();
+    const late = setTimeout(open, 3000);
+    return () => clearTimeout(late);
+  }, [busy, shopStatus]);
   if (loaded && !isBusiness(account)) return <Redirect href={routes.business.signIn} />;
   const shop = shopId ? world.shops[shopId] : undefined;
   const orders = shop ? shopOrders(world, shop.id) : [];
@@ -28,10 +43,7 @@ export default function ChooseShop() {
       : shop.open
         ? `Open, ${orders.filter((o) => o.status === "NEW").length} waiting`
         : "Paused";
-  const go = () => {
-    setBusy(true);
-    void openCounter();
-  };
+  const go = () => setBusy(true);
 
   return (
     <Screen

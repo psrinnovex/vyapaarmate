@@ -282,7 +282,8 @@ export function useFollow(scope: Scope | null): boolean {
 }
 
 /**
- * Keeps an area for the people it is for. In remote mode, anyone else is sent to `signIn`;
+ * Keeps an area for the people it is for. In remote mode, anyone else is sent to `signIn`, which
+ * lands them on the area's home afterwards, not back on this page (so never on settings or More);
  * the business console also adopts the owner's business before its screens render.
  */
 export function RequireSignIn({ area, signIn, children }: { area: "business" | "admin" | "customer"; signIn: string; children: ReactNode }) {
@@ -297,8 +298,7 @@ export function RequireSignIn({ area, signIn, children }: { area: "business" | "
       (area === "admin" ? account.role === "admin" : area === "business" ? (account.role === "owner" || account.role === "staff") && Boolean(account.shopId) : true));
   useEffect(() => {
     if (!remote || !loaded || allowed) return;
-    const back = `${window.location.pathname}${window.location.search}`;
-    router.replace(`${signIn}?next=${encodeURIComponent(back)}`);
+    router.replace(signIn);
   }, [remote, loaded, allowed, router, signIn]);
   useEffect(() => {
     if (remote && allowed && account) void follow(scopeFor(account)).catch(() => undefined);
