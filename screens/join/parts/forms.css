@@ -43,7 +43,9 @@ button.choice:focus-visible, button.radio-row:focus-visible, .seg-item:focus-vis
 .caret { display: inline-block; width: 2px; height: 1em; background: #06702a; vertical-align: -2px; margin-left: 2px; animation: vm-blink 1s steps(1) infinite; }
 @keyframes vm-blink { 50% { opacity: 0; } }
 .listening { position: relative; }
-.listening::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid #1ec926; animation: vm-ring 1.4s var(--ease) infinite; }
+/* The microphone's ring while it listens stays close to the button, inside the field's row. */
+.listening::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid #1ec926; animation: vm-ring-near 1.4s var(--ease) infinite; }
+@keyframes vm-ring-near { 0% { transform: scale(1); opacity: .55; } 100% { transform: scale(1.4); opacity: 0; } }
 
 /* Things that arrive in a list slide in and push it. */
 .arrive { animation: vm-rise var(--t3) var(--ease) both; }

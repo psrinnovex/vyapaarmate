@@ -1,6 +1,7 @@
 "use client";
 
 import "@/screens/join/parts/forms.css";
+import { useEffect, useRef, type CSSProperties } from "react";
 import Link from "@/ui/link";
 import { Icon, Act, Inp, PhoneScreen } from "@/ui/vm";
 import { suggestions } from "@/features/mitra/answer";
@@ -10,62 +11,93 @@ import { mitraBoard } from "./mitra-live";
 /** A question about VyapaarMate itself, answered by the server, beside the business's own questions. */
 const APP_QUESTION = "How do customers pay me online?";
 
-/** AI2 Ask (chat and voice) */
+/** The round button beside the field: Send once something is typed, the microphone before. */
+const ROUND: CSSProperties = {
+  flex: "none",
+  width: "52px",
+  height: "52px",
+  borderRadius: "50%",
+  background: "#1ec926",
+  color: "#000",
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+};
+
+/**
+ * The conversation's box keeps its last lines in view when it gets shorter or taller (the phone
+ * keyboard opening or closing): its bottom edge stays put, as in a messaging app.
+ */
+function useBottomAnchor() {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    let height = el.clientHeight;
+    const watch = new ResizeObserver(() => {
+      el.scrollTop += height - el.clientHeight;
+      height = el.clientHeight;
+    });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+  return box;
+}
+
+/** AI2 Ask (chat and voice). The top bar, the title row and the field stay put; the conversation scrolls. */
 export function AskScreen() {
   const ask = useAsk();
+  const conversation = useBottomAnchor();
+  const typed = ask.draft.trim() !== "";
   return (
     <PhoneScreen
       area="console"
       pad="48px 16px 0"
+      fill
       bottom={
-        <>
-          <div data-console-dock style={{ display: "grid", gap: "8px" }}>
-            <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-              <Inp
-                placeholder={ask.listening ? "Listening…" : "Ask about your shop"}
-                type="text"
-                aria-label="Ask about your shop"
-                enterKeyHint="send"
-                value={ask.draft}
-                onChange={(e) => ask.setDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-                    e.preventDefault();
-                    ask.send(ask.draft);
-                  }
-                }}
-                style={{ flex: "1", background: "#f2f4f0", borderColor: "#f2f4f0" }}
-                post={
-                  ask.draft.trim() ? (
-                    <button type="button" aria-label="Send" onClick={() => ask.send(ask.draft)} style={{ display: "flex", padding: "6px", color: "#06702a" }}>
-                      <Icon name="share" size={20} />
-                    </button>
-                  ) : undefined
-                }
-              />
-              <Act
-                aria-label={ask.listening ? "Stop listening" : "Speak"}
-                aria-pressed={ask.listening}
-                className={ask.listening ? "listening" : undefined}
-                onClick={ask.voice}
-                style={{
-                  width: "52px",
-                  height: "52px",
-                  borderRadius: "50%",
-                  background: "#1ec926",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                <Icon name="mic" size={24} />
-              </Act>
-            </div>
-          </div>
-        </>
+        <div data-console-dock style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+          <Inp
+            placeholder={ask.listening ? "Listening…" : "Ask about your shop"}
+            type="text"
+            aria-label="Ask about your shop"
+            enterKeyHint="send"
+            value={ask.draft}
+            onChange={(e) => ask.setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                ask.send(ask.draft);
+              }
+            }}
+            style={{ flex: "1", height: "52px", background: "#f2f4f0", borderColor: "#f2f4f0" }}
+          />
+          {typed ? (
+            // The field keeps focus (and the phone keyboard stays open) when Send is tapped.
+            <button
+              type="button"
+              aria-label="Send"
+              disabled={ask.busy}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => ask.send(ask.draft)}
+              style={{ ...ROUND, opacity: ask.busy ? 0.45 : 1 }}
+            >
+              <Icon name="send" size={22} />
+            </button>
+          ) : (
+            <Act
+              aria-label={ask.listening ? "Stop listening" : "Speak"}
+              aria-pressed={ask.listening}
+              className={ask.listening ? "listening" : undefined}
+              onClick={ask.voice}
+              style={ROUND}
+            >
+              <Icon name="mic" size={24} />
+            </Act>
+          )}
+        </div>
       }
     >
-      <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
+      <div data-head style={{ display: "flex", alignItems: "center", gap: "4px", margin: "0 -16px", padding: "0 16px 4px" }}>
         <Link
           aria-label="Back"
           style={{
@@ -90,22 +122,24 @@ export function AskScreen() {
           Your shop only
         </span>
       </div>
-      <p className="muted" style={{ fontSize: "12px", marginTop: "0px" }}>
-        Questions about your numbers are answered here, any time. Other questions: Free 10 a month, Growth 100, Pro 30 a day.
-        {typeof ask.left === "number" ? ` ${ask.left} left this month.` : ""}
-      </p>
-      {!ask.thread.length && (
-        <p style={{ fontSize: "15px", lineHeight: "1.45", marginTop: "12px" }}>
-          Ask about your sales, orders, items, customers and payments, in Telugu, Hindi or English, by typing or speaking. Answers come from your shop&apos;s own records, nothing from other shops.
+      <div ref={conversation} data-scroll style={{ margin: "0 -16px", padding: "4px 16px 16px" }}>
+        <p className="muted" style={{ fontSize: "12px" }}>
+          Questions about your numbers are answered here, any time. Other questions: Free 10 a month, Growth 100, Pro 30 a day.
+          {typeof ask.left === "number" ? ` ${ask.left} left this month.` : ""}
         </p>
-      )}
-      <AskThread items={ask.thread} lang={ask.lang} />
-      <div style={{ display: "flex", gap: "8px", marginTop: "12px", flexWrap: "wrap" }}>
-        {[...suggestions(ask.shopKind), ...(ask.remote ? [APP_QUESTION] : [])].map((q) => (
-          <button key={q} type="button" className="chip" disabled={ask.busy} onClick={() => ask.send(q)}>
-            {q}
-          </button>
-        ))}
+        {!ask.thread.length && (
+          <p style={{ fontSize: "15px", lineHeight: "1.45", marginTop: "12px" }}>
+            Ask about your sales, orders, items, customers and payments, in Telugu, Hindi or English, by typing or speaking. Answers come from your shop&apos;s own records, nothing from other shops.
+          </p>
+        )}
+        <AskThread items={ask.thread} lang={ask.lang} />
+        <div style={{ display: "flex", gap: "8px", marginTop: "12px", flexWrap: "wrap" }}>
+          {[...suggestions(ask.shopKind), ...(ask.remote ? [APP_QUESTION] : [])].map((q) => (
+            <button key={q} type="button" className="chip" disabled={ask.busy} onClick={() => ask.send(q)}>
+              {q}
+            </button>
+          ))}
+        </div>
       </div>
     </PhoneScreen>
   );

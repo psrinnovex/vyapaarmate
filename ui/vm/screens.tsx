@@ -31,6 +31,9 @@ function webPad(pad: string | undefined, area: string) {
  * A phone-sized design on the web: a centred column on customer pages, the content column in the
  * business console. Actions that the design pinned to the bottom ride in a dock that stays on
  * screen and moves up above the phone keyboard.
+ *
+ * `fill` (a chat): the screen is exactly the window's height and the page itself never scrolls.
+ * Its head (marked data-head) and its dock stay put, and only the block marked data-scroll scrolls.
  */
 export function PhoneScreen({
   area,
@@ -40,6 +43,7 @@ export function PhoneScreen({
   style,
   bottom,
   tabs,
+  fill,
   children
 }: {
   area: string;
@@ -49,12 +53,13 @@ export function PhoneScreen({
   style?: CSSProperties;
   bottom?: ReactNode;
   tabs?: ReactNode;
+  fill?: boolean;
   children: ReactNode;
 }) {
   const own: CSSProperties = { ...style };
   if (own.padding) own.padding = webPad(String(own.padding), area);
   const screen = (
-    <div className={`vm phone-screen${night ? " night" : ""}`} style={{ ...(bg ? { background: bg } : null), ...own }} data-area={area}>
+    <div className={`vm phone-screen${night ? " night" : ""}${fill ? " fill" : ""}`} style={{ ...(bg ? { background: bg } : null), ...own }} data-area={area}>
       <div className="phone-body" style={{ padding: own.padding ? undefined : webPad(pad, area) }}>
         {children}
       </div>

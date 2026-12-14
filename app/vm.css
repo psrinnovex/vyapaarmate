@@ -287,6 +287,31 @@ html[data-kb="open"] .sheet-panel:not(.as-dialog) { bottom: var(--kb); max-heigh
   html[data-kb="open"] body:has(.console-bottom) .toast-stack { bottom: calc(12px + var(--kb)); }
 }
 
+/* A screen that fills the window (PhoneScreen fill: Mitra's chat). The page itself never scrolls:
+   the console's top bar, the screen's head and its dock stay put, and only the conversation
+   between them scrolls. The dock sits on the tab bar, and on the phone keyboard while it is open
+   (the tab bar hides then). The demo's ribbon above keeps its own height. */
+body:has(.phone-screen.fill) { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
+html[data-kb="open"] body:has(.phone-screen.fill) { padding-bottom: 0; }
+.console-shell:has(.phone-screen.fill) { flex: 1 1 0; min-height: 0; transition: padding-bottom 220ms var(--ease); }
+.console-shell:has(.phone-screen.fill) > .console-side { height: auto; }
+html[data-kb="open"] .console-shell:has(.phone-screen.fill) { padding-bottom: var(--kb); }
+.console-col:has(> .phone-screen.fill) { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+.console-col > .phone-screen.fill { flex: 1 1 0; min-height: 0; }
+.phone-screen.fill > .phone-body { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+.console-shell .console-col > .phone-screen.fill > .phone-body::after { content: none; }
+.phone-screen.fill > .phone-body > [data-head] { flex: none; position: relative; z-index: 1; background: var(--head-bg, #fff); }
+.phone-screen.fill > .phone-body > [data-scroll] { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.phone-screen.fill > .phone-dock { position: static; margin-top: 0; background: none; transition: none; }
+@media (max-width: 899px) { .phone-screen.fill > .phone-dock { padding-bottom: 12px; } }
+/* The head gets its hairline once the conversation has moved under it. */
+@supports (timeline-scope: --a) {
+  .phone-screen.fill > .phone-body { timeline-scope: --fill-scroll; }
+  .phone-screen.fill > .phone-body > [data-scroll] { scroll-timeline: --fill-scroll block; }
+  .console-col > .phone-screen.fill > .phone-body > [data-head] { animation: vm-head-line linear both; animation-timeline: --fill-scroll; animation-range: 0 32px; }
+}
+@media (prefers-reduced-motion: reduce) { .console-shell:has(.phone-screen.fill) { transition: none; } }
+
 /* Site */
 .site-header { position: sticky; top: 0; z-index: 40; background: rgba(255,255,255,.94); backdrop-filter: saturate(1.4) blur(8px); transition: border-color var(--t2) var(--ease), transform var(--t3) var(--ease); border-bottom: 1px solid transparent; }
 .site-header[data-scrolled="true"] { border-bottom-color: #dfe3dc; }
