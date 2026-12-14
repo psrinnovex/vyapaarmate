@@ -179,7 +179,7 @@ export default function RegisterShop() {
         <Text weight={600} style={{ marginTop: 4 }}>
           Shop pin
         </Text>
-        <PinCard pin={d.geo} reach={d.reachKm} onPin={(geo) => joinStore.set({ geo })} onReach={(reachKm) => joinStore.set({ reachKm })} />
+        <PinCard pin={d.geo} reach={d.reachKm} address={[d.address, d.pincode].filter((v) => v.trim()).join(", ")} onPin={(geo) => joinStore.set({ geo })} onReach={(reachKm) => joinStore.set({ reachKm })} />
       </View>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginTop: 16 }} accessibilityLabel="Your signboard preview">
         <ShopBoard local={d.shopLocal.trim()} name={d.shopName.trim() || "Your shop"} script={scriptOf(d.shopLocal)} size={15} localSize={16} style={{ maxWidth: "70%" }} />

@@ -7,6 +7,7 @@ import type { Map as MapLibre } from "maplibre-gl";
 import { findPlaces, inIndia, mapsLink, placeNear, type LatLng, type Place } from "@/features/geo";
 import { readPosition } from "@/features/sync/here";
 import { Icon, toast } from "@/ui/vm";
+import { borderLayers, INDIA_VIEW } from "./borders";
 
 /**
  * Real maps for the shop pin (docs/reach.md): OpenStreetMap through OpenFreeMap's free vector tiles
@@ -61,6 +62,8 @@ function useMapIn(box: React.RefObject<HTMLDivElement | null>, center: LatLng, z
           center: [c.lng, c.lat],
           zoom: z,
           maxZoom: 19,
+          minZoom: 3,
+          maxBounds: INDIA_VIEW,
           attributionControl: { compact: true },
           dragRotate: false,
           pitchWithRotate: false,
@@ -70,6 +73,11 @@ function useMapIn(box: React.RefObject<HTMLDivElement | null>, center: LatLng, z
         map.touchZoomRotate.disableRotation();
         map.keyboard.disableRotation();
         mapRef.current = map;
+        // No borders on the map (see borders.ts); runs again whenever the style changes.
+        const live = map;
+        live.on("styledata", () => {
+          for (const id of borderLayers(live.getStyle()?.layers as Parameters<typeof borderLayers>[0])) live.setLayoutProperty(id, "visibility", "none");
+        });
         map.once("load", () => {
           window.clearTimeout(slow);
           if (!gone) setState("ready");
