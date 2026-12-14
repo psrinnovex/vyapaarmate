@@ -19,6 +19,9 @@ export const KINDS: { value: Kind; label: string }[] = [
 ];
 export const isFoodKind = (k: string) => k === "tiffin" || k === "restaurant" || k === "bakery";
 
+/** Step 2 is done once every code needed is verified: the email code alone while phone codes are off. */
+export const codesVerified = (d: { phoneOk: boolean; emailOk: boolean }, byEmail: boolean) => (byEmail || d.phoneOk) && d.emailOk;
+
 export interface DocFile {
   name: string;
   size: number;

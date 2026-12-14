@@ -5,7 +5,7 @@ import { csv } from "../files/csv";
 import { pdfDocument, pdfText } from "../files/pdf";
 import { shown } from "../settings/team";
 import { deviceTitle, lastUsed } from "../settings/devices";
-import { DEMO_JOIN, REAL_JOIN, clearSamples, docProblem, docRows, docsList, fixItems, goodItems, legalNameOf, parseMenu, priceFor, readyDone, registerArgs, reviewSnapOf, slugOf } from "./logic";
+import { DEMO_JOIN, REAL_JOIN, clearSamples, codesVerified, docProblem, docRows, docsList, fixItems, goodItems, legalNameOf, parseMenu, priceFor, readyDone, registerArgs, reviewSnapOf, slugOf } from "./logic";
 
 describe("field checks", () => {
   it("reads Indian mobiles with or without +91", () => {
@@ -185,5 +185,15 @@ describe("kept on the phone", () => {
     store.set((cur) => ({ c: cur.a + 1 }));
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(JSON.parse((await AsyncStorage.getItem("test.kept")) ?? "{}")).toEqual({ a: 1, b: 2, c: 2 });
+  });
+});
+
+describe("step 2 codes", () => {
+  it("moves on once the last code needed is verified", () => {
+    expect(codesVerified({ phoneOk: false, emailOk: true }, true)).toBe(true);
+    expect(codesVerified({ phoneOk: false, emailOk: false }, true)).toBe(false);
+    expect(codesVerified({ phoneOk: true, emailOk: false }, false)).toBe(false);
+    expect(codesVerified({ phoneOk: false, emailOk: true }, false)).toBe(false);
+    expect(codesVerified({ phoneOk: true, emailOk: true }, false)).toBe(true);
   });
 });

@@ -7,6 +7,7 @@ import { cleanMobile, fmtMobile } from "@/screens/business/checks";
 import { DockButton, goBack, StepBar } from "@/screens/business/forms";
 import { JoinLoading, useCountdown, useJoinLoaded } from "@/screens/business/join/parts";
 import { goStep, joinStore, useJoin } from "@/screens/business/join/store";
+import { codesVerified } from "@/screens/business/join/logic";
 
 const DEMO_PHONE_CODE = "481920";
 const DEMO_EMAIL_CODE = "370415";
@@ -27,6 +28,12 @@ export default function RegisterVerify() {
   // Phone codes off: the email code signs the owner in, and the number waits for the team's check.
   const byEmail = codesByEmail(useCodeRoutes());
   if (!loaded) return <JoinLoading />;
+
+  /** Once the last code needed is verified, the owner goes straight on to step 3. */
+  const verified = (patch: { phoneOk: true } | { emailOk: true }) => {
+    joinStore.set(patch);
+    if (codesVerified(joinStore.get(), byEmail)) goStep(routes.business.join.shop);
+  };
 
   const sendEmailCode = () =>
     requestEmailCode(joinStore.get().email.trim().toLowerCase())
@@ -124,7 +131,7 @@ export default function RegisterVerify() {
           ok={d.phoneOk}
           autoFocus={!d.phoneOk}
           check={checkPhone}
-          onOk={() => joinStore.set({ phoneOk: true })}
+          onOk={() => verified({ phoneOk: true })}
           error={phoneErr}
           setError={setPhoneErr}
         />
@@ -146,7 +153,7 @@ export default function RegisterVerify() {
           ok={d.emailOk}
           autoFocus={byEmail && !d.emailOk}
           check={checkEmail}
-          onOk={() => joinStore.set({ emailOk: true })}
+          onOk={() => verified({ emailOk: true })}
           error={emailErr}
           setError={setEmailErr}
         />
@@ -224,6 +231,8 @@ const CodeBox = forwardRef<
           </Arrive>
         )}
       </View>
+      {/* Verified with a code we can't show again (a real one): the chip says it all, no empty boxes */}
+      {ok && !code && !known ? null : (
       <View pointerEvents={ok ? "none" : "auto"}>
       <Otp
         ref={(handle) => {
@@ -245,6 +254,7 @@ const CodeBox = forwardRef<
         style={{ marginTop: 10 }}
       />
       </View>
+      )}
       {error ? <ErrorText style={{ marginTop: 6 }}>{error}</ErrorText> : null}
     </View>
   );
