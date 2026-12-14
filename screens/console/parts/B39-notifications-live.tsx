@@ -4,9 +4,11 @@ import Link, { useRouter } from "@/ui/link";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Fragment, useState } from "react";
 import { Icon, Seg, toast } from "@/ui/vm";
-import { inr, time } from "@/features/sync/format";
+import { time } from "@/features/sync/format";
+import { BUSINESS } from "@/features/sync/business";
+import { buildNotes, type Note, type NoteCat } from "@/features/notes/notes";
 import { setLocal, useLocal } from "./shop-ops-store";
-import { OwnerSync, firstName, slug, stamp, useRowNav, useShopData, type ShopData } from "./shop-ops";
+import { OwnerSync, slug, stamp, useRowNav, useShopData, type ShopData } from "./shop-ops";
 
 export function NotificationsLive() {
   return (
@@ -16,42 +18,29 @@ export function NotificationsLive() {
   );
 }
 
-type Cat = "orders" | "money" | "account";
-interface Note {
-  id: string;
-  cat: Cat;
-  week: boolean;
-  at: number;
-  title: string;
-  rest?: string;
-  sub: string;
-  href: string;
-  chip?: [string, string];
-}
+type Cat = NoteCat;
 
-const DAY = 86_400_000;
 const shortDay = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short" });
 
-function build(data: ShopData): Note[] {
-  if (!data.ready) return [];
-  const now = data.now;
-  const notes: Note[] = [];
-  const dayStart = now - ((now + 330 * 60_000) % DAY);
-  notes.push({ id: "mitra-plan", cat: "account", week: false, at: dayStart + (5 * 60 + 45) * 60_000, title: "Mitra: today's plan is ready", sub: "95 to 115 orders expected", href: "/console/mitra", chip: ["ok", "Plan"] });
-  for (const o of data.todays) {
-    if (o.status === "NEW") notes.push({ id: `new:${o.id}`, cat: "orders", week: false, at: o.createdAt, title: `New order #${o.token}`, rest: `, ${firstName(o.customer)}, ${inr(o.total)}`, sub: "", href: `/console/orders/${o.token}/new`, chip: ["new", "New"] });
-    if (o.pay === "PENDING" && o.method === "UPI" && o.status !== "CANCELLED")
-      notes.push({ id: `pay:${o.id}`, cat: "money", week: false, at: o.createdAt + 30_000, title: `${firstName(o.customer)} is paying ${inr(o.total)} by UPI`, sub: "Check your bank app, then tap Received", href: "/console/money", chip: ["wait", "Check"] });
-  }
-  for (const i of data.items) {
-    if (i.stock !== null && i.stock <= 5)
-      notes.push({ id: `stock:${i.id}:${i.stock}`, cat: "orders", week: false, at: now - 60_000, title: i.stock === 0 ? `${i.name}: sold out` : `${i.name}: ${i.stock} left`, sub: i.stock === 0 ? "Customers can't order it now" : "Running low", href: `/console/menu/item/${slug(i.name)}`, chip: [i.stock === 0 ? "bad" : "wait", "Stock"] });
-  }
-  notes.push({ id: "weekly", cat: "account", week: true, at: now - 2 * DAY, title: "Your weekly report", sub: "Sales up ₹4,100; 12 regulars to bring back", href: "/console/mitra/week", chip: ["ok", "Report"] });
-  notes.push({ id: "fssai", cat: "account", week: true, at: now - 4 * DAY, title: "FSSAI expires in 30 days", sub: "Renew and upload the new certificate", href: "/console/settings", chip: ["bad", "Due"] });
-  notes.push({ id: "pro", cat: "account", week: true, at: now - 5 * DAY, title: "Pro free period: 91 days left", sub: "We remind you again at 30 days", href: "/console/settings/plan" });
-  return notes.sort((a, b) => b.at - a.at);
+/** Where a note leads on the website. */
+function hrefOf(n: Note) {
+  const l = n.link;
+  // By id: tokens start again each day, so a token would open today's order with that number.
+  if (l.to === "order") return n.id.startsWith("new:") ? `/console/orders/${l.id}/new` : `/console/orders/${l.id}`;
+  if (l.to === "item") return `/console/menu/item/${slug(l.name)}`;
+  if (l.to === "customer") return `/console/customers/${slug(l.name)}`;
+  if (l.to === "mitra") return "/console/mitra";
+  if (l.to === "week") return "/console/mitra/week";
+  if (l.to === "plan") return "/console/settings/plan";
+  return "/console/money";
 }
+
+/** The notes, from the business's own records (features/notes, the same list the phone shows). */
+function build(data: ShopData) {
+  if (!data.ready || !data.now) return [];
+  return buildNotes(data.world, BUSINESS, data.now).map((n) => ({ ...n, href: hrefOf(n) }));
+}
+type Shown = ReturnType<typeof build>[number];
 
 const CATS: (Cat | null)[] = [null, "orders", "money", "account"];
 
@@ -65,7 +54,7 @@ function Notifications() {
   const notes = build(data).filter((n) => !CATS[tab] || n.cat === CATS[tab]);
   const unread = notes.filter((n) => !local.read[n.id]);
 
-  const open = (n: Note) => {
+  const open = (n: Shown) => {
     setLocal((s) => ({ read: { ...s.read, [n.id]: stamp() } }));
     router.push(n.href, { transitionTypes: ["nav-forward"] });
   };
@@ -117,7 +106,7 @@ function Notifications() {
                       {isUnread && <span className="sr-only">, unread</span>}
                       <br />
                       <span className="muted" style={{ fontSize: "14px" }}>
-                        {[n.sub, week ? shortDay.format(n.at) : time(n.at)].filter(Boolean).join(", ")}
+                        {[n.sub, n.timeless ? "" : week ? shortDay.format(n.at) : time(n.at)].filter(Boolean).join(", ")}
                       </span>
                     </span>
                     {n.chip && <span className={`chip ${n.chip[0]}`}>{n.chip[1]}</span>}
@@ -133,31 +122,33 @@ function Notifications() {
 
   return (
     <div className="ops">
-      <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
-        <Link
-          aria-label="Back"
-          style={{ width: "44px", height: "44px", display: "flex", alignItems: "center", justifyContent: "center", marginLeft: "-10px", color: "inherit" }}
-          href="/console/more"
-          transitionTypes={["nav-back"]}
-        >
-          <Icon name="back" size={22} />
-        </Link>
-        <h1 className="d" style={{ fontSize: "26px", flex: "1" }}>
-          Notifications
-        </h1>
-        <button type="button" className="ops-act" onClick={readAll} disabled={!unread.length} style={{ minHeight: 44, opacity: unread.length ? 1 : 0.45 }}>
-          Mark all read
-        </button>
+      <div data-head>
+        <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
+          <Link
+            aria-label="Back"
+            style={{ width: "44px", height: "44px", display: "flex", alignItems: "center", justifyContent: "center", marginLeft: "-10px", color: "inherit" }}
+            href="/console/more"
+            transitionTypes={["nav-back"]}
+          >
+            <Icon name="back" size={22} />
+          </Link>
+          <h1 className="d" style={{ fontSize: "26px", flex: "1" }}>
+            Notifications
+          </h1>
+          <button type="button" className="ops-act" onClick={readAll} disabled={!unread.length} style={{ minHeight: 44, opacity: unread.length ? 1 : 0.45 }}>
+            Mark all read
+          </button>
+        </div>
+        <Seg
+          index={tab}
+          onChange={setTab}
+          label="Show"
+          style={{ display: "flex", padding: "4px", background: "#f2f4f0", borderRadius: "10px", marginTop: "8px", fontSize: "15px" }}
+          onStyle={{ flex: "1", textAlign: "center", padding: "8px 12px", borderRadius: "7px", textDecoration: "none", fontWeight: "600", background: "#fff" }}
+          offStyle={{ flex: "1", textAlign: "center", padding: "8px 12px", borderRadius: "7px", textDecoration: "none", fontWeight: "600", color: "#5b6259" }}
+          items={[<Fragment key={0}>All</Fragment>, <Fragment key={1}>Orders</Fragment>, <Fragment key={2}>Money</Fragment>, <Fragment key={3}>Account</Fragment>]}
+        />
       </div>
-      <Seg
-        index={tab}
-        onChange={setTab}
-        label="Show"
-        style={{ display: "flex", padding: "4px", background: "#f2f4f0", borderRadius: "10px", marginTop: "8px", fontSize: "15px" }}
-        onStyle={{ flex: "1", textAlign: "center", padding: "8px 12px", borderRadius: "7px", textDecoration: "none", fontWeight: "600", background: "#fff" }}
-        offStyle={{ flex: "1", textAlign: "center", padding: "8px 12px", borderRadius: "7px", textDecoration: "none", fontWeight: "600", color: "#5b6259" }}
-        items={[<Fragment key={0}>All</Fragment>, <Fragment key={1}>Orders</Fragment>, <Fragment key={2}>Money</Fragment>, <Fragment key={3}>Account</Fragment>]}
-      />
       {!data.ready ? (
         <p className="muted" role="status" style={{ marginTop: 14 }}>
           Getting your notifications…
@@ -168,7 +159,7 @@ function Notifications() {
           {group(true, "This week")}
           {!notes.length && (
             <p className="muted" style={{ marginTop: 14 }}>
-              Nothing here yet.
+              Nothing here yet. New orders, payments to check, low stock and Mitra&apos;s plan show here.
             </p>
           )}
         </div>

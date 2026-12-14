@@ -5,7 +5,8 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Flash, useNow } from "@/features/sync/react";
 import { inr, plural } from "@/features/sync/format";
-import type { Item, Shop } from "@/features/sync/model";
+import { istDay, type Item, type Shop } from "@/features/sync/model";
+import { offerWords, shownOffer } from "@/features/sync/offers";
 import { Act, Icon, Inp, Photo, Sheet, ShopMark, toast, useShortcuts } from "@/ui/vm";
 import { ReadIn } from "@/features/i18n/picker";
 import { cartType, categoriesOf, itemSlug, itemsOf, itemByKey, openLine, quote, typesChip } from "./data";
@@ -147,7 +148,7 @@ export function ShopMenu({ slug }: { slug: string }) {
   }
 
   const open = openLine(shop, now);
-  const offer = Object.values(world.offers).find((o) => o.shopId === shop.id && o.active);
+  const offer = shownOffer(world.offers, shop.id, istDay(now));
   const inCart = (id: string) => (cart.shopId === shop.id ? cart.lines.find((l) => l.itemId === id)?.qty ?? 0 : 0);
   const saved = profile.saved.includes(shop.id);
   const shownTab = active ?? sections[0]?.c.id;
@@ -256,7 +257,7 @@ export function ShopMenu({ slug }: { slug: string }) {
         {offer && (
           <div className="panel" style={{ marginTop: 12, padding: "10px 14px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, fontSize: 14 }}>
             <span>
-              <b>{offer.code}</b>: {offer.percent}% off orders of {inr(offer.minOrder)} or more
+              <b>{offer.code}</b>: {offerWords(offer, istDay(now))}
             </span>
             {cart.shopId === shop.id && cart.offerCode === offer.code ? (
               <span className="chip ok">Applied</span>

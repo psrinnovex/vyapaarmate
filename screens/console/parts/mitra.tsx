@@ -5,6 +5,9 @@ import { useRouter } from "@/ui/link";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Icon, toast } from "@/ui/vm";
 import { createStore } from "@/screens/join/parts/store";
+import type { PriceTip } from "@/features/mitra/engine";
+import { lower } from "@/features/mitra/words";
+import { inr } from "@/features/sync/format";
 import { speakTelugu } from "./ask-engine";
 
 /** A chart box whose coloured marks rise once when it first scrolls into view. */
@@ -34,30 +37,58 @@ export function DrawOnView({ className, style, children }: { className?: string;
   );
 }
 
-interface Test {
+/** A price test started from a tip: the item and its old and new price (paise), so Mitra can measure it (features/mitra/engine testProgress). */
+export interface Test {
   id: string;
   name: string;
   at: number;
+  itemId: string;
+  from: number;
+  to: number;
 }
-export const testStore = createStore<{ running: Test[] }>("vm.mitra.tests.v1", { running: [] });
+/** Tests the owner started, and tips skipped until a time (ms), as the phone keeps them. */
+export const testStore = createStore<{ running: Test[]; skipped: Record<string, number> }>(
+  "vm.mitra.tests.v1",
+  { running: [], skipped: {} },
+  // Earlier versions saved sample tests with no item; they can't be measured, so they go.
+  (merged) => (merged.running.every((t) => t.itemId) ? merged : { ...merged, running: merged.running.filter((t) => t.itemId) })
+);
 
-/** AI3: Try starts the two-week test; Skip hides the tip, both with a toast. */
-export function TipActions() {
+/** AI3: Try starts the two-week test for this tip; Skip hides it for two weeks, both with a toast. */
+export function TipActions({ tip, running }: { tip: PriceTip; running: boolean }) {
   const router = useRouter();
+  const name = `${tip.name} ${inr(tip.from)} to ${inr(tip.to)}`;
   const start = () => {
-    testStore.set((cur) => ({ running: [{ id: `t${Date.now()}`, name: "Filter coffee ₹25 to ₹30", at: Date.now() }, ...cur.running.filter((t) => t.name !== "Filter coffee ₹25 to ₹30")] }));
-    toast("Test started. Change the coffee price on your menu; we compare the next two weeks.", { tone: "ok", ms: 4500 });
+    testStore.set((cur) => ({ ...cur, running: [{ id: `t${Date.now()}`, name, itemId: tip.itemId, from: tip.from, to: tip.to, at: Date.now() }, ...cur.running.filter((t) => t.itemId !== tip.itemId)] }));
+    toast(`Test started. Change ${lower(tip.name)} to ${inr(tip.to)} on your menu; Mitra compares the next two weeks.`, { tone: "ok", ms: 5000 });
     router.push("/console/insights/tests", { transitionTypes: ["nav-forward"] });
   };
   const skip = () => {
-    toast("Skipped. Mitra won't suggest this again for two weeks.", { action: { label: "Undo", onClick: () => router.push("/console/mitra/tip", { transitionTypes: ["nav-back"] }) } });
+    testStore.set((cur) => ({ ...cur, skipped: { ...cur.skipped, [tip.id]: Date.now() + TWO_WEEKS } }));
+    toast("Skipped. Mitra won't suggest this again for two weeks.", {
+      action: {
+        label: "Undo",
+        onClick: () =>
+          testStore.set((cur) => {
+            const skipped = { ...cur.skipped };
+            delete skipped[tip.id];
+            return { ...cur, skipped };
+          })
+      }
+    });
     router.push("/console/mitra", { transitionTypes: ["nav-back"] });
   };
   return (
     <>
-      <button type="button" className="btn signal lg" style={{ width: "100%" }} onClick={start} data-submit>
-        Start the 2-week test
-      </button>
+      {running ? (
+        <button type="button" className="btn out lg" style={{ width: "100%" }} onClick={() => router.push("/console/insights/tests", { transitionTypes: ["nav-forward"] })}>
+          See the running test
+        </button>
+      ) : (
+        <button type="button" className="btn signal lg" style={{ width: "100%" }} onClick={start} data-submit>
+          Start the 2-week test
+        </button>
+      )}
       <button type="button" className="btn ghost sm" style={{ width: "100%" }} onClick={skip}>
         Not now
       </button>
@@ -65,27 +96,7 @@ export function TipActions() {
   );
 }
 
-/** AI9: tests started from a tip appear at the top, running. */
-export function RunningTests() {
-  const { running } = testStore.use();
-  return (
-    <>
-      {running.map((t) => (
-        <tr key={t.id} className="arrive">
-          <td>
-            <b>{t.name}</b>
-          </td>
-          <td>{new Date(t.at).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}</td>
-          <td>Collecting days</td>
-          <td>—</td>
-          <td>
-            <span className="chip new">Running</span>
-          </td>
-        </tr>
-      ))}
-    </>
-  );
-}
+const TWO_WEEKS = 14 * 86_400_000;
 
 export function ListenTelugu({ text, className, style, children }: { text: string; className?: string; style?: CSSProperties; children: ReactNode }) {
   return (
@@ -96,7 +107,7 @@ export function ListenTelugu({ text, className, style, children }: { text: strin
 }
 
 /** A suggestion's action: tapped once it shows Done, with Undo in the toast. */
-export function OnceButton({ label, done, message }: { label: string; done: string; message: string }) {
+export function OnceButton({ label, done, message, onDo, onUndo }: { label: string; done: string; message: string; onDo?: () => boolean; onUndo?: () => void }) {
   const [on, setOn] = useState(false);
   return on ? (
     <span className="chip ok arrive">
@@ -108,8 +119,18 @@ export function OnceButton({ label, done, message }: { label: string; done: stri
       className="btn out sm"
       type="button"
       onClick={() => {
+        if (onDo && !onDo()) return;
         setOn(true);
-        toast(message, { tone: "ok", action: { label: "Undo", onClick: () => setOn(false) } });
+        toast(message, {
+          tone: "ok",
+          action: {
+            label: "Undo",
+            onClick: () => {
+              onUndo?.();
+              setOn(false);
+            }
+          }
+        });
       }}
     >
       {label}

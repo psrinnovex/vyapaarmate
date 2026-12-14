@@ -1,7 +1,6 @@
 import { istDay } from "@shared/sync/model";
 import { seedWorld } from "@shared/sync/seed";
-import { answer, FALLBACK, intentOf, SPOKEN, SUGGESTED } from "./ask";
-import { pastDays } from "./engine";
+import { answer, FALLBACK, SPOKEN, SUGGESTED, suggestions } from "./ask";
 import { addDays, hourSpan, hourWord, listWords, longDate, oneLine, rangeLong, rangeShort, share, shortDate, weekdayOf } from "./words";
 
 const NOW = Date.parse("2026-12-01T11:00:00+05:30");
@@ -28,43 +27,37 @@ describe("words", () => {
   });
 });
 
-describe("Ask", () => {
-  it("matches questions with the website's keywords, in its order", () => {
-    expect(SUGGESTED.map(intentOf)).toEqual(["tomorrow", "regulars", "price"]);
-    expect(intentOf(SPOKEN.q)).toBe("tomorrow");
-    expect(intentOf("ఈ వారం అమ్మకాలు ఎందుకు తగ్గాయి?")).toBe("sales");
-    expect(intentOf("When is the rush?")).toBe("busy");
-    expect(intentOf("What is popular?")).toBe("best");
-    expect(intentOf("hello")).toBeNull();
-  });
-
+describe("Ask, with the website's engine", () => {
   const world = seedWorld(NOW);
   const scope = { world, shopId: "s_sai", now: NOW };
-  const days = pastDays(scope);
 
-  it("answers from the shop's own numbers and says what they rest on", () => {
-    const tomorrow = answer("What should I make tomorrow?", scope, days);
-    expect(tomorrow.text).toMatch(/^Tomorrow is a Wednesday\. My forecast is \d+ to \d+ orders, against \d+ to \d+ for today\./);
-    expect(tomorrow.text).toMatch(/This is a range, not a promise/);
-    expect(tomorrow.basis).toBe("A forecast from your shop's orders, not a promise. Nothing from other shops.");
-
-    const sales = answer("How were sales this week?", scope, days);
-    expect(sales.text).toMatch(/^From 24 Nov to 30 Nov sales were ₹[\d,]+ from \d+ orders\. I don't have the 7 days before to compare yet\./);
-    expect(sales.chart).toHaveLength(7);
-    expect(sales.telugu).toMatch(/^ఈ వారం అమ్మకాలు \d+ రూపాయలు/);
-    const total = days.reduce((s, d) => s + d.orders, 0) + Object.values(world.orders).filter((o) => o.shopId === "s_sai" && o.status !== "CANCELLED" && istDay(o.createdAt) === istDay(NOW)).length;
-    expect(sales.basis).toBe(`From ${total} orders in your shop. Nothing from other shops.`);
-
-    expect(answer("Which regulars stopped coming?", scope, days).text).toMatch(/haven't ordered in over a week|Nobody to bring back/);
-    expect(answer("When is the rush?", scope, days).text).toMatch(/^Your busiest stretch is /);
-    expect(answer("Which item is popular?", scope, days).text).toMatch(/brings in the most money/);
-    expect(answer("hello", scope, days)).toEqual({ intent: null, text: FALLBACK, basis: "Nothing from other shops" });
+  it("places the demo's questions and the spoken one", () => {
+    expect(SUGGESTED.map((q) => answer(q, scope).intent)).toEqual(["prep", "regulars", "price"]);
+    expect(answer(SPOKEN.q, scope).intent).toBe("prep");
+    for (const kind of ["tiffin", "kirana", "salon", "clinic"] as const) for (const q of suggestions(kind)) expect(answer(q, scope).intent).not.toBeNull();
   });
 
-  it("says so when there are no earlier days", () => {
-    const fresh = { ...scope, since: NOW };
-    expect(answer("What should I make tomorrow?", fresh, []).text).toBe("I need at least 3 earlier days of orders before I can forecast tomorrow. So far I have 0 days.");
-    expect(answer("sales", fresh, []).text).toBe("I don't have any earlier days yet. Sales show here from tomorrow.");
-    expect(addDays(istDay(NOW), 1)).toBe("2026-12-02");
+  it("counts today exactly from the shop's orders and says what it answered", () => {
+    const today = Object.values(world.orders).filter((o) => o.shopId === "s_sai" && o.status !== "CANCELLED" && istDay(o.createdAt) === istDay(NOW));
+    const a = answer("How many orders today?", scope);
+    expect(a.title).toBe("Orders today");
+    expect(a.text).toMatch(new RegExp(`^Orders today: ${today.length} so far`));
+    expect(a.basis).toBe("Counted from your shop's records. Nothing from other shops.");
+  });
+
+  it("marks forecasts and suggestions as such", () => {
+    expect(answer("What should I make tomorrow?", scope).basis).toBe("A suggestion from your shop's orders. Nothing from other shops.");
+    expect(answer("How many orders will come tomorrow?", scope).basis).toBe("A forecast from your shop's orders, not a promise. Nothing from other shops.");
+  });
+
+  it("charts sales by day over a week, and speaks a Telugu question's figure in Telugu", () => {
+    expect(answer("How were sales last week?", scope).chart).toHaveLength(7);
+    const te = answer("ఈ రోజు అమ్మకాలు ఎంత?", scope);
+    expect(te.local).toMatch(/^ఈరోజు అమ్మకాలు: ₹[\d,.]+, \d+ ఆర్డర్లు$/);
+    expect(te.telugu).toBe(te.local);
+  });
+
+  it("sends what it can't place on, with what it can always answer", () => {
+    expect(answer("hello", scope)).toEqual({ intent: null, title: "", text: FALLBACK, basis: "Nothing from other shops", kind: "none" });
   });
 });

@@ -1,4 +1,5 @@
 import { query } from "@/server/db";
+import { DAY_PATTERN, offerState, offerWords } from "@/features/sync/offers";
 
 /**
  * What Mitra knows about one shop, worked out in the database from the shop's own rows: its
@@ -168,7 +169,15 @@ export async function shopFacts(shopId: string, now = Date.now()): Promise<ShopF
   if (pay.length) lines.push(`Payments received, last 7 days: ${pay.map((p) => `${p.method}${p.via === "gateway" ? " (verified by Cashfree)" : ""} ${p.n} for ${inr(Number(p.money))}`).join("; ")}.`);
   if (cancels.length) lines.push(`Cancelled orders, last 28 days, by reason: ${cancels.map((c) => `${clean(c.reason, 60)} ${c.n}`).join("; ")}.`);
   if (ratings[0]?.n) lines.push(`Ratings, last 28 days: ${ratings[0].n}, average ${Number(ratings[0].avg).toFixed(1)} of 5, ${ratings[0].low} of 2 stars or less.`);
-  if (offers.length) lines.push(`Active offers: ${offers.map(({ data: o }) => `${clean(o.code, 20)} ${Number(o.percent)}% off${Number(o.minOrder) ? ` over ${inr(Number(o.minOrder))}` : ""}, used ${Number(o.uses ?? 0)} times`).join("; ")}.`);
+  // The same words the shop page and checkout use, and only offers customers can use today.
+  const usable = offers
+    .map(({ data: o }) => {
+      const day = (v: unknown) => (typeof v === "string" && DAY_PATTERN.test(v) ? v : undefined);
+      const offer = { active: true, percent: Number(o.percent) || 0, rupees: Number(o.rupees) || undefined, minOrder: Number(o.minOrder) || 0, starts: day(o.starts), ends: day(o.ends), perCustomer: Number(o.perCustomer) || 0 };
+      return { code: clean(o.code, 20), uses: Number(o.uses ?? 0), offer };
+    })
+    .filter((o) => offerState(o.offer, today) === "on");
+  if (usable.length) lines.push(`Offers customers can use today: ${usable.map((o) => `${o.code} ${offerWords(o.offer, today)}, used ${o.uses} times`).join("; ")}.`);
 
   return { name: clean(shop.name), kind, text: lines.join("\n"), orders: counted };
 }

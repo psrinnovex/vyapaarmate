@@ -16,10 +16,10 @@ const SHOWN = 4;
  * then each goes as a WhatsApp reminder (message.remind, the same as the campaign screens).
  */
 export default function MitraRegulars() {
-  const { shopId, world, ready, scope } = useMitraData();
+  const { shopId, world, ready, scope, now } = useMitraData();
   const client = useClient();
   const away = useMemo(() => (scope ? awayRegulars(scope) : { agreed: [], others: 0, reminded: 0 }), [scope]);
-  const offer = shopId ? bestOffer(world, shopId) : null;
+  const offer = shopId ? bestOffer(world, shopId, now) : null;
   const [picked, setPicked] = useState<string[] | null>(null);
   const [all, setAll] = useState(false);
   const [asking, setAsking] = useState(false);

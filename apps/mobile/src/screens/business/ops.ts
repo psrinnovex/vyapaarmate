@@ -1,5 +1,6 @@
 import { inr, time, ago } from "@shared/sync/format";
 import { billKind, fyOf, gstRateOf, IST_OFFSET_MS, istDay, istHour, nextNumber, type Customer, type DayStat, type Item, type Order, type Payment, type Shop, type World } from "@shared/sync/model";
+import { offerWords } from "@shared/sync/offers";
 
 /**
  * Running-the-shop words and sums for the business app (menu, money, customers, offers, reports),
@@ -405,26 +406,32 @@ export function offerErrors(form: OfferForm, takenCodes: string[], today: string
   else if (form.starts < today) errors.starts = "Start today or later";
   if (!form.ends) errors.ends = "Choose an end day";
   else if (form.ends < form.starts) errors.ends = "The end can't be before the start";
-  if (!/^\d{1,3}$/.test(form.per.trim()) || Number(form.per) < 1) errors.per = "Enter a whole number, 1 or more";
+  if (!/^\d{1,2}$/.test(form.per.trim()) || Number(form.per) > 20) errors.per = "Enter 1 to 20, or 0 for no limit";
   return errors;
 }
 
-/** The editor's preview line: what the customer pays on a sample order. */
-export function offerPreview(form: OfferForm) {
+/** The offer as the server keeps it (offer.add's fields, money in paise). */
+export function offerFields(form: OfferForm) {
+  const rupee = form.kind === 1;
+  const disc = num(form.discount) || 0;
+  return {
+    percent: rupee ? 0 : Math.round(disc),
+    ...(rupee ? { rupees: Math.round(disc * 100) } : {}),
+    minOrder: Math.round((num(form.min) || 0) * 100),
+    starts: form.starts,
+    ends: form.ends,
+    perCustomer: Number(form.per) || 0,
+  };
+}
+
+/** The editor's preview line in the words customers see, and what they pay on a sample order. */
+export function offerPreview(form: OfferForm, today: string) {
   const rupee = form.kind === 1;
   const disc = num(form.discount) || 0;
   const min = num(form.min) || 0;
   const sample = Math.max(min + 40, 240);
   const pays = rupee ? sample - disc : Math.round(sample * (1 - disc / 100));
-  const when = form.starts === form.ends ? `on ${isoLabel(form.starts, true)}` : `from ${isoLabel(form.starts, true)} to ${isoLabel(form.ends, true)}`;
-  return {
-    headline: `${rupee ? `₹${disc}` : `${disc}%`} off orders over ₹${min} ${when}.`,
-    sample,
-    pays: Math.max(0, pays),
-    title: rupee ? `₹${disc} off orders over ₹${min}` : `${disc}% off orders over ₹${min}`,
-    disc,
-    min,
-  };
+  return { headline: `${offerWords(offerFields(form), today)}.`, sample, pays: Math.max(0, pays) };
 }
 
 // ---------- Campaigns (B34, B35) ----------
@@ -566,148 +573,6 @@ export function cashWords(counted: number | null, expected: number) {
 
 // ---------- Notifications (B39) and tips (B38) ----------
 
-export type NoteCat = "orders" | "money" | "account";
-export type NoteLink = { to: "order"; id: string } | { to: "money" } | { to: "item"; id: string } | { to: "path"; path: string };
-export interface Note {
-  id: string;
-  cat: NoteCat;
-  week: boolean;
-  at: number;
-  title: string;
-  rest?: string;
-  sub: string;
-  link: NoteLink;
-  chip?: ["ok" | "new" | "wait" | "bad", string];
-}
-
-/** The owner's alerts from live data. The demo also shows the board's account notes. */
-export function buildNotes(world: World, shopId: string, now: number, demo: boolean): Note[] {
-  const { items, orders } = shopRows(world, shopId);
-  const notes: Note[] = [];
-  const dayStart = now - ((now + IST_OFFSET_MS) % DAY);
-  if (demo)
-    notes.push({
-      id: "mitra-plan",
-      cat: "account",
-      week: false,
-      at: dayStart + (5 * 60 + 45) * 60_000,
-      title: "Mitra: today's plan is ready",
-      sub: "95 to 115 orders expected",
-      link: { to: "path", path: "/(business)/mitra" },
-      chip: ["ok", "Plan"],
-    });
-  for (const o of orders) {
-    if (istDay(o.createdAt) !== istDay(now)) continue;
-    if (o.status === "NEW")
-      notes.push({
-        id: `new:${o.id}`,
-        cat: "orders",
-        week: false,
-        at: o.createdAt,
-        title: `New order #${o.token}`,
-        rest: `, ${firstName(o.customer)}, ${inr(o.total)}`,
-        sub: "",
-        link: { to: "order", id: o.id },
-        chip: ["new", "New"],
-      });
-    if (o.pay === "PENDING" && o.method === "UPI" && o.status !== "CANCELLED")
-      notes.push({
-        id: `pay:${o.id}`,
-        cat: "money",
-        week: false,
-        at: o.createdAt + 30_000,
-        title: `${firstName(o.customer)} is paying ${inr(o.total)} by UPI`,
-        sub: "Check your bank app, then tap Received",
-        link: { to: "money" },
-        chip: ["wait", "Check"],
-      });
-  }
-  for (const i of items) {
-    if (i.stock !== null && i.stock <= 5)
-      notes.push({
-        id: `stock:${i.id}:${i.stock}`,
-        cat: "orders",
-        week: false,
-        at: now - 60_000,
-        title: i.stock === 0 ? `${i.name}: sold out` : `${i.name}: ${i.stock} left`,
-        sub: i.stock === 0 ? "Customers can't order it now" : "Running low",
-        link: { to: "item", id: i.id },
-        chip: [i.stock === 0 ? "bad" : "wait", "Stock"],
-      });
-  }
-  if (demo) {
-    notes.push({
-      id: "weekly",
-      cat: "account",
-      week: true,
-      at: now - 2 * DAY,
-      title: "Your weekly report",
-      sub: "Sales up ₹4,100 vs last week; 12 regulars to bring back",
-      link: { to: "path", path: "/(business)/mitra/week" },
-      chip: ["ok", "Report"],
-    });
-    notes.push({
-      id: "fssai",
-      cat: "account",
-      week: true,
-      at: now - 4 * DAY,
-      title: "FSSAI expires in 30 days",
-      sub: "Renew and upload the new certificate",
-      link: { to: "path", path: "/(business)/settings/profile" },
-      chip: ["bad", "Due"],
-    });
-    notes.push({
-      id: "pro",
-      cat: "account",
-      week: true,
-      at: now - 5 * DAY,
-      title: "Pro free period: 91 days left",
-      sub: "We remind you again at 30 days",
-      link: { to: "path", path: "/(business)/settings/plan" },
-    });
-  }
-  return notes.sort((a, b) => b.at - a.at);
-}
-
-export type TipLink = { to: "menu" } | { to: "whatsapp" } | { to: "campaign" };
-export interface Tip {
-  id: string;
-  title: string;
-  why: string;
-  label: string;
-  link: TipLink;
-}
-
-export function buildTips(world: World, shopId: string, now: number): Tip[] {
-  const { items, customers } = shopRows(world, shopId);
-  const tips: Tip[] = [];
-  const history = world.history.filter((d) => d.shopId === shopId);
-  const soldOut = history.filter((d) => d.soldOutAt);
-  const tracked = items.filter((i) => i.stock !== null).sort((a, b) => b.sold - a.sold)[0];
-  if (tracked && soldOut.length)
-    tips.push({
-      id: "stock",
-      title: `Make 10 more ${tracked.name.toLowerCase()} portions on busy days`,
-      why: `Why: It sold out by ${soldOut[soldOut.length - 1].soldOutAt} on ${soldOut.length} of the last ${history.length} days.`,
-      label: "Raise stock",
-      link: { to: "menu" },
-    });
-  const quiet = customers.filter((c) => !c.updates).length;
-  tips.push({
-    id: "ready",
-    title: "Turn on Ready messages for every order",
-    why: `Why: ${quiet || "Some"} customers waited at the counter without a Ready message this week.`,
-    label: "Turn on",
-    link: { to: "whatsapp" },
-  });
-  const away = customers.filter((c) => c.offers && now - c.lastAt > 7 * DAY).length;
-  if (away)
-    tips.push({
-      id: "remind",
-      title: `Remind ${away} regulars you haven't seen in a week`,
-      why: `Why: They agreed to offers. About ₹${away} in WhatsApp costs.`,
-      label: "Write a message",
-      link: { to: "campaign" },
-    });
-  return tips;
-}
+/** The owner's notifications and tips: the same lists the website shows, from the business's own records. */
+export { buildNotes, type Note, type NoteCat, type NoteLink } from "@shared/notes/notes";
+export { buildTips, type Tip, type TipLink } from "@shared/notes/tips";

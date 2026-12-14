@@ -8,6 +8,7 @@ export { Button, Act, IconButton, type ButtonTone, type ButtonSize } from "./but
 export { Field, FieldPrefix, type FieldProps } from "./field";
 export { Otp, type OtpHandle } from "./otp";
 export { Seg, Switch, Tick, Chip, ChipFilter, FoodMark, type ChipTone } from "./controls";
+export { pinned } from "./pinned";
 export { Card, Slip, Panel, Night, Raised, Rule, Rows, Row, Skeleton, ShopBoard } from "./surfaces";
 export { Photo } from "./photo";
 export { UploadVeil } from "./upload-veil";

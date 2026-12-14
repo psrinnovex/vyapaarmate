@@ -3,16 +3,20 @@
 import "@/screens/join/parts/forms.css";
 import Link, { useRouter } from "@/ui/link";
 import { Fragment, useMemo, useState } from "react";
-import { SyncProvider, useClient, useWorld } from "@/features/sync/react";
+import { SyncProvider, useClient, useNow, useSnapshot, useWorld } from "@/features/sync/react";
 import { ownerKey } from "@/features/sync/runtime";
 import { BUSINESS } from "@/features/sync/business";
-import type { Offer } from "@/features/sync/model";
+import { istDay, type Offer } from "@/features/sync/model";
+import { offerDay, offerGiven, offerState, offerWords } from "@/features/sync/offers";
 import { Icon, PhoneScreen, Switch, toast } from "@/ui/vm";
 import { CHECKS, inr } from "@/screens/join/parts/checks";
 import { Field, FormProvider, LeaveGuard, SegField, useLocalForm } from "@/screens/join/parts/form";
 import { createStore } from "@/screens/join/parts/store";
 
-/** Rupee-off offers and schedules live here (the demo world only knows percent offers). */
+/**
+ * Offers this device saved before rupee offers, days and limits were kept on the shop (they never
+ * reached customers). They are listed so the owner can make them live; nothing is sent by itself.
+ */
 interface LocalOffer {
   code: string;
   title: string;
@@ -30,49 +34,80 @@ export const offerStore = createStore<{ rupeeOffers: LocalOffer[]; meta: Record<
 
 const dayFmt = new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", month: "short" });
 const dateLabel = (iso: string) => (iso ? dayFmt.format(new Date(`${iso}T12:00:00`)).replace(",", "") : "");
+const todayIso = () => istDay(Date.now());
 
 function OffersList() {
-  const world = useWorld();
+  const { world, ready } = useSnapshot();
   const client = useClient();
   const local = offerStore.use();
-  const offers = Object.values(world.offers).filter((o) => o.shopId === BUSINESS);
+  const now = useNow(60_000);
+  const today = istDay(now);
+  const offers = Object.values(world.offers)
+    .filter((o) => o.shopId === BUSINESS)
+    .sort((a, b) => Number(offerState(b, today) === "on") - Number(offerState(a, today) === "on") || b.uses - a.uses);
+  const leftovers = local.rupeeOffers.filter((l) => !offers.some((o) => o.code === l.code));
   const toggle = (o: Offer, on: boolean) => {
     const res = client.mutate("offer.active", { offerId: o.id, active: on });
     if (res.ok) toast(`${o.code} ${on ? "is on" : "is off"}`, { tone: "ok", action: { label: "Undo", onClick: () => client.mutate("offer.active", { offerId: o.id, active: !on }) } });
   };
-  const toggleLocal = (code: string, on: boolean) => {
-    const set = (v: boolean) => offerStore.set((cur) => ({ rupeeOffers: cur.rupeeOffers.map((x) => (x.code === code ? { ...x, active: v } : x)) }));
-    set(on);
-    toast(`${code} ${on ? "is on" : "is off"}`, { tone: "ok", action: { label: "Undo", onClick: () => set(!on) } });
+  const makeLive = (l: LocalOffer) => {
+    const m = local.meta[l.code];
+    const days = m && m.ends >= today ? { starts: m.starts < today ? today : m.starts, ends: m.ends } : {};
+    const res = client.mutate("offer.add", { shopId: BUSINESS, code: l.code, title: "", percent: 0, rupees: Math.round(l.rupees * 100), minOrder: l.minOrder, ...days, perCustomer: m?.perCustomer ?? 0 });
+    if (!res.ok) return;
+    offerStore.set((cur) => ({ rupeeOffers: cur.rupeeOffers.filter((x) => x.code !== l.code) }));
+    toast(`${l.code} is live. Customers can use it at checkout.`, { tone: "ok" });
   };
-  const sub = (code: string, uses: number, extra: string) => {
-    const m = local.meta[code];
-    return `Used ${uses} ${uses === 1 ? "time" : "times"}${extra}${m?.ends ? `, ends ${dateLabel(m.ends)}` : ""}`;
-  };
-  if (!offers.length && !local.rupeeOffers.length) return <p className="muted" style={{ marginTop: "16px" }}>Loading your offers…</p>;
-  const card = (key: string, code: string, title: string, used: string, on: boolean, flip: (v: boolean) => void) => (
-    <div key={key} className="card arrive" style={{ padding: "12px 14px", marginTop: "10px", display: "flex", gap: "12px", alignItems: "center" }}>
-      <span style={{ flex: "1" }}>
-        <b className="num" style={{ fontSize: "18px" }}>
-          {code}
-        </b>
-        <br />
-        <span style={{ fontSize: "14px" }}>{title}</span>
-        <br />
-        <span className="muted" style={{ fontSize: "13px" }}>
-          {used}
-        </span>
-      </span>
-      <Switch on={on} onChange={flip} label={code} />
-    </div>
-  );
+  if (!ready) return <p className="muted" style={{ marginTop: "16px" }}>Loading your offers…</p>;
+  if (!offers.length && !leftovers.length)
+    return (
+      <p className="muted" style={{ marginTop: "16px" }}>
+        No offers yet. Make one and customers see it on your page and at checkout.
+      </p>
+    );
   return (
     <>
-      {[...local.rupeeOffers].reverse().map((o) => card(`l-${o.code}`, o.code, o.title, sub(o.code, o.uses, ""), o.active, (v) => toggleLocal(o.code, v)))}
-      {offers
-        .slice()
-        .reverse()
-        .map((o) => card(o.id, o.code, o.title, sub(o.code, o.uses, o.uses ? `, about ${inr(Math.round((o.uses * o.minOrder * o.percent) / 100 / 100) * 100)} given` : ""), o.active, (v) => toggle(o, v)))}
+      {leftovers.map((l) => (
+        <div key={`l-${l.code}`} className="card" style={{ padding: "12px 16px", marginTop: "10px", display: "flex", gap: "12px", alignItems: "center" }}>
+          <span style={{ flex: "1" }}>
+            <b className="num" style={{ fontSize: "18px" }}>
+              {l.code}
+            </b>
+            <br />
+            <span style={{ fontSize: "14px" }}>{l.title}</span>
+            <br />
+            <span className="muted" style={{ fontSize: "13px" }}>
+              Saved on this computer only; customers can&apos;t use it yet
+            </span>
+          </span>
+          <button type="button" className="btn out sm" onClick={() => makeLive(l)}>
+            Make live
+          </button>
+        </div>
+      ))}
+      {offers.map((o) => {
+        const state = offerState(o, today);
+        const given = offerGiven(world.orders, o, now);
+        return (
+          <div key={o.id} className="card arrive" style={{ padding: "12px 16px", marginTop: "10px", display: "flex", gap: "12px", alignItems: "center" }}>
+            <span style={{ flex: "1" }}>
+              <b className="num" style={{ fontSize: "18px" }}>
+                {o.code}
+              </b>{" "}
+              {state === "later" && <span className="chip wait">Starts {offerDay(o.starts as string)}</span>}
+              {state === "ended" && <span className="chip">Ended {offerDay(o.ends as string)}</span>}
+              <br />
+              <span style={{ fontSize: "14px" }}>{offerWords(o, today)}</span>
+              <br />
+              <span className="muted" style={{ fontSize: "13px" }}>
+                Used {o.uses} {o.uses === 1 ? "time" : "times"}
+                {given ? `, ${inr(given)} off in the last 14 days` : ""}
+              </span>
+            </span>
+            <Switch on={o.active} onChange={(v) => toggle(o, v)} label={o.code} />
+          </div>
+        );
+      })}
     </>
   );
 }
@@ -110,8 +145,6 @@ export function OffersScreen() {
   );
 }
 
-const todayIso = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
-
 function OfferEditorInner() {
   const world = useWorld();
   const client = useClient();
@@ -130,17 +163,26 @@ function OfferEditorInner() {
   const min = Number(String(vals.min).replace(/[^\d.]/g, "")) || 0;
   const sample = Math.max(min + 40, 240);
   const pays = rupee ? sample - disc : Math.round(sample * (1 - disc / 100));
-  const when = vals.starts === vals.ends ? `on ${dateLabel(String(vals.starts))}` : `from ${dateLabel(String(vals.starts))} to ${dateLabel(String(vals.ends))}`;
   const taken = (code: string) => Object.values(world.offers).some((o) => o.shopId === BUSINESS && o.code === code) || offerStore.get().rupeeOffers.some((o) => o.code === code);
 
   const save = () => {
     if (!form.validateAll()) return false;
     const code = String(vals.code).trim().toUpperCase();
-    const title = rupee ? `₹${disc} off orders over ₹${min}` : `${disc}% off orders over ₹${min}`;
-    if (rupee) offerStore.set((cur) => ({ rupeeOffers: [...cur.rupeeOffers, { code, title, rupees: disc, minOrder: min * 100, active: true, uses: 0 }] }));
-    else if (!client.mutate("offer.add", { shopId: BUSINESS, code, title, percent: disc, minOrder: Math.round(min * 100) }).ok) return false;
-    offerStore.set((cur) => ({ meta: { ...cur.meta, [code]: { starts: String(vals.starts), ends: String(vals.ends), perCustomer: Number(vals.per) } } }));
-    toast(`${code} is on. Customers can use it at checkout.`, { tone: "ok" });
+    const starts = String(vals.starts);
+    // Everything goes on the shop's offer, so the shop page, cart, checkout and the server all keep the same days and limit.
+    const res = client.mutate("offer.add", {
+      shopId: BUSINESS,
+      code,
+      title: "",
+      percent: rupee ? 0 : Math.round(disc),
+      ...(rupee ? { rupees: Math.round(disc * 100) } : {}),
+      minOrder: Math.round(min * 100),
+      starts,
+      ends: String(vals.ends),
+      perCustomer: Number(vals.per) || 0
+    });
+    if (!res.ok) return false;
+    toast(starts > today ? `${code} starts on ${dateLabel(starts)}. Customers can use it at checkout from then.` : `${code} is on. Customers can use it at checkout.`, { tone: "ok" });
     router.push("/console/offers", { transitionTypes: ["nav-back"] });
     return true;
   };
@@ -197,11 +239,25 @@ function OfferEditorInner() {
           <Field name="starts" label="Starts" type="date" min={today} check={(v) => (!v ? "Choose a start day." : v < today ? "Start today or later." : null)} labelStyle={{ marginTop: "10px" }} style={{ height: "48px", gap: "8px" }} />
           <Field name="ends" label="Ends" type="date" check={(v) => (!v ? "Choose an end day." : v < String(form.values.get("starts")) ? "The end can't be before the start." : null)} labelStyle={{ marginTop: "10px" }} style={{ height: "48px", gap: "8px" }} />
         </div>
-        <Field name="per" label="Uses per customer" check="wholeNumber" inputMode="numeric" transform="digits" maxLength={2} labelStyle={{ marginTop: "14px" }} style={{ height: "48px", gap: "8px" }} />
+        <Field
+          name="per"
+          label="Uses per customer"
+          check={(v) => (!/^\d{1,2}$/.test(v) || Number(v) > 20 ? "Enter 1 to 20, or 0 for no limit." : null)}
+          inputMode="numeric"
+          transform="digits"
+          maxLength={2}
+          hint="0 for no limit"
+          labelStyle={{ marginTop: "14px" }}
+          style={{ height: "48px", gap: "8px" }}
+        />
         <div className="panel" style={{ padding: "14px 16px", marginTop: "14px", fontSize: "14px", lineHeight: "1.5" }} aria-live="polite">
           Preview:{" "}
           <b>
-            {rupee ? `₹${disc}` : `${disc}%`} off orders over ₹{min} {when}.
+            {offerWords(
+              { percent: rupee ? 0 : disc, rupees: rupee ? Math.round(disc * 100) : undefined, minOrder: Math.round(min * 100), starts: String(vals.starts), ends: String(vals.ends), perCustomer: Number(vals.per) || 0 },
+              today
+            )}
+            .
           </b>{" "}
           On a ₹{sample} order the customer pays ₹{Math.max(0, pays)}.
         </div>

@@ -42,7 +42,7 @@ function Payment() {
         [
           "Order",
           order ? (
-            <Link style={{ fontWeight: "600" }} href={`/console/orders/${order.token}`} transitionTypes={["nav-forward"]}>
+            <Link style={{ fontWeight: "600" }} href={`/console/orders/${order.id}`} transitionTypes={["nav-forward"]}>
               #{order.token}
             </Link>
           ) : (

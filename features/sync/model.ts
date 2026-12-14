@@ -12,6 +12,7 @@ import { DEFAULT_REACH_KM, MAX_REACH_KM, OWNER_MOVE_KM, distanceKm, inIndia } fr
 import { transliterate } from "../i18n/translit";
 import { fssaiError, gstinError, gstinPlaceError } from "../tax-ids";
 import { limitsWith, type PlanId } from "../billing/plans";
+import { DAY_PATTERN, findOffer, offerDiscount, offerProblem, offerWords, usesBy } from "./offers";
 
 export type Paise = number;
 export type ShopKind = "tiffin" | "kitchen" | "bakery" | "kirana" | "salon" | "clinic";
@@ -275,10 +276,18 @@ export interface Offer {
   shopId: string;
   code: string;
   title: string;
+  /** Percent off (1 to 50); 0 when the offer is a flat amount. */
   percent: number;
+  /** A flat amount off instead of a percent (features/sync/offers). */
+  rupees?: Paise;
   minOrder: Paise;
   active: boolean;
   uses: number;
+  /** First and last day it can be used (YYYY-MM-DD, India); missing means no limit. */
+  starts?: string;
+  ends?: string;
+  /** Times one customer (phone) can use it; missing or 0 means no limit. */
+  perCustomer?: number;
 }
 
 export interface Ticket {
@@ -311,7 +320,12 @@ export interface TicketMessage {
 /** The most messages a ticket keeps; older ones drop off the start. */
 export const TICKET_THREAD_MAX = 60;
 
-/** Earlier days, for reports. `hours` counts orders by hour of day (IST). */
+/**
+ * Earlier days, for reports and Mitra. `hours` counts orders by hour of day (IST). Sales are the
+ * shop's own (order totals less VyapaarMate's handling fee), cancelled orders left out. The server
+ * works each day out from the shop's orders (server/sync/history.ts, the same rules as
+ * features/mitra/days.ts); the fields marked optional are missing on older stored days.
+ */
 export interface DayStat {
   shopId: string;
   day: string;
@@ -320,6 +334,21 @@ export interface DayStat {
   topItem: string;
   soldOutAt: string | null;
   hours: number[];
+  /** Orders cancelled that day, and the shop's sales they would have been. */
+  cancelled?: number;
+  cancelledSales?: Paise;
+  /** Customers who ordered: each phone number once, and each bill without a number as one. */
+  customers?: number;
+  /** Money taken off by offers and discounts, and how many orders used an offer code. */
+  discount?: Paise;
+  offerOrders?: number;
+  /** Ratings given on that day's orders: how many, and their stars added up. */
+  rated?: number;
+  stars?: number;
+  /** What sold: item name, quantity, money (paise), money first. */
+  items?: [string, number, Paise][];
+  /** Payments received that day by method (paise), refunds left out. */
+  paid?: Partial<Record<PayMethod, Paise>>;
 }
 
 export interface World {
@@ -593,7 +622,7 @@ export interface MutationArgs {
     /** The team's spelling of the name in the shop's language, as it approves */ local?: string;
   };
   "offer.active": { offerId: string; active: boolean };
-  "offer.add": { shopId: string; code: string; title: string; percent: number; minOrder: Paise };
+  "offer.add": { shopId: string; code: string; title: string; percent: number; minOrder: Paise; rupees?: Paise; starts?: string; ends?: string; perCustomer?: number };
   "message.remind": { shopId: string; customerId: string; text: string };
   "ticket.status": { ticketId: string; status: Ticket["status"] };
   "ticket.open": { orderId: string; subject: string; detail: string };
@@ -864,12 +893,11 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     let discount = 0;
     let offerCode = "";
     if (args.offerCode) {
-      const code = args.offerCode.trim().toUpperCase();
-      const offer = Object.values(ctx.world.offers).find((o) => o.shopId === shop.id && o.code === code && o.active);
-      if (!offer) fail(`The code ${code} is not active at ${shop.name}.`);
+      const offer = findOffer(ctx.world.offers, shop.id, args.offerCode);
+      const problem = offerProblem(offer, args.offerCode, shop.name, subtotal, istDay(ctx.now), offer ? usesBy(ctx.world.orders, shop.id, phone, offer.code) : 0);
+      if (problem) fail(problem);
       const o = offer as Offer;
-      if (subtotal < o.minOrder) fail(`${o.code} works on orders of ${inr(o.minOrder)} or more.`);
-      discount = Math.round((subtotal * o.percent) / 100 / 100) * 100;
+      discount = offerDiscount(o, subtotal);
       offerCode = o.code;
       changes.push({ table: "offers", op: "patch", id: o.id, patch: { uses: o.uses + 1 } });
     }
@@ -1660,9 +1688,36 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     if (!shopLimits(shop).offers) fail("Offer codes come with Growth and Pro.");
     const code = args.code.trim().toUpperCase();
     if (!/^[A-Z0-9]{4,12}$/.test(code)) fail("Use 4 to 12 letters or numbers for the code.");
-    if (args.percent < 1 || args.percent > 50) fail("Choose a discount between 1% and 50%.");
+    const rupees = Math.round(Number(args.rupees ?? 0));
+    const percent = Math.round(Number(args.percent ?? 0));
+    const minOrder = Math.round(Number(args.minOrder ?? 0));
+    if (!(minOrder >= 0)) fail("Enter the minimum order in rupees.");
+    if (rupees && percent) fail("Choose a percent or a rupee discount, not both.");
+    if (rupees) {
+      if (!(rupees >= 100)) fail("Enter at least ₹1 off.");
+      if (minOrder > 0 && rupees >= minOrder) fail("The discount must be less than the minimum order.");
+    } else if (!(percent >= 1 && percent <= 50)) fail("Choose a discount between 1% and 50%.");
+    const starts = args.starts || undefined;
+    const ends = args.ends || undefined;
+    if ((starts && !DAY_PATTERN.test(starts)) || (ends && !DAY_PATTERN.test(ends))) fail("Choose the days again.");
+    if (starts && ends && ends < starts) fail("The end can't be before the start.");
+    if (ends && ends < istDay(ctx.now)) fail("The end day has already passed.");
+    const perCustomer = Math.round(Number(args.perCustomer ?? 0));
+    if (!(perCustomer >= 0 && perCustomer <= 20)) fail("Allow 1 to 20 uses per customer, or no limit.");
     if (Object.values(ctx.world.offers).some((o) => o.shopId === shop.id && o.code === code)) fail(`${code} already exists.`);
-    const offer: Offer = { id: ctx.newId("f"), shopId: shop.id, code, title: args.title.trim() || `${args.percent}% off`, percent: args.percent, minOrder: args.minOrder, active: true, uses: 0 };
+    const terms = { percent: rupees ? 0 : percent, ...(rupees ? { rupees } : {}), minOrder };
+    const offer: Offer = {
+      id: ctx.newId("f"),
+      shopId: shop.id,
+      code,
+      title: args.title.trim().slice(0, 80) || offerWords({ ...terms }, istDay(ctx.now)),
+      ...terms,
+      active: true,
+      uses: 0,
+      ...(starts ? { starts } : {}),
+      ...(ends ? { ends } : {}),
+      ...(perCustomer ? { perCustomer } : {})
+    };
     return { shopId: shop.id, kind: "offer.added", summary: `${code} created`, changes: [{ table: "offers", op: "put", id: offer.id, row: offer }] };
   },
 

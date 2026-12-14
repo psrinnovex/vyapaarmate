@@ -94,25 +94,27 @@ function Bills() {
 
   return (
     <div className="ops">
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", alignItems: "center" }}>
-        <h1 className="d" style={{ fontSize: "32px", flex: "1" }}>
-          Bills and invoices
-        </h1>
-        <button className="btn out sm" type="button" onClick={exportAll}>
-          <Icon name="download" size={18} />
-          Download list
-        </button>
-      </div>
-      <div role="toolbar" aria-label="Filter" style={{ display: "flex", gap: "8px", marginTop: "12px", flexWrap: "wrap" }}>
-        <button type="button" className="chip ink" aria-haspopup="dialog" onClick={() => setPicker("month")}>
-          {months[month]?.label ?? "This month"}
-        </button>
-        <button type="button" className={`chip${type ? " ink" : ""}`} aria-haspopup="dialog" onClick={() => setPicker("type")}>
-          {TYPES[type]}
-        </button>
+      <div data-head>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", alignItems: "center" }}>
+          <h1 className="d" style={{ fontSize: "32px", flex: "1" }}>
+            Bills and invoices
+          </h1>
+          <button className="btn out sm" type="button" onClick={exportAll}>
+            <Icon name="download" size={18} />
+            Download list
+          </button>
+        </div>
+        <div role="toolbar" aria-label="Filter" style={{ display: "flex", gap: "8px", marginTop: "12px", flexWrap: "wrap" }}>
+          <button type="button" className="chip ink" aria-haspopup="dialog" onClick={() => setPicker("month")}>
+            {months[month]?.label ?? "This month"}
+          </button>
+          <button type="button" className={`chip${type ? " ink" : ""}`} aria-haspopup="dialog" onClick={() => setPicker("type")}>
+            {TYPES[type]}
+          </button>
+        </div>
       </div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: "20px", marginTop: "20px" }}>
-        <section style={{ flex: "1 1 320px", minWidth: "0" }}>
+        <section style={{ flex: "3 1 560px", minWidth: "0" }}>
           <div ref={listTop} style={{ overflowX: "auto", marginTop: "0px" }}>
             <table className="tbl" style={{ minWidth: "620px" }}>
               <thead>
@@ -168,7 +170,7 @@ function Bills() {
           </div>
           <Pager paged={paged} label="bills" top={listTop} />
         </section>
-        <section style={{ flex: "1 1 320px", minWidth: "0" }}>
+        <section style={{ flex: "1 1 300px", minWidth: "0" }}>
           <div className="panel" style={{ padding: "18px" }}>
             <p className="d" style={{ fontSize: "22px" }}>
               GST summary, {months[month]?.short ?? ""}

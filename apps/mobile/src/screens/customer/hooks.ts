@@ -70,7 +70,7 @@ export function useTarget(orderParam?: string) {
   const order = found && found.pay === "PENDING" && found.status !== "CANCELLED" ? found : null;
   const shop = (order ? world.shops[order.shopId] : state.cart.shopId ? world.shops[state.cart.shopId] : null) ?? null;
   const cart = state.cart;
-  const q = shop && !order && cart.shopId === shop.id && cart.lines.length ? quote(world, shop, cart.lines, cartType(shop, cart.type), cart.offerCode) : null;
+  const q = shop && !order && cart.shopId === shop.id && cart.lines.length ? quote(world, shop, cart.lines, cartType(shop, cart.type), cart.offerCode, cleanPhone(state.checkout.phone)) : null;
   return { ready, world, shop, order, found, q, cart, checkout: state.checkout, profile: state.profile, verify: state.verify };
 }
 

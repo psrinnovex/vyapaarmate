@@ -5,7 +5,8 @@ import { router, useLocalSearchParams } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import * as Linking from "expo-linking";
 import { inr, phone as fmtPhone, plural } from "@shared/sync/format";
-import { isService, type Item, type Shop } from "@shared/sync/model";
+import { isService, istDay, type Item, type Shop } from "@shared/sync/model";
+import { offerWords, shownOffer } from "@shared/sync/offers";
 import { Act, Button, Chip, color, motion, Flash, FoodMark, haptic, IconButton, LiveDot, Num, Panel, Photo, Screen, ShopBoard, Skeleton, Text, toast } from "@/ui";
 import { API_URL, refresh, useClock } from "@/sync";
 import { routes } from "@/routes";
@@ -107,7 +108,7 @@ function ShopMenu({ slug }: { slug: string }) {
   }
 
   const open = openLine(shop, now);
-  const offer = Object.values(world.offers).find((o) => o.shopId === shop.id && o.active);
+  const offer = shownOffer(world.offers, shop.id, istDay(now));
   const inCart = (id: string) => (cart.shopId === shop.id ? (cart.lines.find((l) => l.itemId === id)?.qty ?? 0) : 0);
   const saved = profile.saved.includes(shop.id);
   const shownTab = active ?? sections[0]?.c.id;
@@ -212,7 +213,7 @@ function ShopMenu({ slug }: { slug: string }) {
                 <Text size={14} weight={700}>
                   {offer.code}
                 </Text>
-                : {offer.percent}% off orders of {inr(offer.minOrder)} or more
+                : {offerWords(offer, istDay(now))}
               </Text>
               {cart.shopId === shop.id && cart.offerCode === offer.code ? (
                 <Chip tone="ok">Applied</Chip>

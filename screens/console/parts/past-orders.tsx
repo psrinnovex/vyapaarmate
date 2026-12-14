@@ -217,40 +217,42 @@ export function PastOrders() {
 
   return (
     <>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", alignItems: "center" }}>
-        <h1 className="d" style={{ fontSize: "32px", flex: "1" }}>
-          Past orders
-        </h1>
-        <Inp
-          type="search"
-          placeholder="Token, name, phone or UPI ref"
-          aria-label="Search past orders by token, name, phone or UPI reference"
-          title="Search (/)"
-          value={q}
-          onChange={(e) => reset(setQ)(e.target.value)}
-          className="live-full"
-          style={{ width: "280px", gap: "8px", background: "#f2f4f0", borderColor: "#f2f4f0" }}
-          pre={<Icon name="search" size={18} />}
-        />
-        <button type="button" className="btn out sm" onClick={exportCsv}>
-          <Icon name="download" size={18} />
-          Export CSV
-        </button>
-      </div>
-      <div role="group" aria-label="Filters" style={{ display: "flex", gap: "8px", marginTop: "12px", flexWrap: "wrap" }}>
-        <label className="chip ink live-pick" title="Days">
-          <span className="sr-only">Days</span>
-          <select value={range} onChange={(e) => reset(setRange)(Number(e.target.value))}>
-            {ranges.map((o, i) => (
-              <option key={o} value={i}>
-                {o}
-              </option>
-            ))}
-          </select>
-        </label>
-        <Pick label="Order type" value={type} options={types} onChange={reset(setType)} />
-        <Pick label="Payment" value={pay} options={pays} onChange={reset(setPay)} />
-        <Pick label="Who confirmed the payment" value={staff} options={staffs} onChange={reset(setStaff)} />
+      <div data-head>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", alignItems: "center" }}>
+          <h1 className="d" style={{ fontSize: "32px", flex: "1" }}>
+            Past orders
+          </h1>
+          <Inp
+            type="search"
+            placeholder="Token, name, phone or UPI ref"
+            aria-label="Search past orders by token, name, phone or UPI reference"
+            title="Search (/)"
+            value={q}
+            onChange={(e) => reset(setQ)(e.target.value)}
+            className="live-full"
+            style={{ width: "280px", gap: "8px", background: "#f2f4f0", borderColor: "#f2f4f0" }}
+            pre={<Icon name="search" size={18} />}
+          />
+          <button type="button" className="btn out sm" onClick={exportCsv}>
+            <Icon name="download" size={18} />
+            Export CSV
+          </button>
+        </div>
+        <div role="group" aria-label="Filters" style={{ display: "flex", gap: "8px", marginTop: "12px", flexWrap: "wrap" }}>
+          <label className="chip ink live-pick" title="Days">
+            <span className="sr-only">Days</span>
+            <select value={range} onChange={(e) => reset(setRange)(Number(e.target.value))}>
+              {ranges.map((o, i) => (
+                <option key={o} value={i}>
+                  {o}
+                </option>
+              ))}
+            </select>
+          </label>
+          <Pick label="Order type" value={type} options={types} onChange={reset(setType)} />
+          <Pick label="Payment" value={pay} options={pays} onChange={reset(setPay)} />
+          <Pick label="Who confirmed the payment" value={staff} options={staffs} onChange={reset(setStaff)} />
+        </div>
       </div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", marginTop: "16px" }}>
         {[

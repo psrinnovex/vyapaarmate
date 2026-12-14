@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { View } from "react-native";
 import { router } from "expo-router";
 import { istDay } from "@shared/sync/model";
+import { offerState, offerWords } from "@shared/sync/offers";
 import { count, inr } from "@shared/sync/format";
 import { Button, Card, Chip, color, Icon, Muted, Screen, Skeleton, Text, type ChipTone } from "@/ui";
 import { refresh } from "@/sync";
@@ -36,7 +37,7 @@ export default function MitraWeek() {
     const week = lastWeek(days, now);
     const ahead = nextDays(days, addDays(today, 1));
     const away = awayRegulars(scope).agreed.length;
-    const offers = Object.values(world.offers).filter((o) => o.shopId === shopId && o.active);
+    const offers = Object.values(world.offers).filter((o) => o.shopId === shopId && offerState(o, istDay(now)) === "on");
     const tests = mitra.tests.map((t) => ({ t, p: testProgress(t, world, shopId, now) }));
     return { week, ahead, away, offers, tests };
   }, [scope, shopId, days, now, world, mitra.tests]);
@@ -72,7 +73,7 @@ export default function MitraWeek() {
   const { week, ahead, away, offers, tests } = data;
   const changes = [
     ...tests.map(({ t, p }) => ({ key: t.id, title: t.name, why: p.done ? p.words : `Day ${Math.min(p.day, 14)} of 14. ${p.after === null ? "Too few days yet to tell" : p.words}`, chip: VERDICT[p.verdict] })),
-    ...offers.map((o) => ({ key: o.id, title: `${o.code} offer`, why: `${o.title}. Used ${plural(o.uses, "time")} so far`, chip: { tone: "new" as ChipTone, text: "Running" } })),
+    ...offers.map((o) => ({ key: o.id, title: `${o.code} offer`, why: `${offerWords(o, istDay(now))}. Used ${plural(o.uses, "time")} so far`, chip: { tone: "new" as ChipTone, text: "Running" } })),
   ];
 
   return (

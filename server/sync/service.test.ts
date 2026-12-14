@@ -65,6 +65,21 @@ describe("VyapaarSync server", { skip: !enabled && "set VM_DATABASE_URL to a loc
     assert.deepEqual(results.map((r) => r.ok), [false, false, false, false]);
   });
 
+  test("an offer's days and limit per customer hold on the server", async () => {
+    const today = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+    const [made] = await push(owner, [m("offer.add", { shopId: "s_sai", code: "ONCE40", title: "", percent: 0, rupees: 4000, minOrder: 0, ends: today, perCustomer: 1 })]);
+    assert.equal(made.ok, true, made.error);
+    const buyer: Grant = { accountId: "a_once", role: "customer", shopId: null, phone: "9000004040", device: "once-phone" };
+    const place = () => m("order.place", { shopId: "s_sai", customer: { name: "Once Buyer", phone: "9000004040", updates: false, offers: false }, type: "PICKUP", lines: [{ itemId: "i_s_sai_0_1", qty: 2 }], method: "UPI", offerCode: "once40" });
+    const [first] = await push(buyer, [place()]);
+    assert.equal(first.ok, true, first.error);
+    const { rows } = await pool().query("SELECT data FROM vm.row WHERE tbl = 'orders' AND data->>'phone' = '9000004040'");
+    assert.deepEqual([rows.length, rows[0].data.discount, rows[0].data.offerCode], [1, 4000, "ONCE40"]);
+    const [second] = await push(buyer, [place()]);
+    assert.equal(second.ok, false);
+    assert.equal(second.error, "You've already used ONCE40.");
+  });
+
   test("customers order on the number they verified", async () => {
     const place = (grant: Grant, phone: string) =>
       m("order.place", { shopId: "s_sai", customer: { name: "Ramesh Kumar", phone, updates: true, offers: false }, type: "PICKUP", lines: [{ itemId: "i_s_sai_0_1", qty: 2 }], method: "UPI" });

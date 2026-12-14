@@ -2,6 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { askMitra, MitraError, speechLang } from "@/features/mitra/client";
+import { answerQuestion, BASIS, FALLBACK } from "@/features/mitra/answer";
+import { BUSINESS } from "@/features/sync/business";
+import { useSnapshot } from "@/features/sync/react";
 import { useLang } from "@/features/i18n/store";
 import { syncMode } from "@/features/sync/runtime";
 import { Icon, toast } from "@/ui/vm";
@@ -20,24 +23,10 @@ export interface Turn {
   basis?: string;
   /** A message about Mitra itself (a limit, or Mitra unreachable), not an answer about the shop. */
   notice?: boolean;
-}
-
-/**
- * Demo answers. They are worded as forecasts and suggestions from the shop's own orders; Mitra
- * never promises an outcome. Matched by keywords in English, Telugu or Hindi.
- */
-const ANSWERS: { keys: RegExp; a: string }[] = [
-  { keys: /tomorrow|make|prep|రేపు|कल/i, a: "Tomorrow is a Sunday. My forecast is 80 to 95 orders, a little below Saturday. Suggestion: about 60 to 70 masala dosa and 55 to 65 plates of idli, with coffee for about 130. Last Sunday idli ran out at 10:50 am, so a little extra batter may help. This is a range, not a promise; rain or a holiday can move it." },
-  { keys: /regular|stopped|coming|miss/i, a: "Three regulars haven't ordered in over two weeks: Ramesh Kumar (usually Saturday mornings), Fathima Begum and Arjun Menon. Two of them agreed to offers. If you want, open Regulars and approve a short note to them; nothing is sent until you tap Approve." },
-  { keys: /coffee|price|charge|rate/i, a: "Filter coffee is ₹25 and goes with 9 in 10 breakfasts. Similar tiffin centres nearby charge ₹25 to ₹35. A suggestion: try ₹30 for two weeks as a test and compare. My estimate is ₹800 to ₹1,500 more a week if fewer than 1 in 10 people skip it, but the test is what tells you." },
-  { keys: /sales|drop|down|sold|అమ్మకాలు|बिक्री/i, a: "This week sales were ₹68,600, about 6% below last week. Most of the gap was Tuesday and Wednesday evenings, when it rained. Mornings were up 3%. Idli sold out early on 3 days; you may have missed about 40 orders." },
-  { keys: /busy|staff|hour|rush/i, a: "Your busiest stretch is 7:30 to 9:30 am, with a smaller peak from 7 to 8:30 pm. Suggestion: two people on the counter in the morning rush. On weekends the morning peak starts about 20 minutes earlier." },
-  { keys: /best|top|item|popular/i, a: "Masala dosa brings in the most money, then filter coffee and idli. Ghee podi dosa sells less but has the best margin. Pesarattu is steady on weekdays and drops on weekends." }
-];
-const FALLBACK = "I can answer questions about your own sales, items, customers and busy hours. Try one of the questions below, or ask in Telugu, Hindi or English. I only look at your shop's orders, nothing from other shops.";
-
-export function answerFor(q: string) {
-  return ANSWERS.find((x) => x.keys.test(q))?.a ?? FALLBACK;
+  /** What was answered ("Sales this week"), so a misread question shows at once. */
+  title?: string;
+  /** The main figure in Telugu or Hindi, for a question asked in that language. */
+  local?: string;
 }
 
 export function speakTelugu(text: string) {
@@ -84,12 +73,16 @@ function recognition(): (new () => Recognition) | null {
 const words = (a: string) => a.split(" ");
 
 /**
- * The conversation: questions go in, answers stream in word by word. With the real backend, Mitra
- * answers from the server (server/mitra) and voice uses the browser's speech-to-text in the app's
- * language; the demo keeps its sample answers.
+ * The conversation: questions go in, answers stream in word by word. The shared engine
+ * (features/mitra/answer.ts, the same as the phone's) answers in the browser from the shop's own
+ * records: exact counts and money, forecasts as ranges. A question it doesn't place goes to the
+ * server (server/mitra) and its language model. Voice uses the browser's speech-to-text in the
+ * app's language.
  */
 export function useAsk() {
   const remote = syncMode() === "remote";
+  const { world } = useSnapshot();
+  const shopKind = world.shops[BUSINESS]?.kind;
   const lang = useLang();
   const [draft, setDraft] = useState("");
   const [listening, setListening] = useState(false);
@@ -129,8 +122,15 @@ export function useAsk() {
     if (now.some((t) => t.pending || t.shown < words(t.a).length)) return;
     setDraft("");
     const id = ++seq.current;
+    const gloss = spoken && !remote ? "What should I make tomorrow, and how much?" : undefined;
+    const local = answerQuestion(q, { world, shopId: BUSINESS, now: Date.now() });
+    // Questions about the shop's numbers are answered here, from its records, with no network and no limit.
+    if (local.topic && local.text) {
+      setThread((list) => [...list, { id, q, spoken, gloss, a: local.text, title: local.title, local: local.local, basis: BASIS[local.kind], shown: 0 }]);
+      return;
+    }
     if (!remote) {
-      setThread((list) => [...list, { id, q, spoken, gloss: spoken ? "What should I make tomorrow, and how much?" : undefined, a: answerFor(q), shown: 0 }]);
+      setThread((list) => [...list, { id, q, spoken, gloss, a: FALLBACK, shown: words(FALLBACK).length, notice: true }]);
       return;
     }
     const history = now.filter((t) => !t.notice).map((t) => ({ q: t.q, a: t.a }));
@@ -140,7 +140,11 @@ export function useAsk() {
         setLeft(r.left);
         settle(id, { a: r.answer, basis: r.basis });
       })
-      .catch((e: MitraError) => settle(id, { a: e.message, notice: true, shown: words(e.message).length }));
+      // A plan limit is said as it is; otherwise say what Mitra can always answer.
+      .catch((e: MitraError) => {
+        const a = e.status === 429 ? e.message : FALLBACK;
+        settle(id, { a, notice: true, shown: words(a).length });
+      });
   };
 
   const voice = () => {
@@ -189,7 +193,7 @@ export function useAsk() {
     }
   };
 
-  return { draft, setDraft, listening, thread, send, voice, busy, remote, left, lang };
+  return { draft, setDraft, listening, thread, send, voice, busy, remote, left, lang, shopKind };
 }
 
 const tel = { fontFamily: "'Noto Sans Telugu', 'Noto Sans Kannada', 'Noto Sans Devanagari', 'Nirmala UI', 'Kohinoor Telugu', sans-serif" };
@@ -221,6 +225,12 @@ export function AskThread({ items, lang = "en" }: { items: Turn[]; lang?: string
               {t.gloss && <p style={{ fontSize: "12px", color: "#a6ada3", marginTop: "2px" }}>{t.gloss}</p>}
             </div>
             <div style={{ maxWidth: "330px", background: "#f2f4f0", borderRadius: "16px 16px 16px 4px", padding: "12px 14px", fontSize: "15px", lineHeight: "1.45" }} aria-busy={!done}>
+              {t.title && (
+                <p className="muted" style={{ fontSize: "12px", marginBottom: "4px" }}>
+                  {t.title}
+                </p>
+              )}
+              {t.local && <p style={{ ...tel, fontSize: "17px", fontWeight: "500", marginBottom: "4px" }}>{t.local}</p>}
               <p style={{ whiteSpace: "pre-line", overflowWrap: "anywhere", ...(indic(t.a) ? tel : {}) }}>
                 {t.pending && <span className="sr-only">Mitra is looking at your shop</span>}
                 {list.slice(0, t.shown).map((w, i) => (
@@ -232,11 +242,11 @@ export function AskThread({ items, lang = "en" }: { items: Turn[]; lang?: string
               </p>
               {done && !t.notice && (
                 <p className="muted" style={{ fontSize: "12px", marginTop: "8px" }}>
-                  {t.basis ?? "A forecast from your shop's orders, not a promise. Nothing from other shops."}
+                  {t.basis ?? BASIS.none}
                 </p>
               )}
               {done && t.basis && (
-                <button type="button" className="chip" style={{ marginTop: "8px" }} onClick={() => speakAnswer(t.a, lang === "en" ? "en-IN" : `${lang}-IN`)}>
+                <button type="button" className="chip" style={{ marginTop: "8px" }} onClick={() => speakAnswer(t.local ?? t.a, lang === "en" ? "en-IN" : `${lang}-IN`)}>
                   <Icon name="speaker" size={14} />
                   Listen
                 </button>

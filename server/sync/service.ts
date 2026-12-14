@@ -4,6 +4,8 @@ import type { PoolClient } from "pg";
 import { applyChanges, emptyWorld, MutationError, runMutation, type Actor, type Change, type DayStat, type Mutation, type SyncEvent, type Table, type World } from "@/features/sync/model";
 import { pool, query, tx, type Db } from "@/server/db";
 import { parseMutation } from "./args";
+import { dayTotals } from "./history";
+import { mergeHistory } from "@/features/mitra/days";
 import { checkRefs } from "@/server/media/service";
 import { audienceOf, BUSINESS, isStaffOf, orderAudience, PUBLIC, shapeChange, shapeRow, type Grant } from "./visibility";
 import { loadFor, PLATFORM, targetShop, writeRows } from "./store";
@@ -514,7 +516,8 @@ export async function snapshot(grant: Grant, scope: Scope): Promise<SnapshotResu
     const staffShops = [...follow].filter((id) => isStaffOf(grant, id));
     if (staffShops.length) {
       const { rows } = await db.query("SELECT data FROM vm.day_stat WHERE shop_id = ANY($1::text[]) ORDER BY day", [staffShops]);
-      world.history = rows.map((r) => r.data as DayStat);
+      // Each earlier day worked out from the orders themselves; stored totals only fill days without orders.
+      world.history = mergeHistory(rows.map((r) => r.data as DayStat), await dayTotals(db, staffShops, Date.now()));
     }
     return { world, heads, orderIds: [...orderIds] };
   }, "REPEATABLE READ");
