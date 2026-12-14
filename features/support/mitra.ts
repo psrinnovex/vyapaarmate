@@ -256,7 +256,7 @@ export interface Handover {
  * again by the rules (a device can't put words in Mitra's mouth), the most serious reason, and a
  * subject from the problem.
  */
-export function handover(asked: string[], asker: Asker, from: { by: "shop" | "customer"; name: string }, at: number): Handover {
+export function handover(asked: string[], asker: Asker, from: { by: "shop" | "customer"; name: string }, at: number, detail = ""): Handover {
   const replies: SupportReply[] = [];
   const thread: TicketMessage[] = [];
   for (const raw of asked) {
@@ -266,9 +266,14 @@ export function handover(asked: string[], asker: Asker, from: { by: "shop" | "cu
     replies.push(reply);
     thread.push({ by: from.by, name: from.name, text: question, at }, { by: "mitra", name: "Mitra", text: line, at });
   }
-  const reasons = replies.map((r) => r.reason).filter((r): r is Reason => !!r);
+  // What the asker adds when sending counts too: an urgent problem written only there is urgent. It
+  // goes in the thread as their own message (the rules add it), with no reply from Mitra.
+  const note = detail.replace(/\s+/g, " ").trim().slice(0, 300);
+  const added = note ? supportReply(note, asker, replies) : null;
+  const all = added ? [...replies, { ...added, ...(added.reason === "unknown" ? { reason: undefined } : {}) }] : replies;
+  const reasons = all.map((r) => r.reason).filter((r): r is Reason => !!r);
   const reason = SEVERITY.find((r) => reasons.includes(r)) ?? "person";
-  const subject = lastOf(replies, (r) => r.reason === reason)?.title ?? lastOf(replies, (r) => !!r.entry)?.title ?? TITLE[reason];
+  const subject = lastOf(all, (r) => r.reason === reason)?.title ?? lastOf(all, (r) => !!r.entry)?.title ?? TITLE[reason];
   return { subject: subject.slice(0, 80), reason, priority: priorityOf(reason), thread };
 }
 

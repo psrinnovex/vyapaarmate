@@ -342,6 +342,24 @@ test("a customer's chat with support: only their own orders, at most 3 open at o
   assert.throws(() => runMutation(world, { id: "c5", name: "ticket.help", args: { asked: ["another"] }, at: NOW }, me, NOW), /3 open chats/);
 });
 
+test("an urgent problem written only in the box when sending to a person is urgent too", () => {
+  const world = seedWorld(NOW);
+  const me = { ...customer, phone: "9000000077", account: null };
+  const help = runMutation(world, { id: "u1", name: "ticket.help", args: { asked: [], detail: "my food made me sick" }, at: NOW }, me, NOW);
+  const t = (help.changes[0] as { row: import("./model").Ticket }).row;
+  assert.deepEqual([t.priority, t.reason, t.subject], ["HIGH", "safety", "Health or safety problem"]);
+  const added = runMutation(world, { id: "u2", name: "ticket.help", args: { asked: ["how do refunds work"], detail: "someone called asking for my otp" }, at: NOW }, me, NOW);
+  const t2 = (added.changes[0] as { row: import("./model").Ticket }).row;
+  assert.deepEqual([t2.priority, t2.reason], ["HIGH", "fraud"]);
+  const ask = runMutation(world, { id: "u3", name: "ticket.ask", args: { shopId: "s_sai", subject: "", detail: "a customer is threatening my staff", asked: ["add a staff phone"] }, at: NOW }, owner, NOW);
+  const t3 = (ask.changes[0] as { row: import("./model").Ticket }).row;
+  assert.deepEqual([t3.priority, t3.reason], ["HIGH", "safety"]);
+  const direct = runMutation(world, { id: "u4", name: "ticket.ask", args: { shopId: "s_sai", subject: "A customer is threatening", detail: "a customer is threatening my staff", asked: [] }, at: NOW }, owner, NOW);
+  const t4 = (direct.changes[0] as { row: import("./model").Ticket }).row;
+  assert.deepEqual([t4.priority, t4.reason, t4.via, t4.subject], ["HIGH", "safety", undefined, "A customer is threatening"]);
+  assert.deepEqual(t4.thread?.map((m) => m.text), ["a customer is threatening my staff"]);
+});
+
 test("an owner's chat with Mitra handed over keeps Mitra's answers and takes its subject from the problem", () => {
   const world = seedWorld(NOW);
   const draft = runMutation(world, { id: "oa1", name: "ticket.ask", args: { shopId: "s_sai", subject: "", detail: "", asked: ["orders are not ringing", "that didn't help"], device: "web" }, at: NOW }, owner, NOW);

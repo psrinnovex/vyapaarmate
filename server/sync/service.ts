@@ -471,6 +471,12 @@ export async function snapshot(grant: Grant, scope: Scope): Promise<SnapshotResu
       } else {
         follow.add(shopId);
         collected.push(...(await publicRows(db, shopId)));
+        // A customer's chats with support are in the platform's log. A device starts following it after
+        // their first chat, from a head past that chat, so the chats come with the follow.
+        if (shopId === PLATFORM) {
+          if (grant.phone) await take("SELECT tbl, id, shop_id, data FROM vm.row WHERE shop_id = $1 AND tbl = 'tickets' AND data->>'phone' = $2", [PLATFORM, grant.phone]);
+          if (grant.accountId) await take("SELECT tbl, id, shop_id, data FROM vm.row WHERE shop_id = $1 AND tbl = 'tickets' AND data->>'account' = $2", [PLATFORM, grant.accountId]);
+        }
       }
     }
     if (scope.directory && scope.near && inIndia(scope.near)) collected.push(...(await directoryNear(db, scope.near)));

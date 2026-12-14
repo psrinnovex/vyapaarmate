@@ -243,6 +243,9 @@ describe("VyapaarSync server", { skip: !enabled && "set VM_DATABASE_URL to a loc
     assert.ok(ticket);
     assert.equal(ticket.reason, "money");
     assert.match(ticket.thread?.[1].text ?? "", /The shop refunds you/);
+    // A device that follows the platform's log only after this first chat (the follow after a push) gets it too.
+    const followed = await snapshot(ramesh, { shops: ["platform"] });
+    assert.ok(followed.world.tickets[ticket.id], "following the platform's log brings the customer's own chat");
     // The customer sees it and follows the platform's log, so the team's reply arrives live.
     const mine = await snapshot(ramesh, { mine: true });
     assert.ok(mine.world.tickets[ticket.id]);

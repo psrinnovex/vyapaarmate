@@ -1794,7 +1794,9 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     const name = shop.owner || shop.name;
     const detail = String(args.detail ?? "").trim().slice(0, 1_000);
     // Handed over by Mitra: the chat so far, with Mitra's answers from the rules, not from the device.
-    const chat = Array.isArray(args.asked) && args.asked.length ? handover(args.asked.slice(-8).map(String), "owner", { by: "shop", name }, ctx.now) : null;
+    const asked = Array.isArray(args.asked) ? args.asked.slice(-8).map(String) : [];
+    // Without a chat, what they wrote still sets how urgent it is and why.
+    const chat = asked.length || detail ? handover(asked, "owner", { by: "shop", name }, ctx.now, detail) : null;
     const subject = String(args.subject ?? "").trim().slice(0, 80) || chat?.subject || "";
     if (subject.length < 3) fail("Say in a few words what you need help with.");
     const urgent = /money|payment|paid|refund|upi|not working|down|can't|cannot|stuck|error|crash|login|sign in/i.test(`${subject} ${detail}`);
@@ -1812,7 +1814,8 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
       detail,
       thread: thread.slice(-TICKET_THREAD_MAX),
       device: String(args.device ?? "").slice(0, 1_500),
-      ...(chat ? { via: "mitra" as const, reason: chat.reason } : {})
+      ...(chat ? { reason: chat.reason } : {}),
+      ...(asked.length ? { via: "mitra" as const } : {})
     };
     return { shopId: shop.id, kind: "ticket.asked", summary: `${shop.name} asked support: ${subject}`, changes: [{ table: "tickets", op: "put", id: ticket.id, row: ticket }] };
   },
@@ -1830,8 +1833,8 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     if (open.length >= 3) fail("You already have 3 open chats with support. Write on one of them in Help");
     const name = String(args.name ?? "").replace(/\s+/g, " ").trim().slice(0, 60) || "Customer";
     const asked = (Array.isArray(args.asked) ? args.asked : []).slice(-8).map(String);
-    const chat = handover(asked, "customer", { by: "customer", name }, ctx.now);
     const detail = String(args.detail ?? "").trim().slice(0, 1_000);
+    const chat = handover(asked, "customer", { by: "customer", name }, ctx.now, detail);
     const thread: TicketMessage[] = [...chat.thread, ...(detail ? [{ by: "customer" as const, name, text: detail, at: ctx.now }] : [])];
     if (!thread.length) fail("Write what you need help with first.");
     const ticket: Ticket = {
