@@ -35,10 +35,6 @@ export function SignInForm() {
   // Until WhatsApp is set up, the sign-in code goes to the email on the account.
   const routes = useCodeRoutes();
   const byEmail = codesByEmail(routes);
-  const after = () => {
-    const back = new URLSearchParams(window.location.search).get("next");
-    return back?.startsWith("/console") ? back : "/console";
-  };
   const failed = (error: Error) => {
     setBusy(false);
     setFailure(error.message);
@@ -56,7 +52,7 @@ export function SignInForm() {
       confirmCode(byEmail ? { otpId: otp.otpId, email: email.trim().toLowerCase(), code, purpose: "business" } : { otpId: otp.otpId, phone: cleanPhone(mobile), code, purpose: "business" })
         .then(({ account }) => {
           toast(`Signed in as ${account.name || "the owner"}`, { tone: "ok" });
-          router.push(after(), { transitionTypes: ["nav-forward"] });
+          router.push("/console", { transitionTypes: ["nav-forward"] });
         })
         .catch(failed);
       return;
@@ -76,7 +72,7 @@ export function SignInForm() {
       passwordSignIn(email.trim().toLowerCase(), password, "business")
         .then(({ account }) => {
           toast(`Signed in as ${account.name || "the owner"}`, { tone: "ok" });
-          router.push(after(), { transitionTypes: ["nav-forward"] });
+          router.push("/console", { transitionTypes: ["nav-forward"] });
         })
         .catch(failed);
       return;

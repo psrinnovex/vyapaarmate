@@ -30,7 +30,7 @@ export default function ChooseShop() {
         : "Paused";
   const go = () => {
     setBusy(true);
-    void openCounter();
+    void openCounter(shop?.status);
   };
 
   return (

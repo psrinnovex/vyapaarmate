@@ -1,9 +1,9 @@
 import { router } from "expo-router";
-import { routes } from "@/routes";
+import { businessLanding } from "./landing";
 import { onboardingStore } from "./stores";
 
-/** After choosing the shop: BA04 the first time on this phone, then the counter. */
-export async function openCounter() {
+/** After choosing the shop: the waiting screen while the team reviews it, else BA04 the first time on this phone, then the counter. */
+export async function openCounter(status?: string) {
   const seen = await onboardingStore.load();
-  router.replace(seen.permissionsAsked ? routes.business.counter : routes.business.permissions);
+  router.replace(businessLanding(status, Boolean(seen.permissionsAsked)));
 }
