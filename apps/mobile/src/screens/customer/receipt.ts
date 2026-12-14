@@ -1,5 +1,5 @@
 import { date, inr, phone as fmtPhone, time } from "@shared/sync/format";
-import type { Order, Payment, Shop } from "@shared/sync/model";
+import { billKind, gstRateOf, type Order, type Payment, type Shop } from "@shared/sync/model";
 import { invoiceNo } from "./data";
 
 /**
@@ -30,19 +30,19 @@ export function receiptOf(shop: Shop, order: Order, payment: Payment | null) {
           ? "Cancelled before payment. Nothing is due."
           : `Not paid yet. Pay ${inr(order.total)} at the counter.`;
   return {
-    title: service ? "Receipt" : tax ? "Tax invoice" : "Bill of supply",
-    number: invoiceNo(shop, order),
+    title: service ? "Receipt" : billKind(shop, order),
+    number: invoiceNo(order),
     issued: `${date(service ? (order.slot ?? order.createdAt) : issued)}, ${time(service ? (order.slot ?? order.createdAt) : issued)}`,
     seller: shop.legalName.startsWith(shop.name) ? shop.legalName.slice(shop.name.length).trim() : `(${shop.legalName})`,
     ids: [shop.gstin && `GSTIN ${shop.gstin}`, shop.fssai && `FSSAI licence ${shop.fssai}`].filter(Boolean).join(", "),
     customer: `${order.customer}, ${fmtPhone(order.phone)}. Place of supply: ${shop.state}`,
-    sac: shop.kind === "kirana" ? "" : " (SAC 996331)",
+    sac: tax && (shop.kind === "tiffin" || shop.kind === "kitchen") ? " (SAC 996331)" : "",
     lines: order.lines.map((l) => ({ name: l.name, qty: l.qty, amount: l.price * l.qty })),
     tax,
     taxable: order.subtotal - order.discount,
     cgst: half,
     sgst: order.gst - half,
-    rate: shop.gstBps / 200,
+    rate: (order.gstBps ?? gstRateOf(shop)) / 200,
     paid,
     footer: `Issued by ${shop.name} using VyapaarMate. Questions about this order: ${fmtPhone(shop.phone)}.`,
     service,

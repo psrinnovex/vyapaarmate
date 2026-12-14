@@ -50,7 +50,7 @@ function Sections() {
   const add = () => {
     const clean = name.trim();
     const problem =
-      clean.length < 2 ? "Name the section, like Evening specials." : clean.length > 40 ? "Keep it under 40 letters." : data.sections.some((s) => s.name.toLowerCase() === clean.toLowerCase()) ? `${clean} is already a section.` : "";
+      clean.length < 2 ? "Name the category, like Evening specials." : clean.length > 40 ? "Keep it under 40 letters." : data.sections.some((s) => s.name.toLowerCase() === clean.toLowerCase()) ? `${clean} is already a category.` : "";
     setError(problem);
     if (problem) {
       field.current?.focus();
@@ -105,7 +105,7 @@ function Sections() {
         <div style={{ display: "grid", gap: "8px" }}>
           <button className="btn ink lg" style={{ width: "100%" }} type="button" onClick={add}>
             <Icon name="plus" size={18} />
-            Add section
+            Add category
           </button>
         </div>
       }
@@ -121,19 +121,19 @@ function Sections() {
             <Icon name="back" size={22} />
           </Link>
           <p className="d" style={{ fontSize: "26px", flex: "1" }}>
-            Sections
+            Categories
           </p>
         </div>
         <p className="muted" style={{ fontSize: "14px", marginTop: "2px" }}>
-          Drag to change the order customers see.
-          <span className="sr-only"> With the keyboard, Alt and the up or down arrow moves the chosen section.</span>
+          Every item goes in a category, drag to change the order customers see.
+          <span className="sr-only"> With the keyboard, Alt and the up or down arrow moves the chosen category.</span>
         </p>
         <p className="sr-only" role="status" aria-live="polite">
           {said}
         </p>
         {!data.ready ? (
           <p className="muted" role="status" style={{ marginTop: 12 }}>
-            Getting your sections…
+            Getting your categories…
           </p>
         ) : (
           <div onKeyDown={onKey}>
@@ -178,7 +178,7 @@ function Sections() {
           </div>
         )}
         <label className="lbl" style={{ marginTop: "18px" }}>
-          New section
+          New category
           <Inp
             ref={field}
             value={name}
@@ -213,7 +213,7 @@ function Row({ id, name, local, count, first, index, total, onMoved, onRename, o
   const rename = () => {
     const clean = text.trim();
     if (clean.length < 2) {
-      toast("A section needs a name of 2 letters or more", { tone: "bad" });
+      toast("A category needs a name of 2 letters or more", { tone: "bad" });
       return;
     }
     setEditing(false);
@@ -233,7 +233,7 @@ function Row({ id, name, local, count, first, index, total, onMoved, onRename, o
       data-id={id}
       tabIndex={first ? 0 : -1}
       aria-label={`${name}, ${plural(count, "item")}, position ${index + 1} of ${total}`}
-      aria-roledescription="Movable section"
+      aria-roledescription="Movable category"
       onDragStart={() => setDragging(true)}
       onDragEnd={() => {
         setDragging(false);

@@ -8,7 +8,7 @@ import { COMPANY } from "@shared/company";
 
 const SHORT: [string, string][] = [
   ["We keep", "your name, phone, orders, receipts and consent choices."],
-  ["We never keep", "UPI PINs, card numbers or health details."],
+  ["We never ask for", "UPI PINs, card numbers or health details."],
   ["Shops see", "your name, phone and orders with them, and nothing about your other shops."],
   ["You can", "download or delete your data, and stop messages for any shop."],
 ];

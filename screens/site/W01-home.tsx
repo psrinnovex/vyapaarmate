@@ -122,7 +122,7 @@ export default function ScreenW01Home() {
             <div style={{ display: "flex", flexWrap: "wrap", gap: 16, alignItems: "center", marginTop: 18 }}>
               <BillingSeg />
               <p className="chip ok s-wchip only-wide" style={{ height: 36, fontSize: 14 }}>
-                Founding 100: Pro free for six months for the first 100 shops.<FoundingTotal /> No card needed.
+                Founding 100: Pro free for three months for the first 100 shops.<FoundingTotal /> No card needed.
               </p>
             </div>
             <div className="s-plans">
@@ -148,7 +148,7 @@ export default function ScreenW01Home() {
               ))}
             </div>
             <p className="chip ok s-wchip only-narrow" style={{ marginTop: 12 }}>
-              Founding 100: Pro free for six months. No card.
+              Founding 100: Pro free for three months. No card.
             </p>
             <p className="muted" style={{ fontSize: 15, marginTop: 16 }}>
               Clinics: unlimited bookings on every plan, priced by number of doctors; no fees per patient, ever.{" "}

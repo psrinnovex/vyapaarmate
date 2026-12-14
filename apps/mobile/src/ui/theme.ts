@@ -15,8 +15,8 @@ export const color = {
   stone: "#7C847A",
   veg: "#0F8A2C",
   nonVeg: "#C62828",
-  /** Egg: the non-veg triangle in amber. */
-  egg: "#B7791F",
+  /** Egg: the non-veg triangle (egg counts as non-veg under FSSAI); its label says egg. */
+  egg: "#C62828",
   pending: "#8A5A00",
   pendingBg: "#FFF1D6",
   alert: "#C21F1F",

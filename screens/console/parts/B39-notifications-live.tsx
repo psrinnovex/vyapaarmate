@@ -49,7 +49,7 @@ function build(data: ShopData): Note[] {
   }
   notes.push({ id: "weekly", cat: "account", week: true, at: now - 2 * DAY, title: "Your weekly report", sub: "Sales up ₹4,100; 12 regulars to bring back", href: "/console/mitra/week", chip: ["ok", "Report"] });
   notes.push({ id: "fssai", cat: "account", week: true, at: now - 4 * DAY, title: "FSSAI expires in 30 days", sub: "Renew and upload the new certificate", href: "/console/settings", chip: ["bad", "Due"] });
-  notes.push({ id: "pro", cat: "account", week: true, at: now - 5 * DAY, title: "Pro free period: 182 days left", sub: "We remind you again at 30 days", href: "/console/settings/plan" });
+  notes.push({ id: "pro", cat: "account", week: true, at: now - 5 * DAY, title: "Pro free period: 91 days left", sub: "We remind you again at 30 days", href: "/console/settings/plan" });
   return notes.sort((a, b) => b.at - a.at);
 }
 

@@ -14,7 +14,7 @@ export const PLAN_RANK: Record<PlanId, number> = { free: 0, growth: 1, pro: 2 };
 
 /** List price a month, before GST. */
 export const MONTHLY_PRICE: Record<PaidPlan, number> = { growth: 19_900, pro: 49_900 };
-/** Founding 100 shops that stay on Pro after their free six months pay this, locked for 12 months. */
+/** Founding 100 shops that stay on Pro after their free three months pay this, locked for 12 months. */
 export const FOUNDING_PRO_MONTHLY = 29_900;
 export const GST_RATE = 0.18;
 /** SAC for software as a service (information technology design and development services). */
@@ -29,7 +29,10 @@ export const ADDON_NAMES: Record<Addon, string> = { seat: "Extra staff phone", s
 export const FOUNDING = {
   seats: 100,
   regions: { bengaluru: 50, "andhra-pradesh": 50 } as Record<string, number>,
-  days: 180,
+  /** Pro is free for this many calendar months from approval (shops granted earlier keep their own end date). */
+  months: 3,
+  /** About as long as `months`, for apps that read days. */
+  days: 90,
   /** Reminders before the free period ends, in days. */
   reminders: [30, 15, 3],
   lockMonths: 12
@@ -52,6 +55,7 @@ export interface Limits {
   customers: number;
   offers: boolean;
   autoWhatsApp: boolean;
+  /** Bills follow the shop's GST settings on every plan: a registered shop must give tax invoices. */
   gstInvoices: boolean;
   autoConfirm: boolean;
   campaigns: boolean;
@@ -62,7 +66,7 @@ export interface Limits {
 const UNLIMITED = Number.POSITIVE_INFINITY;
 
 export const LIMITS: Record<PlanId, Limits> = {
-  free: { ordersPerMonth: 100, items: 50, staffSeats: 0, counterScreens: 1, kitchenTablets: 0, doctors: 1, customers: 200, offers: false, autoWhatsApp: false, gstInvoices: false, autoConfirm: true, campaigns: false, removeBadge: false, mitraQuestions: 10 },
+  free: { ordersPerMonth: 100, items: 50, staffSeats: 0, counterScreens: 1, kitchenTablets: 0, doctors: 1, customers: 200, offers: false, autoWhatsApp: false, gstInvoices: true, autoConfirm: true, campaigns: false, removeBadge: false, mitraQuestions: 10 },
   growth: { ordersPerMonth: 1_500, items: UNLIMITED, staffSeats: 3, counterScreens: 1, kitchenTablets: 1, doctors: 2, customers: UNLIMITED, offers: true, autoWhatsApp: true, gstInvoices: true, autoConfirm: true, campaigns: false, removeBadge: true, mitraQuestions: 100 },
   pro: { ordersPerMonth: UNLIMITED, items: UNLIMITED, staffSeats: 10, counterScreens: 3, kitchenTablets: 2, doctors: 5, customers: UNLIMITED, offers: true, autoWhatsApp: true, gstInvoices: true, autoConfirm: true, campaigns: true, removeBadge: true, mitraQuestions: UNLIMITED }
 };
@@ -126,3 +130,12 @@ export function periodEnd(from: number, cycle: Cycle): number {
 }
 
 export const DAY = 24 * 60 * 60 * 1000;
+
+/** The same day of the month `months` calendar months later (31 Jan + 3 months is 30 April). */
+export function monthsLater(from: number, months: number): number {
+  const d = new Date(from);
+  const day = d.getUTCDate();
+  d.setUTCMonth(d.getUTCMonth() + months);
+  if (d.getUTCDate() !== day) d.setUTCDate(0);
+  return d.getTime();
+}

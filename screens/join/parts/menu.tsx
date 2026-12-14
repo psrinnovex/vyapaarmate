@@ -1,8 +1,9 @@
 "use client";
 
 import { useRouter } from "@/ui/link";
-import { Fragment, useRef, useState, type ChangeEvent } from "react";
-import { Icon, Inp, PhoneScreen, Photo, Seg, Sheet, toast, UploadVeil, usePhotoUpload } from "@/ui/vm";
+import { useRef, useState, type ChangeEvent } from "react";
+import { FoodField, foodOf, Icon, Inp, markClass, PhoneScreen, Photo, Sheet, toast, UploadVeil, usePhotoUpload } from "@/ui/vm";
+import { FOOD_LABEL } from "@/features/food-mark";
 import { syncMode } from "@/features/sync/runtime";
 import { becomeOwnerOf } from "@/features/sync/account";
 import { photoDataUrl, UploadError } from "@/features/media/upload";
@@ -19,6 +20,7 @@ import {
   removeItem,
   sectionProblem,
   starterDraft,
+  unmarked,
   type DraftItem,
   type MenuDraft
 } from "@/features/menu-draft";
@@ -52,11 +54,7 @@ export function parseMenu(text: string): Parsed[] {
     });
 }
 
-const FOODS: FoodType[] = ["VEG", "EGG", "NON_VEG"];
-const FOOD_LABEL: Record<FoodType, string> = { VEG: "Veg", EGG: "Egg", NON_VEG: "Non-veg" };
-const markClass = (food: FoodType) => (food === "VEG" ? "veg" : food === "EGG" ? "egg" : "nonveg");
-
-/** The FSSAI mark: green dot for veg, red triangle for non-veg, amber triangle for egg. */
+/** The FSSAI mark: green dot for veg, red triangle for non-veg and for egg. */
 function Mark({ food }: { food: FoodType }) {
   return <span className={markClass(food)} role="img" aria-label={FOOD_LABEL[food]} />;
 }
@@ -113,6 +111,8 @@ export function QuickMenuStep() {
     const named = draft.sections.find((s) => s.items.length && sectionProblem(draft, s.key, s.name));
     if (named) return setError(sectionProblem(draft, named.key, named.name));
     if (!count) return setError(service ? "Add at least one service with its price" : "Add at least one item with its price");
+    const toMark = food ? unmarked(draft) : [];
+    if (toMark.length) return setError(toMark.length === 1 ? `Mark ${toMark[0].name} as veg, egg or non-veg` : `Mark ${toMark.length} items as veg, egg or non-veg, tap each to choose`);
     setError(null);
     setBusy(true);
     let added = count;
@@ -146,17 +146,17 @@ export function QuickMenuStep() {
     >
       <TitleHead back="/join/ready" title={service ? "Add your services" : "Add your menu"} />
       <p className="muted" style={{ fontSize: "15px", marginTop: "4px" }}>
-        {service ? "Make sections like Haircuts or Facials, then add each service with its price" : "Make sections like Breakfast or Meals, then add each item with its price and a photo"}
+        {service ? "Make a category first, like Haircuts or Facials, then add each service to it with its price" : "Make a category first, like Breakfast or Meals, then add each item to it with its price and a photo"}
       </p>
 
       {draft.sections.map((section) => {
         const problem = sectionProblem(draft, section.key, section.name);
         const showProblem = problem && (submitted || section.name.trim().length > 1);
         return (
-          <section key={section.key} className="jm-sec" aria-label={section.name.trim() || "New section"}>
+          <section key={section.key} className="jm-sec" aria-label={section.name.trim() || "New category"}>
             <div className="jm-sec-head">
               <Inp
-                aria-label="Section name"
+                aria-label="Category name"
                 value={section.name}
                 placeholder={service ? "Haircuts" : "Breakfast"}
                 maxLength={40}
@@ -189,6 +189,7 @@ export function QuickMenuStep() {
                       <span className="jm-name">
                         {food && item.food && <Mark food={item.food} />}
                         <span>{item.name}</span>
+                        {food && !item.food && <span className="field-error" style={{ fontSize: "13px", margin: 0 }}>Choose veg or non-veg</span>}
                       </span>
                       <span className="num" style={{ fontSize: "17px" }}>
                         {inr(item.price)}
@@ -209,7 +210,7 @@ export function QuickMenuStep() {
       <div style={{ display: "flex", flexWrap: "wrap", gap: "8px 20px", alignItems: "center", marginTop: "16px" }}>
         <button type="button" className="btn out sm" onClick={addSection}>
           <Icon name="plus" size={18} />
-          Add a section
+          Add a category
         </button>
         <button type="button" className="tbtn" onClick={() => setPasting(true)}>
           Paste a list instead
@@ -229,7 +230,7 @@ export function QuickMenuStep() {
           <ItemForm
             key={editing.n}
             item={editing.item}
-            sectionName={editingSection?.name.trim() || "this section"}
+            sectionName={editingSection?.name.trim() || "this category"}
             service={service}
             food={food}
             shopId={data.shopId}
@@ -255,9 +256,9 @@ export function QuickMenuStep() {
         {pasting && (
           <PasteForm
             text={data.menuText}
-            sections={draft.sections.map((s, i) => ({ key: s.key, name: s.name.trim() || `Section ${i + 1}` }))}
+            sections={draft.sections.map((s, i) => ({ key: s.key, name: s.name.trim() || `Category ${i + 1}` }))}
             onAdd={(sectionKey, lines) => {
-              const result = addPasted(draft, sectionKey, lines, food ? "VEG" : undefined);
+              const result = addPasted(draft, sectionKey, lines, food);
               joinStore.set({ menuDraft: result.draft, menuText: "" });
               setPasting(false);
               toast(`${result.added} ${result.added === 1 ? "item" : "items"} added, tap one to change its mark or add a photo`, { tone: "ok" });
@@ -292,7 +293,7 @@ function ItemForm({
   const remote = syncMode() === "remote";
   const [name, setName] = useState(item?.name ?? "");
   const [price, setPrice] = useState(item ? rupees(item.price) : "");
-  const [foodIndex, setFoodIndex] = useState(Math.max(0, FOODS.indexOf(item?.food ?? "VEG")));
+  const [picked, setPicked] = useState<FoodType | null>(item?.food ?? null);
   const [photo, setPhoto] = useState(item?.photo ?? "");
   const [tried, setTried] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
@@ -328,17 +329,20 @@ function ItemForm({
     }
   };
 
+  const mark = foodOf(picked, name).food;
   const save = (another: boolean) => {
     setTried(true);
     if (nameError) return nameRef.current?.focus();
     if (priceError || paise === null) return priceRef.current?.focus();
+    if (food && !mark) return;
     if (uploading) return;
-    onSave({ key: item?.key ?? newKey(), name: name.trim(), price: paise, ...(food ? { food: FOODS[foodIndex] } : {}), ...(photo ? { photo } : {}) }, another);
+    onSave({ key: item?.key ?? newKey(), name: name.trim(), price: paise, ...(food && mark ? { food: mark } : {}), ...(photo ? { photo } : {}) }, another);
     if (!another) return;
     setSaved(name.trim());
     setName("");
     setPrice("");
     setPhoto("");
+    setPicked(null);
     upload.reset();
     setTried(false);
     nameRef.current?.focus();
@@ -434,22 +438,7 @@ function ItemForm({
           </label>
         </div>
       </div>
-      {food && (
-        <Seg
-          index={foodIndex}
-          onChange={setFoodIndex}
-          label="Food type"
-          style={{ display: "flex", padding: "4px", background: "#f2f4f0", borderRadius: "10px", marginTop: "16px", fontSize: "15px" }}
-          onStyle={{ flex: "1", display: "flex", gap: "8px", alignItems: "center", justifyContent: "center", padding: "8px 12px", borderRadius: "7px", fontWeight: "600", background: "#fff", color: "#000", boxShadow: "0 1px 2px rgba(0,0,0,.08)" }}
-          offStyle={{ flex: "1", display: "flex", gap: "8px", alignItems: "center", justifyContent: "center", padding: "8px 12px", borderRadius: "7px", fontWeight: "500", background: "transparent", color: "#3d443b" }}
-          items={FOODS.map((f) => (
-            <Fragment key={f}>
-              <span className={markClass(f)} aria-hidden />
-              {FOOD_LABEL[f]}
-            </Fragment>
-          ))}
-        />
-      )}
+      {food && <FoodField picked={picked} name={name} onPick={setPicked} error={tried && !mark ? "Choose veg, egg or non-veg" : null} style={{ marginTop: "16px" }} />}
       <p className="muted" style={{ fontSize: "13px", marginTop: "12px", minHeight: "18px" }} aria-live="polite">
         {saved ? `${saved} added, add the next one` : "A square photo in good light looks best"}
       </p>

@@ -1,5 +1,5 @@
 import { inr, time, ago } from "@shared/sync/format";
-import { IST_OFFSET_MS, istDay, istHour, type Customer, type DayStat, type Item, type Order, type Payment, type Shop, type World } from "@shared/sync/model";
+import { billKind, fyOf, gstRateOf, IST_OFFSET_MS, istDay, istHour, nextNumber, type Customer, type DayStat, type Item, type Order, type Payment, type Shop, type World } from "@shared/sync/model";
 
 /**
  * Running-the-shop words and sums for the business app (menu, money, customers, offers, reports),
@@ -79,14 +79,12 @@ export function sectionsOf(world: World, shopId: string, local: { sectionOrder: 
 
 export const isOut = (item: Pick<Item, "available" | "stock">) => !item.available || item.stock === 0;
 
-export const GST_RATES = [0, 5, 12, 18, 28];
 
 export interface ItemForm {
   name: string;
   local: string;
   price: string;
   stock: string;
-  gst: string;
   hsn: string;
 }
 export type ItemField = keyof ItemForm;
@@ -105,8 +103,6 @@ export function itemErrors(form: ItemForm, items: Pick<Item, "id" | "name">[], i
   else if (paise < 100 || paise > 10_000_000) errors.price = "Enter a price between ₹1 and ₹1,00,000";
   const stock = stockValue(form.stock);
   if (stock !== null && (!Number.isInteger(stock) || stock < 0 || stock > 9999)) errors.stock = "Use a whole number up to 9,999, or leave empty";
-  const gst = form.gst.replace(/[%\s]/g, "");
-  if (gst === "" || !GST_RATES.includes(Number(gst))) errors.gst = "GST is 0, 5, 12, 18 or 28%";
   if (form.hsn.trim() && !/^\d{4,8}$/.test(form.hsn.trim())) errors.hsn = "HSN or SAC has 4 to 8 digits";
   return errors;
 }
@@ -118,9 +114,9 @@ export const scriptLanguage = (script: Shop["script"]) => ({ te: "Telugu", kn: "
 
 export function sectionError(name: string, taken: string[]) {
   const clean = name.trim();
-  if (clean.length < 2) return "Name the section, like Evening specials";
+  if (clean.length < 2) return "Name the category, like Evening specials";
   if (clean.length > 40) return "Keep it under 40 letters";
-  if (taken.some((t) => t.toLowerCase() === clean.toLowerCase())) return `${clean} is already a section`;
+  if (taken.some((t) => t.toLowerCase() === clean.toLowerCase())) return `${clean} is already a category`;
   return "";
 }
 
@@ -230,7 +226,7 @@ export const upiRefPattern = /^\d{12}$/;
 export interface Bill {
   no: string;
   at: number;
-  type: "Tax invoice" | "Credit note";
+  type: "Tax invoice" | "Bill of supply" | "Bill" | "Credit note";
   customer: string;
   amount: number;
   order: Order;
@@ -250,27 +246,26 @@ export function billMonths(now: number) {
 }
 
 /** The invoice series: shop initials and the financial year, like SST/26-27/. */
-export function billSeries(shop: Pick<Shop, "name">, now: number) {
-  const d = new Date(now + IST_OFFSET_MS);
-  const y = d.getUTCMonth() >= 3 ? d.getUTCFullYear() : d.getUTCFullYear() - 1;
-  const initials = shop.name
-    .split(/\s+/)
-    .map((w) => w[0])
-    .join("")
-    .toUpperCase();
-  return `${initials}/${String(y).slice(2)}-${String(y + 1).slice(2)}/`;
+/** The shop's numbering this financial year: the series, and the next bill and credit note numbers. */
+export function billNumbers(shop: Pick<Shop, "billSeq" | "creditSeq">, now: number) {
+  const fy = fyOf(now);
+  return { series: `${fy}/`, next: nextNumber(shop.billSeq, now).no, nextCredit: nextNumber(shop.creditSeq, now, "CN").no, fy };
 }
 
-export function billsOf(orders: Order[], payments: Payment[], prefix: string): Bill[] {
+/**
+ * Paid bills and credit notes, each with its own stored number from the shop's series (order.billNo,
+ * order.creditNo); bills made before numbering began show their order token.
+ */
+export function billsOf(orders: Order[], payments: Payment[], shop: Pick<Shop, "gstin">): Bill[] {
   const paid = orders.filter((o) => o.pay === "COMPLETED" || o.pay === "REFUNDED").sort((a, b) => a.createdAt - b.createdAt);
   const paidAt = (o: Order) => payments.find((p) => p.orderId === o.id)?.at ?? o.updatedAt;
-  const bills: Bill[] = paid.map((o, i) => ({ no: `${prefix}${1826 + i}`, at: paidAt(o), type: "Tax invoice", customer: o.customer, amount: o.total, order: o }));
-  paid.filter((o) => o.pay === "REFUNDED").forEach((o, j) => bills.push({ no: `${prefix}CN-${13 + j}`, at: o.updatedAt, type: "Credit note", customer: o.customer, amount: -o.total, order: o }));
+  const bills: Bill[] = paid.map((o) => ({ no: o.billNo ?? `#${o.token}`, at: paidAt(o), type: billKind(shop, o), customer: o.customer, amount: o.total, order: o }));
+  paid.filter((o) => o.pay === "REFUNDED").forEach((o) => bills.push({ no: o.creditNo ?? `CN-${o.billNo ?? o.token}`, at: o.updatedAt, type: "Credit note", customer: o.customer, amount: -o.total, order: o }));
   return bills.sort((a, b) => b.at - a.at);
 }
 
 export function gstSummary(bills: Bill[]) {
-  const invoices = bills.filter((b) => b.type === "Tax invoice");
+  const invoices = bills.filter((b) => b.type !== "Credit note");
   const taxable = invoices.reduce((s, b) => s + b.order.subtotal - b.order.discount, 0);
   const gst = invoices.reduce((s, b) => s + b.order.gst, 0);
   const cgst = Math.round(gst / 2);
@@ -284,11 +279,12 @@ export function billText(bill: Bill, shop: Shop) {
   const credit = bill.type === "Credit note";
   const sign = credit ? "−" : "";
   const cgst = Math.round(o.gst / 2);
+  const rate = (o.gstBps ?? gstRateOf(shop)) / 200;
   const lines = [
-    `${credit ? "Credit note" : "Tax invoice"} ${bill.no}`,
+    `${bill.type} ${bill.no}`,
     shop.legalName || shop.name,
     shop.address,
-    `GSTIN ${shop.gstin || "not registered"}${shop.fssai ? `, FSSAI ${shop.fssai}` : ""}`,
+    `${shop.gstin ? `GSTIN ${shop.gstin}` : "Not registered under GST"}${shop.fssai ? `, FSSAI ${shop.fssai}` : ""}`,
     "",
     `Date ${new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" }).format(bill.at)}`,
     `Order #${o.token}, ${o.customer}`,
@@ -297,12 +293,11 @@ export function billText(bill: Bill, shop: Shop) {
     "",
     `Subtotal ${sign}${inr(o.subtotal)}`,
     ...(o.discount > 0 ? [`Discount ${o.offerCode} −${inr(o.discount)}`] : []),
-    `CGST ${shop.gstBps / 200}% ${sign}${inr(cgst)}`,
-    `SGST ${shop.gstBps / 200}% ${sign}${inr(o.gst - cgst)}`,
+    ...(o.gst > 0 ? [`Taxable value ${sign}${inr(o.subtotal - o.discount)}`, `CGST ${rate}% ${sign}${inr(cgst)}`, `SGST ${rate}% ${sign}${inr(o.gst - cgst)}`] : []),
     ...(o.deliveryFee > 0 ? [`Delivery ${sign}${inr(o.deliveryFee)}`] : []),
     `${credit ? "Refunded" : "Total"} ${sign}${inr(o.total)}`,
     "",
-    credit ? `Against invoice for order #${o.token}.${o.cancelReason ? ` Reason: ${o.cancelReason}.` : ""}` : `Paid by ${o.method === "UPI" ? "UPI" : o.method === "ONLINE" ? "online payment" : "cash"}.`,
+    credit ? `Against ${o.billNo ? `bill ${o.billNo}` : `the bill for order #${o.token}`}.${o.cancelReason ? ` Reason: ${o.cancelReason}.` : ""}` : `Paid by ${o.method === "UPI" ? "UPI" : o.method === "ONLINE" ? "online payment" : "cash"}.`,
   ];
   return lines.filter((l, i) => l !== undefined && !(l === "" && lines[i - 1] === "")).join("\n");
 }
@@ -666,7 +661,7 @@ export function buildNotes(world: World, shopId: string, now: number, demo: bool
       cat: "account",
       week: true,
       at: now - 5 * DAY,
-      title: "Pro free period: 182 days left",
+      title: "Pro free period: 91 days left",
       sub: "We remind you again at 30 days",
       link: { to: "path", path: "/(business)/settings/plan" },
     });

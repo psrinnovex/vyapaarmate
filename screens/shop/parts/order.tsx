@@ -5,7 +5,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
 import { Flash, useClient, useNow, useSyncEvents } from "@/features/sync/react";
 import { date, inr, phone as fmtPhone, time } from "@/features/sync/format";
-import { isService, type Order, type OrderStatus, type Shop } from "@/features/sync/model";
+import { billKind, gstRateOf, isService, type Order, type OrderStatus, type Shop } from "@/features/sync/model";
 import { Icon, Inp, Sheet, SheetScreen, toast } from "@/ui/vm";
 import { dayMonth, invoiceNo, isActive, linesText, longDate, readyAt, statusChip, stepsFor, stepWord } from "./data";
 import { cancelByCustomer, useOrder } from "./hooks";
@@ -557,7 +557,8 @@ export function Receipt({ orderKey: key }: { orderKey: string }) {
   const taxable = order.subtotal - order.discount;
   const half = Math.round(order.gst / 2);
   const tax = order.gst > 0;
-  const sac = shop.kind === "kirana" ? "" : " (SAC 996331)";
+  const sac = tax && (shop.kind === "tiffin" || shop.kind === "kitchen") ? " (SAC 996331)" : "";
+  const kind = billKind(shop, order);
   const issued = order.steps.find((s) => s.status === "DELIVERED")?.at ?? order.updatedAt;
   const td = { textAlign: "right" } as const;
   return (
@@ -575,7 +576,7 @@ export function Receipt({ orderKey: key }: { orderKey: string }) {
       </div>
       <div className="shop-print" style={{ background: "#fff", borderRadius: 14, padding: 18, marginTop: 12, fontSize: 13, lineHeight: 1.45 }}>
         <p className="d" style={{ fontSize: 20, textAlign: "center" }}>
-          {tax ? "Tax invoice" : "Bill of supply"}
+          {kind}
         </p>
         <p style={{ textAlign: "center", marginTop: 6 }}>
           <b>{shop.name}</b> {shop.legalName.startsWith(shop.name) ? shop.legalName.slice(shop.name.length).trim() : `(${shop.legalName})`}
@@ -586,7 +587,9 @@ export function Receipt({ orderKey: key }: { orderKey: string }) {
         </p>
         <hr style={{ border: 0, borderTop: "1px dashed #b9c0b5", margin: "12px 0" }} />
         <p style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
-          <span>Invoice {invoiceNo(shop, order)}</span>
+          <span>
+            {kind === "Tax invoice" ? "Invoice" : "Bill"} no. {invoiceNo(order)}
+          </span>
           <span>
             {date(issued)}, {time(issued)}
           </span>
@@ -640,14 +643,14 @@ export function Receipt({ orderKey: key }: { orderKey: string }) {
                   </td>
                 </tr>
                 <tr>
-                  <td style={{ padding: "4px 0" }}>CGST {shop.gstBps / 200}%</td>
+                  <td style={{ padding: "4px 0" }}>CGST {(order.gstBps ?? gstRateOf(shop)) / 200}%</td>
                   <td />
                   <td style={td} className="num">
                     {inr(half)}
                   </td>
                 </tr>
                 <tr style={{ borderBottom: "2px solid #000" }}>
-                  <td style={{ padding: "4px 0" }}>SGST {shop.gstBps / 200}%</td>
+                  <td style={{ padding: "4px 0" }}>SGST {(order.gstBps ?? gstRateOf(shop)) / 200}%</td>
                   <td />
                   <td style={td} className="num">
                     {inr(order.gst - half)}
@@ -719,7 +722,7 @@ function ClinicReceipt({ order, shop, backHref }: { order: Order; shop: Shop; ba
         <div style={{ fontSize: 14 }}>
           <p style={row}>
             <span className="muted">Receipt</span>
-            <span>{invoiceNo(shop, order)}</span>
+            <span>{invoiceNo(order)}</span>
           </p>
           <p style={row}>
             <span className="muted">Date</span>
@@ -940,7 +943,7 @@ export function ReportProblem({ orderKey: key }: { orderKey: string }) {
           Send report
         </button>
         <p className="muted" style={{ fontSize: 13, textAlign: "center" }}>
-          You get a ticket number now and a reply within 48 hours.
+          You get a ticket number now and a reply within 24 hours.
         </p>
       </DockPortal>
     </div>

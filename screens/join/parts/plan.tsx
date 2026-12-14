@@ -73,11 +73,11 @@ export function PlanStep() {
             <span style={{ fontSize: "14px", lineHeight: "1.4" }}>
               {remote ? (
                 <>
-                  <b>Founding 100: {places} places left here.</b> Approved shops get Pro free for 6 months, no card. Then Free, unless you choose to stay.
+                  <b>Founding 100: {places} places left here.</b> Approved shops get Pro free for three months, no card. Then Free, unless you choose to stay.
                 </>
               ) : (
                 <>
-                  <b>You&apos;re in the Founding 100.</b> Pro is free for 6 months, no card. Then Free, unless you choose to stay.
+                  <b>You&apos;re in the Founding 100.</b> Pro is free for three months, no card. Then Free, unless you choose to stay.
                 </>
               )}
             </span>
@@ -91,7 +91,7 @@ export function PlanStep() {
             {
               value: "pro",
               title: founding ? (
-                <b>Pro, free for 6 months</b>
+                <b>Pro, free for three months</b>
               ) : (
                 <>
                   <b>Pro</b>, ₹499 a month

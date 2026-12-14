@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { after, before, describe, test } from "node:test";
-import { DAY } from "@/features/billing/plans";
+import { DAY, monthsLater } from "@/features/billing/plans";
 import { isLocalDatabase, seedLocal } from "../dev/seed";
 import { pool, query } from "../db";
 import { runJobs } from "../jobs/run";
@@ -196,6 +196,17 @@ describe("plans and payments", { skip: !enabled && "set VM_DATABASE_URL to a loc
     assert.equal((await foundingLeft())["andhra-pradesh"], before - 1);
     assert.equal(await grantFounding(owner.shopId!), false, "only once");
     const end = new Date(sub.period_end!).getTime();
+    assert.equal(end, monthsLater(new Date(sub.period_start!).getTime(), 3), "Pro is free for three calendar months");
+    // The free months come with an invoice of their own: the full price, then the same amount off, ₹0 to pay.
+    const free = await query<Invoice>("SELECT * FROM vm.invoice WHERE shop_id = $1 AND kind = 'invoice'", [owner.shopId]);
+    assert.equal(free.length, 1, "one invoice for the free months, made once");
+    assert.match(free[0].number, /^VM\/\d\d-\d\d\/\d{6}$/);
+    assert.deepEqual(free[0].lines.map((l) => l.amount), [149_700, -149_700]);
+    assert.match(free[0].lines[0].text, /Pro plan, 3 months, .* \(SAC 998314\)/);
+    assert.match(free[0].lines[1].text, /100% off/);
+    assert.equal(free[0].taxable_paise, 0);
+    assert.equal(free[0].cgst_paise + free[0].sgst_paise + free[0].igst_paise, 0);
+    assert.equal(free[0].total_paise, 0);
     await advance(owner.shopId!, end - 29 * DAY);
     assert.deepEqual((await subscriptionOf(owner.shopId!)).reminded, ["end-30"]);
     const ahead = quoteFor(await subscriptionOf(owner.shopId!), { plan: "pro", cycle: "month" }, Date.now());
@@ -272,7 +283,7 @@ describe("plans and payments", { skip: !enabled && "set VM_DATABASE_URL to a loc
     const [cat] = await query<{ id: string }>("SELECT id FROM vm.row WHERE tbl = 'categories' AND shop_id = $1 LIMIT 1", [shop]);
     const categoryId = cat?.id;
     assert.ok(categoryId, "a menu section exists");
-    const item = m("item.add", { shopId: shop, categoryId, name: "Paneer roll", price: 12_000 });
+    const item = m("item.add", { shopId: shop, categoryId, name: "Paneer roll", price: 12_000, food: "VEG" });
     assert.equal((await push(owner, [item]))[0].ok, true);
     await push(owner, [m("shop.open", { shopId: shop, open: true })]);
     const ramesh: Grant = { accountId: "a_ramesh", role: "customer", shopId: null, phone: "9000001001", device: "ramesh-phone" };
@@ -337,7 +348,7 @@ describe("plans and payments", { skip: !enabled && "set VM_DATABASE_URL to a loc
     const shop = owner.shopId!;
     await connectKeys(owner, shop, { appId: "TEST1234567891", secret: "cfsk_ma_test_tuni_secret" });
     const [cat] = await query<{ id: string }>("SELECT id FROM vm.row WHERE tbl = 'categories' AND shop_id = $1 LIMIT 1", [shop]);
-    await push(owner, [m("item.add", { shopId: shop, categoryId: cat.id, name: "Pesarattu", price: 9_000 }), m("shop.open", { shopId: shop, open: true })]);
+    await push(owner, [m("item.add", { shopId: shop, categoryId: cat.id, name: "Pesarattu", price: 9_000, food: "VEG" }), m("shop.open", { shopId: shop, open: true })]);
     const [item] = await query<{ id: string }>("SELECT id FROM vm.row WHERE tbl = 'items' AND shop_id = $1 LIMIT 1", [shop]);
     const latha: Grant = { accountId: "a_latha", role: "customer", shopId: null, phone: "9000001002", device: "latha-phone" };
     const order = async () => {

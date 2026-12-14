@@ -2,13 +2,13 @@
 
 import Link, { useRouter } from "@/ui/link";
 import { useParams } from "next/navigation";
-import { Fragment, useRef, useState, type ChangeEvent, type ReactNode } from "react";
-import { Act, Icon, Inp, Photo, Seg, toast, UploadVeil, usePhotoUpload } from "@/ui/vm";
+import { useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { Act, FoodField, foodOf, Icon, Inp, Photo, toast, UploadVeil, usePhotoUpload } from "@/ui/vm";
 import { syncMode } from "@/features/sync/runtime";
 import { photoDataUrl, UploadError } from "@/features/media/upload";
 import { useClient } from "@/features/sync/react";
 import { inr } from "@/features/sync/format";
-import { isFood, type FoodType, type Item } from "@/features/sync/model";
+import { gstRateOf, isFood, type FoodType, type Item } from "@/features/sync/model";
 import { readLocal, setLocal, useLocal, type ItemExtra } from "./shop-ops-store";
 import { OwnerSync, SHOP_ID, itemBySlug, rupeesText, toPaise, useShopData, type ShopData } from "./shop-ops";
 
@@ -20,8 +20,6 @@ export function ItemEditorLive() {
   );
 }
 
-const FOODS: FoodType[] = ["VEG", "EGG", "NON_VEG"];
-const GST_RATES = [0, 5, 12, 18, 28];
 
 /** Starting values the design shows for the demo shop's signature item. */
 const DESIGN_DEFAULTS: Record<string, ItemExtra> = {
@@ -83,7 +81,7 @@ function ItemEditorPage() {
   return <Editor key={item?.id ?? "new"} item={item} extra={extra} data={data} />;
 }
 
-type Field = "name" | "local" | "price" | "stock" | "gst" | "hsn";
+type Field = "name" | "local" | "price" | "stock" | "hsn";
 
 function Editor({ item, extra, data }: { item: Item | null; extra: ItemExtra; data: ShopData }) {
   const client = useClient();
@@ -92,13 +90,16 @@ function Editor({ item, extra, data }: { item: Item | null; extra: ItemExtra; da
   const syncedSections = data.sections.filter((s) => !s.local);
   const [name, setName] = useState(item?.name ?? "");
   const [localName, setLocalName] = useState(extra.local ?? "");
-  const [foodIndex, setFoodIndex] = useState(Math.max(0, FOODS.indexOf(extra.food ?? item?.food ?? "VEG")));
-  // Every section the item shows in; the first is its own (categoryId), the rest `alsoIn`.
-  const [chosen, setChosen] = useState<string[]>(() => (item ? [item.categoryId, ...(item.alsoIn ?? [])] : syncedSections[0] ? [syncedSections[0].id] : []));
+  // The owner's own mark; until they pick one it follows the item's name (see FoodField).
+  const [picked, setPicked] = useState<FoodType | null>(extra.food ?? item?.food ?? null);
+  const mark = foodOf(picked, name).food;
+  // Every category the item shows in; the first is its own (categoryId), the rest `alsoIn`. A new
+  // item starts in the shop's only category; with more, the owner picks.
+  const [chosen, setChosen] = useState<string[]>(() => (item ? [item.categoryId, ...(item.alsoIn ?? [])] : syncedSections.length === 1 ? [syncedSections[0].id] : []));
+  const [newCategory, setNewCategory] = useState("");
   const toggleSection = (id: string) => setChosen((c) => (c.includes(id) ? (c.length > 1 ? c.filter((x) => x !== id) : c) : [...c, id]));
   const [price, setPrice] = useState(item ? rupeesText(item.price) : "");
   const [stock, setStock] = useState(item?.stock === null || !item ? "" : String(item.stock));
-  const [gst, setGst] = useState(`${extra.gstPercent ?? data.shop.gstBps / 100}%`);
   const [hsn, setHsn] = useState(extra.hsn ?? (food ? "996331" : ""));
   const [options, setOptions] = useState(extra.options ?? []);
   // Real data: the photo is an uploaded reference on the item itself; the demo keeps a picture on this device.
@@ -122,9 +123,9 @@ function Editor({ item, extra, data }: { item: Item | null; extra: ItemExtra; da
   else if (paise < 100 || paise > 10_000_000) errors.price = "Enter a price between ₹1 and ₹1,00,000.";
   const stockNum = stock.trim() === "" ? null : Number(stock.trim());
   if (stockNum !== null && (!Number.isInteger(stockNum) || stockNum < 0 || stockNum > 9999)) errors.stock = "Use a whole number up to 9,999, or leave empty.";
-  const gstNum = Number(gst.replace(/[%\s]/g, ""));
-  if (!GST_RATES.includes(gstNum) || gst.replace(/[%\s]/g, "") === "") errors.gst = "GST is 0, 5, 12, 18 or 28%.";
   if (hsn.trim() && !/^\d{4,8}$/.test(hsn.trim())) errors.hsn = "HSN or SAC has 4 to 8 digits.";
+  const categoryError = chosen.some((id) => syncedSections.some((s) => s.id === id)) ? null : syncedSections.length ? "Choose the category this item goes in" : "Add a category first, then this item goes in it";
+  const foodError = food && !mark ? "Choose veg, egg or non-veg" : null;
   const show = (f: Field) => (submitted || touched[f] ? errors[f] : undefined);
   const blur = (f: Field) => () => setTouched((t) => ({ ...t, [f]: true }));
   const err = (f: Field) =>
@@ -156,19 +157,23 @@ function Editor({ item, extra, data }: { item: Item | null; extra: ItemExtra; da
 
   const save = () => {
     setSubmitted(true);
-    const order: Field[] = ["name", "local", "price", "stock", "gst", "hsn"];
+    const order: Field[] = ["name", "local", "price", "stock", "hsn"];
     const first = order.find((f) => errors[f]);
     if (first) {
       document.getElementById(`field-${first}`)?.focus();
       return;
     }
+    if (categoryError || foodError) {
+      document.getElementById(categoryError ? "item-sections" : "item-food")?.scrollIntoView({ block: "center" });
+      return;
+    }
     if (photoUpload.state.status === "uploading") return toast("Wait a moment: the photo is still uploading", { tone: "info" });
-    const nextExtra: ItemExtra = { local: localName.trim(), food: food ? FOODS[foodIndex] : undefined, gstPercent: gstNum, hsn: hsn.trim(), options, photo: remote ? undefined : photo || undefined };
+    const nextExtra: ItemExtra = { local: localName.trim(), food: food && mark ? mark : undefined, hsn: hsn.trim(), options, photo: remote ? undefined : photo || undefined };
     const sections = chosen.filter((id) => syncedSections.some((s) => s.id === id));
     if (!item) {
       const categoryId = sections[0];
-      if (!categoryId) return toast("Add a section first, from Sections", { tone: "bad" });
-      const added = client.mutate("item.add", { shopId: SHOP_ID, categoryId, name: cleanName, price: paise as number, food: food ? FOODS[foodIndex] : undefined, ...(sections.length > 1 ? { alsoIn: sections.slice(1) } : {}), ...(remote && photo ? { photo } : {}) });
+      if (!categoryId) return toast("Add a category first, then this item goes in it", { tone: "bad" });
+      const added = client.mutate("item.add", { shopId: SHOP_ID, categoryId, name: cleanName, price: paise as number, food: food && mark ? mark : undefined, ...(sections.length > 1 ? { alsoIn: sections.slice(1) } : {}), ...(remote && photo ? { photo } : {}) });
       if (!added.ok) return toast(added.error, { tone: "bad" });
       const id = `i_${added.id}`;
       if (stockNum !== null) client.mutate("item.stock", { itemId: id, stock: stockNum });
@@ -181,7 +186,7 @@ function Editor({ item, extra, data }: { item: Item | null; extra: ItemExtra; da
     const synced = data.world.items[item.id];
     if (paise !== synced.price && !client.mutate("item.price", { itemId: item.id, price: paise as number }).ok) return toast("The price was not saved. Try again.", { tone: "bad" });
     if (stockNum !== synced.stock) client.mutate("item.stock", { itemId: item.id, stock: stockNum });
-    // Sections are the shop's, in the demo too: customers see the item under each of them.
+    // Categories are the shop's, in the demo too: customers see the item under each of them.
     if (sections.length && [synced.categoryId, ...(synced.alsoIn ?? [])].join() !== sections.join()) {
       const moved = client.mutate("item.update", { itemId: item.id, patch: { categoryId: sections[0], alsoIn: sections.slice(1) } });
       if (!moved.ok) return toast(moved.error, { tone: "bad" });
@@ -190,7 +195,7 @@ function Editor({ item, extra, data }: { item: Item | null; extra: ItemExtra; da
       // Name, mark and photo live on the item for everyone (the demo keeps them on this device).
       const patch: Record<string, unknown> = {};
       if (cleanName !== synced.name) patch.name = cleanName;
-      if (food && FOODS[foodIndex] !== synced.food) patch.food = FOODS[foodIndex];
+      if (food && mark && mark !== synced.food) patch.food = mark;
       if ((photo || null) !== (synced.photo ?? null)) patch.photo = photo || null;
       if (Object.keys(patch).length && !client.mutate("item.update", { itemId: item.id, patch }).ok) return toast("The changes were not saved. Try again.", { tone: "bad" });
     }
@@ -267,10 +272,10 @@ function Editor({ item, extra, data }: { item: Item | null; extra: ItemExtra; da
           </label>
         </div>
       </div>
-      {syncedSections.length > 1 && (
+      {syncedSections.length > 0 ? (
         <div style={{ marginTop: "14px" }}>
           <p style={{ fontWeight: 600, fontSize: "15px" }} id="item-sections">
-            Sections
+            Category
           </p>
           <div role="group" aria-labelledby="item-sections" style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginTop: "8px" }}>
             {syncedSections.map((s) => {
@@ -283,32 +288,43 @@ function Editor({ item, extra, data }: { item: Item | null; extra: ItemExtra; da
               );
             })}
           </div>
-          <span className="hint" style={{ display: "block", marginTop: "6px", fontSize: "13px" }}>
-            Pick every section it shows in, like a combo under Breakfast and Combos
-          </span>
+          {submitted && categoryError ? (
+            <p className="field-error" role="alert" style={{ marginTop: "6px" }}>
+              {categoryError}
+            </p>
+          ) : (
+            <span className="hint" style={{ display: "block", marginTop: "6px", fontSize: "13px" }}>
+              {syncedSections.length > 1 ? "Pick its category, and any more it shows in, like a combo under Breakfast and Combos" : "Every item goes in a category, add more from Categories"}
+            </span>
+          )}
+        </div>
+      ) : (
+        <div style={{ marginTop: "14px" }} className="panel">
+          <p style={{ fontWeight: 600, fontSize: "15px" }} id="item-sections">
+            Add a category first
+          </p>
+          <p className="hint" style={{ fontSize: "13px", marginTop: "4px" }}>
+            {food ? "Like Breakfast or Meals, then this item goes in it" : "Like Haircuts or Groceries, then this item goes in it"}
+          </p>
+          <div style={{ display: "flex", gap: "8px", marginTop: "8px" }}>
+            <Inp aria-label="Category name" value={newCategory} onChange={(e) => setNewCategory(e.target.value)} maxLength={40} placeholder={food ? "Breakfast" : "Haircuts"} style={{ height: "44px", flex: "1" }} />
+            <button
+              type="button"
+              className="btn ink sm"
+              onClick={() => {
+                const result = client.mutate("category.add", { shopId: SHOP_ID, name: newCategory.trim() });
+                if (!result.ok) return toast(result.error, { tone: "bad" });
+                setChosen([`k_${result.id}`]);
+                setNewCategory("");
+                toast(`${newCategory.trim()} added, this item goes in it`, { tone: "ok" });
+              }}
+            >
+              Add category
+            </button>
+          </div>
         </div>
       )}
-      {food && (
-        <Seg
-          index={foodIndex}
-          onChange={setFoodIndex}
-          label="Food type"
-          style={{ display: "flex", padding: "4px", background: "#f2f4f0", borderRadius: "10px", marginTop: "14px", fontSize: "15px" }}
-          onStyle={{ flex: "1", textAlign: "center", padding: "8px 12px", borderRadius: "7px", textDecoration: "none", fontWeight: "600", background: "#fff" }}
-          offStyle={{ flex: "1", textAlign: "center", padding: "8px 12px", borderRadius: "7px", textDecoration: "none", fontWeight: "600", color: "#5b6259" }}
-          items={[
-            <Fragment key={0}>
-              <span className="veg" style={{ verticalAlign: "-3px" }}></span> Veg
-            </Fragment>,
-            <Fragment key={1}>
-              <span className="egg" style={{ verticalAlign: "-3px" }}></span> Egg
-            </Fragment>,
-            <Fragment key={2}>
-              <span className="nonveg" style={{ verticalAlign: "-3px" }}></span> Non-veg
-            </Fragment>
-          ]}
-        />
-      )}
+      {food && <FoodField id="item-food" picked={picked} name={name} onPick={setPicked} error={submitted ? foodError : null} style={{ marginTop: "14px" }} />}
       <div className="ops-two">
         <label className="lbl" style={{ marginTop: "12px" }}>
           Price
@@ -322,11 +338,11 @@ function Editor({ item, extra, data }: { item: Item | null; extra: ItemExtra; da
         </label>
       </div>
       <div className="ops-two">
-        <label className="lbl" style={{ marginTop: "6px" }}>
-          GST rate
-          <Inp value={gst} onChange={(e) => setGst(e.target.value)} inputMode="decimal" style={{ height: "44px", gap: "8px" }} {...aria("gst")} />
-          {err("gst")}
-        </label>
+        <div className="lbl" style={{ marginTop: "6px" }}>
+          GST on bills
+          <span style={{ display: "flex", alignItems: "center", height: "44px", fontWeight: 400 }}>{gstRateOf(data.shop) ? `${gstRateOf(data.shop) / 100}%` : "None"}</span>
+          <span className="hint">Set for the whole shop in Tax and licences</span>
+        </div>
         <label className="lbl" style={{ marginTop: "6px" }}>
           HSN or SAC
           <Inp value={hsn} onChange={(e) => setHsn(e.target.value)} inputMode="numeric" style={{ height: "44px", gap: "8px" }} {...aria("hsn")} />

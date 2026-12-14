@@ -9,7 +9,7 @@ import { settingsStore } from "./settings-form";
 import { useSnapshot } from "@/features/sync/react";
 import { syncMode } from "@/features/sync/runtime";
 import { isFood } from "@/features/sync/model";
-import { OwnerSync, SHOP_ID } from "./shop-ops";
+import { OwnerSync, SHOP_ID, useMutate } from "./shop-ops";
 
 const DEMO_CODE = "481920";
 const row = { display: "flex", justifyContent: "space-between", gap: "12px", padding: "4px 0" } as const;
@@ -171,23 +171,73 @@ function UpiCardView({ upi, name }: { upi?: string; name?: string }) {
 }
 
 const GST_TYPES = {
-  regular: { label: "Regular", bills: "Tax invoice, CGST and SGST 2.5% each" },
-  composition: { label: "Composition scheme", bills: "Bill of supply, no GST charged to customers" },
-  none: { label: "Not registered", bills: "Bill of supply, no GST" }
+  regular: { label: "Registered, GST 5%", bills: "Tax invoice, CGST and SGST 2.5% each", bps: 500 },
+  regular18: { label: "Registered, GST 18%", bills: "Tax invoice, CGST and SGST 9% each", bps: 1800 },
+  composition: { label: "Composition scheme", bills: "Bill of supply, no GST charged to customers", bps: 0 },
+  none: { label: "Not registered", bills: "Bill, no GST charged", bps: 0 }
 } as const;
+type GstType = keyof typeof GST_TYPES;
+const gstTypeOf = (gstin: string, bps: number): GstType => (!gstin.trim() ? "none" : bps === 0 ? "composition" : bps === 1800 ? "regular18" : "regular");
 
-/** B43: GST type card with its change sheet. */
+interface LiveGst {
+  gstin: string;
+  bps: number;
+  /** A GSTIN the team has not checked yet, or null. */
+  pending: string | null;
+  approved: boolean;
+  food: boolean;
+  save: (patch: { gstin?: string; gstBps?: number }) => boolean;
+}
+
+/** B43: GST type card with its change sheet; on real data, the shop's own GSTIN and the rate its bills charge. */
 export function GstCard() {
-  const [gst, setGst] = useBoardData<{ type: keyof typeof GST_TYPES; gstin: string }>("gst", { type: "regular", gstin: "37ABCDE1234F1ZZ" });
+  if (syncMode() !== "remote") return <GstCardView />;
+  return (
+    <OwnerSync>
+      <LiveGstCard />
+    </OwnerSync>
+  );
+}
+
+function LiveGstCard() {
+  const shop = useSnapshot().world.shops[SHOP_ID];
+  const mutate = useMutate();
+  if (!shop) return null;
+  const change = shop.pendingChange && !shop.pendingChange.declined ? shop.pendingChange.patch : {};
+  const live: LiveGst = {
+    gstin: shop.gstin ?? "",
+    bps: shop.gstBps,
+    pending: "gstin" in change ? (change.gstin ?? "") : null,
+    approved: shop.status === "APPROVED",
+    food: shop.kind === "tiffin" || shop.kind === "kitchen",
+    save: (patch) => mutate("shop.update", { shopId: shop.id, patch })
+  };
+  return <GstCardView live={live} />;
+}
+
+function GstCardView({ live }: { live?: LiveGst }) {
+  const [board, setBoard] = useBoardData<{ type: GstType; gstin: string }>("gst", { type: "regular", gstin: "37ABCDE1234F1ZZ" });
+  const gst = live ? { type: gstTypeOf(live.gstin, live.bps), gstin: live.gstin } : board;
   const [open, setOpen] = useState(false);
   const { form, vals, reset } = useLocalForm({ type: gst.type as string, gstin: gst.gstin });
   const save = () => {
     if (!form.validateAll()) return;
-    const before = gst;
-    const type = vals.type as keyof typeof GST_TYPES;
-    setGst({ type, gstin: type === "none" ? "" : String(vals.gstin).trim().toUpperCase() });
+    const type = vals.type as GstType;
+    const next = { type, gstin: type === "none" ? "" : String(vals.gstin).trim().toUpperCase() };
+    if (live) {
+      const patch: { gstin?: string; gstBps?: number } = {};
+      if (next.gstin !== live.gstin) patch.gstin = next.gstin;
+      if (type !== "none" && GST_TYPES[type].bps !== live.bps) patch.gstBps = GST_TYPES[type].bps;
+      if (!Object.keys(patch).length) return setOpen(false);
+      if (!live.save(patch)) return;
+      setOpen(false);
+      toast(patch.gstin !== undefined && live.approved ? "Sent to the VyapaarMate team, bills use the new GSTIN once they check it" : "Saved, new bills use this from now on", { tone: "ok" });
+      return;
+    }
+    const before = board;
+    setBoard(next);
     setOpen(false);
-    toast("Saved. New bills use this from now on.", { tone: "ok", action: { label: "Undo", onClick: () => setGst(before) } });
+    toast("Saved, new bills use this from now on", { tone: "ok", action: { label: "Undo", onClick: () => setBoard(before) } });
   };
   const t = GST_TYPES[gst.type];
   return (
@@ -205,14 +255,22 @@ export function GstCard() {
             <span style={{ textAlign: "right" }}>{gst.gstin}</span>
           </p>
         )}
+        {live?.pending != null && (
+          <p style={row}>
+            <span className="muted">Waiting for the team</span>
+            <span style={{ textAlign: "right" }}>{live.pending ? `GSTIN ${live.pending}` : "Remove the GSTIN"}</span>
+          </p>
+        )}
         <p style={row}>
           <span className="muted">Bills say</span>
           <span style={{ textAlign: "right" }}>{t.bills}</span>
         </p>
-        <p style={row}>
-          <span className="muted">Default item code</span>
-          <span style={{ textAlign: "right" }}>SAC 996331</span>
-        </p>
+        {(live ? live.food && gst.type !== "none" : true) && (
+          <p style={row}>
+            <span className="muted">Default item code</span>
+            <span style={{ textAlign: "right" }}>SAC 996331</span>
+          </p>
+        )}
       </div>
       <button
         className="btn out sm"
@@ -237,13 +295,14 @@ export function GstCard() {
               defaultValue="regular"
               options={[
                 { value: "none", label: "Not registered for GST" },
-                { value: "composition", label: "Composition scheme" },
-                { value: "regular", label: "Registered, regular GST" }
+                { value: "composition", label: "Composition scheme, no GST on bills" },
+                { value: "regular", label: "Registered, regular GST 5%" },
+                { value: "regular18", label: "Registered, GST 18%, like a restaurant in a hotel with rooms over ₹7,500" }
               ]}
             />
             {vals.type !== "none" && <Field name="gstin" label="GSTIN" check="gstin" transform="upper" maxLength={15} validPost={<span className="chip ok">Checked</span>} />}
             <p className="muted" style={{ fontSize: "14px" }}>
-              Bills already sent keep the old wording. Ask your accountant if you are unsure.
+              {live?.approved ? "A new GSTIN waits for the VyapaarMate team to check it, bills already sent keep their wording" : "Bills already sent keep their wording, ask your accountant if you are unsure"}
             </p>
             <button type="button" className="btn signal lg" data-submit onClick={save}>
               Save GST type

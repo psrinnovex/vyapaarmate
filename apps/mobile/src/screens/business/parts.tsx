@@ -1,7 +1,9 @@
 import { useCallback, useState, type ReactNode } from "react";
 import { BackHandler, Pressable, View, type StyleProp, type ViewStyle } from "react-native";
 import { router, useFocusEffect } from "expo-router";
-import { Act, Button, color, FoodMark, Headline, haptic, IconButton, Muted, Panel, Sheet, Skeleton, Text } from "@/ui";
+import { guessFood } from "@shared/food-mark";
+import type { FoodType } from "@shared/sync/model";
+import { Act, Button, color, ErrorText, FoodMark, Headline, haptic, IconButton, Muted, Panel, Sheet, Skeleton, Text } from "@/ui";
 import { routes } from "@/routes";
 
 /**
@@ -147,7 +149,7 @@ const FOODS = [
 ] as const;
 
 /** Veg, Egg, Non-veg as a segmented choice with the menu marks (B24). */
-export function FoodChoice({ value, onChange, style }: { value: "VEG" | "EGG" | "NON_VEG"; onChange: (v: "VEG" | "EGG" | "NON_VEG") => void; style?: StyleProp<ViewStyle> }) {
+export function FoodChoice({ value, onChange, style }: { value: FoodType | null; onChange: (v: FoodType) => void; style?: StyleProp<ViewStyle> }) {
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel="Food type" style={[{ flexDirection: "row", padding: 4, borderRadius: 10, backgroundColor: color.counter }, style]}>
       {FOODS.map((f) => {
@@ -182,6 +184,27 @@ export function FoodChoice({ value, onChange, style }: { value: "VEG" | "EGG" | 
           </Pressable>
         );
       })}
+    </View>
+  );
+}
+
+/** The mark a food item is saved with: the owner's choice, or else the one its name points to. */
+export function foodOf(picked: FoodType | null, name: string): { food: FoodType | null; guessed: boolean } {
+  if (picked) return { food: picked, guessed: false };
+  const guess = guessFood(name);
+  return { food: guess, guessed: !!guess };
+}
+
+/**
+ * Veg, egg or non-veg for a food item. Until the owner picks, it follows the item's name and says
+ * so; with nothing to go on it asks, and `error` shows once they try to save.
+ */
+export function FoodPick({ picked, name, onPick, error, style }: { picked: FoodType | null; name: string; onPick: (food: FoodType) => void; error?: string | null; style?: StyleProp<ViewStyle> }) {
+  const { food, guessed } = foodOf(picked, name);
+  return (
+    <View style={[{ gap: 6 }, style]}>
+      <FoodChoice value={food} onChange={onPick} />
+      {error ? <ErrorText>{error}</ErrorText> : guessed ? <Muted size={13}>Marked from the name, change it if that is wrong</Muted> : !food ? <Muted size={13}>Choose veg, egg or non-veg</Muted> : null}
     </View>
   );
 }

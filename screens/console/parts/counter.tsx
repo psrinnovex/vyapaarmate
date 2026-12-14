@@ -6,7 +6,7 @@ import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "framer-m
 import { Act, Icon, Photo, Qr, Sheet, Switch, toast } from "@/ui/vm";
 import { useClient, useSnapshot } from "@/features/sync/react";
 import { count, inr, time } from "@/features/sync/format";
-import { canMove, type Order, type OrderStatus, type World } from "@/features/sync/model";
+import { canMove, counterSums, type Order, type OrderStatus, type World } from "@/features/sync/model";
 import {
   COUNTER_SHOP,
   Connecting,
@@ -31,7 +31,7 @@ import {
 import { useNewOrderAlert } from "./new-order";
 import { ShopSign } from "./shop-sign";
 import { syncMode } from "@/features/sync/runtime";
-import { autoKitchen, printBill } from "@/features/print/shop";
+import { autoKitchen, printSavedBill } from "@/features/print/shop";
 import { printSettings } from "@/features/print/web";
 
 const SPRING = { type: "spring" as const, stiffness: 380, damping: 39 };
@@ -198,9 +198,8 @@ function CounterSale({ world }: { world: World }) {
   );
   const [cart, setCart] = useState<Record<string, number>>({});
   const [qr, setQr] = useState(false);
-  const lines = Object.entries(cart).filter(([id, qty]) => qty > 0 && world.items[id]);
-  const subtotal = lines.reduce((s, [id, qty]) => s + world.items[id].price * qty, 0);
-  const total = subtotal + Math.round((subtotal * (shop?.gstBps ?? 0)) / 10000);
+  // The same sums order.counter records, so the payment QR asks for exactly the bill's total.
+  const { lines, total } = shop ? counterSums(shop, world.items, cart, 0) : { lines: [] as [string, number][], total: 0 };
 
   const sell = (method: "CASH" | "UPI") => {
     if (!shop || !lines.length) {
@@ -217,9 +216,9 @@ function CounterSale({ world }: { world: World }) {
     });
     if (!placed.ok) return;
     const sold = client.getSnapshot().world.orders[`o_${placed.id}`];
-    toast(`${inr(total)} ${method === "CASH" ? "cash" : "UPI"} sale saved`, { tone: "ok", ...(sold ? { action: { label: "Print", onClick: () => void printBill(sold, shop, client.getSnapshot().world) } } : {}) });
+    toast(`${inr(total)} ${method === "CASH" ? "cash" : "UPI"} sale saved`, { tone: "ok", ...(sold ? { action: { label: "Print", onClick: () => void printSavedBill(client, sold, shop) } } : {}) });
     if (sold) {
-      if (printSettings().autoBill) void printBill(sold, shop, client.getSnapshot().world);
+      if (printSettings().autoBill) void printSavedBill(client, sold, shop);
       autoKitchen(sold, shop);
     }
     setCart({});

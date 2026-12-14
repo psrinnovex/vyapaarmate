@@ -30,7 +30,7 @@ import {
   useScrollHighlight
 } from "./live";
 import { useNewOrderAlert } from "./new-order";
-import { printBill, printKitchen } from "@/features/print/shop";
+import { printBill, printKitchen, unconfirmed } from "@/features/print/shop";
 
 const SPRING = { type: "spring" as const, stiffness: 380, damping: 39 };
 
@@ -410,7 +410,7 @@ export function OrderBody() {
 }
 
 export function OrderDock() {
-  const { world } = useSnapshot();
+  const { world, pending } = useSnapshot();
   const router = useRouter();
   const step = useStep();
   const order = useOrderParam(world);
@@ -436,7 +436,7 @@ export function OrderDock() {
         </Link>
       )}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: "8px" }}>
-        <button type="button" className="btn out sm" onClick={() => shop && void printBill(order, shop, world)} title="Print the bill">
+        <button type="button" className="btn out sm" onClick={() => shop && void printBill(order, shop, world, { unconfirmed: unconfirmed({ pending }, order.id) })} title="Print the bill">
           <Icon name="print" size={16} />
           Print
         </button>

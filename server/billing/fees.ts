@@ -159,10 +159,10 @@ export async function feeSummary(grant: Grant, shopId: string) {
        FROM vm.fee_ledger WHERE shop_id = $1 AND created_at >= date_trunc('month', now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata'`,
     [shopId]
   );
-  const { payee, claimOnShop } = await import("./direct");
+  const { ownerPayee, claimOnShop } = await import("./direct");
   return {
     ...state,
-    payee: payee(),
+    payee: ownerPayee(),
     claim: await claimOnShop(shopId),
     ordersLeft: ordersLeft(state),
     thisMonth: month ?? { orders: 0, customer: 0, business: 0 },

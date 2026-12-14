@@ -36,7 +36,7 @@ interface AdminBilling {
   thisMonth: { paid: number; count: number };
   shops: { shopId: string; name: string; plan: string; cycle: string; status: string; founding: boolean; periodEnd: number | null; renewal: string; cancelAtEnd: boolean }[];
   payments: { id: string; shopId: string; shop: string; kind: string; plan: string; total: number; method: string; via: string | null; ref: string | null; status: string; failure: string | null; at: number; invoiceId: string | null; invoice: string | null; refunded: boolean; test: boolean }[];
-  direct?: { payee: { name: string; upi: string | null; phone: string | null }; claims: Claim[]; due: Due[] };
+  direct?: { payee: { name: string; upi: string | null; phone: string | null }; invoicesReady?: boolean; claims: Claim[]; due: Due[] };
 }
 
 interface Draft {
@@ -241,7 +241,7 @@ export function LiveBillingAdmin() {
         <button type="button" className="btn signal" onClick={() => startRecord(data.shops[0]?.shopId ?? "")} disabled={!data.shops.length}>
           Record a payment
         </button>
-        {direct.payee.upi ? <span className="chip">Shops pay {direct.payee.upi}</span> : <span className="chip wait">Set VM_PAY_UPI_ID so shops see where to pay</span>}
+        {direct.invoicesReady === false ? <span className="chip wait">Shops can&apos;t pay us until NEXT_PUBLIC_COMPANY_GSTIN is set</span> : direct.payee.upi ? <span className="chip">Shops pay {direct.payee.upi}</span> : <span className="chip wait">Set VM_PAY_UPI_ID so shops see where to pay</span>}
       </div>
 
       <h2 className="d" style={{ fontSize: 24, marginTop: 24 }}>

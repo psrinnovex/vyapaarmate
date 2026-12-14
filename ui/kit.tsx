@@ -70,14 +70,14 @@ export function PayChip({ pay, method }: { pay: PaymentStatus; method: PayMethod
   return <Chip tone="pending">{method === "CASH" ? "Cash due" : "UPI pending"}</Chip>;
 }
 
-/** FSSAI marks: green dot in a square for veg, red triangle for non-veg, amber triangle for egg (egg counts as non-veg). */
+/** FSSAI marks: green dot in a square for veg, red triangle for non-veg and for egg (egg counts as non-veg); the label tells egg apart. */
 export function FoodMark({ food, className }: { food?: FoodType; className?: string }) {
   if (!food) return null;
   const veg = food === "VEG";
   const label = veg ? "Vegetarian" : food === "EGG" ? "Contains egg" : "Non-vegetarian";
   return (
-    <span role="img" aria-label={label} title={label} className={clsx("inline-flex size-4 shrink-0 items-center justify-center rounded-[3px] border-[1.5px]", veg ? "border-[#0f8a2c]" : food === "EGG" ? "border-[#b7791f]" : "border-[#c62828]", className)}>
-      {veg ? <span className="size-2 rounded-full bg-[#0f8a2c]" /> : <span className={clsx("size-0 border-x-[4.5px] border-b-[8px] border-x-transparent", food === "EGG" ? "border-b-[#b7791f]" : "border-b-[#c62828]")} />}
+    <span role="img" aria-label={label} title={label} className={clsx("inline-flex size-4 shrink-0 items-center justify-center rounded-[3px] border-[1.5px]", veg ? "border-[#0f8a2c]" : "border-[#c62828]", className)}>
+      {veg ? <span className="size-2 rounded-full bg-[#0f8a2c]" /> : <span className="size-0 border-x-[4.5px] border-b-[8px] border-x-transparent border-b-[#c62828]" />}
     </span>
   );
 }

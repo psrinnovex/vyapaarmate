@@ -5,7 +5,7 @@
 ## Decision
 - **Model:** freemium flat subscription. A **Free forever** plan, then **Growth at ₹199 a month** and **Pro at ₹499 a month**. An annual plan costs 10 months' price.
 - **No extra charges:** 0% commission, no per-order fees and no setup fee. Shops pay Meta (WhatsApp) and their payment provider directly, at cost.
-- **Launch:** the **Founding 100** shops get Pro free for six months. We take no payment details, and each shop moves back to Free unless it chooses to pay.
+- **Launch:** the **Founding 100** shops get Pro free for three months. We take no payment details, and each shop moves back to Free unless it chooses to pay.
 - **Why:** it is the cheapest honest offer in the market, it keeps us a software tool rather than a marketplace or payment aggregator, and it is the only model that works for clinics.
 - **The catch:** low prices only pay off if we run lean. A small team breaks even at about 1,600 shops.
 
@@ -102,11 +102,11 @@ The shop's own costs, paid directly:
 
 ### Launch offer: Founding 100
 - **Who:** the first 100 approved shops, 50 in Bengaluru and 50 in Andhra Pradesh. The criteria are published: an operating shop, a verified business UPI ID, and agreement to two feedback calls. We aim for at least 30 women-led shops.
-- **What:** Pro free for six months, with assisted setup.
+- **What:** Pro free for three months, with assisted setup.
 - **No trap:**
   - no card, no mandate, no automatic charge;
   - reminders in the owner's language on days 150, 165 and 178;
-  - on day 181 the shop moves to Free automatically, keeping all its data and its link.
+  - when the three months end, the shop moves to Free automatically, keeping all its data and its link.
 - **If they upgrade:** Pro is ₹299 a month (₹2,990 a year), locked for 12 months.
 - **Exit:** downgrading or cancelling takes two taps.
 - **Everyone else:** starts on Free. No trial is needed.
@@ -157,9 +157,9 @@ The contribution figures below assume 30% of paid shops prepay annually.
   - a live Founding 100 count;
   - a table of shop-paid costs (Meta, Cashfree);
   - a clinic note;
-  - an FAQ on what happens after six months.
+  - an FAQ on what happens after the three months.
 - **B07 and B08 (onboarding plan steps; not yet on the design boards, so this is our reading):**
-  - B07 "Choose your plan": Free is selected by default; Founding 100 shops see "Pro free for 6 months", with no payment step.
+  - B07 "Choose your plan": Free is selected by default; Founding 100 shops see "Pro free for three months", with no payment step.
   - B08 "Pay": only for Growth or Pro. Shows the GST total and offers one-time UPI or opt-in AutoPay, with the 24-hour pre-debit notice and cancellation explained. We never store cards.
 - **B50 Plan and billing:**
   - current plan, renewal date and GST invoices;

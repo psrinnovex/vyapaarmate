@@ -10,11 +10,13 @@ import { mb } from "@/screens/business/join/logic";
 import { useKeptAction, useShop } from "@/screens/business/settings/board";
 
 const GST_TYPES = {
-  regular: { label: "Regular", bills: "Tax invoice, CGST and SGST 2.5% each" },
-  composition: { label: "Composition scheme", bills: "Bill of supply, no GST charged to customers" },
-  none: { label: "Not registered", bills: "Bill of supply, no GST" },
+  regular: { label: "Registered, GST 5%", bills: "Tax invoice, CGST and SGST 2.5% each", bps: 500 },
+  regular18: { label: "Registered, GST 18%", bills: "Tax invoice, CGST and SGST 9% each", bps: 1800 },
+  composition: { label: "Composition scheme", bills: "Bill of supply, no GST charged to customers", bps: 0 },
+  none: { label: "Not registered", bills: "Bill, no GST charged", bps: 0 },
 } as const;
 type GstType = keyof typeof GST_TYPES;
+const gstTypeOf = (gstin: string, bps: number): GstType => (!gstin.trim() ? "none" : bps === 0 ? "composition" : bps === 1800 ? "regular18" : "regular");
 const remote = SYNC_MODE === "remote";
 
 /** B43 Tax and licences: the GST type (and GSTIN) bills use, and, where it applies, the FSSAI licence with its renewal. */
@@ -32,9 +34,11 @@ function GstCard() {
   const shop = useShop();
   const client = useClient();
   const [kept, setKept] = useKeptAction<{ type: GstType; gstin: string } | null>("gst", null);
-  // Real data: the GSTIN is the shop's own; the demo starts from the board's sample.
-  const gstin = remote ? (shop?.gstin ?? "") : (kept?.gstin ?? "37ABCDE1234F1ZZ");
-  const gst = { type: kept?.type ?? (remote && !gstin ? "none" : "regular"), gstin };
+  // Real data: the shop's own GSTIN and the rate its bills charge; the demo starts from the board's sample.
+  const gst = remote ? { type: gstTypeOf(shop?.gstin ?? "", shop?.gstBps ?? 0), gstin: shop?.gstin ?? "" } : { type: kept?.type ?? "regular", gstin: kept?.gstin ?? "37ABCDE1234F1ZZ" };
+  const change = remote && shop?.pendingChange && !shop.pendingChange.declined ? shop.pendingChange.patch : {};
+  const pending = "gstin" in change ? (change.gstin ?? "") : null;
+  const approved = shop?.status === "APPROVED";
   const [open, setOpen] = useState(false);
   const [type, setType] = useState<GstType>(gst.type);
   const [value, setValue] = useState(gst.gstin);
@@ -44,24 +48,27 @@ function GstCard() {
   const save = () => {
     setTried(true);
     if (problem) return haptic.error();
-    const before = gst;
     const next = { type, gstin: type === "none" ? "" : value.trim().toUpperCase() };
-    if (remote && shop && next.gstin !== shop.gstin && !client.mutate("shop.update", { shopId: shop.id, patch: { gstin: next.gstin } }).ok) return;
+    if (remote) {
+      if (!shop) return;
+      const patch: { gstin?: string; gstBps?: number } = {};
+      if (next.gstin !== (shop.gstin ?? "")) patch.gstin = next.gstin;
+      if (type !== "none" && GST_TYPES[type].bps !== shop.gstBps) patch.gstBps = GST_TYPES[type].bps;
+      if (!Object.keys(patch).length) return setOpen(false);
+      if (!client.mutate("shop.update", { shopId: shop.id, patch }).ok) return;
+      setOpen(false);
+      haptic.success();
+      toast(patch.gstin !== undefined && approved ? "Sent to the VyapaarMate team, bills use the new GSTIN once they check it" : "Saved, new bills use this from now on", { tone: "ok" });
+      return;
+    }
+    const before = kept;
     setKept(next);
     setOpen(false);
     haptic.success();
-    toast("Saved. New bills use this from now on.", {
-      tone: "ok",
-      action: {
-        label: "Undo",
-        onPress: () => {
-          if (remote && shop && before.gstin !== next.gstin) client.mutate("shop.update", { shopId: shop.id, patch: { gstin: before.gstin } });
-          setKept(before);
-        },
-      },
-    });
+    toast("Saved, new bills use this from now on", { tone: "ok", action: { label: "Undo", onPress: () => setKept(before) } });
   };
   const t = GST_TYPES[gst.type];
+  const sac = (remote ? shop?.kind === "tiffin" || shop?.kind === "kitchen" : true) && gst.type !== "none";
   return (
     <Card style={{ padding: 16, marginTop: 8 }}>
       <KeyLines
@@ -73,8 +80,9 @@ function GstCard() {
             </FlashOnChange>,
           ],
           ...(gst.type !== "none" ? ([["GSTIN", gst.gstin || "Not added"]] as [string, string][]) : []),
+          ...(pending !== null ? ([["Waiting for the team", pending ? `GSTIN ${pending}` : "Remove the GSTIN"]] as [string, string][]) : []),
           ["Bills say", t.bills],
-          ["Default item code", "SAC 996331"],
+          ...(sac ? ([["Default item code", "SAC 996331"]] as [string, string][]) : []),
         ]}
       />
       <Button
@@ -98,8 +106,9 @@ function GstCard() {
             onPick={setType}
             options={[
               { value: "none", label: "Not registered for GST" },
-              { value: "composition", label: "Composition scheme" },
-              { value: "regular", label: "Registered, regular GST" },
+              { value: "composition", label: "Composition scheme, no GST on bills" },
+              { value: "regular", label: "Registered, regular GST 5%" },
+              { value: "regular18", label: "Registered, GST 18%, like a restaurant in a hotel with rooms over ₹7,500" },
             ]}
           />
           {type !== "none" && (
@@ -116,7 +125,7 @@ function GstCard() {
               error={tried ? problem : null}
             />
           )}
-          <Muted size={14}>Bills already sent keep the old wording. Ask your accountant if you are unsure.</Muted>
+          <Muted size={14}>{remote && approved ? "A new GSTIN waits for the VyapaarMate team to check it, bills already sent keep their wording" : "Bills already sent keep their wording, ask your accountant if you are unsure"}</Muted>
           <Button size="lg" full onPress={save} haptic="none">
             Save GST type
           </Button>

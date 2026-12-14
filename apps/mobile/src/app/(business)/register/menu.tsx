@@ -18,6 +18,7 @@ import {
   saveDraft,
   sectionProblem,
   starterDraft,
+  unmarked,
   type DraftItem,
   type MenuDraft,
 } from "@shared/menu-draft";
@@ -25,7 +26,7 @@ import { Act, Arrive, Button, Card, Chip, color, ErrorText, Field, FoodMark, hap
 import { becomeOwnerOf, isBusiness, pickPhoto, SYNC_MODE, useAccount, useClient, usePhotoUpload } from "@/sync";
 import { routes } from "@/routes";
 import { goBack, TitleHead } from "@/screens/business/forms";
-import { FoodChoice } from "@/screens/business/parts";
+import { foodOf, FoodPick } from "@/screens/business/parts";
 import { setOps } from "@/screens/business/ops-store";
 import { asDemoDevice } from "@/screens/business/join/demo";
 import { goodItems, isFoodKind, parseMenu } from "@/screens/business/join/logic";
@@ -125,6 +126,12 @@ export default function RegisterMenu() {
       setError(named ? sectionProblem(draft, named.key, named.name) : `Add at least one ${thing} with its price`);
       return;
     }
+    const toMark = food ? unmarked(draft) : [];
+    if (toMark.length) {
+      haptic.error();
+      setError(toMark.length === 1 ? `Mark ${toMark[0].name} as veg, egg or non-veg` : `Mark ${toMark.length} items as veg, egg or non-veg, tap each to choose`);
+      return;
+    }
     setError(null);
     setBusy(true);
     const shopId = joinStore.get().shopId;
@@ -162,7 +169,7 @@ export default function RegisterMenu() {
     >
       <TitleHead title={service ? "Add your services" : "Add your menu"} back={routes.business.join.ready} />
       <Muted size={15} style={{ marginTop: 4 }}>
-        {service ? "Make sections like Haircuts or Facials, then add each service with its price" : "Make sections like Breakfast or Meals, then add each item with its price and a photo"}
+        {service ? "Make a category first, like Haircuts or Facials, then add each service to it with its price" : "Make a category first, like Breakfast or Meals, then add each item to it with its price and a photo"}
       </Muted>
 
       {draft.sections.map((section) => {
@@ -172,7 +179,7 @@ export default function RegisterMenu() {
           <Card key={section.key} style={{ marginTop: 16, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 }}>
             <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
               <Field
-                accessibilityLabel="Section name"
+                accessibilityLabel="Category name"
                 value={section.name}
                 placeholder={service ? "Haircuts" : "Breakfast"}
                 maxLength={40}
@@ -202,9 +209,16 @@ export default function RegisterMenu() {
                     {item.photo ? <Photo value={item.photo} alt="" ratio={1} style={{ width: 44, height: 44 }} /> : <Icon name="image" size={18} color={color.smoke} />}
                   </View>
                   {food && item.food ? <FoodMark food={item.food} /> : null}
-                  <Text size={16} weight={500} style={{ flex: 1, minWidth: 0 }} numberOfLines={1}>
-                    {item.name}
-                  </Text>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text size={16} weight={500} numberOfLines={1}>
+                      {item.name}
+                    </Text>
+                    {food && !item.food ? (
+                      <Text size={13} weight={500} color={color.alert}>
+                        Choose veg or non-veg
+                      </Text>
+                    ) : null}
+                  </View>
                   <Num size={17}>{inr(item.price)}</Num>
                 </Pressable>
               </Arrive>
@@ -226,7 +240,7 @@ export default function RegisterMenu() {
 
       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 20, marginTop: 16 }}>
         <Button tone="out" size="sm" icon="plus" onPress={() => change((cur) => ({ sections: [...cur.sections, { key: newKey(), name: "", items: [] }] }))}>
-          Add a section
+          Add a category
         </Button>
         <Act color={color.leaf} onPress={() => setPasting(true)}>
           Paste a list instead
@@ -246,7 +260,7 @@ export default function RegisterMenu() {
           <ItemForm
             key={editing.n}
             item={editing.item}
-            sectionName={editingSection?.name.trim() || "this section"}
+            sectionName={editingSection?.name.trim() || "this category"}
             service={service}
             food={food}
             shopId={d.shopId}
@@ -272,9 +286,9 @@ export default function RegisterMenu() {
         {pasting ? (
           <PasteForm
             text={d.menuText}
-            sections={draft.sections.map((s, i) => ({ key: s.key, name: s.name.trim() || `Section ${i + 1}` }))}
+            sections={draft.sections.map((s, i) => ({ key: s.key, name: s.name.trim() || `Category ${i + 1}` }))}
             onAdd={(sectionKey, lines) => {
-              const result = addPasted(draft, sectionKey, lines, food ? "VEG" : undefined);
+              const result = addPasted(draft, sectionKey, lines, food);
               joinStore.set({ menuDraft: result.draft, menuText: "" });
               setPasting(false);
               haptic.success();
@@ -309,7 +323,7 @@ function ItemForm({
 }) {
   const [name, setName] = useState(item?.name ?? "");
   const [price, setPrice] = useState(item ? rupees(item.price) : "");
-  const [foodType, setFoodType] = useState<FoodType>(item?.food ?? "VEG");
+  const [picked, setPicked] = useState<FoodType | null>(item?.food ?? null);
   const [photo, setPhoto] = useState(item?.photo ?? "");
   const [tried, setTried] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
@@ -361,14 +375,20 @@ function ItemForm({
       priceRef.current?.focus();
       return;
     }
+    const mark = foodOf(picked, name).food;
+    if (food && !mark) {
+      haptic.error();
+      return;
+    }
     if (uploading) return;
-    onSave({ key: item?.key ?? newKey(), name: name.trim(), price: paise, ...(food ? { food: foodType } : {}), ...(photo ? { photo } : {}) }, another);
+    onSave({ key: item?.key ?? newKey(), name: name.trim(), price: paise, ...(food && mark ? { food: mark } : {}), ...(photo ? { photo } : {}) }, another);
     haptic.success();
     if (!another) return;
     setSaved(name.trim());
     setName("");
     setPrice("");
     setPhoto("");
+    setPicked(null);
     upload.reset();
     setTried(false);
     nameRef.current?.focus();
@@ -461,7 +481,7 @@ function ItemForm({
           />
         </View>
       </View>
-      {food ? <FoodChoice value={foodType} onChange={setFoodType} style={{ marginTop: 16 }} /> : null}
+      {food ? <FoodPick picked={picked} name={name} onPick={setPicked} error={tried && !foodOf(picked, name).food ? "Choose veg, egg or non-veg" : null} style={{ marginTop: 16 }} /> : null}
       <Muted size={13} style={{ marginTop: 12 }} accessibilityLiveRegion="polite">
         {saved ? `${saved} added, add the next one` : "A square photo in good light looks best"}
       </Muted>

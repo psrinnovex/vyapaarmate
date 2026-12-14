@@ -1,6 +1,6 @@
 import { emptyWorld, IST_OFFSET_MS, type Customer, type Order, type Payment, type World } from "@shared/sync/model";
 import {
-  billSeries,
+  billNumbers,
   billsOf,
   buildNotes,
   campaignErrors,
@@ -78,14 +78,13 @@ describe("money words", () => {
 });
 
 describe("item editor checks", () => {
-  const base = { name: "Masala dosa", local: "", price: "80", stock: "", gst: "5%", hsn: "996331" };
+  const base = { name: "Masala dosa", local: "", price: "80", stock: "", hsn: "996331" };
   it("passes a good item", () => expect(itemErrors(base, [], null)).toEqual({}));
-  it("catches duplicates, bad prices, stock and GST", () => {
-    const e = itemErrors({ ...base, price: "0.5", stock: "1.5", gst: "7", hsn: "12" }, [{ id: "i2", name: "masala dosa" }], null);
+  it("catches duplicates, bad prices, stock and codes", () => {
+    const e = itemErrors({ ...base, price: "0.5", stock: "1.5", hsn: "12" }, [{ id: "i2", name: "masala dosa" }], null);
     expect(e.name).toBe("Masala dosa is already on your menu");
     expect(e.price).toMatch(/between ₹1/);
     expect(e.stock).toBeDefined();
-    expect(e.gst).toBeDefined();
     expect(e.hsn).toBeDefined();
   });
   it("lets an item keep its own name", () => expect(itemErrors(base, [{ id: "i1", name: "Masala dosa" }], "i1").name).toBeUndefined());
@@ -93,8 +92,8 @@ describe("item editor checks", () => {
 
 describe("sections", () => {
   it("checks names and moves ids", () => {
-    expect(sectionError("x", [])).toMatch(/Name the section/);
-    expect(sectionError("Dosas", ["dosas"])).toBe("Dosas is already a section");
+    expect(sectionError("x", [])).toMatch(/Name the category/);
+    expect(sectionError("Dosas", ["dosas"])).toBe("Dosas is already a category");
     expect(moveId(["a", "b", "c"], "a", 2)).toEqual(["b", "c", "a"]);
     expect(moveId(["a", "b"], "a", -1)).toEqual(["a", "b"]);
   });
@@ -110,11 +109,13 @@ describe("payments to check", () => {
 });
 
 describe("bills", () => {
-  it("numbers invoices and credit notes in the financial year", () => {
-    expect(billSeries({ name: "Sri Sai Tiffins" }, NOW)).toBe("SST/26-27/");
-    const orders = [order("a", { pay: "COMPLETED" }), order("b", { pay: "REFUNDED", createdAt: NOW - 10 * 60_000 })];
-    const bills = billsOf(orders, [paid("p1", "a", 16800, "UPI")], "SST/26-27/");
-    expect(bills.map((b) => b.no).sort()).toEqual(["SST/26-27/1826", "SST/26-27/1827", "SST/26-27/CN-13"]);
+  it("shows each bill's own number from the financial year's series, and what kind of bill it is", () => {
+    expect(billNumbers({ billSeq: { fy: "26-27", n: 41 }, creditSeq: undefined }, NOW)).toEqual({ series: "26-27/", next: "26-27/42", nextCredit: "CN26-27/1", fy: "26-27" });
+    const orders = [order("a", { pay: "COMPLETED", billNo: "26-27/7" }), order("b", { pay: "REFUNDED", billNo: "26-27/6", creditNo: "CN26-27/1", createdAt: NOW - 10 * 60_000 })];
+    const bills = billsOf(orders, [paid("p1", "a", 16800, "UPI")], { gstin: "37ABCDE1234F1ZZ" });
+    expect(bills.map((b) => b.no).sort()).toEqual(["26-27/6", "26-27/7", "CN26-27/1"]);
+    expect(bills.find((b) => b.no === "26-27/7")?.type).toBe(orders[0].gst > 0 ? "Tax invoice" : "Bill of supply");
+    expect(billsOf(orders, [], { gstin: "" }).find((b) => b.no === "26-27/7")?.type).toBe("Bill");
     const sum = gstSummary(bills);
     expect(sum.taxable).toBe(32000);
     expect(sum.cgst + sum.sgst).toBe(1600);

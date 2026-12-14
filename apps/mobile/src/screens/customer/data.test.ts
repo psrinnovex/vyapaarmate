@@ -1,5 +1,5 @@
 import { seedWorld } from "@shared/sync/seed";
-import { runMutation, type Order, type World } from "@shared/sync/model";
+import { gstRateOf, runMutation, type Order, type World } from "@shared/sync/model";
 import { atIST, canCancel, checkDetails, clock, invoiceNo, istDayOf, laterOptions, openLine, orderByKey, parseHours, quote, readScan, shopBySlug, slotsFor, upiLink } from "./data";
 import { alertsFor, splitAlerts } from "./alerts";
 import { parseSaved, withQty } from "./store";
@@ -34,7 +34,7 @@ describe("pricing", () => {
     const lines = [{ itemId: menu[0].id, qty: 2 }];
     const q = quote(world, sai, lines, "PICKUP", "");
     expect(q.subtotal).toBe(menu[0].price * 2);
-    expect(q.gst).toBe(Math.round((q.subtotal * sai.gstBps) / 10000));
+    expect(q.gst).toBe(Math.round((q.subtotal * gstRateOf(sai)) / 10000));
     expect(q.total).toBe(q.subtotal + q.gst + q.platformFee);
     const placed = runMutation(
       world,
@@ -90,8 +90,9 @@ describe("orders and bookings", () => {
     expect(canCancel({ ...order, status: "ACCEPTED", slot: NOW + 3 * 3_600_000 }, true, NOW)).toBe(true);
     expect(canCancel({ ...order, status: "ACCEPTED", slot: NOW + 3_600_000 }, true, NOW)).toBe(false);
   });
-  it("numbers invoices by shop initials, Indian financial year and token", () => {
-    expect(invoiceNo(sai, { ...order, token: 142, createdAt: NOW })).toBe("SST/2026-27/0142");
+  it("shows the bill's own number, or a unique one for bills made before numbering began", () => {
+    expect(invoiceNo({ ...order, billNo: "26-27/142" })).toBe("26-27/142");
+    expect(invoiceNo({ ...order, billNo: undefined, publicToken: "ab12cd34ef56" })).toBe("AB12CD34");
   });
   it("marks past and overlapping booking times as taken", () => {
     const clinic = Object.values(world.shops).find((s) => s.kind === "clinic")!;

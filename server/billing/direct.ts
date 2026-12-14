@@ -4,6 +4,7 @@ import { PLAN_NAMES, SAC, periodEnd, rupees, type Cycle, type PaidPlan } from "@
 import type { PlanClaim } from "@/features/sync/model";
 import { query, tx } from "@/server/db";
 import { HttpError } from "@/server/http";
+import { assertInvoicesReady, invoicesReady } from "@/server/payments/provider";
 import type { Grant } from "@/server/sync/visibility";
 import { MIN_TOPUP } from "@/features/billing/fees";
 import { addToBalance } from "./fees";
@@ -33,6 +34,15 @@ export function payee() {
     bank: env("VM_PAY_BANK_ACCOUNT") && env("VM_PAY_BANK_IFSC") ? { account: env("VM_PAY_BANK_ACCOUNT")!, ifsc: env("VM_PAY_BANK_IFSC")!, bank: env("VM_PAY_BANK_NAME") ?? "" } : null,
     phone: env("VM_PAY_PHONE") ?? COMPANY.supportPhone
   };
+}
+
+/**
+ * What owners are shown to pay into: nothing until our GSTIN can go on the invoice, so no money
+ * is sent that the team then could not record (assertInvoicesReady).
+ */
+export function ownerPayee() {
+  const p = payee();
+  return invoicesReady() ? p : { ...p, upi: null, bank: null };
 }
 
 /** A reference must be there for money that leaves a trace: 12 digits for UPI, 6 to 22 letters or digits for a bank transfer or cheque. */
@@ -108,6 +118,7 @@ export interface ClaimInput {
 /** The owner says they paid us directly. The team sees it at once and checks the bank. */
 export async function claimPlanPayment(grant: Grant, input: ClaimInput) {
   requireBilling(grant, input.shopId);
+  assertInvoicesReady();
   if (grant.role === "admin") throw new HttpError(400, "The team records payments from the team console.");
   const ref = (input.ref ?? "").replace(/\s+/g, "");
   checkRef(input.via, ref);
@@ -136,6 +147,7 @@ export interface RecordInput extends ClaimInput {
 /** A team member records money a shop paid directly: invoice, plan and the shop's screens update. */
 export async function recordPlanPayment(grant: Grant, input: RecordInput, now = Date.now()) {
   if (grant.role !== "admin") throw new HttpError(403, "Only the VyapaarMate team can record payments.");
+  assertInvoicesReady();
   const ref = (input.ref ?? "").replace(/\s+/g, "");
   if (input.via !== "cash") checkRef(input.via, ref);
   const [shop] = await query<{ id: string }>("SELECT id FROM vm.row WHERE tbl = 'shops' AND id = $1", [input.shopId]);
@@ -197,7 +209,7 @@ export async function rejectPlanClaim(grant: Grant, claimId: string, reason: str
 export async function directSummary(shopId: string, sub: Sub, now: number) {
   const plans: { plan: PaidPlan; cycle: Cycle; total: number }[] = [];
   for (const plan of ["growth", "pro"] as PaidPlan[]) for (const cycle of ["month", "year"] as Cycle[]) plans.push({ plan, cycle, total: listTotal(sub, plan, cycle, 1, now).total });
-  return { payee: payee(), prices: plans, claim: await claimOnShop(shopId) };
+  return { payee: ownerPayee(), prices: plans, claim: await claimOnShop(shopId) };
 }
 
 /** The team console's lists: payments to check, plans ending soon and late renewals. */
@@ -215,6 +227,7 @@ export async function directAdmin() {
   );
   return {
     payee: payee(),
+    invoicesReady: invoicesReady(),
     claims: claims.map((c) => ({ id: c.id, purpose: c.purpose ?? "plan", shopId: c.shop_id, shop: c.name ?? c.shop_id, phone: c.phone, plan: c.plan, cycle: c.cycle, periods: c.periods, amount: c.amount_paise, via: c.via, ref: c.ref ?? "", note: c.note, status: c.status, reason: c.reason, at: new Date(c.created_at).getTime() })),
     due: due.filter((d) => !d.ahead).map((d) => ({ shopId: d.shop_id, shop: d.name ?? d.shop_id, phone: d.phone, plan: d.plan, planName: PLAN_NAMES[d.plan], cycle: d.cycle, status: d.status, endsAt: new Date(d.period_end).getTime(), late: new Date(d.period_end).getTime() < Date.now() }))
   };

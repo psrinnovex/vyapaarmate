@@ -1,3 +1,4 @@
+import { guessFood } from "./food-mark";
 import type { FoodType, MutationArgs, MutationName, World } from "./sync/model";
 
 /**
@@ -67,13 +68,16 @@ export const inDraft = (draft: MenuDraft, name: string, except?: string) => draf
 /** What is wrong with a section's name, or null: 2 to 40 letters, not the same as another section. */
 export function sectionProblem(draft: MenuDraft, key: string, name: string): string | null {
   const n = name.trim();
-  if (n.length < 2) return "Name the section, like Breakfast";
-  if (n.length > 40) return "Keep the section name under 40 letters";
-  if (draft.sections.some((s) => s.key !== key && s.name.trim().toLowerCase() === n.toLowerCase())) return `${n} is already a section`;
+  if (n.length < 2) return "Name the category, like Breakfast";
+  if (n.length > 40) return "Keep the category name under 40 letters";
+  if (draft.sections.some((s) => s.key !== key && s.name.trim().toLowerCase() === n.toLowerCase())) return `${n} is already a category`;
   return null;
 }
 
 export const itemCount = (draft: MenuDraft) => draft.sections.reduce((n, s) => n + s.items.length, 0);
+
+/** Items of a food shop's draft that still need a veg, egg or non-veg mark. */
+export const unmarked = (draft: MenuDraft) => draft.sections.flatMap((s) => s.items.filter((i) => !i.food));
 
 /** Whether an item of that name is already in the section (case and spaces ignored). */
 export const hasItem = (section: DraftSection, name: string, except?: string) =>
@@ -92,15 +96,19 @@ export function removeItem(draft: MenuDraft, sectionKey: string, itemKey: string
   return { sections: draft.sections.map((s) => (s.key !== sectionKey ? s : { ...s, items: s.items.filter((i) => i.key !== itemKey) })) };
 }
 
-/** Items from a pasted list go to the end of a section; names already in the draft are left out. */
-export function addPasted(draft: MenuDraft, sectionKey: string, lines: { name: string; price: number }[], food?: FoodType): { draft: MenuDraft; added: number } {
+/**
+ * Items from a pasted list go to the end of a category; names already in the draft are left out. In
+ * a food shop each takes the mark its name points to (see food-mark.ts); the rest wait for the owner.
+ */
+export function addPasted(draft: MenuDraft, sectionKey: string, lines: { name: string; price: number }[], food: boolean): { draft: MenuDraft; added: number } {
   const section = draft.sections.find((s) => s.key === sectionKey);
   if (!section) return { draft, added: 0 };
   let next = draft;
   let added = 0;
   for (const line of lines) {
     if (itemProblem(line.name, line.price) || inDraft(next, line.name)) continue;
-    next = putItem(next, sectionKey, { key: newKey(), name: line.name.trim(), price: line.price, ...(food ? { food } : {}) });
+    const mark = food ? guessFood(line.name) : null;
+    next = putItem(next, sectionKey, { key: newKey(), name: line.name.trim(), price: line.price, ...(mark ? { food: mark } : {}) });
     added++;
   }
   return { draft: next, added };
@@ -139,19 +147,22 @@ export function saveDraft(
       const first = sectionsNow()[0];
       if (first && !itemsIn(first.id).length) {
         const r = writer.mutate("category.update", { categoryId: first.id, name });
-        if (!r.ok) return { added, error: r.error ?? `Couldn't name the section ${name}` };
+        if (!r.ok) return { added, error: r.error ?? `Couldn't name the category ${name}` };
         category = sectionsNow().find((c) => c.id === first.id);
       }
     }
     if (!category) {
       const r = writer.mutate("category.add", { shopId, name });
-      if (!r.ok) return { added, error: r.error ?? `Couldn't add the section ${name}` };
+      if (!r.ok) return { added, error: r.error ?? `Couldn't add the category ${name}` };
       category = sectionsNow().find((c) => c.name.trim().toLowerCase() === name.toLowerCase());
-      if (!category) return { added, error: `Couldn't add the section ${name}` };
+      if (!category) return { added, error: `Couldn't add the category ${name}` };
     }
     for (const item of section.items) {
       // The server keeps one item of a name per shop, whatever its section.
       if (Object.values(writer.world().items).some((i) => i.shopId === shopId && i.name.trim().toLowerCase() === item.name.trim().toLowerCase())) continue;
+      // A food shop's item goes on the menu only with its veg, egg or non-veg mark.
+      const mark = food ? (item.food ?? guessFood(item.name)) : null;
+      if (food && !mark) return { added, error: `Mark ${item.name.trim()} as veg, egg or non-veg` };
       const before = itemsIn(category.id);
       const photo = photoOf(item.photo);
       const r = writer.mutate("item.add", {
@@ -159,7 +170,7 @@ export function saveDraft(
         categoryId: category.id,
         name: item.name.trim(),
         price: item.price,
-        ...(food ? { food: item.food ?? "VEG" } : {}),
+        ...(mark ? { food: mark } : {}),
         ...(photo ? { photo } : {})
       });
       if (!r.ok) return { added, error: r.error ?? `Couldn't add ${item.name}` };

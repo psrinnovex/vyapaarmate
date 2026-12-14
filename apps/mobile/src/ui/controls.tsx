@@ -196,7 +196,7 @@ export function ChipFilter({
   );
 }
 
-/** The veg, non-veg and egg mark on menus (.veg, .nonveg, .egg): green dot, red triangle, amber triangle. */
+/** The veg, non-veg and egg mark on menus (.veg, .nonveg, .egg): green dot, red triangle, and the red triangle for egg (FSSAI counts egg as non-veg). */
 export function FoodMark({ food }: { food: "VEG" | "NON_VEG" | "EGG" }) {
   const veg = food === "VEG";
   const tint = veg ? color.veg : food === "EGG" ? color.egg : color.nonVeg;
