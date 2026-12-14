@@ -4,7 +4,7 @@ import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 import { router } from "expo-router";
 import { time } from "@shared/sync/format";
 import { arrive, Chip, color, Muted, Screen, Seg, Skeleton, Text, toast, useReduceMotion } from "@/ui";
-import { refresh, SYNC_MODE, useBusinessId, useClock, useSnapshot } from "@/sync";
+import { refresh, useBusinessId, useClock, useSnapshot } from "@/sync";
 import { routes } from "@/routes";
 import { TitleBar } from "@/screens/business/parts";
 import { buildNotes, type Note, type NoteCat } from "@/screens/business/ops";
@@ -16,14 +16,18 @@ const weekDay = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", wee
 function open(note: Note) {
   const l = note.link;
   if (l.to === "order") router.push(routes.business.order(l.id));
-  else if (l.to === "money") router.push(routes.business.money);
   else if (l.to === "item") router.push(routes.business.item(l.id));
-  else router.push(l.path as never);
+  else if (l.to === "customer") router.push(routes.business.customer(l.id));
+  else if (l.to === "mitra") router.push(routes.business.mitra.today);
+  else if (l.to === "week") router.push(routes.business.mitra.week);
+  else if (l.to === "plan") router.push(routes.business.settings.plan);
+  else router.push(routes.business.money);
 }
 
 /**
- * B39 Notifications: new orders, UPI to check and stock running low, from live data (the demo
- * also shows the board's account notes). Read marks are kept on this phone.
+ * B39 Notifications: new orders, UPI to check, stock, ratings, Mitra's plan and report, plan and
+ * balance reminders, all from the business's own records (features/notes, as on the website).
+ * Read marks are kept on this phone.
  */
 export default function Notifications() {
   const shopId = useBusinessId();
@@ -32,7 +36,7 @@ export default function Notifications() {
   const now = useClock(30_000);
   const reduce = useReduceMotion();
   const [tab, setTab] = useState(0);
-  const notes = useMemo(() => (shopId ? buildNotes(world, shopId, now, SYNC_MODE === "demo") : []).filter((n) => !CATS[tab] || n.cat === CATS[tab]), [world, shopId, now, tab]);
+  const notes = useMemo(() => (shopId ? buildNotes(world, shopId, now) : []).filter((n) => !CATS[tab] || n.cat === CATS[tab]), [world, shopId, now, tab]);
   const unread = notes.filter((n) => !ops.read[n.id]);
 
   const tap = (n: Note) => {
@@ -89,7 +93,7 @@ export default function Notifications() {
                       {isUnread ? <Text weight={700}>{n.title}</Text> : n.title}
                       {n.rest}
                     </Text>
-                    <Muted size={14}>{[n.sub, week ? weekDay.format(n.at).replace(",", "") : time(n.at)].filter(Boolean).join(", ")}</Muted>
+                    <Muted size={14}>{[n.sub, n.timeless ? "" : week ? weekDay.format(n.at).replace(",", "") : time(n.at)].filter(Boolean).join(", ")}</Muted>
                   </View>
                   {n.chip && <Chip tone={n.chip[0]}>{n.chip[1]}</Chip>}
                 </Pressable>

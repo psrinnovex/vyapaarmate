@@ -10,13 +10,13 @@ import { setOps, useOps } from "@/screens/business/ops-store";
 
 const target: Record<TipLink["to"], string> = {
   menu: routes.business.menu as string,
-  whatsapp: routes.business.settings.whatsapp as string,
+  customers: routes.business.customers as string,
   campaign: routes.business.campaignNew as string,
 };
 
 /**
- * B38 Tips: suggestions from the shop's own orders (stock that sells out, Ready messages,
- * regulars to remind). Nothing changes unless the owner taps; Not useful hides one on this phone.
+ * B38 Tips: suggestions from the shop's own records (stock that sells out, customers without
+ * Ready messages, regulars to remind), the same as on the website. Nothing changes unless the owner taps; Not useful hides one on this phone.
  */
 export default function Tips() {
   const shopId = useBusinessId();

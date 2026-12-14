@@ -185,10 +185,9 @@ describe("reports and close of day", () => {
 });
 
 describe("alerts", () => {
-  it("shows only real alerts outside the demo", () => {
+  it("shows only alerts with a record behind them, in the demo too", () => {
     const w = world([order("o1")]);
-    expect(buildNotes(w, SHOP, NOW, false).map((n) => n.id)).toEqual(["pay:o1", "new:o1"]);
-    expect(buildNotes(w, SHOP, NOW, true).length).toBeGreaterThan(2);
+    expect(buildNotes(w, SHOP, NOW).map((n) => n.id)).toEqual(["pay:o1", "new:o1"]);
   });
 });
 
