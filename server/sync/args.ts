@@ -25,6 +25,8 @@ const shopPatch = z
     legalName: text(120),
     address: text(300),
     gstin: text(15),
+    // The shared rules allow only GST_SHOP_RATES (0, 5 or 18%).
+    gstBps: z.number().int().min(0).max(2800),
     fssai: text(14),
     prepMinutes: z.number().int().min(0).max(600),
     delivery: z.boolean(),

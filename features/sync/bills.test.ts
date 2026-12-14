@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { publicShop } from "../../server/sync/visibility";
-import { applyChanges, billKind, fyOf, gstRateOf, nextNumber, runMutation, type Actor, type Mutation, type MutationArgs, type MutationName, type Order, type World } from "./model";
+import { applyChanges, billKind, counterSums, fyOf, gstRateOf, nextNumber, runMutation, type Actor, type Mutation, type MutationArgs, type MutationName, type Order, type World } from "./model";
 import { seedWorld } from "./seed";
 
 const NOW = Date.parse("2026-12-14T06:30:00Z");
@@ -84,4 +84,17 @@ test("the owner sets the GST rate bills charge, and a composition dealer charges
   world = run(world, owner, "shop.update", { shopId: "s_sai", patch: { gstBps: 1800 } });
   assert.equal(world.shops.s_sai.gstBps, 1800);
   assert.throws(() => run(world, owner, "shop.update", { shopId: "s_sai", patch: { gstBps: 1200 } }), /0, 5 or 18%/);
+});
+
+test("the counter screen charges exactly what the saved bill records, with or without a GSTIN", () => {
+  const world = seedWorld(NOW);
+  const sai = world.shops.s_sai;
+  const item = Object.values(world.items).find((i) => i.shopId === "s_sai" && i.available)!;
+  for (const shop of [sai, { ...sai, gstin: "" }]) {
+    const w: World = { ...world, shops: { ...world.shops, s_sai: shop } };
+    const shown = counterSums(shop, w.items, { [item.id]: 3 }, 100);
+    const saved = newest(run(w, owner, "order.counter", { shopId: "s_sai", lines: [{ itemId: item.id, qty: 3 }], customer: null, type: "PICKUP", method: "UPI", done: true, discount: 100 }));
+    assert.deepEqual([shown.subtotal, shown.discount, shown.gst, shown.total], [saved.subtotal, saved.discount, saved.gst, saved.total]);
+  }
+  assert.equal(counterSums({ ...sai, gstin: "" }, world.items, { [item.id]: 3 }, 0).gst, 0);
 });

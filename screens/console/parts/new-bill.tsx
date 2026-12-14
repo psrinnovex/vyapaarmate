@@ -6,25 +6,18 @@ import { Act, Icon, Inp, Photo, Qr, Sheet, ShopLogo, Switch, toast, useShortcuts
 import { useClient, useSnapshot } from "@/features/sync/react";
 import { syncMode } from "@/features/sync/runtime";
 import { date, inr, phone as phoneText, time } from "@/features/sync/format";
-import { billKind, cleanPhone, COUNTER_MAX_QTY, gstRateOf, inSection, isFood, isService, phonePattern, type CounterBillArgs, type Item, type Order, type Shop } from "@/features/sync/model";
+import { billKind, cleanPhone, COUNTER_MAX_QTY, counterSums, gstRateOf, inSection, isFood, isService, phonePattern, type CounterBillArgs, type Item, type Order, type Shop } from "@/features/sync/model";
 import { Stepper } from "@/screens/shop/parts/kit";
 import { COUNTER_SHOP, Connecting, useWide } from "./live";
 import { useLogoOf } from "./settings-store";
-import { autoKitchen, printBill } from "@/features/print/shop";
+import { autoKitchen, printBill, printSavedBill, unconfirmed } from "@/features/print/shop";
 import { printSettings } from "@/features/print/web";
 import { typedMobile } from "@/screens/join/parts/checks";
 
 type BillType = CounterBillArgs["type"];
 
-/** The bill's sums, worked out exactly the way order.counter will. */
-export function billSums(shop: Pick<Shop, "gstBps" | "gstin">, items: Record<string, Item>, cart: Record<string, number>, discount: number) {
-  const lines = Object.entries(cart).filter(([id, qty]) => qty > 0 && items[id]);
-  const subtotal = lines.reduce((sum, [id, qty]) => sum + items[id].price * qty, 0);
-  const off = Math.min(Math.max(0, Math.round(discount)), subtotal);
-  const taxable = subtotal - off;
-  const gst = Math.round((taxable * gstRateOf(shop)) / 10000);
-  return { lines, count: lines.reduce((n, [, qty]) => n + qty, 0), subtotal, discount: off, gst, total: taxable + gst };
-}
+/** The bill's sums, worked out exactly the way order.counter will (features/sync/model.ts counterSums). */
+export const billSums = counterSums;
 
 function typesFor(shop: Shop): { type: BillType; label: string }[] {
   if (isService(shop.kind)) return [{ type: "SERVICE_AT_LOCATION", label: "At the shop" }];
@@ -97,7 +90,7 @@ function SumRow({ k, v, strong, style }: { k: ReactNode; v: ReactNode; strong?: 
 }
 
 /** The printable bill: what prints, and what the owner sees after saving. */
-export function BillSlip({ order, shop }: { order: Order; shop: Shop }) {
+export function BillSlip({ order, shop, waiting = false }: { order: Order; shop: Shop; waiting?: boolean }) {
   const cgst = Math.round(order.gst / 2);
   const paid = order.pay === "COMPLETED";
   return (
@@ -132,7 +125,7 @@ export function BillSlip({ order, shop }: { order: Order; shop: Shop }) {
       </p>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 12, marginTop: 10, borderTop: "2px solid #000", paddingTop: 8 }}>
         <span>
-          <b>{billKind(shop, order)}</b> {order.billNo ? `no. ${order.billNo}, order #${order.token}` : `#${order.token}`}
+          <b>{billKind(shop, order)}</b> {order.billNo && !waiting ? `no. ${order.billNo}, order #${order.token}` : `#${order.token}`}
           <br />
           {order.customer}
           {order.phone ? `, ${phoneText(order.phone)}` : ""}
@@ -203,7 +196,9 @@ function receiptLink(order: Order) {
 
 /** After saving: the bill to print or send, and the next bill. */
 function Saved({ order, shop, onNext }: { order: Order; shop: Shop; onNext: () => void }) {
-  const { world } = useSnapshot();
+  const { world, pending } = useSnapshot();
+  // Until the server saves the bill, its number on this device is only a guess.
+  const waiting = unconfirmed({ pending }, order.id);
   const link = receiptLink(order);
   const text = `${shop.name}: bill #${order.token} for ${inr(order.total)}${order.pay === "COMPLETED" ? ", paid" : ""}. ${link}`;
   const share = async () => {
@@ -237,13 +232,13 @@ function Saved({ order, shop, onNext }: { order: Order; shop: Shop; onNext: () =
           </p>
         </div>
       </div>
-      <BillSlip order={order} shop={shop} />
+      <BillSlip order={order} shop={shop} waiting={waiting} />
       <div className="ops-noprint" style={{ display: "grid", gap: 8, marginTop: 14 }}>
         <button type="button" className="btn signal lg" data-autofocus onClick={onNext} title="New bill (N)">
           New bill
         </button>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 }}>
-          <button type="button" className="btn out sm" onClick={() => void printBill(order, shop, world)} title="Print the bill (P)">
+          <button type="button" className="btn out sm" onClick={() => void printBill(order, shop, world, { unconfirmed: waiting })} title="Print the bill (P)">
             <Icon name="print" size={16} />
             Print
           </button>
@@ -351,7 +346,7 @@ export function NewBill() {
     // Printer and bills: the bill and the kitchen ticket print by themselves when switched on.
     const savedOrder = client.getSnapshot().world.orders[`o_${result.id}`];
     if (savedOrder) {
-      if (printSettings().autoBill) void printBill(savedOrder, shop, client.getSnapshot().world);
+      if (printSettings().autoBill) void printSavedBill(client, savedOrder, shop);
       autoKitchen(savedOrder, shop);
     }
   };
@@ -460,7 +455,7 @@ export function NewBill() {
       <div style={{ marginTop: 14 }}>
         <SumRow k="Item total" v={inr(sums.subtotal)} />
         {sums.discount > 0 && <SumRow k="Discount" v={`−${inr(sums.discount)}`} />}
-        {shop.gstBps > 0 && <SumRow k={`GST ${shop.gstBps / 100}%`} v={inr(sums.gst)} />}
+        {gstRateOf(shop) > 0 && <SumRow k={`GST ${gstRateOf(shop) / 100}%`} v={inr(sums.gst)} />}
         <SumRow k="Total" v={inr(sums.total)} strong style={{ borderTop: "2px solid #000", marginTop: 4, paddingTop: 8 }} />
       </div>
 

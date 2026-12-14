@@ -441,6 +441,16 @@ export function nextNumber(seq: NumberSeq | undefined, now: number, prefix = "")
 export const GST_SHOP_RATES: readonly number[] = [0, 500, 1800];
 export const gstRateOf = (shop: Pick<Shop, "gstin" | "gstBps">) => (shop.gstin?.trim() ? shop.gstBps : 0);
 
+/** A counter bill's sums for the screen and its payment QR, worked out exactly as order.counter records them. */
+export function counterSums(shop: Pick<Shop, "gstBps" | "gstin">, items: Record<string, Item>, cart: Record<string, number>, discount: number) {
+  const lines = Object.entries(cart).filter(([id, qty]) => qty > 0 && items[id]);
+  const subtotal = lines.reduce((sum, [id, qty]) => sum + items[id].price * qty, 0);
+  const off = Math.min(Math.max(0, Math.floor(discount)), subtotal);
+  const taxable = subtotal - off;
+  const gst = Math.round((taxable * gstRateOf(shop)) / 10000);
+  return { lines, count: lines.reduce((n, [, qty]) => n + qty, 0), subtotal, discount: off, gst, total: taxable + gst };
+}
+
 /** What a shop's bill is called: a tax invoice when it charges GST, a bill of supply when registered without GST on it, else a bill. */
 export const billKind = (shop: Pick<Shop, "gstin">, order: Pick<Order, "gst">) => (shop.gstin?.trim() ? (order.gst > 0 ? "Tax invoice" : "Bill of supply") : "Bill");
 

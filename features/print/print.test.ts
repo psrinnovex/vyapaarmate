@@ -33,6 +33,16 @@ test("a bill carries the shop, items, GST split, total and a pay QR when unpaid"
   assert.equal(paid.lines.some((l) => l.t === "qr"), false, "no QR once paid");
 });
 
+test("a bill prints its stored number, and no guessed number before the server has saved it", () => {
+  const text = (l: PrintLine) => (l.t === "text" ? l.text : l.t === "row" ? `${l.left}|${l.right}` : "");
+  const saved = shopBill({ ...order, billNo: "26-27/42" }, shop, { paper: "80" }).lines.map(text);
+  assert.ok(saved.some((l) => l.endsWith("|Invoice no. 26-27/42")));
+  const waiting = shopBill({ ...order, billNo: "26-27/42" }, shop, { paper: "80", unconfirmed: true }).lines.map(text);
+  assert.equal(waiting.some((l) => l.includes("26-27/42")), false);
+  assert.ok(waiting.some((l) => l.endsWith("|Invoice no. once online")));
+  assert.ok(waiting.includes("Reprint from Orders for the numbered bill"));
+});
+
 test("a kitchen ticket has the token and items, no prices", () => {
   const doc = kitchenTicket(order, shop);
   const items = doc.lines.find((l) => l.t === "items");

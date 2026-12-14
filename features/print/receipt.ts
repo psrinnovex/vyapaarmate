@@ -79,6 +79,11 @@ export interface BillOptions {
   payment?: Payment | null;
   /** Print "Duplicate" on a reprint. */
   duplicate?: boolean;
+  /**
+   * The server has not saved this bill yet (offline, or just made), so its number on this device
+   * is only a guess that another counter may also have used. Printed without it.
+   */
+  unconfirmed?: boolean;
 }
 
 const typeLabel = (shop: Shop, order: Order) =>
@@ -106,8 +111,10 @@ export function shopBill(order: Order, shop: Shop, opts: BillOptions): PrintDoc 
   const kind = billKind(shop, order);
   lines.push({ t: "text", text: `${kind}${order.pay === "REFUNDED" && order.creditNo ? `, refunded by credit note ${order.creditNo}` : ""}${opts.duplicate ? ", duplicate" : ""}`, align: "center", bold: true });
   lines.push({ t: "row", left: `${isService(shop.kind) ? "Booking" : "Order"} #${order.token}`, right: typeLabel(shop, order), bold: true, size: a4 ? 1 : 2 });
-  // The bill's own serial number (GST rule 46); bills made before numbering show their order code.
-  lines.push({ t: "row", left: stamp(order.createdAt), right: order.billNo ? `${kind === "Tax invoice" ? "Invoice" : "Bill"} no. ${order.billNo}` : `No. ${order.publicToken.slice(0, 8).toUpperCase()}` });
+  // The bill's own serial number (GST rule 46), only once the server has given it; bills made before numbering show their order code.
+  const noLabel = `${kind === "Tax invoice" ? "Invoice" : "Bill"} no.`;
+  lines.push({ t: "row", left: stamp(order.createdAt), right: opts.unconfirmed ? `${noLabel} once online` : order.billNo ? `${noLabel} ${order.billNo}` : `No. ${order.publicToken.slice(0, 8).toUpperCase()}` });
+  if (opts.unconfirmed) lines.push({ t: "text", text: "Reprint from Orders for the numbered bill", muted: true });
   const supply = shop.gstin ? placeOfSupply(shop.gstin.slice(0, 2)) : null;
   if (supply) lines.push({ t: "text", text: `Place of supply: ${supply}`, muted: true });
   const who = [order.customer && order.customer !== "Walk-in" ? order.customer : "", order.phone ? `+91 ${order.phone.slice(0, 5)} ${order.phone.slice(5)}` : ""].filter(Boolean).join(", ");

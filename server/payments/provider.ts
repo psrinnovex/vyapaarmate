@@ -126,8 +126,13 @@ export function assertPaymentsOpen() {
  * Money paid to VyapaarMate (plans, fee top-ups) is billed with 18% GST on a tax invoice, which must
  * carry VyapaarMate's GSTIN: until NEXT_PUBLIC_COMPANY_GSTIN is set, production takes no such payment.
  */
+/** Whether our invoices can carry our GSTIN: always outside production, and in production once it is set. */
+export function invoicesReady() {
+  return process.env.NODE_ENV !== "production" || !!COMPANY.gstin;
+}
+
 export function assertInvoicesReady() {
-  if (process.env.NODE_ENV === "production" && !COMPANY.gstin) {
+  if (!invoicesReady()) {
     throw new HttpError(503, "Paying VyapaarMate opens once our GST registration is on the invoices. Your plan stays as it is; try again later.");
   }
 }
