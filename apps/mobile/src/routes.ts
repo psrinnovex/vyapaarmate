@@ -42,6 +42,8 @@ export const routes = {
     deleteAccount: href("/(customer)/me/delete"),
     settings: href("/(customer)/me/settings"),
     help: href("/(customer)/me/help"),
+    /** Help with one chat with support open (a tapped reply notification). */
+    helpTicket: (id: string) => href(`/(customer)/me/help?ticket=${seg(id)}`),
     /** W21 privacy in short, and the legal pages: privacy, terms, refunds, complaints. */
     legal: href("/(customer)/legal"),
     legalDoc: (doc: "privacy" | "terms" | "refunds" | "complaints") => href(`/(customer)/legal/${doc}`),
@@ -137,6 +139,8 @@ export const routes = {
     tips: href("/(business)/tips"),
     notifications: href("/(business)/notifications"),
     help: href("/(business)/help"),
+    /** Help with one chat with support open (a tapped reply notification). */
+    helpTicket: (id: string) => href(`/(business)/help?ticket=${seg(id)}`),
     /** Registering a new shop, B01 (register) to B13. */
     join: {
       verify: href("/(business)/register/verify"),

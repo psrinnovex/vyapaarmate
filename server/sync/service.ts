@@ -7,8 +7,9 @@ import { parseMutation } from "./args";
 import { dayTotals } from "./history";
 import { mergeHistory } from "@/features/mitra/days";
 import { checkRefs } from "@/server/media/service";
-import { audienceOf, BUSINESS, isStaffOf, orderAudience, PUBLIC, shapeChange, shapeRow, type Grant } from "./visibility";
+import { audienceOf, BUSINESS, isStaffOf, orderAudience, PUBLIC, shapeChange, shapeRow, ticketAudience, type Grant } from "./visibility";
 import { loadFor, PLATFORM, targetShop, writeRows } from "./store";
+import { TITLE as REASON_TITLE } from "@/features/support/mitra";
 
 /**
  * VyapaarSync on the server. Devices send changes (push), load what they may see (snapshot) and
@@ -105,7 +106,7 @@ export async function pushOne(grant: Grant, mutation: Mutation): Promise<PushRes
         if (again) return again;
 
         const now = Date.now();
-        const before = await loadFor(db, mutation, shopId, now);
+        const before = await loadFor(db, mutation, shopId, now, { phone: grant.phone, accountId: grant.accountId });
         const photos = photoProblem(grant, mutation, shopId);
         const problem = photos ? await photos : null;
         if (problem) {
@@ -215,6 +216,16 @@ async function queueFollowUps(db: PoolClient, draft: { kind: string; summary: st
       if (ticket.account) await job("push.send", { to: { accountId: ticket.account }, ...note }, `push:support:${ticket.id}:${at}`);
       else if (ticket.phone) await job("push.send", { to: { phone: ticket.phone }, ...note }, `push:support:${ticket.id}:${at}`);
       else if (ticket.shopId) await job("push.send", { to: { shopStaff: ticket.shopId }, ...note }, `push:support:${ticket.id}:${at}`);
+    }
+  }
+  // Support: a new ticket (a question, a chat Mitra handed over, a report, a dispute) reaches the team's inbox.
+  if (draft.kind === "ticket.asked" || draft.kind === "ticket.opened" || draft.kind === "order.disputed") {
+    for (const change of draft.changes) {
+      const ticket = change.table === "tickets" && change.op === "put" ? after.tickets[change.id] : undefined;
+      if (!ticket) continue;
+      const shopName = ticket.shopId ? (after.shops[ticket.shopId]?.name ?? null) : null;
+      const from = ticket.phone || ticket.account ? `${ticket.from}, a customer${shopName ? ` of ${shopName}` : ""}` : (shopName ?? ticket.from);
+      await job("support.alert", { ticketId: ticket.id, subject: ticket.subject, from, priority: ticket.priority, reason: ticket.reason ? REASON_TITLE[ticket.reason].toLowerCase() : null }, `support.alert:${ticket.id}`);
     }
   }
   const orderChange = draft.changes.find((c) => c.table === "orders");
@@ -481,9 +492,12 @@ export async function snapshot(grant: Grant, scope: Scope): Promise<SnapshotResu
         "SELECT tbl, id, shop_id, data FROM vm.row WHERE tbl = 'messages' AND (data->>'customerId' = ANY($1::text[]) OR data->>'orderId' = ANY($2::text[])) AND (data->>'at')::bigint >= $3",
         [customers, orders, since]
       );
+      const ticketsFrom = collected.length;
       if (grant.phone) await take("SELECT tbl, id, shop_id, data FROM vm.row WHERE tbl = 'tickets' AND data->>'phone' = $1", [grant.phone]);
       if (grant.accountId) await take("SELECT tbl, id, shop_id, data FROM vm.row WHERE tbl = 'tickets' AND data->>'account' = $1", [grant.accountId]);
       for (const row of mine) mineShops.add(row.shop_id);
+      // Their tickets' logs too, so support's replies arrive live (a chat with support is in the platform's log).
+      for (const row of collected.slice(ticketsFrom)) mineShops.add(row.shop_id);
     }
     if (tracked.length) {
       const ids = tracked.map((t) => t.id);
@@ -540,7 +554,7 @@ function rowAudience(row: RowRecord, index: Map<string, Record<string, unknown>>
       return order ? orderAudience(order) : BUSINESS;
     }
     case "tickets":
-      return row.data.phone ? `p:${row.data.phone}${row.data.orderId ? `|o:${row.data.orderId}` : ""}${row.data.account ? `|a:${row.data.account}` : ""}` : BUSINESS;
+      return ticketAudience(row.data);
     case "messages": {
       const customer = index.get(`customers/${row.data.customerId}`);
       const placed = row.data.orderId ? index.get(`orders/${row.data.orderId}`) : undefined;

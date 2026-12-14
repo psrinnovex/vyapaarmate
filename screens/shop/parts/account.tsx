@@ -14,7 +14,8 @@ import { DockPortal } from "./checkout";
 import { ShopBoard } from "./shop-page";
 import { forgetCustomer, sendCode, setProfile, startCart, useShopState } from "./store";
 import { codesByEmail, signOut, useAccount, useCodeRoutes, useFollow } from "@/features/sync/account";
-import { syncMode } from "@/features/sync/runtime";
+import { deviceClient, syncMode } from "@/features/sync/runtime";
+import { MitraChat, type Handoff } from "@/ui/mitra-chat";
 import { SIGN_OUT_NOTE } from "@/features/sync/demo-scope";
 import { LangPicker } from "@/features/i18n/picker";
 
@@ -757,7 +758,7 @@ function SyncedTickets() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [reply, setReply] = useState("");
   const tickets = Object.values(world.tickets)
-    .filter((t) => t.phone)
+    .filter((t) => t.phone || t.account)
     .sort((a, b) => (b.thread?.at(-1)?.at ?? b.at) - (a.thread?.at(-1)?.at ?? a.at));
   const ticket = openId ? (world.tickets[openId] ?? null) : null;
   const send = () => {
@@ -766,7 +767,7 @@ function SyncedTickets() {
   };
   return (
     <>
-      {!tickets.length && <p className="muted" style={{ padding: "8px 0", fontSize: 15 }}>No tickets. Report a problem from any order and it shows here.</p>}
+      {!tickets.length && <p className="muted" style={{ padding: "8px 0", fontSize: 15 }}>Nothing yet; chats you send to support and problems you report on an order show here</p>}
       {tickets.map((t) => {
         const last = t.thread?.at(-1);
         const chip = TICKET_CHIP[t.status] ?? TICKET_CHIP.OPEN;
@@ -776,7 +777,7 @@ function SyncedTickets() {
               {t.subject}
               <br />
               <span className="muted" style={{ fontSize: 14 }}>
-                {(t.shopId && world.shops[t.shopId]?.name) || "VyapaarMate"}, {last ? `${last.by === "team" ? "support replied" : "you wrote"} ${dayMonth(last.at)} ${time(last.at)}` : `sent ${dayMonth(t.at)} ${time(t.at)}`}
+                {(t.shopId && world.shops[t.shopId]?.name) || "VyapaarMate support"}, {last ? `${last.by === "customer" ? "you wrote" : last.by === "team" ? "support replied" : last.by === "mitra" ? "Mitra replied" : "the shop replied"} ${dayMonth(last.at)} ${time(last.at)}` : `sent ${dayMonth(t.at)} ${time(t.at)}`}
               </span>
             </span>
             <Flash id={t.id}>
@@ -792,17 +793,20 @@ function SyncedTickets() {
               {ticket.subject}
             </p>
             <div style={{ display: "grid", gap: 8, marginTop: 12, maxHeight: "40dvh", overflowY: "auto" }} aria-live="polite">
-              {(ticket.thread?.length ? ticket.thread : [{ by: "customer" as const, name: ticket.from, text: ticket.detail || ticket.subject, at: ticket.at }]).map((m, i) => (
-                <p key={i} style={{ justifySelf: m.by === "team" ? "start" : "end", maxWidth: "85%", padding: "10px 12px", borderRadius: 12, fontSize: 15, background: m.by === "team" ? "#f2f4f0" : "#000", color: m.by === "team" ? "#000" : "#fff", whiteSpace: "pre-wrap" }}>
-                  {m.by === "team" && (
-                    <span style={{ display: "block", fontSize: 12, fontWeight: 600 }} className="leaf">
-                      VyapaarMate support, {time(m.at)}
-                    </span>
-                  )}
-                  {m.text}
-                </p>
-              ))}
-              {ticket.status === "OPEN" && <p className="muted" style={{ fontSize: 13 }}>Support has your report. Their reply shows here the moment they send it</p>}
+              {(ticket.thread?.length ? ticket.thread : [{ by: "customer" as const, name: ticket.from, text: ticket.detail || ticket.subject, at: ticket.at }]).map((m, i) => {
+                const mine = m.by === "customer";
+                return (
+                  <p key={i} style={{ justifySelf: mine ? "end" : "start", maxWidth: "85%", padding: "8px 12px", borderRadius: 12, fontSize: 15, background: mine ? "#000" : "#f2f4f0", color: mine ? "#fff" : "#000", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+                    {!mine && (
+                      <span style={{ display: "block", fontSize: 12, fontWeight: 600 }} className="leaf">
+                        {m.by === "team" ? "VyapaarMate support" : m.by === "mitra" ? "Mitra, from help" : m.name}, {time(m.at)}
+                      </span>
+                    )}
+                    {m.text}
+                  </p>
+                );
+              })}
+              {ticket.status === "OPEN" && <p className="muted" style={{ fontSize: 13 }}>Support has this; their reply shows here the moment they send it</p>}
             </div>
             <div style={{ display: "flex", gap: 8, marginTop: 12 }} data-enter="native">
               <Inp value={reply} onChange={(e) => setReply(e.target.value)} onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), send())} placeholder={ticket.status === "RESOLVED" ? "Write to open it again" : "Add something"} aria-label="Your message" />
@@ -823,16 +827,27 @@ export function Help() {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const [chat, setChat] = useState(false);
-  const [draft, setDraft] = useState("");
-  const [messages, setMessages] = useState<{ from: "me" | "help"; text: string }[]>([{ from: "help", text: "Ask about an order, a refund, a code or a booking" }]);
+  const router = useRouter();
   const q = query.trim().toLowerCase();
   const list = faqs.filter((f) => !q || f.q.toLowerCase().includes(q) || f.a.toLowerCase().includes(q));
-  const ask = () => {
-    const text = draft.trim();
-    if (!text) return;
-    const match = faqs.find((f) => f.a && f.q.toLowerCase().split(" ").some((w) => w.length > 4 && text.toLowerCase().includes(w)));
-    setMessages((m) => [...m, { from: "me", text }, { from: "help", text: match ? `${match.a} (Demo: answers come from the help list; nobody reads this chat.)` : "Thanks. In the live app a person takes over from here. This is a demo, so nobody reads this chat." }]);
-    setDraft("");
+  // Mitra answers here on every page; only a signed-in customer's chat reaches a person.
+  const handoff = ({ asked, detail }: Handoff) => {
+    if (!remote) {
+      toast("This is a demo, so nothing reaches support; in the live app a person from VyapaarMate support replies in Help", { tone: "info", ms: 5000 });
+      return false;
+    }
+    if (!profile.signedIn) {
+      toast("Sign in first, so support can reply to you", { tone: "info", action: { label: "Sign in", onClick: () => router.push("/signin", { transitionTypes: ["nav-forward"] }) } });
+      return false;
+    }
+    const r = deviceClient("customer").mutate("ticket.help", { asked, detail, ...(profile.name.trim() ? { name: profile.name.trim() } : {}) });
+    if (!r.ok) {
+      toast(r.error, { tone: "bad" });
+      return false;
+    }
+    setChat(false);
+    toast("Sent to VyapaarMate support; their reply shows here within 24 hours", { tone: "ok", ms: 4500 });
+    return true;
   };
   return (
     <>
@@ -848,7 +863,7 @@ export function Help() {
       />
       <p style={{ fontWeight: 600, marginTop: 16 }}>Common questions</p>
       <div style={{ marginTop: 6 }}>
-        {!list.length && <p className="muted" style={{ padding: "12px 0" }}>Nothing matches “{query}”. Try the chat below.</p>}
+        {!list.length && <p className="muted" style={{ padding: "12px 0" }}>Nothing matches “{query}”; ask Mitra below</p>}
         {list.map((f, i) =>
           f.href ? (
             <Link key={f.q} style={rowStyle} href={f.href} transitionTypes={["nav-forward"]}>
@@ -869,10 +884,10 @@ export function Help() {
           )
         )}
       </div>
-      <p style={{ fontWeight: 600, marginTop: 16 }}>Your tickets</p>
+      <p style={{ fontWeight: 600, marginTop: 16 }}>Your chats with support</p>
       <div style={{ marginTop: 6 }}>
         {remote && <SyncedTickets />}
-        {!remote && loaded && !profile.tickets.length && <p className="muted" style={{ padding: "8px 0", fontSize: 15 }}>No tickets. Report a problem from any order and it shows here.</p>}
+        {!remote && loaded && !profile.tickets.length && <p className="muted" style={{ padding: "8px 0", fontSize: 15 }}>Nothing yet; problems you report on an order show here</p>}
         {!remote && profile.tickets.map((t) => (
           <div key={t.id} style={{ ...rowStyle, borderBottom: 0 }}>
             <span style={{ flex: 1, fontSize: 16, lineHeight: 1.35 }}>
@@ -889,29 +904,14 @@ export function Help() {
       <DockPortal>
         <button type="button" className="btn signal lg" style={{ width: "100%" }} onClick={() => setChat(true)}>
           <Icon name="chat" size={20} />
-          Chat with support
+          Ask Mitra
         </button>
         <p className="muted" style={{ fontSize: 13, textAlign: "center" }}>
-          An assistant answers first; a person takes over any time you ask.
+          Mitra answers first; a person from VyapaarMate support takes over when you need one
         </p>
       </DockPortal>
-      <Sheet open={chat} onClose={() => setChat(false)} label="Chat with support">
-        <p className="d" style={{ fontSize: 24 }}>
-          Support
-        </p>
-        <div style={{ display: "grid", gap: 8, marginTop: 12, maxHeight: "40dvh", overflowY: "auto" }} aria-live="polite">
-          {messages.map((m, i) => (
-            <p key={i} style={{ justifySelf: m.from === "me" ? "end" : "start", maxWidth: "85%", padding: "10px 12px", borderRadius: 12, fontSize: 15, background: m.from === "me" ? "#000" : "#f2f4f0", color: m.from === "me" ? "#fff" : "#000" }}>
-              {m.text}
-            </p>
-          ))}
-        </div>
-        <div style={{ display: "flex", gap: 8, marginTop: 12 }} data-enter="native">
-          <Inp value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), ask())} placeholder="Type your question" aria-label="Your message" data-autofocus />
-          <button type="button" className="btn signal" onClick={ask}>
-            Send
-          </button>
-        </div>
+      <Sheet open={chat} onClose={() => setChat(false)} label="Ask Mitra">
+        <MitraChat asker="customer" tone="shop" onHandoff={handoff} />
       </Sheet>
     </>
   );

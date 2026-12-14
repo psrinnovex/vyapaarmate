@@ -27,6 +27,16 @@ export function orderAudience(order: Record<string, unknown>) {
   return `p:${order.phone}|o:${order.id}${order.account ? `|a:${order.account}` : ""}`;
 }
 
+/**
+ * Who may see a ticket besides the business and admins: the customer on it, by phone or account. A
+ * report on an order also reaches whoever holds the order's tracking link; a chat with support (no
+ * business) never does.
+ */
+export function ticketAudience(ticket: Record<string, unknown>) {
+  if (!ticket.phone && !ticket.account) return BUSINESS;
+  return [ticket.phone ? `p:${ticket.phone}` : "", ticket.orderId && ticket.shopId ? `o:${ticket.orderId}` : "", ticket.account ? `a:${ticket.account}` : ""].filter(Boolean).join("|");
+}
+
 /** Shop fields only the business and admins see. */
 const PRIVATE_SHOP_FIELDS = ["reviewNote", "plan", "addons", "planEnds", "planStatus", "planClaim", "fees", "geoAnchor", "pendingChange", "billSeq", "creditSeq"] as const;
 
@@ -58,7 +68,7 @@ export function audienceOf(change: Change, before: World, after: World): string 
     }
     case "tickets": {
       const ticket = row("tickets");
-      return ticket?.phone ? `p:${ticket.phone}${ticket.orderId ? `|o:${ticket.orderId}` : ""}${ticket.account ? `|a:${ticket.account}` : ""}` : BUSINESS;
+      return ticket ? ticketAudience(ticket) : BUSINESS;
     }
     case "messages": {
       const message = row("messages");

@@ -142,6 +142,23 @@ export function resetEmail(link: string, minutes: number): Email {
   });
 }
 
+/**
+ * Tells the support team a ticket is waiting: what it is about, how urgent, and a button to it in the
+ * team console. Nothing the asker wrote and no phone number: the team reads those in the console.
+ */
+export function supportAlertEmail(input: { subject: string; from: string; priority: string; reason?: string | null; url: string }): Email {
+  const urgent = input.priority === "HIGH";
+  const heading = `${urgent ? "Urgent ticket" : "New ticket"}: ${input.subject}`;
+  return renderEmail({
+    subject: heading,
+    preview: `${input.from}${input.reason ? `, ${input.reason}` : ""}`,
+    heading,
+    body: [`From ${input.from}.${input.reason ? ` Mitra handed it over: ${input.reason}.` : ""}`, urgent ? "Reply within 4 hours." : "Reply within 24 hours."],
+    action: { label: "Open the ticket", url: input.url },
+    note: "You get this email because this address is VyapaarMate's support inbox."
+  });
+}
+
 /** A notice to a shop owner (plan, payments, refunds), with a button to the right screen. */
 export function ownerNoticeEmail(input: { name?: string | null; title: string; body: string; url: string }): Email {
   return renderEmail({

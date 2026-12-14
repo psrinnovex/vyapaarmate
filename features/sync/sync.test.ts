@@ -291,6 +291,70 @@ test("a business asks support, the team replies, the business answers: all on on
   assert.throws(() => runMutation(next, { id: "tk5", name: "ticket.ask", args: { shopId: "s_sai", subject: "Hi", detail: "" }, at: NOW }, otherOwner, NOW), /owner/);
 });
 
+test("Mitra hands a customer's chat to support: the team sees Mitra's own words, replies, and the customer answers", () => {
+  const world = seedWorld(NOW);
+  const admin: Actor = { role: "admin", shopId: null, device: "admin-web" };
+  const order = Object.values(world.orders).find((o) => o.shopId === "s_sai" && o.phone)!;
+  const kavya: Actor = { ...customer, phone: order.phone, account: null };
+  const asked = runMutation(
+    world,
+    { id: "h1", name: "ticket.help", args: { asked: ["When do I get my refund", "still not received after a week"], detail: "Paid ₹240 at 12:40", name: "Kavya", orderId: order.id }, at: NOW },
+    kavya,
+    NOW
+  );
+  assert.equal(asked.shopId, "platform");
+  let next = applyChanges(world, asked.changes);
+  const ticket = Object.values(next.tickets).find((t) => t.via === "mitra")!;
+  assert.equal(ticket.shopId, null);
+  assert.equal(ticket.phone, order.phone);
+  assert.equal(ticket.orderId, order.id);
+  assert.equal(ticket.reason, "money");
+  assert.equal(ticket.priority, "HIGH");
+  assert.equal(ticket.subject, "Refund");
+  assert.deepEqual(
+    ticket.thread?.map((m) => m.by),
+    ["customer", "mitra", "customer", "mitra", "customer"]
+  );
+  assert.match(ticket.thread![1].text, /The shop refunds you/);
+  // Support replies; the customer answers and it goes back to the team's queue.
+  next = applyChanges(next, runMutation(next, { id: "h2", name: "ticket.reply", args: { ticketId: ticket.id, text: "We have asked the shop to check" }, at: NOW }, admin, NOW).changes);
+  assert.equal(next.tickets[ticket.id].status, "WAITING");
+  next = applyChanges(next, runMutation(next, { id: "h3", name: "ticket.reply", args: { ticketId: ticket.id, text: "Thank you" }, at: NOW }, kavya, NOW).changes);
+  assert.equal(next.tickets[ticket.id].status, "OPEN");
+  // Nobody else writes on it: not the shop, not another customer.
+  assert.throws(() => runMutation(next, { id: "h4", name: "ticket.reply", args: { ticketId: ticket.id, text: "hi" }, at: NOW }, owner, NOW), /Only the team/);
+  assert.throws(() => runMutation(next, { id: "h5", name: "ticket.reply", args: { ticketId: ticket.id, text: "hi" }, at: NOW }, { ...customer, phone: "9000000001", account: null }, NOW), /Only the team/);
+  // Someone signed in with email only (no phone) can hand over too, and follows it by their account.
+  const emailOnly = runMutation(world, { id: "h6", name: "ticket.help", args: { asked: ["talk to a human"] }, at: NOW }, { ...customer, phone: null, account: "acc_1" }, NOW);
+  const byAccount = (emailOnly.changes[0] as { row: { account?: string; phone: string | null; reason?: string } }).row;
+  assert.deepEqual([byAccount.account, byAccount.phone, byAccount.reason], ["acc_1", null, "person"]);
+});
+
+test("a customer's chat with support: only their own orders, at most 3 open at once, never from a business or signed out", () => {
+  let world = seedWorld(NOW);
+  const order = Object.values(world.orders).find((o) => o.shopId === "s_sai" && o.phone)!;
+  const me: Actor = { ...customer, phone: order.phone, account: null };
+  assert.throws(() => runMutation(world, { id: "c1", name: "ticket.help", args: { asked: ["refund"], orderId: order.id }, at: NOW }, { ...customer, phone: "9000000001", account: null }, NOW), /Only the person/);
+  assert.throws(() => runMutation(world, { id: "c2", name: "ticket.help", args: { asked: ["refund"] }, at: NOW }, owner, NOW), /for customers/);
+  assert.throws(() => runMutation(world, { id: "c3", name: "ticket.help", args: { asked: ["refund"] }, at: NOW }, { ...customer, phone: null, account: null }, NOW), /Sign in/);
+  assert.throws(() => runMutation(world, { id: "c4", name: "ticket.help", args: { asked: [] }, at: NOW }, me, NOW), /Write what you need/);
+  for (const n of [1, 2, 3]) world = applyChanges(world, runMutation(world, { id: `c${n}x`, name: "ticket.help", args: { asked: [`question ${n}`] }, at: NOW }, me, NOW).changes);
+  assert.throws(() => runMutation(world, { id: "c5", name: "ticket.help", args: { asked: ["another"] }, at: NOW }, me, NOW), /3 open chats/);
+});
+
+test("an owner's chat with Mitra handed over keeps Mitra's answers and takes its subject from the problem", () => {
+  const world = seedWorld(NOW);
+  const draft = runMutation(world, { id: "oa1", name: "ticket.ask", args: { shopId: "s_sai", subject: "", detail: "", asked: ["orders are not ringing", "that didn't help"], device: "web" }, at: NOW }, owner, NOW);
+  const ticket = (draft.changes[0] as { row: import("./model").Ticket }).row;
+  assert.equal(ticket.via, "mitra");
+  assert.equal(ticket.subject, "New orders not ringing");
+  assert.deepEqual(
+    ticket.thread?.map((m) => m.by),
+    ["shop", "mitra", "shop", "mitra"]
+  );
+  assert.match(ticket.thread![1].text, /Sound and alerts/);
+});
+
 test("a customer says they paid by UPI; the shop checks, says not yet, then confirms with the same reference", () => {
   const world = seedWorld(NOW);
   const order = Object.values(world.orders).find((o) => o.shopId === "s_sai" && o.pay === "PENDING" && o.status !== "CANCELLED")!;

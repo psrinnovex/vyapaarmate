@@ -70,6 +70,9 @@ export async function targetShop(db: Db, mutation: Mutation): Promise<string | n
     case "ticket.status":
     case "ticket.reply":
       return (await rowById(db, "tickets", String(args.ticketId)))?.shop_id ?? null;
+    // A customer's chat with support is between them and VyapaarMate, in the platform's log.
+    case "ticket.help":
+      return PLATFORM;
     default:
       return typeof args.shopId === "string" ? args.shopId : null;
   }
@@ -79,7 +82,7 @@ export async function targetShop(db: Db, mutation: Mutation): Promise<string | n
  * Loads just the rows a change's rules read. Called with the business locked, so what is read
  * cannot change before the result is written.
  */
-export async function loadFor(db: Db, mutation: Mutation, shopId: string, now: number): Promise<World> {
+export async function loadFor(db: Db, mutation: Mutation, shopId: string, now: number, asker: { phone: string | null; accountId: string | null } = { phone: null, accountId: null }): Promise<World> {
   const world = emptyWorld();
   const args = mutation.args as unknown as Record<string, unknown>;
   const add = (list: Row[]) => addRows(world, list);
@@ -172,6 +175,17 @@ export async function loadFor(db: Db, mutation: Mutation, shopId: string, now: n
     case "message.remind":
       await shop();
       add(await rows(db, `${SELECT} WHERE tbl = 'customers' AND id = $1 AND shop_id = $2`, [String(args.customerId), shopId]));
+      break;
+    case "ticket.help":
+      // The order it is about (any business), and the asker's open chats with support (at most 3).
+      if (args.orderId) add(await rows(db, `${SELECT} WHERE tbl = 'orders' AND id = $1`, [String(args.orderId)]));
+      add(
+        await rows(
+          db,
+          `${SELECT} WHERE tbl = 'tickets' AND shop_id = $1 AND data->>'status' <> 'RESOLVED' AND (($2::text IS NOT NULL AND data->>'phone' = $2) OR ($3::text IS NOT NULL AND data->>'account' = $3))`,
+          [PLATFORM, asker.phone, asker.accountId]
+        )
+      );
       break;
     case "ticket.status":
     case "ticket.reply":
