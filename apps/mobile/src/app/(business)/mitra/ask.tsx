@@ -8,7 +8,7 @@ import { SYNC_MODE } from "@/sync";
 import { ApiError } from "@/sync/account";
 import { askMitra } from "@/sync/mitra";
 import { routes } from "@/routes";
-import { answer, SPOKEN, SUGGESTED, type Answer } from "@/screens/mitra/ask";
+import { answer, FALLBACK, SPOKEN, SUGGESTED, suggestions, type Answer } from "@/screens/mitra/ask";
 import { Bars, MitraChip, MitraHead, useMitraData } from "@/screens/mitra/parts";
 import { speakTelugu } from "@/screens/mitra/speak";
 
@@ -26,19 +26,19 @@ interface Turn {
 }
 
 const WORD_MS = 45;
-/** Starting questions with the real backend, where Mitra also answers about VyapaarMate itself. */
-const ASK_SUGGESTED = ["How were sales this week?", "What should I make tomorrow?", "Which regulars stopped coming?", "How do customers pay me online?"];
+/** A question about VyapaarMate itself, answered by the server, beside the business's own questions. */
+const APP_QUESTION = "How do customers pay me online?";
 
 /**
- * AI2 Ask: questions about the shop. With the real backend Mitra answers on the server
- * (server/mitra), in the question's language, from the shop's records and VyapaarMate's help; if
- * the server can't be reached, the app's own engine answers from its orders (screens/mitra/ask.ts),
- * as the demo always does. The
- * question field rides above the keyboard; answers arrive word by word (all at once with Reduce
- * Motion); suggested questions sit under the thread.
+ * AI2 Ask: questions about the shop. The shared engine answers on this phone from the shop's own
+ * records (screens/mitra/ask.ts, the same as the website): exact counts and money, forecasts as
+ * ranges. Only a question it doesn't place goes to the server (server/mitra), which answers from
+ * the shop's records and VyapaarMate's help with a language model. The question field rides above
+ * the keyboard; answers arrive word by word (all at once with Reduce Motion); suggested questions
+ * for the business's kind sit under the thread.
  */
 export default function MitraAsk() {
-  const { ready, scope, days } = useMitraData();
+  const { ready, scope } = useMitraData();
   const reduce = useReduceMotion();
   const insets = useSafeAreaInsets();
   const [draft, setDraft] = useState("");
@@ -83,23 +83,22 @@ export default function MitraAsk() {
     haptic.tap();
     setDraft("");
     const id = ++seq.current;
-    if (SYNC_MODE === "demo") {
-      const a = answer(q, scope, days);
-      setThread((all) => [...all, { id, q, spoken, answer: a, words: a.text.split(" "), shown: 0 }]);
+    const local = answer(q, scope);
+    // Questions about the shop's numbers are answered here, from its records, with no network and no limit.
+    if (SYNC_MODE === "demo" || local.intent) {
+      setThread((all) => [...all, { id, q, spoken, answer: local, words: local.text.split(" "), shown: 0 }]);
       return;
     }
     const settle = (a: Answer, notice = false) =>
       setThread((all) => all.map((x) => (x.id === id ? { ...x, answer: a, words: a.text.split(" "), shown: notice ? a.text.split(" ").length : 0, pending: false, notice } : x)));
     const history = thread.filter((t) => !t.notice && !t.pending).map((t) => ({ q: t.q, a: t.answer.text }));
-    setThread((all) => [...all, { id, q, spoken, answer: { intent: null, text: "", basis: "" }, words: [], shown: 0, pending: true }]);
+    setThread((all) => [...all, { id, q, spoken, answer: { intent: null, title: "", text: "", basis: "" }, words: [], shown: 0, pending: true }]);
     askMitra(q, history)
-      .then((r) => settle({ intent: null, text: r.answer, basis: r.basis }))
+      .then((r) => settle({ intent: null, title: "", text: r.answer, basis: r.basis }))
       .catch((e: unknown) => {
         const status = e instanceof ApiError ? e.status : 0;
-        const local = answer(q, scope, days);
-        // A plan limit is said as it is; otherwise the app's own engine answers when it can.
-        if (status !== 429 && local.intent) settle(local);
-        else settle({ intent: null, text: e instanceof Error ? e.message : "Mitra couldn't answer just now. Try again in a minute", basis: "" }, true);
+        // A plan limit is said as it is; otherwise say what Mitra can always answer.
+        settle({ intent: null, title: "", text: status === 429 && e instanceof Error ? e.message : FALLBACK, basis: "" }, true);
       });
   };
 
@@ -157,7 +156,7 @@ export default function MitraAsk() {
     <Screen pad={[48, 16, 0]} scroll={false} dock={dock}>
       <MitraHead title="Mitra" backTo={routes.business.mitra.today as string} right={<MitraChip>Your shop only</MitraChip>} />
       <Muted size={12} lh={1.4}>
-        Free: 10 questions a month by text. Growth: 100, by voice too. Pro: 30 a day.
+        Questions about your numbers are answered on this phone, any time. Other questions: Free 10 a month, Growth 100, Pro 30 a day.
       </Muted>
       {!ready ? (
         <View style={{ gap: 12, marginTop: 12 }}>
@@ -193,7 +192,7 @@ export default function MitraAsk() {
             ))}
           </View>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
-            {(SYNC_MODE === "demo" ? SUGGESTED : ASK_SUGGESTED).map((q) => (
+            {(SYNC_MODE === "demo" ? SUGGESTED : [...suggestions(scope?.world.shops[scope.shopId]?.kind), APP_QUESTION]).map((q) => (
               <Pressable key={q} accessibilityRole="button" onPress={() => send(q)} disabled={busy} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
                 <Chip height={32}>{q}</Chip>
               </Pressable>
@@ -236,6 +235,16 @@ function AnswerBubble({ turn }: { turn: Turn }) {
       accessibilityState={{ busy: !done }}
       style={{ alignSelf: "flex-start", maxWidth: 332, backgroundColor: color.counter, borderTopLeftRadius: 16, borderTopRightRadius: 16, borderBottomRightRadius: 16, borderBottomLeftRadius: 4, paddingVertical: 12, paddingHorizontal: 16 }}
     >
+      {a.title ? (
+        <Muted size={12} lh={1.4} style={{ marginBottom: 4 }}>
+          {a.title}
+        </Muted>
+      ) : null}
+      {a.local ? (
+        <Text size={17} weight={500} lh={1.4} style={{ marginBottom: 4, fontFamily: /[\u0900-\u097F]/.test(a.local) ? font.hi : font.te }}>
+          {a.local}
+        </Text>
+      ) : null}
       <Text size={15} lh={1.45}>
         {turn.words.slice(0, turn.shown).join(" ")}
         {!done ? <Text color={color.smoke}> ▍</Text> : null}

@@ -311,7 +311,12 @@ export interface TicketMessage {
 /** The most messages a ticket keeps; older ones drop off the start. */
 export const TICKET_THREAD_MAX = 60;
 
-/** Earlier days, for reports. `hours` counts orders by hour of day (IST). */
+/**
+ * Earlier days, for reports and Mitra. `hours` counts orders by hour of day (IST). Sales are the
+ * shop's own (order totals less VyapaarMate's handling fee), cancelled orders left out. The server
+ * works each day out from the shop's orders (server/sync/history.ts, the same rules as
+ * features/mitra/days.ts); the fields marked optional are missing on older stored days.
+ */
 export interface DayStat {
   shopId: string;
   day: string;
@@ -320,6 +325,21 @@ export interface DayStat {
   topItem: string;
   soldOutAt: string | null;
   hours: number[];
+  /** Orders cancelled that day, and the shop's sales they would have been. */
+  cancelled?: number;
+  cancelledSales?: Paise;
+  /** Customers who ordered: each phone number once, and each bill without a number as one. */
+  customers?: number;
+  /** Money taken off by offers and discounts, and how many orders used an offer code. */
+  discount?: Paise;
+  offerOrders?: number;
+  /** Ratings given on that day's orders: how many, and their stars added up. */
+  rated?: number;
+  stars?: number;
+  /** What sold: item name, quantity, money (paise), money first. */
+  items?: [string, number, Paise][];
+  /** Payments received that day by method (paise), refunds left out. */
+  paid?: Partial<Record<PayMethod, Paise>>;
 }
 
 export interface World {
