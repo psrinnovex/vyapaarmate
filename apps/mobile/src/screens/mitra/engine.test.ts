@@ -4,6 +4,7 @@ import {
   accuracy,
   awayRegulars,
   backMessage,
+  bestOffer,
   backtest,
   chartHours,
   clinicDay,
@@ -260,10 +261,26 @@ describe("regulars", () => {
     expect(awayRegulars({ world: w, shopId: "s1", now: NOW + 6 * DAY }).reminded).toBe(0);
   });
 
+  it("suggests only an offer customers can use today", () => {
+    const w = world();
+    const base = { shopId: "s1", title: "", percent: 10, minOrder: 0, active: true };
+    w.offers = {
+      a: { ...base, id: "a", code: "OLD20", uses: 40, ends: "2026-11-30" },
+      b: { ...base, id: "b", code: "XMAS", uses: 30, starts: "2026-12-24" },
+      c: { ...base, id: "c", code: "TIFFIN10", uses: 3 },
+    };
+    expect(bestOffer(w, "s1", NOW)?.code).toBe("TIFFIN10");
+    w.offers.c.active = false;
+    expect(bestOffer(w, "s1", NOW)).toBeNull();
+  });
+
   it("writes the note with the shop's offer only when there is one", () => {
     expect(backMessage({ first: "Ravi", usual: "idli and coffee" }, { id: "f", shopId: "s1", code: "TIFFIN10", title: "", percent: 10, minOrder: 0, active: true, uses: 3 })).toBe(
       "We haven't seen you in a while, Ravi. Your idli and coffee are ready when you are: 10% off with TIFFIN10."
     );
+    expect(
+      backMessage({ first: "Ravi", usual: null }, { id: "g", shopId: "s1", code: "SAVE50", title: "", percent: 0, rupees: 5000, minOrder: 30000, ends: "2026-12-20", active: true, uses: 0 })
+    ).toBe("We haven't seen you in a while, Ravi. We're ready when you are: ₹50 off orders of ₹300 or more with SAVE50, until 20 Dec.");
     expect(backMessage({ first: "Swathi", usual: "ghee podi dosa" }, null)).toBe("We haven't seen you in a while, Swathi. Your ghee podi dosa is ready when you are.");
     expect(backMessage({ first: "Ali", usual: null }, null)).toBe("We haven't seen you in a while, Ali. We're ready when you are.");
   });

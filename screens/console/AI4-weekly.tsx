@@ -7,6 +7,7 @@ import { awayRegulars, lastWeek, nextDays, testProgress } from "@/features/mitra
 import { addDays, plural, rangeLong, rangeWords, shortDate, WEEKDAYS, WEEKDAYS_SHORT, WEEKDAYS_TE } from "@/features/mitra/words";
 import { count, inr } from "@/features/sync/format";
 import { istDay } from "@/features/sync/model";
+import { offerState, offerWords } from "@/features/sync/offers";
 import { BUSINESS } from "@/features/sync/business";
 import { Connecting } from "./parts/live";
 import { ListenTelugu, testStore } from "./parts/mitra";
@@ -38,7 +39,7 @@ export default function ScreenAi4Weekly() {
     const week = lastWeek(days, now);
     const ahead = nextDays(days, addDays(istDay(now), 1));
     const away = awayRegulars(scope).agreed.length;
-    const offers = Object.values(world.offers).filter((o) => o.shopId === BUSINESS && o.active);
+    const offers = Object.values(world.offers).filter((o) => o.shopId === BUSINESS && offerState(o, istDay(now)) === "on");
     const tests = running.map((t) => ({ t, p: testProgress(t, world, BUSINESS, now) }));
     return { week, ahead, away, offers, tests };
   }, [scope, days, now, world, running]);
@@ -55,7 +56,7 @@ export default function ScreenAi4Weekly() {
           why: p.done ? p.words : `Day ${p.day} of 14. ${p.after === null ? "Too few days yet to tell" : p.words}`,
           chip: VERDICT[p.verdict]
         })),
-        ...data.offers.map((o) => ({ key: o.id, title: `${o.code} offer`, why: `${o.title}. Used ${plural(o.uses, "time")} so far`, chip: { cls: "chip new", text: "Running" } }))
+        ...data.offers.map((o) => ({ key: o.id, title: `${o.code} offer`, why: `${offerWords(o, istDay(now))}. Used ${plural(o.uses, "time")} so far`, chip: { cls: "chip new", text: "Running" } }))
       ]
     : [];
 

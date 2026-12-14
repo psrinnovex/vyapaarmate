@@ -6,6 +6,7 @@ import { testProgress } from "@/features/mitra/engine";
 import { plural, shortDate } from "@/features/mitra/words";
 import { BUSINESS } from "@/features/sync/business";
 import { istDay } from "@/features/sync/model";
+import { offerState, offerWords } from "@/features/sync/offers";
 import { Connecting } from "./parts/live";
 import { testStore } from "./parts/mitra";
 import { useMitraLive } from "./parts/mitra-live";
@@ -22,13 +23,15 @@ const VERDICT: Record<string, { cls: string; text: string }> = {
  * started against the two weeks before and a verdict after 14 days, then the shop's offers with
  * how often each was used. All from the shop's own orders, as on the phone.
  */
+const STATE = { on: { cls: "chip new", text: "Running" }, off: { cls: "chip", text: "Paused" }, later: { cls: "chip wait", text: "Not started" }, ended: { cls: "chip", text: "Ended" } } as const;
+
 export default function ScreenAi9Experiments() {
   const { ready, world, now } = useMitraLive();
   const { running } = testStore.use();
   const rows = now ? running.map((t) => ({ t, p: testProgress(t, world, BUSINESS, now) })) : [];
   const offers = Object.values(world.offers)
     .filter((o) => o.shopId === BUSINESS)
-    .sort((a, b) => Number(b.active) - Number(a.active) || b.uses - a.uses);
+    .sort((a, b) => Number(offerState(b, istDay(now)) === "on") - Number(offerState(a, istDay(now)) === "on") || b.uses - a.uses);
   return (
     <ConsoleMain style={{ padding: "20px 24px 32px", background: "#fff", borderRadius: "18px 0 0 0" }}>
       <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", alignItems: "center" }}>
@@ -101,10 +104,10 @@ export default function ScreenAi9Experiments() {
                         <td>
                           <b>{o.code}</b>
                         </td>
-                        <td>{o.title}</td>
+                        <td>{offerWords(o, istDay(now))}</td>
                         <td>{plural(o.uses, "time")}</td>
                         <td>
-                          <span className={o.active ? "chip new" : "chip"}>{o.active ? "Running" : "Paused"}</span>
+                          <span className={STATE[offerState(o, istDay(now))].cls}>{STATE[offerState(o, istDay(now))].text}</span>
                         </td>
                       </tr>
                     ))}

@@ -1,16 +1,16 @@
 import { useRef, useState } from "react";
 import { Pressable, View, type TextInput } from "react-native";
-import { Button, color, ErrorText, Field, haptic, Muted, Panel, radius, Screen, Seg, Sheet, Text, toast } from "@/ui";
+import { Button, color, ErrorText, Field, haptic, Panel, radius, Screen, Seg, Sheet, Text, toast } from "@/ui";
 import { useBusinessId, useClient, useClock, useSnapshot } from "@/sync";
 import { routes } from "@/routes";
 import { Choices, LeaveSheet, TitleBar, goBack, useLeaveGuard } from "@/screens/business/parts";
-import { addDays, isoLabel, nextSaturday, offerErrors, offerPreview, todayIso, type OfferField, type OfferForm } from "@/screens/business/ops";
-import { readOps, setOps } from "@/screens/business/ops-store";
+import { addDays, isoLabel, nextSaturday, offerErrors, offerFields, offerPreview, todayIso, type OfferField, type OfferForm } from "@/screens/business/ops";
+import { readOps } from "@/screens/business/ops-store";
 
 /**
  * B33 New offer: the code, % or ₹ off, the minimum order, the days it runs and uses per customer,
- * with a live preview of what the customer pays. Percent offers are saved with offer.add (the
- * checkout sees them at once); rupee-off offers and the dates stay on this phone, as on the website.
+ * with a live preview of what the customer pays. Everything is saved on the shop with offer.add, so
+ * the shop page, cart, checkout and the server keep the same amount, days and limit.
  */
 export default function OfferEditor() {
   const shopId = useBusinessId();
@@ -42,7 +42,7 @@ export default function OfferEditor() {
   const set = (f: OfferField) => (text: string) =>
     setForm((v) => ({ ...v, [f]: f === "code" ? text.toUpperCase().replace(/\s/g, "") : f === "discount" || f === "min" || f === "per" ? text.replace(/[^\d.]/g, "") : text }));
   const blur = (f: OfferField) => () => setTouched((t) => ({ ...t, [f]: true }));
-  const preview = offerPreview(form);
+  const preview = offerPreview(form, today);
   const changed = (Object.keys(initial) as OfferField[]).filter((k) => String(form[k]) !== String(initial[k])).length;
   const guard = useLeaveGuard(changed > 0);
 
@@ -57,14 +57,9 @@ export default function OfferEditor() {
     }
     if (!shopId) return false;
     const code = form.code.trim().toUpperCase();
-    if (form.kind === 1) {
-      setOps(shopId, (s) => ({ rupeeOffers: [...s.rupeeOffers, { code, title: preview.title, rupees: preview.disc, minOrder: Math.round(preview.min * 100), active: true, uses: 0 }] }));
-    } else if (!client.mutate("offer.add", { shopId, code, title: preview.title, percent: preview.disc, minOrder: Math.round(preview.min * 100) }).ok) {
-      return false;
-    }
-    setOps(shopId, (s) => ({ offerMeta: { ...s.offerMeta, [code]: { starts: form.starts, ends: form.ends, perCustomer: Number(form.per) } } }));
+    if (!client.mutate("offer.add", { shopId, code, title: "", ...offerFields(form) }).ok) return false;
     haptic.success();
-    toast(`${code} is on. Customers can use it at checkout.`, { tone: "ok" });
+    toast(form.starts > today ? `${code} starts on ${isoLabel(form.starts)}. Customers can use it at checkout from then.` : `${code} is on. Customers can use it at checkout.`, { tone: "ok" });
     goBack(routes.business.offers as string);
     return true;
   };
@@ -153,6 +148,7 @@ export default function OfferEditor() {
         error={show("per")}
         keyboardType="number-pad"
         maxLength={2}
+        hint="0 for no limit"
         returnKeyType="done"
         onSubmitEditing={save}
         style={{ marginTop: 16 }}
@@ -169,9 +165,6 @@ export default function OfferEditor() {
           On a ₹{preview.sample} order the customer pays ₹{preview.pays}.
         </Text>
       </Panel>
-      <Muted size={13} style={{ marginTop: 8 }}>
-        {form.kind === 1 ? "Rupee-off offers and the days stay on this phone for now" : "The days and uses per customer stay on this phone for now"}
-      </Muted>
 
       <Sheet open={picking !== null} onClose={() => setPicking(null)} label={picking === "starts" ? "Start day" : "End day"} title={picking === "starts" ? "Starts" : "Ends"}>
         <Choices

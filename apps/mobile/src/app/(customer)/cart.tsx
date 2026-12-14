@@ -3,7 +3,8 @@ import { Pressable, View } from "react-native";
 import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { inr, time } from "@shared/sync/format";
-import { gstRateOf, isService, type Shop } from "@shared/sync/model";
+import { gstRateOf, isService, istDay, type Shop } from "@shared/sync/model";
+import { offerAmount, offerWords, shownOffer } from "@shared/sync/offers";
 import { Act, arrive, Button, Chip, color, ErrorText, FoodMark, haptic, Num, Panel, Screen, Seg, Text, toast } from "@/ui";
 import { refresh, useAccount, useClock, useSnapshot } from "@/sync";
 import { routes } from "@/routes";
@@ -63,7 +64,8 @@ export default function Cart() {
   const service = isService(shop.kind);
   const types = orderTypes(shop);
   const type = cartType(shop, cart.type);
-  const offer = Object.values(world.offers).find((o) => o.shopId === shop.id && o.active);
+  const today = istDay(now);
+  const offer = shownOffer(world.offers, shop.id, today);
   const prepAt = now + shop.prepMinutes * 60_000;
   const options = laterOptions(shop, now);
   const closed = !shop.open || shop.status !== "APPROVED";
@@ -223,7 +225,7 @@ export default function Cart() {
             <>
               <Chip tone={q.offerError ? "bad" : "ok"}>{cart.offerCode}</Chip>
               <Text size={14} style={{ flex: 1 }} accessibilityRole={q.offerError ? "alert" : undefined}>
-                {q.offerError ?? `${Object.values(world.offers).find((o) => o.shopId === shop.id && o.code === q.offerCode)?.percent ?? ""}% off applied`}
+                {q.offerError ?? (q.offer ? `${offerAmount(q.offer)} applied` : "")}
               </Text>
               <Text size={14}>
                 <Act weight={600} onPress={() => setCart({ offerCode: "" })}>
@@ -237,7 +239,7 @@ export default function Cart() {
                 <Text size={14} weight={700}>
                   {offer.code}
                 </Text>
-                : {offer.percent}% off orders of {inr(offer.minOrder)} or more
+                : {offerWords(offer, today)}
               </Text>
               <Text size={14}>
                 <Act weight={600} onPress={() => setCart({ offerCode: offer.code })}>

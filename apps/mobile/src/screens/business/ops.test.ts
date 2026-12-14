@@ -14,6 +14,7 @@ import {
   matchCustomer,
   moveId,
   offerErrors,
+  offerFields,
   offerPreview,
   paymentIssues,
   reportSeries,
@@ -140,9 +141,22 @@ describe("offers", () => {
   const form = { code: "SAT15", kind: 0, discount: "15", min: "200", starts: "2026-11-28", ends: "2026-11-28", per: "1" };
   it("accepts the board's offer and previews it", () => {
     expect(offerErrors(form, [], "2026-11-26")).toEqual({});
-    const p = offerPreview(form);
-    expect(p.headline).toBe("15% off orders over ₹200 on Sat 28 Nov.");
+    const p = offerPreview(form, "2026-11-26");
+    expect(p.headline).toBe("15% off orders of ₹200 or more, on 28 Nov, once per customer.");
     expect(p.pays).toBe(204);
+  });
+  it("sends rupee offers, days and the limit to the shop, as the checkout keeps them", () => {
+    expect(offerFields({ ...form, kind: 1, discount: "50", min: "300", ends: "2026-12-05", per: "0" })).toEqual({
+      percent: 0,
+      rupees: 5000,
+      minOrder: 30000,
+      starts: "2026-11-28",
+      ends: "2026-12-05",
+      perCustomer: 0,
+    });
+    expect(offerPreview({ ...form, kind: 1, discount: "50", min: "300", ends: "2026-12-05", per: "0" }, "2026-11-30").headline).toBe("₹50 off orders of ₹300 or more, until 5 Dec.");
+    expect(offerErrors({ ...form, per: "21" }, [], "2026-11-26").per).toMatch(/1 to 20/);
+    expect(offerErrors({ ...form, per: "0" }, [], "2026-11-26").per).toBeUndefined();
   });
   it("refuses taken codes, past days and rupee discounts above the minimum", () => {
     const e = offerErrors({ ...form, code: "sat15", kind: 1, discount: "300", starts: "2026-11-20", ends: "2026-11-19" }, ["SAT15"], "2026-11-26");

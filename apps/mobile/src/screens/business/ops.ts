@@ -1,5 +1,6 @@
 import { inr, time, ago } from "@shared/sync/format";
 import { billKind, fyOf, gstRateOf, IST_OFFSET_MS, istDay, istHour, nextNumber, type Customer, type DayStat, type Item, type Order, type Payment, type Shop, type World } from "@shared/sync/model";
+import { offerWords } from "@shared/sync/offers";
 
 /**
  * Running-the-shop words and sums for the business app (menu, money, customers, offers, reports),
@@ -405,26 +406,32 @@ export function offerErrors(form: OfferForm, takenCodes: string[], today: string
   else if (form.starts < today) errors.starts = "Start today or later";
   if (!form.ends) errors.ends = "Choose an end day";
   else if (form.ends < form.starts) errors.ends = "The end can't be before the start";
-  if (!/^\d{1,3}$/.test(form.per.trim()) || Number(form.per) < 1) errors.per = "Enter a whole number, 1 or more";
+  if (!/^\d{1,2}$/.test(form.per.trim()) || Number(form.per) > 20) errors.per = "Enter 1 to 20, or 0 for no limit";
   return errors;
 }
 
-/** The editor's preview line: what the customer pays on a sample order. */
-export function offerPreview(form: OfferForm) {
+/** The offer as the server keeps it (offer.add's fields, money in paise). */
+export function offerFields(form: OfferForm) {
+  const rupee = form.kind === 1;
+  const disc = num(form.discount) || 0;
+  return {
+    percent: rupee ? 0 : Math.round(disc),
+    ...(rupee ? { rupees: Math.round(disc * 100) } : {}),
+    minOrder: Math.round((num(form.min) || 0) * 100),
+    starts: form.starts,
+    ends: form.ends,
+    perCustomer: Number(form.per) || 0,
+  };
+}
+
+/** The editor's preview line in the words customers see, and what they pay on a sample order. */
+export function offerPreview(form: OfferForm, today: string) {
   const rupee = form.kind === 1;
   const disc = num(form.discount) || 0;
   const min = num(form.min) || 0;
   const sample = Math.max(min + 40, 240);
   const pays = rupee ? sample - disc : Math.round(sample * (1 - disc / 100));
-  const when = form.starts === form.ends ? `on ${isoLabel(form.starts, true)}` : `from ${isoLabel(form.starts, true)} to ${isoLabel(form.ends, true)}`;
-  return {
-    headline: `${rupee ? `₹${disc}` : `${disc}%`} off orders over ₹${min} ${when}.`,
-    sample,
-    pays: Math.max(0, pays),
-    title: rupee ? `₹${disc} off orders over ₹${min}` : `${disc}% off orders over ₹${min}`,
-    disc,
-    min,
-  };
+  return { headline: `${offerWords(offerFields(form), today)}.`, sample, pays: Math.max(0, pays) };
 }
 
 // ---------- Campaigns (B34, B35) ----------

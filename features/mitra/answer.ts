@@ -1,6 +1,7 @@
 import { istDay, isService, timeIST, type DayStat, type Order, type PayMethod, type Shop, type ShopKind } from "../sync/model";
 import { count, inr } from "../sync/format";
 import { dayFor } from "./days";
+import { offerState, offerWords } from "../sync/offers";
 import { awayRegulars, forecastDay, hourly, pastDays, prepPlan, priceTip, rush, trackedItem, type Scope } from "./engine";
 import { understand, type Period, type Topic, type Understood } from "./understand";
 import { addDays, daysBetween, hourSpan, hourWord, listWords, lower, oneLine, plural, rangeWords, shortDate, weekdayOf, WEEKDAYS, dayParts } from "./words";
@@ -276,14 +277,18 @@ function ratings({ scope, kind }: Ctx, period: Exclude<Period, "tomorrow">): Out
 }
 
 function offers({ scope, kind }: Ctx, period: Exclude<Period, "tomorrow">): Out {
-  const on = Object.values(scope.world.offers).filter((o) => o.shopId === scope.shopId && o.active);
+  const today = istDay(scope.now);
+  const all = Object.values(scope.world.offers).filter((o) => o.shopId === scope.shopId);
+  const on = all.filter((o) => offerState(o, today) === "on");
+  const later = all.filter((o) => offerState(o, today) === "later");
   const span = spanOf(period, scope.now);
   const t = totals(scope, span);
   const parts = [
     on.length
-      ? `${plural(on.length, "offer is", "offers are")} on: ${listWords(on.map((o) => `${o.code}, ${o.percent}% off${o.minOrder ? ` over ${inr(o.minOrder)}` : ""}, used ${plural(o.uses, "time")} in all`))}.`
+      ? `${plural(on.length, "offer is", "offers are")} on: ${listWords(on.map((o) => `${o.code}, ${offerWords(o, today)}, used ${plural(o.uses, "time")} in all`))}.`
       : "No offers are on right now; you can add one in Offers."
   ];
+  if (later.length) parts.push(`Coming up: ${listWords(later.map((o) => `${o.code}, ${offerWords(o, today)}`))}.`);
   if (t.offerOrders) parts.push(`${cap(span.words)}, ${units(t.offerOrders, kind)} used an offer and ${inr(t.discount)} was taken off bills.`);
   else if (t.discount) parts.push(`${cap(span.words)}, ${inr(t.discount)} was taken off bills as discounts.`);
   return { title: "Offers", text: oneLine(parts), kind: "exact" };

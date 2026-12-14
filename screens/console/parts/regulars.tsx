@@ -22,10 +22,10 @@ const SHOWN = 4;
  * campaign screens and the phone send it).
  */
 export function RegularsScreen() {
-  const { ready, world, scope } = useMitraLive();
+  const { ready, world, scope, now } = useMitraLive();
   const client = useClient();
   const away = useMemo(() => (scope ? awayRegulars(scope) : { agreed: [], others: 0, reminded: 0 }), [scope]);
-  const offer = bestOffer(world, BUSINESS);
+  const offer = bestOffer(world, BUSINESS, now);
   const [picked, setPicked] = useState<string[] | null>(null);
   const [all, setAll] = useState(false);
   const [asking, setAsking] = useState(false);

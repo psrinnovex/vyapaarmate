@@ -7,7 +7,8 @@ import { createPortal } from "react-dom";
 import { useClient, useNow, useSnapshot } from "@/features/sync/react";
 import { inr, phone as fmtPhone, plural, time } from "@/features/sync/format";
 import { dayHours } from "@/features/hours";
-import { LATER_TODAY_MS, UTR_PATTERN, cleanPhone, gstRateOf, isService, phonePattern, type Order, type OrderType, type Shop, type World } from "@/features/sync/model";
+import { LATER_TODAY_MS, UTR_PATTERN, cleanPhone, gstRateOf, isService, istDay, phonePattern, type Order, type OrderType, type Shop, type World } from "@/features/sync/model";
+import { offerAmount, offerWords, shownOffer } from "@/features/sync/offers";
 import { Act, Icon, Inp, Otp, Qr, Seg, Tick, toast } from "@/ui/vm";
 import { codesByEmail, confirmCode, deleteAccount, signedInPhone, useAccount, useCodeRoutes, useFollow } from "@/features/sync/account";
 import { syncMode } from "@/features/sync/runtime";
@@ -63,7 +64,7 @@ function useTarget(orderParam?: string) {
   const usable = order && order.pay === "PENDING" && order.status !== "CANCELLED" ? order : null;
   const shop = usable ? world.shops[usable.shopId] : state.cart.shopId ? world.shops[state.cart.shopId] : null;
   const cart = state.cart;
-  const q = shop && !usable && cart.shopId === shop.id && cart.lines.length ? quote(world, shop, cart.lines, cartType(shop, cart.type), cart.offerCode) : null;
+  const q = shop && !usable && cart.shopId === shop.id && cart.lines.length ? quote(world, shop, cart.lines, cartType(shop, cart.type), cart.offerCode, cleanPhone(state.checkout.phone)) : null;
   return { ready, world, shop: shop ?? null, order: usable, q, cart, checkout: state.checkout, profile: state.profile };
 }
 
@@ -84,7 +85,8 @@ export function CartScreen() {
   const service = isService(shop.kind);
   const types = orderTypes(shop);
   const type = cartType(shop, cart.type);
-  const offer = Object.values(world.offers).find((o) => o.shopId === shop.id && o.active);
+  const today = istDay(now);
+  const offer = shownOffer(world.offers, shop.id, today);
   const prepAt = now + shop.prepMinutes * 60_000;
   const laterOptions = (() => {
     // The owner can turn orders for later off (B42); they go up to 3 hours ahead, within today's hours.
@@ -216,7 +218,7 @@ export function CartScreen() {
             <>
               <span className={`chip ${q.offerError ? "bad" : "ok"}`}>{cart.offerCode}</span>
               <span style={{ flex: 1 }} role={q.offerError ? "alert" : undefined}>
-                {q.offerError ?? `${world.offers[Object.keys(world.offers).find((k) => world.offers[k].code === q.offerCode) ?? ""]?.percent ?? ""}% off applied`}
+                {q.offerError ?? (q.offer ? `${offerAmount(q.offer)} applied` : "")}
               </span>
               <Act style={{ fontWeight: 600 }} onClick={() => setCart({ offerCode: "" })}>
                 Remove
@@ -225,7 +227,7 @@ export function CartScreen() {
           ) : offer ? (
             <>
               <span style={{ flex: 1 }}>
-                <b>{offer.code}</b>: {offer.percent}% off orders of {inr(offer.minOrder)} or more
+                <b>{offer.code}</b>: {offerWords(offer, today)}
               </span>
               <Act style={{ fontWeight: 600 }} onClick={() => setCart({ offerCode: offer.code })}>
                 Apply

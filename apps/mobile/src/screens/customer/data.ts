@@ -1,7 +1,8 @@
 import { customerFee } from "@shared/billing/fees";
 import { inr, time } from "@shared/sync/format";
 import { dayHours } from "@shared/hours";
-import { cleanPhone, gstRateOf, inSection, isService, IST_OFFSET_MS, LATER_TODAY_MS, phonePattern, type Category, type Item, type Order, type OrderStatus, type OrderType, type Shop, type ShopKind, type World } from "@shared/sync/model";
+import { cleanPhone, gstRateOf, inSection, isService, istDay, IST_OFFSET_MS, LATER_TODAY_MS, phonePattern, type Category, type Item, type Offer, type Order, type OrderStatus, type OrderType, type Shop, type ShopKind, type World } from "@shared/sync/model";
+import { findOffer, offerDiscount, offerProblem, usesBy } from "@shared/sync/offers";
 import { stepWord } from "./words";
 
 /**
@@ -208,6 +209,8 @@ export interface Quote {
   discount: number;
   offerCode: string;
   offerError: string | null;
+  /** The offer applied, when the code works. */
+  offer: Offer | null;
   gst: number;
   deliveryFee: number;
   /** VyapaarMate's handling fee (features/billing/fees), outside the shop's GST. */
@@ -217,7 +220,8 @@ export interface Quote {
   problem: string | null;
 }
 
-export function quote(world: World, shop: Shop, lines: CartLine[], type: OrderType, offerCode: string): Quote {
+/** The cart's sums, with the same offer rules the order model keeps (features/sync/offers); `phone` checks a limit per customer. */
+export function quote(world: World, shop: Shop, lines: CartLine[], type: OrderType, offerCode: string, phone = "", now = Date.now()): Quote {
   const out: QuoteLine[] = [];
   for (const line of lines) {
     const item = world.items[line.itemId];
@@ -231,14 +235,15 @@ export function quote(world: World, shop: Shop, lines: CartLine[], type: OrderTy
   let discount = 0;
   let code = "";
   let offerError: string | null = null;
+  let applied: Offer | null = null;
   if (offerCode) {
-    const upper = offerCode.trim().toUpperCase();
-    const offer = Object.values(world.offers).find((o) => o.shopId === shop.id && o.code === upper && o.active);
-    if (!offer) offerError = `The code ${upper} is not active at ${shop.name}.`;
-    else if (subtotal < offer.minOrder) offerError = `${offer.code} works on orders of ${inr(offer.minOrder)} or more.`;
-    else {
-      discount = Math.round((subtotal * offer.percent) / 100 / 100) * 100;
+    const offer = findOffer(world.offers, shop.id, offerCode);
+    const used = offer && phonePattern.test(phone) ? usesBy(world.orders, shop.id, phone, offer.code) : undefined;
+    offerError = offerProblem(offer, offerCode, shop.name, subtotal, istDay(now), used);
+    if (!offerError && offer) {
+      discount = offerDiscount(offer, subtotal);
       code = offer.code;
+      applied = offer;
     }
   }
   const deliveryFee = type === "DELIVERY" ? shop.deliveryFee : 0;
@@ -251,6 +256,7 @@ export function quote(world: World, shop: Shop, lines: CartLine[], type: OrderTy
     discount,
     offerCode: code,
     offerError,
+    offer: applied,
     gst,
     deliveryFee,
     platformFee: customerFee("app", taxable),

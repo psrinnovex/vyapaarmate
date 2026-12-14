@@ -113,6 +113,9 @@ export async function loadFor(db: Db, mutation: Mutation, shopId: string, now: n
       await tables(["offers"]);
       const phone = String((args.customer as { phone?: string })?.phone ?? "").replace(/\D/g, "").slice(-10);
       add(await rows(db, `${SELECT} WHERE tbl = 'customers' AND shop_id = $1 AND data->>'phone' = $2`, [shopId, phone]));
+      // An offer's limit per customer counts this phone's earlier orders with the code.
+      const code = String(args.offerCode ?? "").trim().toUpperCase();
+      if (code) add(await rows(db, `${SELECT} WHERE tbl = 'orders' AND shop_id = $1 AND data->>'phone' = $2 AND data->>'offerCode' = $3`, [shopId, phone, code]));
       await lastTokenToday();
       break;
     }

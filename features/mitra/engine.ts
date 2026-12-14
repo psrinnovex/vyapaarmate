@@ -1,6 +1,8 @@
 import { istDay, istHour, type Customer, type Item, type Offer, type Order, type ShopKind, type World } from "../sync/model";
 import { hoursOn, serviceMinutes, staffFor, toMin, type Person, type Salon } from "./salon";
 import { saleOf } from "./days";
+import { offerAmount, offerDay, shownOffer } from "../sync/offers";
+import { inr } from "../sync/format";
 import { addDays, daysBetween, hourSpan, listWords, lower, plural, roundRupees, share, shortDate, weekdayOf, WEEKDAYS } from "./words";
 
 /**
@@ -405,9 +407,9 @@ export function awayRegulars({ world, shopId, now }: Scope) {
   return { agreed, others: away.filter((c) => !c.offers).length, reminded };
 }
 
-/** The offer a "come back" message can carry: the shop's active offer used most. */
-export function bestOffer(world: World, shopId: string): Offer | null {
-  return Object.values(world.offers).filter((o) => o.shopId === shopId && o.active).sort((a, b) => b.uses - a.uses)[0] ?? null;
+/** The offer a "come back" message can carry: one customers can use today (switched on, within its days), used most. */
+export function bestOffer(world: World, shopId: string, now: number): Offer | null {
+  return shownOffer(world.offers, shopId, istDay(now)) ?? null;
 }
 
 /** The note a regular gets: their name and usual order, and the shop's offer when it has one. */
@@ -416,7 +418,8 @@ export function backMessage(r: Pick<Regular, "first" | "usual"> | undefined, off
   const usual = r?.usual;
   const are = usual && (/ and /.test(usual) || /[^s]s$/.test(usual));
   const ready = usual ? `Your ${usual} ${are ? "are" : "is"} ready when you are` : "We're ready when you are";
-  return `We haven't seen you in a while, ${first}. ${ready}${offer ? `: ${offer.percent}% off with ${offer.code}.` : "."}`;
+  const deal = offer ? `${offerAmount(offer)}${offer.minOrder ? ` orders of ${inr(offer.minOrder)} or more` : ""} with ${offer.code}${offer.ends ? `, until ${offerDay(offer.ends)}` : ""}` : "";
+  return `We haven't seen you in a while, ${first}. ${ready}${deal ? `: ${deal}.` : "."}`;
 }
 
 /** WhatsApp costs about 86 paise a message (Meta's marketing rate), before GST. */
