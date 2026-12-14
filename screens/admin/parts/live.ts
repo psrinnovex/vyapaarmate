@@ -3,7 +3,8 @@
 import { distanceKm, kmText, reachOf } from "@/features/geo";
 import { useEffect, useMemo, useState } from "react";
 import { useNow, useSnapshot, useSyncEvents } from "@/features/sync/react";
-import { istDay, isFood, phonePattern, upiPattern, type Item, type Shop, type TicketMessage, type World } from "@/features/sync/model";
+import { istDay, isFood, phonePattern, upiPattern, type Item, type Shop, type Ticket, type TicketMessage, type World } from "@/features/sync/model";
+import { TITLE as REASON_TITLE } from "@/features/support/mitra";
 import { billingOf, FOUNDING_LIMIT, KIND_LABEL, LOCAL_TICKETS, SYNC_TICKET_META, type Billing, type PlanKey, type TicketMeta, type TicketStatus } from "./data";
 import { useAdmin, type AdminState } from "./store";
 
@@ -151,18 +152,34 @@ export interface TicketRow {
   device: string;
 }
 
+/** Where a synced ticket came from and what it is about, for the inbox. */
+function syncMeta(t: Ticket): TicketMeta {
+  const customer = !!(t.phone || t.account);
+  const how = t.via === "mitra" ? "handed over by Mitra" : customer && t.shopId ? "order report" : "chat";
+  return {
+    ref: t.id.toUpperCase(),
+    channel: `${customer ? "Customer" : "Shop owner"}, ${how}`,
+    kind: t.reason ? REASON_TITLE[t.reason] : customer && t.shopId ? "Order problem" : "Question",
+    dueHours: t.priority === "HIGH" ? 4 : t.priority === "MEDIUM" ? 24 : 72,
+    assignee: null,
+    language: t.reason === "language" ? "Not English, ask which" : "English"
+  };
+}
+
 export function useTickets(): TicketRow[] {
   const world = useSnapshot().world;
   const admin = useAdmin();
   return useMemo(() => {
     const rows: TicketRow[] = [];
     for (const t of Object.values(world.tickets)) {
-      const meta = SYNC_TICKET_META[t.id] ?? { ref: t.id.toUpperCase(), channel: "Shop owner, chat", kind: "Question", dueHours: t.priority === "HIGH" ? 4 : t.priority === "MEDIUM" ? 24 : 72, assignee: null, language: "English" };
+      const meta = SYNC_TICKET_META[t.id] ?? syncMeta(t);
       const over = admin.tickets[t.id] ?? {};
+      // A customer's chat about an order belongs with that order's shop.
+      const shopId = t.shopId ?? (t.orderId ? (world.orders[t.orderId]?.shopId ?? null) : null);
       rows.push({
         id: t.id,
         shopId: t.shopId,
-        shopName: (t.shopId && world.shops[t.shopId]?.name) || "VyapaarMate",
+        shopName: (shopId && world.shops[shopId]?.name) || "VyapaarMate",
         from: t.from,
         subject: t.subject,
         priority: t.priority,

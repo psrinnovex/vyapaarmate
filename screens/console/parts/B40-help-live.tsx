@@ -1,11 +1,13 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { Act, Icon, Inp, Sheet, Switch, toast } from "@/ui/vm";
+import { Act, Icon, Inp, Sheet, toast } from "@/ui/vm";
+import { MitraChat, type Handoff } from "@/ui/mitra-chat";
 import { date, time } from "@/features/sync/format";
 import { Flash, useClient, useSnapshot } from "@/features/sync/react";
-import type { Ticket } from "@/features/sync/model";
+import type { Ticket, TicketMessage } from "@/features/sync/model";
 import { webReporter } from "@/features/ops/web-reporter";
+import { answerQuestion } from "@/features/mitra/answer";
 import { intoList, OwnerSync, SHOP_ID, useRowNav, useSlash } from "./shop-ops";
 
 interface Guide {
@@ -38,6 +40,9 @@ const GUIDES: Guide[] = [
 ];
 
 const rowStyle = (last: boolean) => ({ display: "flex", gap: "12px", alignItems: "center", padding: "12px 0", borderBottom: last ? 0 : "1px solid #dfe3dc", textDecoration: "none", color: "inherit" }) as const;
+
+/** Who wrote the last message, as the list shows it. */
+const WHO: Partial<Record<TicketMessage["by"], string>> = { team: "Support", mitra: "Mitra" };
 
 const STATUS: Record<Ticket["status"], { text: string; cls: string }> = {
   OPEN: { text: "With support", cls: "wait" },
@@ -87,11 +92,7 @@ function Help() {
   const [guide, setGuide] = useState<Guide | null>(null);
   const [chat, setChat] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
-  const [subject, setSubject] = useState("");
-  const [message, setMessage] = useState("");
-  const [attach, setAttach] = useState(true);
   const [reply, setReply] = useState("");
-  const [tried, setTried] = useState(false);
   const search = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   useSlash(search);
@@ -108,20 +109,23 @@ function Help() {
   );
   const shown = tickets.filter((t) => match(`${t.subject} ${t.thread?.map((m) => m.text).join(" ") ?? ""}`));
   const ticket = openId ? (world.tickets[openId] ?? null) : null;
-  const subjectBad = tried && subject.trim().length < 3;
-  const messageBad = tried && message.trim().length < 5;
 
-  const send = () => {
-    setTried(true);
-    if (subject.trim().length < 3 || message.trim().length < 5) return;
-    const result = client.mutate("ticket.ask", { shopId: SHOP_ID, subject: subject.trim(), detail: message.trim(), ...(attach ? { device: deviceReport(status, pending.length) } : {}) });
-    if (!result.ok) return;
+  // A question about the shop's own numbers is answered from its records, as on Ask Mitra.
+  const fromShop = (question: string) => {
+    const a = answerQuestion(question, { world, shopId: SHOP_ID, now: Date.now() });
+    return a.topic && a.text ? a.text : null;
+  };
+
+  const handoff = ({ asked, detail, device }: Handoff) => {
+    // Without a chat the first words of the message are the subject.
+    const flat = detail.replace(/\s+/g, " ");
+    const subject = asked.length ? "" : flat.length <= 60 ? flat : flat.slice(0, 60).replace(/\s+\S*$/, "") || flat.slice(0, 60);
+    const result = client.mutate("ticket.ask", { shopId: SHOP_ID, subject, detail, asked, ...(device ? { device } : {}) });
+    if (!result.ok) return false;
     setChat(false);
-    setSubject("");
-    setMessage("");
-    setTried(false);
     setOpenId(`tk_${result.id}`);
-    toast("Sent. A person from support replies here, usually within 30 minutes", { tone: "ok" });
+    toast("Sent to VyapaarMate support; their reply shows here within 24 hours", { tone: "ok" });
+    return true;
   };
 
   const answer = () => {
@@ -138,9 +142,9 @@ function Help() {
       >
         <Icon name="chat" size={24} />
         <span style={{ flex: "1" }}>
-          <b>Chat with support</b>
+          <b>Ask Mitra</b>
           <br />
-          <span style={{ fontSize: "13px", color: "#a6ada3" }}>Telugu, Kannada, Hindi or English. A person replies here.</span>
+          <span style={{ fontSize: "13px", color: "#a6ada3" }}>Answers at once from VyapaarMate&apos;s help; a person from support takes over when needed</span>
         </span>
       </Act>
       <Inp
@@ -167,7 +171,7 @@ function Help() {
                   {t.subject}
                   <br />
                   <span className="muted" style={{ fontSize: "14px" }}>
-                    {last ? `${last.by === "team" ? "Support" : "You"}, ${date(last.at)} ${time(last.at)}` : `Sent ${date(t.at)}`}
+                    {last ? `${WHO[last.by] ?? "You"}, ${date(last.at)} ${time(last.at)}` : `Sent ${date(t.at)}`}
                   </span>
                 </span>
                 <Flash id={t.id}>
@@ -195,7 +199,7 @@ function Help() {
           <p style={{ marginTop: 16 }}>
             Nothing matches “{query.trim()}”.{" "}
             <Act onClick={() => setChat(true)} style={{ fontWeight: 600 }}>
-              Ask support instead
+              Ask Mitra instead
             </Act>
           </p>
         )}
@@ -231,11 +235,11 @@ function Help() {
             </p>
             <div style={{ display: "grid", gap: 8, marginTop: 12, maxHeight: "46dvh", overflowY: "auto" }} aria-live="polite">
               {(ticket.thread ?? []).map((m, i) => {
-                const mine = m.by !== "team";
+                const mine = m.by === "shop";
                 return (
                   <div key={i} style={{ maxWidth: "88%", marginLeft: mine ? "auto" : 0, background: mine ? "#e7f8e5" : "#f2f4f0", borderRadius: 12, padding: "10px 12px" }}>
                     <p style={{ fontSize: 12, fontWeight: 600 }} className={mine ? "leaf" : undefined}>
-                      {mine ? "You" : m.name}, {time(m.at)}
+                      {mine ? "You" : m.by === "mitra" ? "Mitra, from help" : m.name}, {time(m.at)}
                     </p>
                     <p style={{ fontSize: 15, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{m.text}</p>
                   </div>
@@ -273,45 +277,8 @@ function Help() {
           </>
         )}
       </Sheet>
-      <Sheet open={chat} onClose={() => setChat(false)} label="Chat with support" dialog>
-        <div data-form="">
-          <p className="d" style={{ fontSize: 24 }}>
-            Chat with support
-          </p>
-          <p className="muted" style={{ fontSize: 14, marginTop: 4 }}>
-            Write in Telugu, Kannada, Hindi or English
-          </p>
-          <label className="lbl" style={{ marginTop: 12 }}>
-            In a few words
-            <Inp type="text" value={subject} maxLength={80} placeholder="Payments not showing" onChange={(e) => setSubject(e.target.value)} invalid={subjectBad} />
-          </label>
-          {subjectBad && (
-            <p className="field-error" role="alert" style={{ marginTop: 6 }}>
-              Say in a few words what you need help with
-            </p>
-          )}
-          <label className="lbl" style={{ marginTop: 12 }}>
-            What happened
-            <Inp multiline rows={4} value={message} maxLength={1000} onChange={(e) => setMessage(e.target.value)} invalid={messageBad} />
-          </label>
-          {messageBad && (
-            <p className="field-error" role="alert" style={{ marginTop: 6 }}>
-              Write a few words about what went wrong
-            </p>
-          )}
-          <label style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 12, fontSize: 14 }}>
-            <Switch on={attach} onChange={setAttach} label="Attach a device report" />
-            <span>
-              Attach a device report
-              <span className="muted" style={{ display: "block", fontSize: 13 }}>
-                Browser, version, connection and recent problems here; nothing personal
-              </span>
-            </span>
-          </label>
-          <button type="button" className="btn signal" data-submit="" style={{ width: "100%", marginTop: 14 }} onClick={send}>
-            Send
-          </button>
-        </div>
+      <Sheet open={chat} onClose={() => setChat(false)} label="Ask Mitra" dialog>
+        <MitraChat asker="owner" tone="console" fromShop={fromShop} deviceReport={() => deviceReport(status, pending.length)} onHandoff={handoff} />
       </Sheet>
     </div>
   );

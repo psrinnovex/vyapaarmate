@@ -233,6 +233,46 @@ describe("VyapaarSync server", { skip: !enabled && "set VM_DATABASE_URL to a loc
     assert.equal(Object.values(other.world.tickets).length, 0);
   });
 
+  test("a chat Mitra hands to support reaches the team and that customer live, and nobody else", async () => {
+    const [handed] = await push(ramesh, [m("ticket.help", { asked: ["When do I get my refund", "still not received"], detail: "Paid at 12:40", name: "Ramesh" })]);
+    assert.equal(handed.ok, true, handed.error);
+    assert.equal(handed.shopId, "platform");
+    // The team sees it, with Mitra's own words.
+    const team = await snapshot(admin, { shops: ["*"] });
+    const ticket = Object.values(team.world.tickets).find((t) => t.via === "mitra" && t.from === "Ramesh");
+    assert.ok(ticket);
+    assert.equal(ticket.reason, "money");
+    assert.match(ticket.thread?.[1].text ?? "", /The shop refunds you/);
+    // A device that follows the platform's log only after this first chat (the follow after a push) gets it too.
+    const followed = await snapshot(ramesh, { shops: ["platform"] });
+    assert.ok(followed.world.tickets[ticket.id], "following the platform's log brings the customer's own chat");
+    // The customer sees it and follows the platform's log, so the team's reply arrives live.
+    const mine = await snapshot(ramesh, { mine: true });
+    assert.ok(mine.world.tickets[ticket.id]);
+    assert.ok("platform" in mine.heads);
+    const [reply] = await push(admin, [m("ticket.reply", { ticketId: ticket.id, text: "We have asked the shop to check" })]);
+    assert.equal(reply.ok, true, reply.error);
+    const live = await pull(ramesh, { platform: mine.heads.platform });
+    assert.ok(live.shops.platform.events.some((e) => e.kind === "ticket.replied"));
+    // Not the shop, not another customer, not even through the platform's log.
+    const shop = await snapshot(owner, { shops: ["s_sai"] });
+    assert.equal(shop.world.tickets[ticket.id], undefined);
+    const other = await snapshot(stranger, { mine: true, shops: ["platform"] });
+    assert.equal(other.world.tickets[ticket.id], undefined);
+    const otherLive = await pull(stranger, { platform: 0 });
+    assert.equal(
+      otherLive.shops.platform.events.flatMap((e) => e.changes).filter((c) => c.table === "tickets").length,
+      0
+    );
+    const [nosy] = await push(stranger, [m("ticket.reply", { ticketId: ticket.id, text: "hi" })]);
+    assert.equal(nosy.ok, false);
+    // The team's inbox hears about it once, without the customer's phone.
+    const { rows } = await pool().query("SELECT payload FROM vm.job WHERE kind = 'support.alert' AND dedupe = $1", [`support.alert:${ticket.id}`]);
+    assert.equal(rows.length, 1);
+    assert.deepEqual([rows[0].payload.priority, rows[0].payload.reason, rows[0].payload.from], ["HIGH", "money problem", "Ramesh, a customer"]);
+    assert.doesNotMatch(JSON.stringify(rows[0].payload), /9000001001/);
+  });
+
   test("registering a business makes the person its owner", async () => {
     await pool().query("INSERT INTO vm.account (id, phone, name, role) VALUES ('a_new', '9876500001', 'Anil', 'customer') ON CONFLICT DO NOTHING");
     const grant: Grant = { accountId: "a_new", role: "customer", shopId: null, phone: "9876500001", device: "anil-phone" };

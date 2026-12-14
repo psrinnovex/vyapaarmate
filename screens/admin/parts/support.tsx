@@ -60,7 +60,7 @@ function useThread(t: TicketRow | null) {
   const notes = (admin.thread[t.id] ?? []).filter((m) => !t.thread || m.kind === "note").map((m) => ({ ...m, at: m.at ?? 0 }));
   // A real ticket shows its synced conversation (the team's internal notes stay on this computer).
   const said = t.thread
-    ? t.thread.map((m, i): Msg & { at: number } => ({ id: `th${i}`, kind: m.by === "team" ? "us" : "them", who: m.by === "team" ? m.name : m.name || t.from, text: m.text, at: m.at }))
+    ? t.thread.map((m, i): Msg & { at: number } => ({ id: `th${i}`, kind: m.by === "team" ? "us" : m.by === "mitra" ? "assistant" : "them", who: m.by === "mitra" ? "Mitra, from help" : m.name || t.from, text: m.text, at: m.at }))
     : seedThread(t, order).map((m) => ({ ...m, at: t.at + (m.after ?? 0) * MIN }));
   const messages = [...said, ...notes].sort((a, b) => a.at - b.at);
   return { order, messages };

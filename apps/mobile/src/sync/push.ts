@@ -91,6 +91,8 @@ export async function unregisterPushToken(): Promise<void> {
 export function notificationHref(data: Record<string, unknown> | undefined): Href | null {
   if (!data) return null;
   if (typeof data.url === "string" && data.url.startsWith("/")) return data.url as Href;
+  // A reply from VyapaarMate support opens that chat in Help.
+  if (data.kind === "support" && typeof data.ticketId === "string") return VARIANT === "business" ? routes.business.helpTicket(data.ticketId) : routes.customer.helpTicket(data.ticketId);
   const orderId = typeof data.orderId === "string" ? data.orderId : null;
   const key = typeof data.key === "string" ? data.key : null;
   if (VARIANT === "business" && orderId) return routes.business.order(orderId);

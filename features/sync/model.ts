@@ -13,6 +13,7 @@ import { transliterate } from "../i18n/translit";
 import { fssaiError, gstinError, gstinPlaceError } from "../tax-ids";
 import { limitsWith, type PlanId } from "../billing/plans";
 import { DAY_PATTERN, findOffer, offerDiscount, offerProblem, offerWords, usesBy } from "./offers";
+import { handover, type Reason } from "../support/mitra";
 
 export type Paise = number;
 export type ShopKind = "tiffin" | "kitchen" | "bakery" | "kirana" | "salon" | "clinic";
@@ -308,10 +309,14 @@ export interface Ticket {
   thread?: TicketMessage[];
   /** What the asker's device reported when the ticket was opened: app, version, connection, recent problems. */
   device?: string;
+  /** Handed to a person from a chat with Mitra on Help, and why (features/support/mitra.ts). */
+  via?: "mitra";
+  reason?: Reason;
 }
 
 export interface TicketMessage {
-  by: "team" | "shop" | "customer";
+  /** "mitra": what Mitra answered before the chat was handed to a person, worked out again by the rules. */
+  by: "team" | "shop" | "customer" | "mitra";
   name: string;
   text: string;
   at: number;
@@ -626,8 +631,17 @@ export interface MutationArgs {
   "message.remind": { shopId: string; customerId: string; text: string };
   "ticket.status": { ticketId: string; status: Ticket["status"] };
   "ticket.open": { orderId: string; subject: string; detail: string };
-  /** A business asks the VyapaarMate team for help, with its device's report attached. */
-  "ticket.ask": { shopId: string; subject: string; detail: string; device?: string };
+  /**
+   * A business asks the VyapaarMate team for help, with its device's report attached. `asked` is
+   * what the owner asked Mitra first, when Mitra handed the chat over (the subject may then be empty).
+   */
+  "ticket.ask": { shopId: string; subject: string; detail: string; device?: string; asked?: string[] };
+  /**
+   * A customer's chat with Mitra handed to a person from VyapaarMate support: their messages to Mitra,
+   * anything more they wrote, and the order it is about, if they chose one. Between the customer and
+   * VyapaarMate only: the shop doesn't see it.
+   */
+  "ticket.help": { asked: string[]; detail?: string; name?: string; orderId?: string | null; device?: string };
   /** A message on a ticket: the team, the business or the customer who opened it. */
   "ticket.reply": { ticketId: string; text: string };
   "order.rate": { orderId: string; stars: number; tags: string[]; note: string };
@@ -1777,25 +1791,70 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
   "ticket.ask"(ctx, args) {
     const shop = requireShop(ctx, args.shopId);
     requireOwner(ctx, shop.id);
-    const subject = String(args.subject ?? "").trim().slice(0, 80);
+    const name = shop.owner || shop.name;
     const detail = String(args.detail ?? "").trim().slice(0, 1_000);
+    // Handed over by Mitra: the chat so far, with Mitra's answers from the rules, not from the device.
+    const asked = Array.isArray(args.asked) ? args.asked.slice(-8).map(String) : [];
+    // Without a chat, what they wrote still sets how urgent it is and why.
+    const chat = asked.length || detail ? handover(asked, "owner", { by: "shop", name }, ctx.now, detail) : null;
+    const subject = String(args.subject ?? "").trim().slice(0, 80) || chat?.subject || "";
     if (subject.length < 3) fail("Say in a few words what you need help with.");
     const urgent = /money|payment|paid|refund|upi|not working|down|can't|cannot|stuck|error|crash|login|sign in/i.test(`${subject} ${detail}`);
+    const thread: TicketMessage[] = [...(chat?.thread ?? []), ...(detail || !chat ? [{ by: "shop" as const, name, text: detail || subject, at: ctx.now }] : [])];
     const ticket: Ticket = {
       id: ctx.newId("tk"),
       shopId: shop.id,
-      from: shop.owner || shop.name,
+      from: name,
       subject,
-      priority: urgent ? "HIGH" : "MEDIUM",
+      priority: urgent || chat?.priority === "HIGH" ? "HIGH" : "MEDIUM",
       status: "OPEN",
       at: ctx.now,
       phone: null,
       orderId: null,
       detail,
-      thread: [{ by: "shop", name: shop.owner || shop.name, text: detail || subject, at: ctx.now }],
-      device: String(args.device ?? "").slice(0, 1_500)
+      thread: thread.slice(-TICKET_THREAD_MAX),
+      device: String(args.device ?? "").slice(0, 1_500),
+      ...(chat ? { reason: chat.reason } : {}),
+      ...(asked.length ? { via: "mitra" as const } : {})
     };
     return { shopId: shop.id, kind: "ticket.asked", summary: `${shop.name} asked support: ${subject}`, changes: [{ table: "tickets", op: "put", id: ticket.id, row: ticket }] };
+  },
+
+  "ticket.help"(ctx, args) {
+    if (ctx.actor.role !== "customer") fail("This is for customers. Businesses write to support from Help in the console.");
+    // Set by the server from the sign-in; on the device the server checks it again.
+    const phone = ctx.actor.phone ?? null;
+    const account = ctx.actor.account ?? null;
+    if (ctx.actor.phone !== undefined && !phone && !account) fail("Sign in first, so support can reply to you.");
+    const order = args.orderId ? (ctx.world.orders[args.orderId] ?? fail("This order no longer exists.")) : null;
+    if (order && placedBy(ctx.actor, order) === false) fail("Only the person who placed this order can ask about it.");
+    const mine = (t: Ticket) => (phone && t.phone === phone) || (account && t.account === account);
+    const open = Object.values(ctx.world.tickets).filter((t) => !t.shopId && t.status !== "RESOLVED" && mine(t));
+    if (open.length >= 3) fail("You already have 3 open chats with support. Write on one of them in Help");
+    const name = String(args.name ?? "").replace(/\s+/g, " ").trim().slice(0, 60) || "Customer";
+    const asked = (Array.isArray(args.asked) ? args.asked : []).slice(-8).map(String);
+    const detail = String(args.detail ?? "").trim().slice(0, 1_000);
+    const chat = handover(asked, "customer", { by: "customer", name }, ctx.now, detail);
+    const thread: TicketMessage[] = [...chat.thread, ...(detail ? [{ by: "customer" as const, name, text: detail, at: ctx.now }] : [])];
+    if (!thread.length) fail("Write what you need help with first.");
+    const ticket: Ticket = {
+      id: ctx.newId("tk"),
+      shopId: null,
+      from: name,
+      subject: chat.subject,
+      priority: chat.priority,
+      status: "OPEN",
+      at: ctx.now,
+      phone,
+      ...(account ? { account } : {}),
+      orderId: order?.id ?? null,
+      detail: detail || asked.at(-1) || chat.subject,
+      thread: thread.slice(-TICKET_THREAD_MAX),
+      via: "mitra",
+      reason: chat.reason,
+      ...(args.device ? { device: String(args.device).slice(0, 1_500) } : {})
+    };
+    return { shopId: "platform", kind: "ticket.asked", summary: `${name} asked support: ${chat.subject}`, changes: [{ table: "tickets", op: "put", id: ticket.id, row: ticket }] };
   },
 
   "ticket.reply"(ctx, args) {
