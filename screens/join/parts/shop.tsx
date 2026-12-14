@@ -153,7 +153,7 @@ export function ShopStep() {
           <Field name="pincode" placeholder="520010" label="Pincode" check="pincode" type="text" inputMode="numeric" autoComplete="postal-code" maxLength={6} transform="digits" style={{ maxWidth: "200px" }} />
           <div id="shop-pin" style={{ marginTop: "6px", display: "grid", gap: "8px", scrollMarginTop: "80px" }}>
             <p style={{ fontWeight: 600 }}>Shop pin</p>
-            <PinEditor who="join" pin={data.geo} reach={data.reachKm} onPin={(geo) => joinStore.set({ geo })} onReach={(reachKm) => joinStore.set({ reachKm })} />
+            <PinEditor who="join" pin={data.geo} reach={data.reachKm} address={[data.address, data.pincode].filter((v) => v.trim()).join(", ")} onPin={(geo) => joinStore.set({ geo })} onReach={(reachKm) => joinStore.set({ reachKm })} />
           </div>
           <HoursField name="hours" label="Opening hours" hint="Customers can order only while you are open" />
         </div>

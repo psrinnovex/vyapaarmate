@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { DEFAULT_REACH_KM, MAX_REACH_KM, mapLinkOf, mapsLink, parsePin, pinFromLink, REACH_CHOICES, reachOf, type LatLng } from "@/features/geo";
+import { addressLine, DEFAULT_REACH_KM, MAX_REACH_KM, mapLinkOf, parsePin, pinFromLink, REACH_CHOICES, reachOf, type LatLng } from "@/features/geo";
 import { readPosition } from "@/features/sync/here";
 import { useClient, useSnapshot } from "@/features/sync/react";
 import { Icon, Inp, Seg, SEG_STYLE, toast } from "@/ui/vm";
+import { PickOnMap, SeeOnMap } from "@/ui/map";
 import { COUNTER_SHOP, OwnerSync } from "./live";
 
 /**
@@ -16,15 +17,20 @@ export function PinEditor({
   reach,
   onPin,
   onReach,
-  who = "owner"
+  who = "owner",
+  address = ""
 }: {
   pin: LatLng | null | undefined;
   reach: number | undefined;
   onPin: (pin: LatLng) => void;
   onReach?: (km: number) => void;
   who?: "owner" | "team" | "join";
+  /** The shop's address: the map opens there when there is no pin yet, and shows it beside the pin. */
+  address?: string;
 }) {
   const [busy, setBusy] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const [seeing, setSeeing] = useState(false);
   const [paste, setPaste] = useState("");
   const [pasting, setPasting] = useState(false);
   const [finding, setFinding] = useState(false);
@@ -78,11 +84,15 @@ export function PinEditor({
           )}
         </span>
         {pin && (
-          <a className="btn ghost sm" href={mapsLink(pin)} target="_blank" rel="noreferrer">
-            Check on map
-          </a>
+          <button type="button" className="tbtn" onClick={() => setSeeing(true)}>
+            View on map
+          </button>
         )}
       </div>
+      <button type="button" className="btn ink" onClick={() => setPicking(true)}>
+        <Icon name="map" size={18} />
+        {pin ? "Move the pin on the map" : "Set the pin on the map"}
+      </button>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         <button type="button" className="btn out" onClick={here} disabled={busy} aria-busy={busy}>
           <Icon name="pin" size={18} />
@@ -115,10 +125,12 @@ export function PinEditor({
           <p style={{ fontWeight: 600, marginTop: 6 }}>How far customers come from</p>
           <Seg items={REACH_CHOICES.map((k) => `${k} km`)} index={Math.max(0, REACH_CHOICES.findIndex((k) => k === km))} onChange={(i) => onReach(REACH_CHOICES[i])} label="Reach" {...SEG_STYLE} />
           <p className="muted" style={{ fontSize: 13, marginTop: -2, lineHeight: 1.5 }}>
-            Customers within {km} km see your shop in Find a shop. {MAX_REACH_KM} km is the most on VyapaarMate, so pickups stay close. Your link and QR work from anywhere
+            Customers within {km} km see {who === "team" ? "this shop" : "your shop"} in Find a shop. {MAX_REACH_KM} km is the most on VyapaarMate, so pickups stay close. {who === "team" ? "Its" : "Your"} link and QR work from anywhere
           </p>
         </>
       )}
+      <PickOnMap open={picking} onClose={() => setPicking(false)} start={pin} hint={address} onPick={onPin} title={who === "team" ? "Put the pin on the shop" : "Put the pin on your shop"} />
+      <SeeOnMap open={seeing} onClose={() => setSeeing(false)} pin={pin} title={who === "team" ? "Shop pin" : "Your shop pin"} address={address} />
     </div>
   );
 }
@@ -144,7 +156,7 @@ function ShopReachLive() {
   return (
     <div id="shop-pin" style={{ marginTop: 16, scrollMarginTop: 80 }}>
       <p style={{ fontWeight: 600, marginBottom: 8 }}>Where customers find you</p>
-      <PinEditor pin={shop.geo} reach={shop.reachKm} onPin={(geo) => save({ geo }, "Pin saved")} onReach={(reachKm) => save({ reachKm }, `Reach ${reachKm} km`)} />
+      <PinEditor pin={shop.geo} reach={shop.reachKm} address={addressLine(shop.address, shop.city)} onPin={(geo) => save({ geo }, "Pin saved")} onReach={(reachKm) => save({ reachKm }, `Reach ${reachKm} km`)} />
     </div>
   );
 }

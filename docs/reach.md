@@ -21,8 +21,11 @@ VyapaarMate is for the shops on a customer's own street. A customer finds only t
 ## Where the shop is
 
 - Owners set the pin when they join (web `/join/shop`, phone B03). They either stand at the shop and tap "I'm at the shop now", or paste a Google Maps link or the numbers.
+- **Set the pin on the map.** The same real map on the website, in sheets, and in both phone apps, which open `/map/pick` in the app (`features/map-bridge.ts`). The map moves under a fixed pin: drag it, tap a spot, or search a street or landmark. With no pin yet it opens at the address typed so far. The street under the pin shows below, to compare with the address, and a pin can't be taken zoomed out further than street level.
+- **Map, search and costs.** OpenStreetMap through OpenFreeMap's vector tiles (no key, no cost, attribution in the map's corner), drawn by MapLibre (BSD-3, `ui/map`). Search and the street under the pin come from Photon through this server (`/api/v2/geo/search` and `/api/v2/geo/place`, `server/geo/places.ts`), kept a day by the server and the CDN. To change provider, change `MAP_STYLE` in `ui/map/pin-map.tsx`, the Photon address in `server/geo/places.ts`, and the CSP in `next.config.mjs`.
+- MapLibre's worker is served from `public/vendor`; after updating `maplibre-gl`, copy `node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs` there again (a test checks it).
 - Shop profile (web console Settings, phone B41) shows the pin and the reach. A banner on the console and the phone counter asks owners who have no pin.
-- **The team checks the pin before approving.** `shop.review` refuses to approve without one. The approval screen and the team's shop page show the pin, link to the map and let the team set it.
+- **The team checks the pin before approving.** `shop.review` refuses to approve without one. On the approval screen the pin row has "View on map" (the pin on the map, the street under it, and the address given), and each document row has "Open". The team's shop page shows the pin too and lets the team set it.
 - **No moving into another area's customers.** Once approved, the owner can fine-tune the pin only within 3 km of the pin the team checked (`OWNER_MOVE_KM`). A new address goes through the team in Help, and only the team can clear a pin.
 - Every pin change is an event (`shop.pinned`, "moved its pin 450 m"). The team's shop page shows "Moved 1.2 km since checked" until someone presses "The new pin is right".
 - The checked pin (`geoAnchor`) is private. Customers only get the pin and the reach.

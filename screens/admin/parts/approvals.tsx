@@ -14,8 +14,14 @@ import { api } from "@/features/sync/account";
 import { documentUrl } from "@/features/media/upload";
 import { syncMode } from "@/features/sync/runtime";
 import { PinEditor } from "@/screens/console/parts/shop-pin";
+import { SeeOnMap } from "@/ui/map";
+import { addressLine } from "@/features/geo";
 
 const DOC_NAMES: Record<string, string> = { pan: "PAN card", bank: "Bank proof", fssai: "FSSAI certificate", gst: "GST certificate", clinic: "Clinic registration", renewal: "Renewed certificate" };
+/** The uploaded document each check row opens. */
+const CHECK_DOC: Record<string, string> = { PAN: "pan", "Bank proof": "bank", GST: "gst", FSSAI: "fssai" };
+/** The demo's sample documents, by check row. */
+const DEMO_DOC: Record<string, string> = { PAN: "PAN card", FSSAI: "FSSAI certificate" };
 
 /** Real data: the documents the business uploaded (private), opened through five-minute links. */
 function useShopDocuments(shopId: string) {
@@ -183,7 +189,6 @@ function ReviewFor({ shop }: { shop: Shop }) {
   const now = useNow(30_000);
   const items = useMemo(() => Object.values(world.items).filter((i) => i.shopId === shop.id), [world.items, shop.id]);
   const checks = checksFor(shop, items);
-  const docs = ["PAN card", ...(shop.fssai ? ["FSSAI certificate"] : [])];
   const fssaiMissing = checks.some((c) => c.name === "FSSAI" && c.result.tone === "wait");
   const [note, setNote] = useState(fssaiMissing ? "Please add the FSSAI registration's valid-to date shown on the certificate." : "");
   const [error, setError] = useState("");
@@ -192,14 +197,28 @@ function ReviewFor({ shop }: { shop: Shop }) {
   const remote = syncMode() === "remote";
   const realDocs = useShopDocuments(shop.id);
   const [viewer, setViewer] = useState<{ title: string; url: string; pdf: boolean } | null>(null);
-  const openReal = async (id: string, title: string) => {
+  const [opening, setOpening] = useState<string | null>(null);
+  const [seeing, setSeeing] = useState(false);
+  const openReal = async (d: { id: string; pdf: boolean }, title: string) => {
+    // A PDF opens in a new tab. The tab is opened now, inside the tap, because phones block a tab
+    // opened after waiting for the link; it is pointed at the document once the link arrives.
+    const tab = d.pdf ? window.open("", "_blank") : null;
+    if (tab) tab.opener = null;
+    setOpening(d.id);
     try {
-      const link = await documentUrl(id);
+      const link = await documentUrl(d.id);
       audit("Viewed document", `${shop.name}: ${title}`, "document");
-      if (link.pdf) window.open(link.url, "_blank", "noopener");
-      else setViewer({ title, url: link.url, pdf: false });
+      if (link.pdf && tab) tab.location.href = link.url;
+      else if (link.pdf) window.location.assign(link.url);
+      else {
+        tab?.close();
+        setViewer({ title, url: link.url, pdf: false });
+      }
     } catch (error) {
+      tab?.close();
       toast((error as Error).message, { tone: "bad" });
+    } finally {
+      setOpening(null);
     }
   };
   const noteRef = useRef<HTMLTextAreaElement>(null);
@@ -237,6 +256,68 @@ function ReviewFor({ shop }: { shop: Shop }) {
   });
   useShortcuts(useMemo(() => ({ a: () => decideRef.current("APPROVED") }), []), !doc);
   const chip = shop.status === "PENDING" ? { text: "Waiting for review", tone: "new" } : shop.status === "REJECTED" ? { text: "Sent back", tone: "bad" } : { text: "Approved", tone: "ok" };
+  const address = addressLine(shop.address, shop.city);
+  const openButton = (d: { id: string; pdf: boolean }, title: string) => (
+    <button type="button" className="tbtn" aria-busy={opening === d.id} aria-label={`Open ${title}`} onClick={() => void openReal(d, title)}>
+      {opening === d.id ? "Opening" : d.pdf ? "Open PDF" : "Open"}
+    </button>
+  );
+  const realDoc = (label: string) => (realDocs ?? []).find((d) => d.label === label);
+  // Each check, with what the team does about it: open the document it rests on, or view the pin.
+  const rows = [
+    ...checks.slice(0, 2),
+    ...(remote ? [{ name: "Bank proof", gave: "Cancelled cheque or a statement page", result: { text: "Passed", tone: "ok" } }] : []),
+    ...checks.slice(2)
+  ].map((c) => {
+    const gave = c.name === "Owner" ? `${shop.owner}, ${fmtPhone(shop.phone)}, phone verified` : c.gave;
+    let result: { text: string; tone: string } | null = c.result;
+    let action: React.ReactNode = null;
+    const label = CHECK_DOC[c.name];
+    if (label && remote && c.result.text !== "Nothing to check") {
+      const d = realDoc(label);
+      if (realDocs === null) result = c.result.tone === "ok" ? { text: "Loading", tone: "" } : c.result;
+      else if (d) {
+        action = openButton(d, DOC_NAMES[label]);
+        // An uploaded document is checked by opening it: its row shows the button, not a verdict.
+        if (c.result.tone === "ok") result = null;
+      } else result = { text: "Not uploaded", tone: "bad" };
+    } else if (!remote && DEMO_DOC[c.name] && (c.name !== "FSSAI" || shop.fssai)) {
+      const title = DEMO_DOC[c.name];
+      action = (
+        <button
+          type="button"
+          className="tbtn"
+          aria-label={`Open ${title}`}
+          onClick={() => {
+            setDoc(title);
+            audit("Viewed document", `${shop.name}: ${title}`, "document");
+          }}
+        >
+          Open
+        </button>
+      );
+      if (c.result.tone === "ok") result = null;
+    }
+    if (c.name === "Shop pin" && shop.geo) {
+      action = (
+        <button type="button" className="tbtn" onClick={() => setSeeing(true)}>
+          View on map
+        </button>
+      );
+      // "Check it on the map" is what the button does, so the button stands in its place.
+      if (!shop.geoAnchor) result = null;
+    }
+    return { name: c.name, gave, result, action };
+  });
+  // Documents no row asks for (a renewal, an unlabelled upload) still open from a row of their own.
+  if (remote) {
+    const used = new Set(Object.values(CHECK_DOC));
+    for (const d of realDocs ?? []) {
+      if (d.label && used.has(d.label)) continue;
+      const title = DOC_NAMES[d.label ?? ""] ?? "Document";
+      rows.push({ name: title, gave: "Uploaded by the shop", result: null, action: openButton(d, title) });
+    }
+  }
   return (
     <>
       <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", alignItems: "center" }}>
@@ -253,19 +334,22 @@ function ReviewFor({ shop }: { shop: Shop }) {
         <span className={`chip ${chip.tone}`}>{chip.text}</span>
       </div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: "20px", marginTop: "18px" }}>
-        <section style={{ flex: "999 1 480px", minWidth: "0", overflowX: "auto" }}>
-          <table className="tbl" style={{ minWidth: 520 }}>
-            <thead><tr><th>Check</th><th>What they gave</th><th>Result</th></tr></thead>
-            <tbody>
-              {checks.map((c) => (
-                <tr key={c.name}>
-                  <td><b>{c.name}</b></td>
-                  <td>{c.name === "Owner" ? `${shop.owner}, ${fmtPhone(shop.phone)}, phone verified` : c.gave}</td>
-                  <td><span className={`chip ${c.result.tone}`}>{c.result.text}</span></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <section style={{ flex: "999 1 480px", minWidth: "0" }} aria-label="Checks">
+          <div className="checks" role="list">
+            {rows.map((c) => (
+              <div key={c.name} role="listitem">
+                <b className="k">{c.name}</b>
+                <span className="v">{c.gave}</span>
+                <span className="r">
+                  {c.result && <span className={`chip ${c.result.tone}`}>{c.result.text}</span>}
+                  {c.action}
+                </span>
+              </div>
+            ))}
+          </div>
+          <p className="hint" style={{ marginTop: 8 }}>
+            Documents open in a viewer or a new tab, and every view is written to the audit log
+          </p>
         </section>
         <aside style={{ flex: "1 1 300px", display: "grid", gap: "12px", alignContent: "start" }}>
           <div className="card" style={{ padding: "14px" }}>
@@ -274,6 +358,7 @@ function ReviewFor({ shop }: { shop: Shop }) {
               who="team"
               pin={shop.geo}
               reach={shop.reachKm}
+              address={address}
               onPin={(geo) => {
                 const r = client.mutate("shop.update", { shopId: shop.id, patch: { geo } });
                 if (!r.ok) return toast(r.error, { tone: "bad" });
@@ -285,45 +370,7 @@ function ReviewFor({ shop }: { shop: Shop }) {
                 if (!r.ok) toast(r.error, { tone: "bad" });
               }}
             />
-            <p className="hint" style={{ marginTop: 8 }}>Open it on the map and compare with the address before approving</p>
-          </div>
-          <div className="card" style={{ padding: "14px" }}>
-            <p style={{ fontWeight: "600" }}>Documents</p>
-            {remote && realDocs !== null && !realDocs.length && (
-              <p className="muted" style={{ fontSize: 14, marginTop: 8 }}>
-                No documents uploaded yet.
-              </p>
-            )}
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", marginTop: "10px" }}>
-              {remote &&
-                (realDocs ?? []).map((d) => {
-                  const title = DOC_NAMES[d.label ?? ""] ?? "Document";
-                  return (
-                    <button key={d.id} type="button" className="panel adm-tile" title={`Open ${title}`} onClick={() => void openReal(d.id, title)} style={{ height: "96px", display: "flex", alignItems: "center", justifyContent: "center", flexDirection: "column", fontSize: "13px", gap: 4 }}>
-                      <Icon name="doc" size={24} />
-                      {title}
-                      {d.pdf ? " (PDF)" : ""}
-                    </button>
-                  );
-                })}
-              {!remote && docs.map((d) => (
-                <button
-                  key={d}
-                  type="button"
-                  className="panel adm-tile"
-                  title={`Open ${d}`}
-                  onClick={() => {
-                    setDoc(d);
-                    audit("Viewed document", `${shop.name}: ${d}`, "document");
-                  }}
-                  style={{ height: "96px", display: "flex", alignItems: "center", justifyContent: "center", flexDirection: "column", fontSize: "13px", gap: 4 }}
-                >
-                  <Icon name="doc" size={24} />
-                  {d}
-                </button>
-              ))}
-            </div>
-            <p className="hint" style={{ marginTop: "8px" }}>Opened in a viewer; every view is written to the audit log</p>
+            <p className="hint" style={{ marginTop: 8 }}>View it on the map and compare the street with the address before approving</p>
           </div>
           <label className="lbl">
             Note to the shop (needed to send back)
@@ -355,6 +402,7 @@ function ReviewFor({ shop }: { shop: Shop }) {
           </p>
         </aside>
       </div>
+      <SeeOnMap open={seeing} onClose={() => setSeeing(false)} pin={shop.geo} title={`${shop.name} pin`} address={address} />
       <Sheet open={!!viewer} onClose={() => setViewer(null)} label={viewer?.title ?? "Document"} dialog>
         {viewer && (
           <>
