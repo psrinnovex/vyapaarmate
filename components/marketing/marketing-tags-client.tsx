@@ -35,7 +35,7 @@ function subscribeConsent(onChange: () => void) {
   };
 }
 
-function useAnalyticsConsent() {
+export function useAnalyticsConsent() {
   return useSyncExternalStore(subscribeConsent, readConsent, () => false);
 }
 

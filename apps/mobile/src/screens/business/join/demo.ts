@@ -36,13 +36,3 @@ export function demoTeamReview(shopId: string, decision: "APPROVED" | "REJECTED"
   return asDemoDevice({ role: "admin", shopId: null, device: "team-demo" }, shopId, (client) => client.getSnapshot().world.shops[shopId].status === decision || client.mutate("shop.review", { shopId, decision, note }).ok);
 }
 
-/** Adds the quick-menu items to the new shop's first section, as its owner. */
-export function demoAddItems(shopId: string, items: { name: string; price: number }[]) {
-  return asDemoDevice({ role: "owner", shopId, device: `owner-${shopId}` }, shopId, (client) => {
-    const section = Object.values(client.getSnapshot().world.categories).find((c) => c.shopId === shopId);
-    if (!section) return false;
-    let ok = true;
-    for (const it of items) ok = client.mutate("item.add", { shopId, categoryId: section.id, name: it.name, price: it.price, food: "VEG" }).ok && ok;
-    return ok;
-  });
-}

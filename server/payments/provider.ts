@@ -1,4 +1,5 @@
 import type { Cycle } from "@/features/billing/plans";
+import { COMPANY } from "@/features/company";
 import { HttpError } from "@/server/http";
 
 /**
@@ -117,6 +118,17 @@ export function shopProviderName(): "sandbox" | "cashfree" {
 export function assertPaymentsOpen() {
   if (providerName() === "sandbox" && process.env.NODE_ENV === "production" && process.env.VM_ALLOW_TEST_PAYMENTS !== "true") {
     throw new HttpError(503, "Online payments aren't switched on yet. Your plan stays as it is; try again later.");
+  }
+  assertInvoicesReady();
+}
+
+/**
+ * Money paid to VyapaarMate (plans, fee top-ups) is billed with 18% GST on a tax invoice, which must
+ * carry VyapaarMate's GSTIN: until NEXT_PUBLIC_COMPANY_GSTIN is set, production takes no such payment.
+ */
+export function assertInvoicesReady() {
+  if (process.env.NODE_ENV === "production" && !COMPANY.gstin) {
+    throw new HttpError(503, "Paying VyapaarMate opens once our GST registration is on the invoices. Your plan stays as it is; try again later.");
   }
 }
 

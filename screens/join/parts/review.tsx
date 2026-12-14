@@ -77,7 +77,7 @@ export function AgreementsStep() {
           Tick each one yourself.
         </p>
         {card("agreeSeller", "Seller agreement", "What we do, what you do, fees, ending the agreement", "/seller-agreement")}
-        {card("agreeData", "Data processing terms", "Your customers' data is yours; we only process it for you", "/seller-agreement")}
+        {card("agreeData", "Data processing terms", "Your customers' data is yours; we only process it for you", "/seller-agreement#s6")}
         {card("agreePrivacy", "Privacy notice", "What we keep about you as an owner", "/privacy")}
         <TickField name="agreeTrue" required="Confirm this to send your details." style={{ marginTop: "16px" }}>
           <span>The details I gave are true, and I&apos;m 18 or older</span>

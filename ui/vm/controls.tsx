@@ -328,7 +328,7 @@ export function Seg({
           type="button"
           role="radio"
           aria-checked={i === value}
-          tabIndex={i === value ? 0 : -1}
+          tabIndex={i === value || (value < 0 && i === 0) ? 0 : -1}
           className="seg-item"
           style={{ border: 0, cursor: "pointer", font: "inherit", ...(i === value ? onStyle : offStyle) }}
           onClick={() => choose(i)}

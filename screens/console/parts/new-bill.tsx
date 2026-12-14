@@ -6,7 +6,7 @@ import { Act, Icon, Inp, Photo, Qr, Sheet, ShopLogo, Switch, toast, useShortcuts
 import { useClient, useSnapshot } from "@/features/sync/react";
 import { syncMode } from "@/features/sync/runtime";
 import { date, inr, phone as phoneText, time } from "@/features/sync/format";
-import { cleanPhone, COUNTER_MAX_QTY, inSection, isFood, isService, phonePattern, type CounterBillArgs, type Item, type Order, type Shop } from "@/features/sync/model";
+import { billKind, cleanPhone, COUNTER_MAX_QTY, gstRateOf, inSection, isFood, isService, phonePattern, type CounterBillArgs, type Item, type Order, type Shop } from "@/features/sync/model";
 import { Stepper } from "@/screens/shop/parts/kit";
 import { COUNTER_SHOP, Connecting, useWide } from "./live";
 import { useLogoOf } from "./settings-store";
@@ -17,12 +17,12 @@ import { typedMobile } from "@/screens/join/parts/checks";
 type BillType = CounterBillArgs["type"];
 
 /** The bill's sums, worked out exactly the way order.counter will. */
-export function billSums(shop: Pick<Shop, "gstBps">, items: Record<string, Item>, cart: Record<string, number>, discount: number) {
+export function billSums(shop: Pick<Shop, "gstBps" | "gstin">, items: Record<string, Item>, cart: Record<string, number>, discount: number) {
   const lines = Object.entries(cart).filter(([id, qty]) => qty > 0 && items[id]);
   const subtotal = lines.reduce((sum, [id, qty]) => sum + items[id].price * qty, 0);
   const off = Math.min(Math.max(0, Math.round(discount)), subtotal);
   const taxable = subtotal - off;
-  const gst = Math.round((taxable * shop.gstBps) / 10000);
+  const gst = Math.round((taxable * gstRateOf(shop)) / 10000);
   return { lines, count: lines.reduce((n, [, qty]) => n + qty, 0), subtotal, discount: off, gst, total: taxable + gst };
 }
 
@@ -132,7 +132,7 @@ export function BillSlip({ order, shop }: { order: Order; shop: Shop }) {
       </p>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 12, marginTop: 10, borderTop: "2px solid #000", paddingTop: 8 }}>
         <span>
-          <b>{order.gst > 0 ? "Tax invoice" : "Bill"}</b> #{order.token}
+          <b>{billKind(shop, order)}</b> {order.billNo ? `no. ${order.billNo}, order #${order.token}` : `#${order.token}`}
           <br />
           {order.customer}
           {order.phone ? `, ${phoneText(order.phone)}` : ""}
@@ -168,8 +168,8 @@ export function BillSlip({ order, shop }: { order: Order; shop: Shop }) {
         {order.discount > 0 && <SumRow k="Discount" v={`−${inr(order.discount)}`} />}
         {order.gst > 0 && (
           <>
-            <SumRow k={`CGST ${shop.gstBps / 200}%`} v={inr(cgst)} />
-            <SumRow k={`SGST ${shop.gstBps / 200}%`} v={inr(order.gst - cgst)} />
+            <SumRow k={`CGST ${(order.gstBps ?? gstRateOf(shop)) / 200}%`} v={inr(cgst)} />
+            <SumRow k={`SGST ${(order.gstBps ?? gstRateOf(shop)) / 200}%`} v={inr(order.gst - cgst)} />
           </>
         )}
         <SumRow k="Total" v={inr(order.total)} strong style={{ borderTop: "2px solid #000", marginTop: 4, paddingTop: 6 }} />
@@ -527,7 +527,7 @@ export function NewBill() {
             style={{ marginTop: 14, background: "#f2f4f0", borderColor: "#f2f4f0" }}
           />
           {sections.length > 1 && (
-            <div className="bill-sections" role="toolbar" aria-label="Sections">
+            <div className="bill-sections" role="toolbar" aria-label="Categories">
               <button type="button" className={`chip${section === null ? " ink" : ""}`} aria-pressed={section === null} onClick={() => setSection(null)}>
                 All
               </button>

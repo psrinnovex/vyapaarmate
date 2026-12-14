@@ -11,7 +11,7 @@ export default function ScreenW20Accessibility() {
       <LegalPage
         head={
           <>
-            <h1 className="d" style={{fontSize: "clamp(38px, 6.5vw, 56px)"}}>Accessibility</h1><p style={{fontSize: "19px", marginTop: "14px", maxWidth: "62ch"}}>We want everyone to be able to order, book and run a shop with VyapaarMate.</p><p className="muted" style={{fontSize: "14px", marginTop: "10px"}}>Last updated {COMPANY.legalUpdated}. Version for review, to be checked by a lawyer before launch.</p><LangChips />
+            <h1 className="d" style={{fontSize: "clamp(38px, 6.5vw, 56px)"}}>Accessibility</h1><p style={{fontSize: "19px", marginTop: "14px", maxWidth: "62ch"}}>We want everyone to be able to order, book and run a shop with VyapaarMate.</p><p className="muted" style={{fontSize: "14px", marginTop: "10px"}}>Last updated {COMPANY.legalUpdated}</p><LangChips />
           </>
         }
         sections={[

@@ -14,6 +14,8 @@ import {
   SAC,
   addonsPrice,
   limitsWith,
+  MONTHLY_PRICE,
+  monthsLater,
   periodEnd,
   planPrice,
   rupees,
@@ -423,14 +425,28 @@ async function markPastDue(shopId: string) {
 async function issueInvoice(db: PoolClient, order: BillingOrder) {
   const existing = await db.query("SELECT id FROM vm.invoice WHERE billing_order_id = $1", [order.id]);
   if (existing.rows.length) return existing.rows[0].id as string;
-  const fy = financialYear(Date.now());
   // Test payments get their own series, so real invoice numbers stay without gaps.
-  const test = order.provider === "sandbox";
-  const series = `${test ? "VMT" : "VM"}/${fy.slice(2)}`;
+  const written = await writeInvoice(db, {
+    shopId: order.shop_id,
+    orderId: order.id,
+    test: order.provider === "sandbox",
+    buyer: order.billing,
+    lines: order.lines,
+    taxable: order.base_paise - order.credit_paise,
+    gst: order.gst_paise,
+    total: order.total_paise
+  });
+  return written.id;
+}
+
+/** Writes an invoice with the next number of its financial year's series (VM, or VMT for test payments). */
+async function writeInvoice(db: PoolClient, inv: { shopId: string; orderId: string | null; test: boolean; buyer: Billing; lines: Line[]; taxable: number; gst: number; total: number }) {
+  const fy = financialYear(Date.now());
+  const series = `${inv.test ? "VMT" : "VM"}/${fy.slice(2)}`;
   const { rows } = await db.query<{ last: number }>("INSERT INTO vm.invoice_counter (series, last) VALUES ($1, 1) ON CONFLICT (series) DO UPDATE SET last = vm.invoice_counter.last + 1 RETURNING last", [series]);
   const number = `${series}/${String(rows[0].last).padStart(6, "0")}`;
   const sellerState = (process.env.VM_COMPANY_STATE_CODE || "").trim() || stateCode(null, COMPANY.gstin);
-  const split = splitGst(order.gst_paise, sellerState, order.billing.stateCode);
+  const split = splitGst(inv.gst, sellerState, inv.buyer.stateCode);
   const id = newId("inv");
   await db.query(
     `INSERT INTO vm.invoice (id, number, kind, shop_id, billing_order_id, seller, buyer, lines, taxable_paise, cgst_paise, sgst_paise, igst_paise, total_paise)
@@ -438,19 +454,19 @@ async function issueInvoice(db: PoolClient, order: BillingOrder) {
     [
       id,
       number,
-      order.shop_id,
-      order.id,
-      JSON.stringify({ name: COMPANY.legalName, gstin: COMPANY.gstin, address: COMPANY.office, stateCode: sellerState, test }),
-      JSON.stringify(order.billing),
-      JSON.stringify(order.lines),
-      order.base_paise - order.credit_paise,
+      inv.shopId,
+      inv.orderId,
+      JSON.stringify({ name: COMPANY.legalName, gstin: COMPANY.gstin, address: COMPANY.office, stateCode: sellerState, test: inv.test }),
+      JSON.stringify(inv.buyer),
+      JSON.stringify(inv.lines),
+      inv.taxable,
       split.cgst,
       split.sgst,
       split.igst,
-      order.total_paise
+      inv.total
     ]
   );
-  return id;
+  return { id, number };
 }
 
 export interface Invoice {
@@ -633,10 +649,15 @@ export async function foundingLeft(): Promise<Record<string, number>> {
   return Object.fromEntries(Object.entries(FOUNDING.regions).map(([region, seats]) => [region, Math.max(0, seats - (used[region] ?? 0))]));
 }
 
-/** On approval: the first 100 shops (50 per launch region) get Pro free for six months. */
+/**
+ * On approval: the first 100 shops (50 per launch region) get Pro free for three months, with an
+ * invoice that shows the full price and the same amount off, so the shop pays ₹0 and has it on paper.
+ */
 export async function grantFounding(shopId: string, now = Date.now()) {
   const shop = await shopData(shopId);
   const region = regionOf(shop);
+  const buyer = region ? await billingDetails(shopId, null) : null;
+  const end = monthsLater(now, FOUNDING.months);
   const granted = await tx(async (db) => {
     await db.query("SELECT pg_advisory_xact_lock(hashtext('vm.founding'))");
     const sub = await subscriptionOf(shopId, db);
@@ -644,17 +665,30 @@ export async function grantFounding(shopId: string, now = Date.now()) {
     if (sub.founding || sub.plan !== "free" || paid.rows.length || !region) return false;
     const { rows } = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM vm.subscription WHERE founding AND founding_region = $1", [region]);
     if (rows[0].n >= (FOUNDING.regions[region] ?? 0)) return false;
-    const end = now + FOUNDING.days * DAY;
     await db.query(
       `UPDATE vm.subscription SET plan = 'pro', cycle = 'month', status = 'trialing', founding = true, founding_region = $2,
          period_start = to_timestamp($3/1000.0), period_end = to_timestamp($4/1000.0), price_lock_until = to_timestamp($5/1000.0),
          next_plan = NULL, cancel_at_end = false, reminded = '[]', updated_at = now() WHERE shop_id = $1`,
       [shopId, region, now, end, end + 365 * DAY]
     );
+    const price = MONTHLY_PRICE.pro * FOUNDING.months;
+    await writeInvoice(db, {
+      shopId,
+      orderId: null,
+      test: false,
+      buyer: buyer as Billing,
+      lines: [
+        { text: `Pro plan, ${FOUNDING.months} months, ${longDate(now)} to ${longDate(end)} (SAC ${SAC})`, amount: price },
+        { text: `Founding 100 offer, Pro free for ${FOUNDING.months} months (100% off)`, amount: -price }
+      ],
+      taxable: 0,
+      gst: 0,
+      total: 0
+    });
     return true;
   });
   await syncShop(shopId);
-  if (granted) await notifyOwner(shopId, "You're in the Founding 100", `Pro is free until ${longDate(now + FOUNDING.days * DAY)}. No card, no automatic charge. After that you move to Free unless you choose to stay.`);
+  if (granted) await notifyOwner(shopId, "You're in the Founding 100", `Pro is free until ${longDate(end)}. Your ₹0 invoice is in Plan and billing. No card, no automatic charge. After that you move to Free unless you choose to stay.`);
   return granted;
 }
 

@@ -72,11 +72,11 @@ export default function RegisterPlan() {
           <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: color.signal }} />
           {remote ? (
             <Text size={14} lh={1.4} style={{ flex: 1 }}>
-              <Text weight={600}>{`Founding 100: ${places} places left here.`}</Text> Approved shops get Pro free for 6 months, no card. Then Free, unless you choose to stay.
+              <Text weight={600}>{`Founding 100: ${places} places left here.`}</Text> Approved shops get Pro free for three months, no card. Then Free, unless you choose to stay.
             </Text>
           ) : (
             <Text size={14} lh={1.4} style={{ flex: 1 }}>
-              <Text weight={600}>You&apos;re in the Founding 100.</Text> Pro is free for 6 months, no card. Then Free, unless you choose to stay.
+              <Text weight={600}>You&apos;re in the Founding 100.</Text> Pro is free for three months, no card. Then Free, unless you choose to stay.
             </Text>
           )}
         </Night>
@@ -90,7 +90,7 @@ export default function RegisterPlan() {
             value: "pro",
             title: founding ? (
               <Text weight={600} lh={1.35}>
-                Pro, free for 6 months
+                Pro, free for three months
               </Text>
             ) : (
               <Text lh={1.35}>

@@ -73,7 +73,11 @@ export interface Shop {
   address: string;
   gstin: string;
   fssai: string;
+  /** The GST rate on bills, in basis points (500 is 5%); charged only while the shop has a GSTIN (gstRateOf). */
   gstBps: number;
+  /** The last bill and credit note numbers used in a financial year (nextNumber); private to the business. */
+  billSeq?: NumberSeq;
+  creditSeq?: NumberSeq;
   prepMinutes: number;
   delivery: boolean;
   deliveryFee: Paise;
@@ -185,6 +189,12 @@ export interface Order {
   subtotal: Paise;
   discount: Paise;
   gst: Paise;
+  /** The GST rate the bill was made at (the shop's may change later); 0 without a GSTIN. */
+  gstBps?: number;
+  /** The bill's serial number in the shop's series for the financial year, like "26-27/14" (GST rule 46). */
+  billNo?: string;
+  /** The credit note's number when a paid order is refunded, like "CN26-27/3". */
+  creditNo?: string;
   deliveryFee: Paise;
   total: Paise;
   offerCode: string;
@@ -403,6 +413,37 @@ export const isFood = (kind: ShopKind) => kind === "tiffin" || kind === "kitchen
 export const IST_OFFSET_MS = 330 * 60 * 1000;
 
 /** Calendar day in India for a timestamp, as YYYY-MM-DD. */
+/** India's financial year (April to March) a time falls in, as "26-27". */
+export function fyOf(at: number) {
+  const d = new Date(at + IST_OFFSET_MS);
+  const y = d.getUTCMonth() >= 3 ? d.getUTCFullYear() : d.getUTCFullYear() - 1;
+  return `${String(y).slice(2)}-${String(y + 1).slice(2)}`;
+}
+
+export interface NumberSeq {
+  fy: string;
+  n: number;
+}
+
+/**
+ * The next number of a series: one after the last in this financial year, starting again at 1 each
+ * April, so every bill has its own consecutive number (GST rule 46). Bills are made one at a time
+ * per business on the server, so no two get the same number.
+ */
+export function nextNumber(seq: NumberSeq | undefined, now: number, prefix = "") {
+  const fy = fyOf(now);
+  const n = seq?.fy === fy ? seq.n + 1 : 1;
+  return { seq: { fy, n }, no: `${prefix}${fy}/${n}` };
+}
+
+/** The GST rate a shop charges: only with a GSTIN, since a business without one must not collect GST. */
+/** The GST rates, in basis points, a shop's bills can charge (see shop.update). */
+export const GST_SHOP_RATES: readonly number[] = [0, 500, 1800];
+export const gstRateOf = (shop: Pick<Shop, "gstin" | "gstBps">) => (shop.gstin?.trim() ? shop.gstBps : 0);
+
+/** What a shop's bill is called: a tax invoice when it charges GST, a bill of supply when registered without GST on it, else a bill. */
+export const billKind = (shop: Pick<Shop, "gstin">, order: Pick<Order, "gst">) => (shop.gstin?.trim() ? (order.gst > 0 ? "Tax invoice" : "Bill of supply") : "Bill");
+
 export function istDay(at: number) {
   return new Date(at + IST_OFFSET_MS).toISOString().slice(0, 10);
 }
@@ -574,6 +615,7 @@ export type EditableShopField =
   | "legalName"
   | "address"
   | "gstin"
+  | "gstBps"
   | "fssai"
   | "prepMinutes"
   | "delivery"
@@ -594,7 +636,7 @@ export type EditableShopField =
   | "autoAccept";
 
 export const EDITABLE_SHOP_FIELDS: readonly EditableShopField[] = [
-  "name", "local", "tagline", "area", "city", "phone", "upi", "hours", "legalName", "address", "gstin", "fssai",
+  "name", "local", "tagline", "area", "city", "phone", "upi", "hours", "legalName", "address", "gstin", "gstBps", "fssai",
   "prepMinutes", "delivery", "deliveryFee", "plan", "logo", "cover", "photos", "counterPay", "counterMax", "geo", "reachKm",
   "hoursSun", "holidays", "pickup", "dineIn", "laterToday", "autoAccept"
 ];
@@ -739,18 +781,18 @@ export function timeIST(at: number) {
 /** A section's name, checked: 2 to 40 letters, not the same as another section of the shop. */
 function sectionName(ctx: MutatorContext, shopId: string, raw: string, self: string | null) {
   const name = String(raw ?? "").trim();
-  if (name.length < 2) fail("Name the section, like Evening specials.");
-  if (name.length > 40) fail("Keep the section name under 40 letters.");
+  if (name.length < 2) fail("Name the category, like Evening specials.");
+  if (name.length > 40) fail("Keep the category name under 40 letters.");
   const taken = Object.values(ctx.world.categories).some((c) => c.shopId === shopId && c.id !== self && c.name.toLowerCase() === name.toLowerCase());
-  if (taken) fail(`${name} is already a section.`);
+  if (taken) fail(`${name} is already a category.`);
   return name;
 }
 
 /** The extra sections an item shows in: the shop's own, without its main one or repeats. */
 function otherSections(ctx: MutatorContext, shopId: string, own: string, list: string[] | undefined) {
   if (list === undefined) return [];
-  if (!Array.isArray(list) || list.length > 10) fail("An item can be in up to 10 more sections.");
-  for (const id of list) if (ctx.world.categories[id]?.shopId !== shopId) fail("Choose sections from your own menu.");
+  if (!Array.isArray(list) || list.length > 10) fail("An item can be in up to 10 more categories.");
+  for (const id of list) if (ctx.world.categories[id]?.shopId !== shopId) fail("Choose categories from your own menu.");
   return [...new Set(list.map(String))].filter((id) => id !== own);
 }
 
@@ -823,7 +865,8 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     }
     const deliveryFee = args.type === "DELIVERY" ? shop.deliveryFee : 0;
     const taxable = subtotal - discount;
-    const gst = Math.round((taxable * shop.gstBps) / 10000);
+    const gstBps = gstRateOf(shop);
+    const gst = Math.round((taxable * gstBps) / 10000);
     const source: OrderSource = asCustomer ? "app" : "counter";
     const platformFee = customerFee(source, taxable);
     const total = taxable + gst + deliveryFee + platformFee;
@@ -847,6 +890,8 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     changes.push({ table: "customers", op: "put", id: customer.id, row: customer });
 
     const token = todaysNextToken(ctx.world, shop.id, ctx.now);
+    const bill = nextNumber(shop.billSeq, ctx.now);
+    changes.push({ table: "shops", op: "patch", id: shop.id, patch: { billSeq: bill.seq } });
     // "Accept orders by itself": the customer hears at once; the order still rings at the counter.
     const accepted = asCustomer && shop.autoAccept === true;
     const order: Order = {
@@ -864,6 +909,8 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
       subtotal,
       discount,
       gst,
+      gstBps,
+      billNo: bill.no,
       deliveryFee,
       total,
       offerCode,
@@ -920,7 +967,8 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     const discount = Math.floor(Number(args.discount ?? 0));
     if (!(discount >= 0) || discount > subtotal) fail("The discount can't be more than the bill.");
     const taxable = subtotal - discount;
-    const gst = Math.round((taxable * shop.gstBps) / 10000);
+    const gstBps = gstRateOf(shop);
+    const gst = Math.round((taxable * gstBps) / 10000);
     const total = taxable + gst;
 
     const rawPhone = cleanPhone(args.customer?.phone ?? "");
@@ -938,6 +986,7 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
 
     const paid = args.method !== null;
     const token = todaysNextToken(ctx.world, shop.id, ctx.now);
+    const bill = nextNumber(shop.billSeq, ctx.now);
     const steps: Step[] = args.done
       ? [{ status: "NEW", at: ctx.now }, { status: "ACCEPTED", at: ctx.now }, { status: "DELIVERED", at: ctx.now }]
       : [{ status: "NEW", at: ctx.now }, { status: "ACCEPTED", at: ctx.now }];
@@ -954,6 +1003,8 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
       subtotal,
       discount,
       gst,
+      gstBps,
+      billNo: bill.no,
       deliveryFee: 0,
       total,
       offerCode: "",
@@ -969,6 +1020,7 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
       updatedAt: ctx.now
     };
     changes.push({ table: "orders", op: "put", id: order.id, row: order });
+    changes.push({ table: "shops", op: "patch", id: shop.id, patch: { billSeq: bill.seq } });
     if (paid) {
       const payment: Payment = {
         id: ctx.newId("p"),
@@ -1003,6 +1055,8 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
       fail(`Order #${order.token} is ${statusWord(shop.kind, order.status, order.type).toLowerCase()}, so it can't be marked ${statusWord(shop.kind, args.status, order.type).toLowerCase()}.`);
     }
     if (args.status === "CANCELLED" && !(args.reason ?? "").trim()) fail("Add a reason so the customer knows why.");
+    // A paid bill that is cancelled is refunded, with a credit note of its own number (GST rule 53).
+    const credit = args.status === "CANCELLED" && order.pay === "COMPLETED" ? nextNumber(shop.creditSeq, ctx.now, "CN") : null;
     const changes: Change[] = [
       {
         table: "orders",
@@ -1013,10 +1067,12 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
           updatedAt: ctx.now,
           steps: [...order.steps, { status: args.status, at: ctx.now }],
           cancelReason: args.status === "CANCELLED" ? (args.reason ?? "").trim() : order.cancelReason,
-          pay: args.status === "CANCELLED" && order.pay === "COMPLETED" ? "REFUNDED" : order.pay
+          pay: args.status === "CANCELLED" && order.pay === "COMPLETED" ? "REFUNDED" : order.pay,
+          ...(credit ? { creditNo: credit.no } : {})
         }
       }
     ];
+    if (credit) changes.push({ table: "shops", op: "patch", id: shop.id, patch: { creditSeq: credit.seq } });
     if (args.status === "CANCELLED") {
       for (const line of order.lines) {
         const item = ctx.world.items[line.itemId];
@@ -1231,14 +1287,17 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     requireOwner(ctx, shop.id);
     const name = args.name.trim();
     if (name.length < 2) fail("Give the item a name.");
-    if (!ctx.world.categories[args.categoryId] || ctx.world.categories[args.categoryId].shopId !== shop.id) fail("Choose a section for this item.");
+    if (!ctx.world.categories[args.categoryId] || ctx.world.categories[args.categoryId].shopId !== shop.id) fail("Choose a category for this item.");
     if (!Number.isInteger(args.price) || args.price < 100) fail("Enter a price of ₹1 or more.");
+    // Food shops mark every item veg, egg or non-veg (FSSAI); other shops carry no mark.
+    const food = isFood(shop.kind) ? args.food : undefined;
+    if (isFood(shop.kind) && !["VEG", "NON_VEG", "EGG"].includes(String(food))) fail("Choose veg, egg or non-veg for this item.");
     const duplicate = Object.values(ctx.world.items).some((i) => i.shopId === shop.id && i.name.toLowerCase() === name.toLowerCase());
     if (duplicate) fail(`${name} is already on your list.`);
     const cap = shopLimits(shop).items;
     if (Object.values(ctx.world.items).filter((i) => i.shopId === shop.id).length >= cap) fail(`The Free plan holds ${cap} items. Move to Growth for an unlimited menu.`);
     const item: Item = { id: ctx.newId("i"), shopId: shop.id, categoryId: args.categoryId, name, price: args.price, available: true, stock: null, sold: 0 };
-    if (args.food) item.food = args.food;
+    if (food) item.food = food;
     if (args.minutes) item.minutes = args.minutes;
     if (args.photo) item.photo = args.photo;
     if (args.description?.trim()) item.description = args.description.trim().slice(0, 300);
@@ -1261,7 +1320,7 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     }
     if (p.categoryId !== undefined) {
       const category = ctx.world.categories[p.categoryId];
-      if (!category || category.shopId !== item.shopId) fail("Choose a section for this item.");
+      if (!category || category.shopId !== item.shopId) fail("Choose a category for this item.");
       patch.categoryId = p.categoryId;
     }
     if (p.food !== undefined) {
@@ -1288,13 +1347,13 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     requireOwner(ctx, shop.id);
     const name = sectionName(ctx, shop.id, args.name, null);
     const mine = Object.values(ctx.world.categories).filter((c) => c.shopId === shop.id);
-    if (mine.length >= 40) fail("A menu can have up to 40 sections.");
+    if (mine.length >= 40) fail("A menu can have up to 40 categories.");
     const category: Category = { id: ctx.newId("k"), shopId: shop.id, name, sort: Math.max(0, ...mine.map((c) => c.sort)) + 1 };
     return { shopId: shop.id, kind: "category.added", summary: `${name} added to the menu`, changes: [{ table: "categories", op: "put", id: category.id, row: category }] };
   },
 
   "category.update"(ctx, args) {
-    const category = ctx.world.categories[args.categoryId] ?? fail("This section no longer exists.");
+    const category = ctx.world.categories[args.categoryId] ?? fail("This category no longer exists.");
     requireOwner(ctx, category.shopId);
     const name = sectionName(ctx, category.shopId, args.name, category.id);
     if (name === category.name) fail("Nothing changed.");
@@ -1313,15 +1372,15 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
       .filter(({ id, sort }) => ctx.world.categories[id].sort !== sort)
       .map(({ id, sort }) => ({ table: "categories", op: "patch", id, patch: { sort } }));
     if (!changes.length) fail("Nothing changed.");
-    return { shopId: shop.id, kind: "category.ordered", summary: "Menu sections reordered", changes };
+    return { shopId: shop.id, kind: "category.ordered", summary: "Menu categories reordered", changes };
   },
 
   "category.remove"(ctx, args) {
-    const category = ctx.world.categories[args.categoryId] ?? fail("This section no longer exists.");
+    const category = ctx.world.categories[args.categoryId] ?? fail("This category no longer exists.");
     requireOwner(ctx, category.shopId);
     const items = Object.values(ctx.world.items).filter((i) => i.shopId === category.shopId);
     const own = items.filter((i) => i.categoryId === category.id).length;
-    if (own) fail(`${category.name} still has ${own === 1 ? "an item" : `${own} items`}. Move ${own === 1 ? "it" : "them"} to another section first.`);
+    if (own) fail(`${category.name} still has ${own === 1 ? "an item" : `${own} items`}. Move ${own === 1 ? "it" : "them"} to another category first.`);
     const changes: Change[] = [{ table: "categories", op: "del", id: category.id }];
     for (const i of items) if (i.alsoIn?.includes(category.id)) changes.push({ table: "items", op: "patch", id: i.id, patch: { alsoIn: i.alsoIn.filter((k) => k !== category.id) } });
     return { shopId: category.shopId, kind: "category.removed", summary: `${category.name} removed from the menu`, changes };
@@ -1371,6 +1430,10 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
       if (wrong) fail(wrong);
     }
     if (isFood(shop.kind) && patch.fssai !== undefined && !patch.fssai.trim()) fail("Food businesses must show their FSSAI licence number.");
+    // The rate a registered shop's bills charge: 0 under the composition scheme (bill of supply), 5%
+    // for most restaurants and shops, 18% for a restaurant in a hotel with rooms over ₹7,500. Without a
+    // GSTIN nothing is charged whatever this says (gstRateOf).
+    if (patch.gstBps !== undefined && !GST_SHOP_RATES.includes(patch.gstBps)) fail("GST on bills is 0, 5 or 18%.");
     if (patch.prepMinutes !== undefined && (patch.prepMinutes < 5 || patch.prepMinutes > 180)) fail("Preparation time must be between 5 and 180 minutes.");
     if (patch.counterPay !== undefined && !["all", "known", "off"].includes(patch.counterPay)) fail("Choose who can pay at the counter.");
     // The pin decides which customers find the shop (docs/reach.md). Owners fine-tune it; moving it

@@ -3,7 +3,7 @@ import { Pressable, View } from "react-native";
 import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 import { router } from "expo-router";
 import { inr } from "@shared/sync/format";
-import { inSection, type Item } from "@shared/sync/model";
+import { inSection, isFood, type Item } from "@shared/sync/model";
 import { arrive, Button, color, Field, FlashOnChange, FoodMark, Headline, Icon, Muted, Num, Photo, Screen, Skeleton, Switch, Text, toast, useReduceMotion } from "@/ui";
 import { refresh, SYNC_MODE, useBusinessId, useClient, useSnapshot } from "@/sync";
 import { routes } from "@/routes";
@@ -28,6 +28,9 @@ export default function MenuTab() {
   const q = query.trim().toLowerCase();
   const shown = items.filter((i) => !q || i.name.toLowerCase().includes(q));
   const shop = shopId ? world.shops[shopId] : undefined;
+  // A food shop's items each carry a veg, egg or non-veg mark; older ones may still need one.
+  const foodShop = !!shop && isFood(shop.kind);
+  const unmarked = foodShop ? items.filter((i) => !i.food).length : 0;
 
   const toggle = (item: Item, on: boolean) => {
     if (!client.mutate("item.available", { itemId: item.id, available: on }).ok) return;
@@ -64,6 +67,11 @@ export default function MenuTab() {
       <Muted size={13} style={{ marginTop: 12 }}>
         Switch an item off when it runs out. Customers see it at once.
       </Muted>
+      {unmarked > 0 ? (
+        <Text size={14} weight={500} color={color.alert} style={{ marginTop: 8 }}>
+          {unmarked === 1 ? "1 item needs" : `${unmarked} items need`} a veg, egg or non-veg mark, open each to choose
+        </Text>
+      ) : null}
 
       {!ready || !shop ? (
         <View accessibilityLabel="Getting your menu" accessibilityRole="progressbar">
@@ -79,20 +87,29 @@ export default function MenuTab() {
             if (!list.length) return null;
             return (
               <View key={section.id} accessibilityLabel={section.name}>
-                <Pressable onPress={() => router.push(routes.business.sections)} accessibilityRole="link" accessibilityHint="Change sections" style={{ marginTop: 16, alignSelf: "flex-start" }}>
+                <Pressable onPress={() => router.push(routes.business.sections)} accessibilityRole="link" accessibilityHint="Change categories" style={{ marginTop: 16, alignSelf: "flex-start" }}>
                   <Headline size={20}>{section.name}</Headline>
                 </Pressable>
                 {list.map((item, index) => (
                   <Animated.View key={item.id} entering={reduce ? undefined : arrive.fade} exiting={reduce ? undefined : arrive.leave} layout={reduce ? undefined : arrive.layout}>
-                    <ItemRow item={item} photo={photoOf(item)} last={index === list.length - 1} onToggle={(on) => toggle(item, on)} />
+                    <ItemRow item={item} photo={photoOf(item)} last={index === list.length - 1} needsMark={foodShop && !item.food} onToggle={(on) => toggle(item, on)} />
                   </Animated.View>
                 ))}
               </View>
             );
           })}
           {!items.length && (
-            <View style={{ marginTop: 20, gap: 12 }}>
-              <Text>Your menu is empty. Add your first item and customers can order it at once.</Text>
+            <View style={{ marginTop: 20, gap: 12, alignItems: "flex-start" }}>
+              {sections.some((s) => !s.local) ? (
+                <Text>Your menu is empty, add your first item to a category and customers can order it at once</Text>
+              ) : (
+                <>
+                  <Text>Start with a category, like Breakfast or Haircuts, then add items to it</Text>
+                  <Button size="sm" tone="out" onPress={() => router.push(routes.business.sections)}>
+                    Add a category
+                  </Button>
+                </>
+              )}
             </View>
           )}
           {items.length > 0 && !shown.length && <Muted style={{ marginTop: 20 }}>No item matches “{query.trim()}”</Muted>}
@@ -102,7 +119,7 @@ export default function MenuTab() {
   );
 }
 
-function ItemRow({ item, photo, last, onToggle }: { item: Item; photo: string | null | undefined; last: boolean; onToggle: (on: boolean) => void }) {
+function ItemRow({ item, photo, last, needsMark, onToggle }: { item: Item; photo: string | null | undefined; last: boolean; needsMark: boolean; onToggle: (on: boolean) => void }) {
   const out = isOut(item);
   return (
     <Pressable
@@ -125,6 +142,11 @@ function ItemRow({ item, photo, last, onToggle }: { item: Item; photo: string | 
         <Text weight={600} color={out ? color.smoke : undefined} numberOfLines={2}>
           {item.name}
         </Text>
+        {needsMark ? (
+          <Text size={13} weight={500} color={color.alert}>
+            Choose veg or non-veg
+          </Text>
+        ) : null}
         <View style={{ flexDirection: "row", alignItems: "baseline", gap: 4, flexWrap: "wrap" }}>
           <FlashOnChange value={item.price}>
             <Num size={16}>{inr(item.price)}</Num>

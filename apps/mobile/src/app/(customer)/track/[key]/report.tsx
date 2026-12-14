@@ -46,7 +46,7 @@ export default function Report() {
             Send report
           </Button>
           <Text size={13} muted center>
-            You get a ticket number now and a reply within 48 hours
+            You get a ticket number now and a reply within 24 hours
           </Text>
         </>
       }

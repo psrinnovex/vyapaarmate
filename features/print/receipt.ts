@@ -1,5 +1,6 @@
 import { inr } from "@/features/sync/format";
-import { isService, type Order, type Payment, type Shop } from "@/features/sync/model";
+import { placeOfSupply } from "@/server/billing/gst";
+import { billKind, gstRateOf, isService, type Order, type Payment, type Shop } from "@/features/sync/model";
 
 /**
  * What gets printed, as plain lines, whatever the printer: a 58 mm or 80 mm thermal receipt
@@ -102,9 +103,13 @@ export function shopBill(order: Order, shop: Shop, opts: BillOptions): PrintDoc 
   if (shop.gstin) lines.push({ t: "text", text: `GSTIN ${shop.gstin}`, align: "center", muted: true });
   if (shop.fssai) lines.push({ t: "text", text: `FSSAI ${shop.fssai}`, align: "center", muted: true });
   lines.push({ t: "rule" });
-  lines.push({ t: "text", text: `${shop.gstin && order.gst > 0 ? "Tax invoice" : "Bill"}${opts.duplicate ? ", duplicate" : ""}`, align: "center", bold: true });
-  lines.push({ t: "row", left: `${isService(shop.kind) ? "Booking" : "Bill"} #${order.token}`, right: typeLabel(shop, order), bold: true, size: a4 ? 1 : 2 });
-  lines.push({ t: "row", left: stamp(order.createdAt), right: `No. ${order.publicToken.slice(0, 8).toUpperCase()}` });
+  const kind = billKind(shop, order);
+  lines.push({ t: "text", text: `${kind}${order.pay === "REFUNDED" && order.creditNo ? `, refunded by credit note ${order.creditNo}` : ""}${opts.duplicate ? ", duplicate" : ""}`, align: "center", bold: true });
+  lines.push({ t: "row", left: `${isService(shop.kind) ? "Booking" : "Order"} #${order.token}`, right: typeLabel(shop, order), bold: true, size: a4 ? 1 : 2 });
+  // The bill's own serial number (GST rule 46); bills made before numbering show their order code.
+  lines.push({ t: "row", left: stamp(order.createdAt), right: order.billNo ? `${kind === "Tax invoice" ? "Invoice" : "Bill"} no. ${order.billNo}` : `No. ${order.publicToken.slice(0, 8).toUpperCase()}` });
+  const supply = shop.gstin ? placeOfSupply(shop.gstin.slice(0, 2)) : null;
+  if (supply) lines.push({ t: "text", text: `Place of supply: ${supply}`, muted: true });
   const who = [order.customer && order.customer !== "Walk-in" ? order.customer : "", order.phone ? `+91 ${order.phone.slice(0, 5)} ${order.phone.slice(5)}` : ""].filter(Boolean).join(", ");
   if (who) lines.push({ t: "text", text: `Customer: ${who}` });
   lines.push({ t: "rule" });
@@ -113,13 +118,15 @@ export function shopBill(order: Order, shop: Shop, opts: BillOptions): PrintDoc 
   lines.push({ t: "row", left: "Item total", right: inr(order.subtotal) });
   if (order.discount > 0) lines.push({ t: "row", left: `Discount${order.offerCode ? ` (${order.offerCode})` : ""}`, right: `-${inr(order.discount)}` });
   if (order.gst > 0) {
+    // CGST and SGST are half each; the rate is the one the bill was made at.
     const half = Math.round(order.gst / 2);
-    const rate = shop.gstBps ? shop.gstBps / 200 : 2.5;
+    const rate = (order.gstBps ?? gstRateOf(shop)) / 200;
+    lines.push({ t: "row", left: "Taxable value", right: inr(order.subtotal - order.discount) });
     lines.push({ t: "row", left: `CGST ${rate}%`, right: inr(half) });
     lines.push({ t: "row", left: `SGST ${rate}%`, right: inr(order.gst - half) });
   }
   if (order.deliveryFee > 0) lines.push({ t: "row", left: "Delivery", right: inr(order.deliveryFee) });
-  if ((order.platformFee ?? 0) > 0) lines.push({ t: "row", left: "Handling fee (VyapaarMate)", right: inr(order.platformFee ?? 0) });
+  if ((order.platformFee ?? 0) > 0) lines.push({ t: "row", left: "VyapaarMate handling fee, not the shop's sale", right: inr(order.platformFee ?? 0) });
   lines.push({ t: "rule", heavy: true });
   lines.push({ t: "row", left: "Total", right: inr(order.total), bold: true, size: 2 });
   if (a4) lines.push({ t: "text", text: amountInWords(order.total), muted: true });

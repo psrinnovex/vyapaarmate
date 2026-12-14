@@ -1,7 +1,7 @@
 import { customerFee } from "@shared/billing/fees";
 import { inr, time } from "@shared/sync/format";
 import { dayHours } from "@shared/hours";
-import { cleanPhone, inSection, isService, IST_OFFSET_MS, LATER_TODAY_MS, phonePattern, type Category, type Item, type Order, type OrderStatus, type OrderType, type Shop, type ShopKind, type World } from "@shared/sync/model";
+import { cleanPhone, gstRateOf, inSection, isService, IST_OFFSET_MS, LATER_TODAY_MS, phonePattern, type Category, type Item, type Order, type OrderStatus, type OrderType, type Shop, type ShopKind, type World } from "@shared/sync/model";
 import { stepWord } from "./words";
 
 /**
@@ -243,7 +243,7 @@ export function quote(world: World, shop: Shop, lines: CartLine[], type: OrderTy
   }
   const deliveryFee = type === "DELIVERY" ? shop.deliveryFee : 0;
   const taxable = subtotal - discount;
-  const gst = Math.round((taxable * shop.gstBps) / 10000);
+  const gst = Math.round((taxable * gstRateOf(shop)) / 10000);
   return {
     lines: out,
     count: out.reduce((n, l) => n + l.qty, 0),
@@ -357,18 +357,12 @@ export function canCancel(order: Order, service: boolean, now: number) {
   return service && order.status === "ACCEPTED" && !!order.slot && order.slot - now > 2 * 3_600_000;
 }
 
-/** Invoice numbers like SST/2026-27/0142: shop initials, Indian financial year, token. */
-export function invoiceNo(shop: Shop, order: Order) {
-  const initials = shop.name
-    .split(/\s+/)
-    .map((w) => w[0])
-    .join("")
-    .toUpperCase()
-    .slice(0, 3);
-  const d = IST(order.createdAt);
-  const y = d.getUTCFullYear();
-  const fy = d.getUTCMonth() >= 3 ? `${y}-${String(y + 1).slice(2)}` : `${y - 1}-${String(y).slice(2)}`;
-  return `${initials}/${fy}/${String(order.token).padStart(4, "0")}`;
+/**
+ * The bill's number: the one the shop's series gave it when it was placed (26-27/142), or, for a
+ * bill made before numbering began, the start of its private key, which no other bill shares.
+ */
+export function invoiceNo(order: Order) {
+  return order.billNo ?? order.publicToken.slice(0, 8).toUpperCase();
 }
 
 /** The quietest hour to come, from the shop's past days (C32). */

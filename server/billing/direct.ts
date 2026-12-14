@@ -4,6 +4,7 @@ import { PLAN_NAMES, SAC, periodEnd, rupees, type Cycle, type PaidPlan } from "@
 import type { PlanClaim } from "@/features/sync/model";
 import { query, tx } from "@/server/db";
 import { HttpError } from "@/server/http";
+import { assertInvoicesReady } from "@/server/payments/provider";
 import type { Grant } from "@/server/sync/visibility";
 import { MIN_TOPUP } from "@/features/billing/fees";
 import { addToBalance } from "./fees";
@@ -108,6 +109,7 @@ export interface ClaimInput {
 /** The owner says they paid us directly. The team sees it at once and checks the bank. */
 export async function claimPlanPayment(grant: Grant, input: ClaimInput) {
   requireBilling(grant, input.shopId);
+  assertInvoicesReady();
   if (grant.role === "admin") throw new HttpError(400, "The team records payments from the team console.");
   const ref = (input.ref ?? "").replace(/\s+/g, "");
   checkRef(input.via, ref);
@@ -136,6 +138,7 @@ export interface RecordInput extends ClaimInput {
 /** A team member records money a shop paid directly: invoice, plan and the shop's screens update. */
 export async function recordPlanPayment(grant: Grant, input: RecordInput, now = Date.now()) {
   if (grant.role !== "admin") throw new HttpError(403, "Only the VyapaarMate team can record payments.");
+  assertInvoicesReady();
   const ref = (input.ref ?? "").replace(/\s+/g, "");
   if (input.via !== "cash") checkRef(input.via, ref);
   const [shop] = await query<{ id: string }>("SELECT id FROM vm.row WHERE tbl = 'shops' AND id = $1", [input.shopId]);

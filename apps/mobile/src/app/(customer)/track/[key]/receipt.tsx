@@ -69,7 +69,7 @@ function TaxInvoice({ order, shop, payment, back, onShare }: Props) {
         </Text>
         <Dashed />
         <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-          <Text size={13}>Invoice {r.number}</Text>
+          <Text size={13}>{r.title === "Tax invoice" ? "Invoice" : r.title === "Receipt" ? "Receipt" : "Bill"} no. {r.number}</Text>
           <Text size={13}>{r.issued}</Text>
         </View>
         <Text size={13} lh={1.45}>

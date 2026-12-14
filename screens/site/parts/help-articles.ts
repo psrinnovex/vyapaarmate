@@ -40,7 +40,7 @@ export const ARTICLES: Article[] = [
     body: [
       { p: "Your UPI payment goes straight to the shop's bank account. The shop checks their bank app and taps **Received**; then your order says **Confirmed by shop**. During a rush this can take a few minutes." },
       { h: "What to do" },
-      { ol: ["Don't pay again.", "Show the counter your UPI reference number from your UPI app.", "Still waiting after 15 minutes? Tap **Report a problem** on the order. You get a ticket number and a reply within 48 hours."] },
+      { ol: ["Don't pay again.", "Show the counter your UPI reference number from your UPI app.", "Still waiting after 15 minutes? Tap **Report a problem** on the order. You get a ticket number and a reply within 24 hours."] },
       { h: "If the money left your account but the payment failed" },
       { p: "Your bank returns it to the same account by itself, usually within a day." }
     ],
@@ -210,7 +210,7 @@ export const ARTICLES: Article[] = [
     for: ["customer", "shop"],
     words: "complaint grievance ticket problem officer",
     body: [
-      { p: "Raise a complaint about an order, a shop, a payment or your data and you get a ticket number at once. We acknowledge within 48 hours and aim to resolve within 7 days." }
+      { p: "Raise a complaint about an order, a shop, a payment or your data and you get a ticket number at once. We reply within 24 hours and resolve within 15 days at most." }
     ],
     related: [{ label: "Raise a complaint", href: "/complaints" }]
   }

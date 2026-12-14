@@ -16,7 +16,7 @@ const GAP = 8;
 const STEP = ROW + GAP;
 
 /**
- * B25 Sections: drag a section (press and hold, then move) to change the order customers see;
+ * B25 Categories (the shop's menu sections): drag one (press and hold, then move) to change the order customers see;
  * rename with the pencil; add a new one at the end. Screen readers move sections with the
  * Move up / Move down actions. Saved on the shop, so every device and customer sees them.
  */
@@ -81,13 +81,13 @@ export default function Sections() {
       pad={[48, 20, 0]}
       dock={
         <Button size="lg" tone="ink" icon="plus" full onPress={add} testID="add-section">
-          Add section
+          Add category
         </Button>
       }
     >
-      <TitleBar title="Sections" backTo={routes.business.menu as string} />
+      <TitleBar title="Categories" backTo={routes.business.menu as string} />
       <Muted size={14} style={{ marginTop: 4 }}>
-        Drag to change the order customers see
+        Every item goes in a category, drag to change the order customers see
       </Muted>
       {!ready || !shopId ? (
         <View>
@@ -116,7 +116,7 @@ export default function Sections() {
       )}
       <Field
         ref={field}
-        label="New section"
+        label="New category"
         value={name}
         onChangeText={(t) => {
           setName(t);
@@ -227,7 +227,7 @@ function SortableRow({
     const clean = text.trim();
     if (clean.length < 2) {
       haptic.error();
-      toast("A section needs a name of 2 letters or more", { tone: "bad" });
+      toast("A category needs a name of 2 letters or more", { tone: "bad" });
       return;
     }
     setEditing(false);

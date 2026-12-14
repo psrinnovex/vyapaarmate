@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-/** "Founding 100: Pro free for six months", with the real places left in each launch region. */
+/** "Founding 100: Pro free for three months", with the real places left in each launch region. */
 export function FoundingLeft() {
   const [left, setLeft] = useState<Record<string, number> | null>(null);
   useEffect(() => {
@@ -18,7 +18,7 @@ export function FoundingLeft() {
   const b = left?.bengaluru;
   const ap = left?.["andhra-pradesh"];
   const counts = left ? (b || ap ? ` ${b ?? 0} places left in Bengaluru, ${ap ?? 0} in Andhra Pradesh` : " All places are taken") : "";
-  return <>Founding 100: Pro free for six months.{counts}</>;
+  return <>Founding 100: Pro free for three months.{counts}</>;
 }
 
 /** The Founding 100 places left across both launch regions, for the home page. */

@@ -233,7 +233,7 @@ export function ComplaintForm() {
         }}
       >
         <p>
-          {f.values.about} complaint{f.values.order.trim() ? ` about ${f.values.order.trim()}` : ""}. We acknowledge within 48 hours and aim to resolve within 7 days.
+          {f.values.about} complaint{f.values.order.trim() ? ` about ${f.values.order.trim()}` : ""}. We reply within 24 hours and resolve within 15 days at most.
         </p>
         <p>Updates go to {pretty(f.values.phone)} by SMS. Keep the ticket number to ask about it.</p>
       </Done>

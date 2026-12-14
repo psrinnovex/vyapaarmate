@@ -3,7 +3,7 @@ import { Pressable, View } from "react-native";
 import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { inr, time } from "@shared/sync/format";
-import { isService, type Shop } from "@shared/sync/model";
+import { gstRateOf, isService, type Shop } from "@shared/sync/model";
 import { Act, arrive, Button, Chip, color, ErrorText, FoodMark, haptic, Num, Panel, Screen, Seg, Text, toast } from "@/ui";
 import { refresh, useAccount, useClock, useSnapshot } from "@/sync";
 import { routes } from "@/routes";
@@ -295,7 +295,7 @@ function Totals({ shop, q }: { shop: Shop; q: Quote }) {
       {q.gst > 0 && (
         <View style={row}>
           <Text size={15} style={{ flex: 1 }}>
-            GST {shop.gstBps / 100}% (GSTIN {shop.gstin})
+            GST {gstRateOf(shop) / 100}% (GSTIN {shop.gstin})
           </Text>
           <Num size={17}>{inr(q.gst)}</Num>
         </View>

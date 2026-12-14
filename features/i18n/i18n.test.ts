@@ -57,7 +57,7 @@ test("phrases with numbers match what the screens show, with the numbers moved w
   check("{0} today", "₹9,145 today", ["₹9,145"]);
   check("UPI for {0}", "UPI for #142", ["#142"]);
   check("About {0} each + GST", "About ₹0.12 each + GST", ["₹0.12"]);
-  check("Founding 100: Pro free for six months. {0} places left in Bengaluru, {1} in Andhra Pradesh", "Founding 100: Pro free for six months. 37 places left in Bengaluru, 12 in Andhra Pradesh", ["37", "12"]);
+  check("Founding 100: Pro free for three months. {0} places left in Bengaluru, {1} in Andhra Pradesh", "Founding 100: Pro free for three months. 37 places left in Bengaluru, 12 in Andhra Pradesh", ["37", "12"]);
   assert.equal(compile("{0} to {1}").re.exec("from 9 am"), null);
 });
 

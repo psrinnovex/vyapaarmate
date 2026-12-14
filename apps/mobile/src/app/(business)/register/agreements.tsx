@@ -12,7 +12,7 @@ import { joinStore, useJoin } from "@/screens/business/join/store";
 type AgreeKey = "agreeSeller" | "agreeData" | "agreePrivacy";
 const CARDS: { key: AgreeKey; title: string; sub: string; path: string }[] = [
   { key: "agreeSeller", title: "Seller agreement", sub: "What we do, what you do, fees, ending the agreement", path: "/seller-agreement" },
-  { key: "agreeData", title: "Data processing terms", sub: "Your customers' data is yours; we only process it for you", path: "/seller-agreement" },
+  { key: "agreeData", title: "Data processing terms", sub: "Your customers' data is yours; we only process it for you", path: "/seller-agreement#s6" },
   { key: "agreePrivacy", title: "Privacy notice", sub: "What we keep about you as an owner", path: "/privacy" },
 ];
 

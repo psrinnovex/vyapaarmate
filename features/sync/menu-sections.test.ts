@@ -20,7 +20,7 @@ test("sections the owner adds, renames and orders are the shop's, for every devi
   const added = sections(world).at(-1)!;
   assert.equal(added.name, "Evening specials");
   assert.equal(sections(world).length, before + 1);
-  assert.throws(() => run(world, owner, "category.add", { shopId: "s_sai", name: "evening SPECIALS" }), /already a section/);
+  assert.throws(() => run(world, owner, "category.add", { shopId: "s_sai", name: "evening SPECIALS" }), /already a category/);
   assert.throws(() => run(world, stranger, "category.add", { shopId: "s_sai", name: "Sweets" }));
   world = run(world, owner, "category.update", { categoryId: added.id, name: "Night specials" });
   assert.equal(world.categories[added.id].name, "Night specials");
@@ -40,8 +40,8 @@ test("an item can show in more than one section", () => {
   assert.ok(inSection(world.items[item.id], combos.id));
   assert.ok(inSection(world.items[item.id], item.categoryId));
   const glowSection = Object.values(world.categories).find((c) => c.shopId === "s_glow")!;
-  assert.throws(() => run(world, owner, "item.update", { itemId: item.id, patch: { alsoIn: [glowSection.id] } }), /section/);
-  world = run(world, owner, "item.add", { shopId: "s_sai", categoryId: item.categoryId, name: "Mini tiffin", price: 6000, alsoIn: [combos.id] });
+  assert.throws(() => run(world, owner, "item.update", { itemId: item.id, patch: { alsoIn: [glowSection.id] } }), /categor/);
+  world = run(world, owner, "item.add", { shopId: "s_sai", categoryId: item.categoryId, name: "Mini tiffin", price: 6000, food: "VEG", alsoIn: [combos.id] });
   const mini = Object.values(world.items).find((i) => i.name === "Mini tiffin")!;
   assert.deepEqual(mini.alsoIn, [combos.id]);
   // a section still holding its own items stays; one only listed in goes, and the lists forget it

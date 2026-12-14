@@ -23,7 +23,7 @@ export function InvoicePage({ invoice: inv }: { invoice: Invoice & { issuedAt: n
       <div style={{ display: "flex", justifyContent: "space-between", gap: "24px", flexWrap: "wrap" }}>
         <div>
           <h1 className="d" style={{ fontSize: "28px" }}>
-            {credit ? "Credit note" : "Tax invoice"}
+            {credit ? "Credit note" : inv.seller.gstin && !inv.seller.test ? "Tax invoice" : "Invoice"}
           </h1>
           <p className="num" style={{ marginTop: "4px" }}>
             {inv.number}
@@ -42,7 +42,9 @@ export function InvoicePage({ invoice: inv }: { invoice: Invoice & { issuedAt: n
       <p style={{ fontWeight: 600 }}>{inv.buyer.name}</p>
       {inv.buyer.address ? <p>{inv.buyer.address}</p> : null}
       {inv.buyer.gstin ? <p>GSTIN {inv.buyer.gstin}</p> : null}
-      <p className="muted">Place of supply: {inv.buyer.state || "not given"}</p>
+      <p className="muted">
+        Place of supply: {inv.buyer.state ? `${inv.buyer.state}${inv.buyer.stateCode ? ` (${inv.buyer.stateCode})` : ""}` : "not given"}
+      </p>
       <hr className="rule" style={{ margin: "20px 0" }} />
       {inv.lines.map((line, i) => (
         <div key={i}>{row(line.text, rupees(line.amount))}</div>
@@ -52,9 +54,9 @@ export function InvoicePage({ invoice: inv }: { invoice: Invoice & { issuedAt: n
       {inv.igst_paise ? row("IGST 18%", rupees(inv.igst_paise)) : null}
       {inv.cgst_paise ? row("CGST 9%", rupees(inv.cgst_paise)) : null}
       {inv.sgst_paise ? row("SGST 9%", rupees(inv.sgst_paise)) : null}
-      {row(credit ? "Total refunded" : "Total paid", rupees(inv.total_paise), true)}
+      {row(credit ? "Total refunded" : inv.total_paise === 0 ? "Total, nothing to pay" : "Total paid", rupees(inv.total_paise), true)}
       <p className="muted" style={{ fontSize: "13px", marginTop: "24px" }}>
-        SAC 998314. Tax is not payable on reverse charge. This is a computer-generated document and needs no signature.
+        SAC 998314. {inv.seller.gstin ? "Tax is not payable on reverse charge. " : ""}This is a computer-generated document and needs no signature.
       </p>
       <PrintButton />
     </main>

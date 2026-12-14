@@ -7,7 +7,7 @@ import { createPortal } from "react-dom";
 import { useClient, useNow, useSnapshot } from "@/features/sync/react";
 import { inr, phone as fmtPhone, plural, time } from "@/features/sync/format";
 import { dayHours } from "@/features/hours";
-import { LATER_TODAY_MS, UTR_PATTERN, cleanPhone, isService, phonePattern, type Order, type OrderType, type Shop, type World } from "@/features/sync/model";
+import { LATER_TODAY_MS, UTR_PATTERN, cleanPhone, gstRateOf, isService, phonePattern, type Order, type OrderType, type Shop, type World } from "@/features/sync/model";
 import { Act, Icon, Inp, Otp, Qr, Seg, Tick, toast } from "@/ui/vm";
 import { codesByEmail, confirmCode, deleteAccount, signedInPhone, useAccount, useCodeRoutes, useFollow } from "@/features/sync/account";
 import { syncMode } from "@/features/sync/runtime";
@@ -260,7 +260,7 @@ function Totals({ shop, q }: { shop: Shop; q: NonNullable<ReturnType<typeof useT
       {q.gst > 0 && (
         <p style={row}>
           <span>
-            GST {shop.gstBps / 100}% (GSTIN {shop.gstin})
+            GST {gstRateOf(shop) / 100}% (GSTIN {shop.gstin})
           </span>
           <span className="num" style={{ fontSize: 17 }}>
             {inr(q.gst)}

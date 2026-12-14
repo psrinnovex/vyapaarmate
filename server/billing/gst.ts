@@ -15,6 +15,13 @@ export function stateCode(state: string | null | undefined, gstin?: string | nul
   return CODES[key] ?? null;
 }
 
+/** "Andhra Pradesh (37)" for a GST state code, for the place of supply on a bill. */
+export function placeOfSupply(code: string | null | undefined): string | null {
+  const name = Object.entries(CODES).find(([, c]) => c === code)?.[0];
+  if (!code || !name) return null;
+  return `${name.replace(/\b(\w)(\w*)/g, (_, a: string, b: string) => (["and"].includes(a + b) ? a + b : a.toUpperCase() + b))} (${code})`;
+}
+
 /** A GSTIN's shape (15 characters with a valid check digit). */
 export function validGstin(gstin: string): boolean {
   const g = gstin.trim().toUpperCase();

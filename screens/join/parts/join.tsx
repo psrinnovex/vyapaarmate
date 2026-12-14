@@ -468,14 +468,3 @@ export async function saveMenuDraft(shopId: string, draft: MenuDraft, food: bool
   return result;
 }
 
-/** Adds the quick-menu items to the new shop's first section, as its owner. */
-export function addMenuItems(shopId: string, items: { name: string; price: number }[]) {
-  return withShop(`owner:${shopId}`, shopId, (client) => {
-    const world = client.getSnapshot().world;
-    const section = Object.values(world.categories).find((c) => c.shopId === shopId);
-    if (!section) return false;
-    let ok = true;
-    for (const it of items) ok = client.mutate("item.add", { shopId, categoryId: section.id, name: it.name, price: it.price, food: "VEG" }).ok && ok;
-    return ok;
-  });
-}

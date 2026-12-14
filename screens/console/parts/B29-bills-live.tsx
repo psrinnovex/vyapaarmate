@@ -3,7 +3,9 @@
 import { useMemo, useRef, useState } from "react";
 import { Icon, Pager, Sheet, toast, usePaged } from "@/ui/vm";
 import { date, inr, phone } from "@/features/sync/format";
-import { IST_OFFSET_MS, type Order, type Shop } from "@/features/sync/model";
+import { billKind, fyOf, gstRateOf, IST_OFFSET_MS, type Order, type Shop } from "@/features/sync/model";
+import { syncMode } from "@/features/sync/runtime";
+import { placeOfSupply } from "@/server/billing/gst";
 import { OwnerSync, downloadCsv, useRowNav, useShopData } from "./shop-ops";
 
 export function BillsLive() {
@@ -17,7 +19,7 @@ export function BillsLive() {
 interface Bill {
   no: string;
   at: number;
-  type: "Tax invoice" | "Credit note";
+  type: "Tax invoice" | "Bill of supply" | "Bill" | "Credit note";
   customer: string;
   amount: number;
   order: Order;
@@ -26,18 +28,8 @@ interface Bill {
 const monthName = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", month: "long", year: "numeric" });
 const shortDay = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
 const monthKey = (at: number) => new Date(at + IST_OFFSET_MS).toISOString().slice(0, 7);
-const TYPES = ["All types", "Tax invoices", "Credit notes"] as const;
-
-function series(shop: Shop, now: number) {
-  const d = new Date(now + IST_OFFSET_MS);
-  const y = d.getUTCMonth() >= 3 ? d.getUTCFullYear() : d.getUTCFullYear() - 1;
-  const initials = shop.name
-    .split(/\s+/)
-    .map((w) => w[0])
-    .join("")
-    .toUpperCase();
-  return `${initials}/${String(y).slice(2)}-${String(y + 1).slice(2)}/`;
-}
+const TYPES = ["All types", "Invoices and bills", "Credit notes"] as const;
+const demo = () => syncMode() !== "remote";
 
 function Row({ k, v }: { k: string; v: string }) {
   return (
@@ -65,29 +57,31 @@ function Bills() {
     });
   }, [data.now]);
 
-  const prefix = data.ready ? series(data.shop, data.now) : "";
+  // Each bill carries its own serial number from the shop's series (order.billNo); bills made
+  // before numbering began show their order token.
+  const fy = data.ready ? fyOf(data.now) : "";
   const all = useMemo<Bill[]>(() => {
     if (!data.ready) return [];
     const paid = data.orders.filter((o) => o.pay === "COMPLETED" || o.pay === "REFUNDED").sort((a, b) => a.createdAt - b.createdAt);
     const paidAt = (o: Order) => data.payments.find((p) => p.orderId === o.id)?.at ?? o.updatedAt;
-    const bills: Bill[] = paid.map((o, i) => ({ no: `${prefix}${1826 + i}`, at: paidAt(o), type: "Tax invoice", customer: o.customer, amount: o.total, order: o }));
+    const bills: Bill[] = paid.map((o) => ({ no: o.billNo ?? `#${o.token}`, at: paidAt(o), type: billKind(data.shop, o), customer: o.customer, amount: o.total, order: o }));
     paid
       .filter((o) => o.pay === "REFUNDED")
-      .forEach((o, j) => bills.push({ no: `${prefix}CN-${13 + j}`, at: o.updatedAt, type: "Credit note", customer: o.customer, amount: -o.total, order: o }));
+      .forEach((o) => bills.push({ no: o.creditNo ?? `CN-${o.billNo ?? o.token}`, at: o.updatedAt, type: "Credit note", customer: o.customer, amount: -o.total, order: o }));
     return bills.sort((a, b) => b.at - a.at);
-  }, [data, prefix]);
+  }, [data]);
 
-  const shown = all.filter((b) => months[month] && monthKey(b.at) === months[month].key && (type === 0 || (type === 1 ? b.type === "Tax invoice" : b.type === "Credit note")));
+  const shown = all.filter((b) => months[month] && monthKey(b.at) === months[month].key && (type === 0 || (type === 1 ? b.type !== "Credit note" : b.type === "Credit note")));
   const paged = usePaged(shown, 25, `${month}-${type}`);
   const listTop = useRef<HTMLDivElement>(null);
-  const invoices = shown.filter((b) => b.type === "Tax invoice");
+  const invoices = shown.filter((b) => b.type !== "Credit note");
   const taxable = invoices.reduce((s, b) => s + b.order.subtotal - b.order.discount, 0);
   const gst = invoices.reduce((s, b) => s + b.order.gst, 0);
   const cgst = Math.round(gst / 2);
   const credits = shown.filter((b) => b.type === "Credit note").reduce((s, b) => s - b.amount, 0);
-  const taxCount = all.filter((b) => b.type === "Tax invoice").length;
-  const cnCount = all.length - taxCount;
-  const rate = data.ready ? data.shop.gstBps / 100 : 0;
+  const seq = data.ready && data.shop.billSeq?.fy === fy ? data.shop.billSeq.n : 0;
+  const creditSeq = data.ready && data.shop.creditSeq?.fy === fy ? data.shop.creditSeq.n : 0;
+  const rate = data.ready ? gstRateOf(data.shop) / 100 : 0;
 
   const exportAll = () => {
     if (!shown.length) return toast("No bills to download for this filter", { tone: "info" });
@@ -95,7 +89,7 @@ function Bills() {
       ["Number", "Date", "Type", "Customer", "Amount (₹)", "Taxable (₹)", "GST (₹)"],
       ...shown.map((b) => [b.no, date(b.at), b.type, b.customer, (b.amount / 100).toFixed(2), ((b.order.subtotal - b.order.discount) / 100).toFixed(2), (b.order.gst / 100).toFixed(2)])
     ]);
-    toast("Demo: a ZIP of PDFs comes with live invoices. Downloaded the list as a spreadsheet (CSV).", { tone: "info", ms: 5000 });
+    toast("Downloaded the list as a spreadsheet (CSV), open a bill to print it or save it as a PDF", { tone: "ok", ms: 5000 });
   };
 
   return (
@@ -106,7 +100,7 @@ function Bills() {
         </h1>
         <button className="btn out sm" type="button" onClick={exportAll}>
           <Icon name="download" size={18} />
-          Download all (ZIP)
+          Download list
         </button>
       </div>
       <div role="toolbar" aria-label="Filter" style={{ display: "flex", gap: "8px", marginTop: "12px", flexWrap: "wrap" }}>
@@ -165,7 +159,7 @@ function Bills() {
                 {data.ready && !shown.length && (
                   <tr>
                     <td colSpan={6} className="muted">
-                      No bills in {months[month]?.label} for this filter. The demo shop started this month.
+                      No bills in {months[month]?.label} for this filter{demo() ? ". The demo shop started this month." : ""}
                     </td>
                   </tr>
                 )}
@@ -180,7 +174,7 @@ function Bills() {
               GST summary, {months[month]?.short ?? ""}
             </p>
             <div style={{ marginTop: "10px", fontSize: "15px" }}>
-              <Row k="Your GST type" v={rate ? `Regular, restaurant ${rate}%` : "Not registered"} />
+              <Row k="Your GST type" v={rate ? `Registered, GST ${rate}%` : data.ready && data.shop.gstin ? "Registered, no GST on bills" : "Not registered, no GST charged"} />
               <Row k="Taxable value" v={inr(taxable)} />
               <Row k={`CGST ${rate / 2}%`} v={inr(cgst)} />
               <Row k={`SGST ${rate / 2}%`} v={inr(gst - cgst)} />
@@ -195,9 +189,9 @@ function Bills() {
               Numbering
             </p>
             <div style={{ marginTop: "8px", fontSize: "15px" }}>
-              <Row k="Series" v={prefix} />
-              <Row k="Next number" v={String(1826 + taxCount)} />
-              <Row k="Credit notes" v={`${prefix}CN-${cnCount ? `${13 + cnCount}` : ""}`} />
+              <Row k="Series" v={`${fy}/`} />
+              <Row k="Next number" v={`${fy}/${seq + 1}`} />
+              <Row k="Next credit note" v={`CN${fy}/${creditSeq + 1}`} />
             </div>
           </div>
         </section>
@@ -240,12 +234,14 @@ function Invoice({ bill, shop }: { bill: Bill; shop: Shop }) {
   const o = bill.order;
   const credit = bill.type === "Credit note";
   const cgst = Math.round(o.gst / 2);
+  const rate = (o.gstBps ?? gstRateOf(shop)) / 200;
+  const supply = shop.gstin ? placeOfSupply(shop.gstin.slice(0, 2)) : null;
   const sign = credit ? "−" : "";
   return (
     <div>
       <div className="ops-invoice">
         <p className="d" style={{ fontSize: 24 }}>
-          {credit ? "Credit note" : "Tax invoice"}
+          {bill.type}
         </p>
         <p className="num" style={{ fontSize: 18 }}>
           {bill.no}
@@ -256,7 +252,13 @@ function Invoice({ bill, shop }: { bill: Bill; shop: Shop }) {
             <br />
             {shop.address}
             <br />
-            GSTIN {shop.gstin || "not registered"}
+            {shop.gstin ? `GSTIN ${shop.gstin}` : "Not registered under GST"}
+            {supply ? (
+              <>
+                <br />
+                Place of supply {supply}
+              </>
+            ) : null}
             {shop.fssai ? (
               <>
                 <br />
@@ -279,7 +281,6 @@ function Invoice({ bill, shop }: { bill: Bill; shop: Shop }) {
             <thead>
               <tr>
                 <th>Item</th>
-                <th>SAC</th>
                 <th className="r">Qty</th>
                 <th className="r">Rate</th>
                 <th className="r">Amount</th>
@@ -289,7 +290,6 @@ function Invoice({ bill, shop }: { bill: Bill; shop: Shop }) {
               {o.lines.map((l) => (
                 <tr key={l.itemId}>
                   <td>{l.name}</td>
-                  <td>996331</td>
                   <td className="r">{l.qty}</td>
                   <td className="r">{inr(l.price)}</td>
                   <td className="r">{inr(l.price * l.qty)}</td>
@@ -301,10 +301,15 @@ function Invoice({ bill, shop }: { bill: Bill; shop: Shop }) {
         <div style={{ marginLeft: "auto", maxWidth: 280, marginTop: 10 }}>
           <Row k="Subtotal" v={`${sign}${inr(o.subtotal)}`} />
           {o.discount > 0 && <Row k={`Discount ${o.offerCode}`} v={`−${inr(o.discount)}`} />}
-          <Row k={`CGST ${shop.gstBps / 200}%`} v={`${sign}${inr(cgst)}`} />
-          <Row k={`SGST ${shop.gstBps / 200}%`} v={`${sign}${inr(o.gst - cgst)}`} />
+          {o.gst > 0 && (
+            <>
+              <Row k="Taxable value" v={`${sign}${inr(o.subtotal - o.discount)}`} />
+              <Row k={`CGST ${rate}%`} v={`${sign}${inr(cgst)}`} />
+              <Row k={`SGST ${rate}%`} v={`${sign}${inr(o.gst - cgst)}`} />
+            </>
+          )}
           {o.deliveryFee > 0 && <Row k="Delivery" v={`${sign}${inr(o.deliveryFee)}`} />}
-          {(o.platformFee ?? 0) > 0 && <Row k="Handling fee, for VyapaarMate" v={`${sign}${inr(o.platformFee ?? 0)}`} />}
+          {(o.platformFee ?? 0) > 0 && <Row k="VyapaarMate handling fee, not the shop's sale" v={`${sign}${inr(o.platformFee ?? 0)}`} />}
           <p style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", borderTop: "2px solid #000", fontWeight: 600 }}>
             <span>{credit ? "Refunded" : "Total"}</span>
             <span className="num" style={{ fontSize: 20 }}>
@@ -314,7 +319,8 @@ function Invoice({ bill, shop }: { bill: Bill; shop: Shop }) {
           </p>
         </div>
         <p className="muted" style={{ fontSize: 13, marginTop: 8 }}>
-          {credit ? `Against invoice for order #${o.token}. ${o.cancelReason ? `Reason: ${o.cancelReason}.` : ""}` : `Paid by ${o.method === "UPI" ? "UPI" : o.method === "ONLINE" ? "online payment" : "cash"}.`} Demo invoice: not a real tax document.
+          {credit ? `Against ${o.billNo ? `bill ${o.billNo}` : `the bill for order #${o.token}`}. ${o.cancelReason ? `Reason: ${o.cancelReason}.` : ""}` : `Paid by ${o.method === "UPI" ? "UPI" : o.method === "ONLINE" ? "online payment" : "cash"}.`}
+          {demo() ? " Demo invoice: not a real tax document." : shop.gstin ? " Tax is not payable on reverse charge. Computer-generated, no signature needed." : ""}
         </p>
       </div>
       <div className="ops-noprint" style={{ display: "flex", gap: 8, marginTop: 14 }}>
