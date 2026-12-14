@@ -25,7 +25,8 @@ const shortDay = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", we
 /** Where a note leads on the website. */
 function hrefOf(n: Note) {
   const l = n.link;
-  if (l.to === "order") return n.id.startsWith("new:") ? `/console/orders/${l.token}/new` : `/console/orders/${l.token}`;
+  // By id: tokens start again each day, so a token would open today's order with that number.
+  if (l.to === "order") return n.id.startsWith("new:") ? `/console/orders/${l.id}/new` : `/console/orders/${l.id}`;
   if (l.to === "item") return `/console/menu/item/${slug(l.name)}`;
   if (l.to === "customer") return `/console/customers/${slug(l.name)}`;
   if (l.to === "mitra") return "/console/mitra";

@@ -125,6 +125,39 @@ test("who hasn't paid, what is waiting, what is running low", () => {
   assert.match(s.text, /Marked sold out: Pongal\./);
 });
 
+test("unpaid in Telugu or Hindi counts the same orders, for the same days, as the English answer", () => {
+  const w = world();
+  w.orders.old = order("s1", at("2026-12-12", "12:00"), { pay: "PENDING", total: 5000, customer: "Asha" });
+  const today = answerFor({ topic: "unpaid", period: "today", script: "hi" }, scope(w));
+  assert.match(today.text, /^1 order is not paid yet today, ₹120 in all/);
+  assert.equal(today.local, `आज बाकी भुगतान: 1 ऑर्डर, ${inr(12000)}`, "yesterday's unpaid order isn't today's");
+  const all = answerFor({ topic: "unpaid", period: null, script: "te" }, scope(w));
+  assert.match(all.text, /^2 orders are not paid yet, ₹170 in all/);
+  assert.equal(all.local, `ఇంకా చెల్లించనివి: 2 ఆర్డర్లు, ${inr(17000)}`);
+});
+
+test("for days older than the device holds, unpaid and bookings say so instead of all paid or none", () => {
+  // Five days on, November is wholly older than the 14 days of finished orders a device holds.
+  const later = { world: world(), shopId: "s1", now: NOW + 5 * DAY };
+  const gone = answerFor({ topic: "unpaid", period: "lastMonth", script: "hi" }, later);
+  assert.equal(gone.text, "I can't check orders last month (November): this device keeps 14 days of orders, from 5 Dec");
+  assert.equal(gone.kind, "none");
+  assert.equal(gone.local, undefined, "no figure in Hindi that could read as none unpaid");
+  // Today, the last of November is still held.
+  const edge = answerFor({ topic: "unpaid", period: "lastMonth", script: "latin" }, scope(world()));
+  assert.equal(edge.text, "Every order on 30 Nov is paid; this device keeps 14 days of orders, so I can't check the days before that");
+  const w = world();
+  w.orders.old = order("s1", at("2026-12-01", "12:00"), { pay: "PENDING", total: 5000, customer: "Asha" });
+  const some = answerFor({ topic: "unpaid", period: "month", script: "latin" }, { world: w, shopId: "s1", now: NOW + 5 * DAY });
+  assert.match(some.text, /^2 orders are not paid yet this month \(1 Dec to today\), ₹170 in all: .*Asha ₹50 \(1 Dec\)\. This device keeps 14 days of orders, from 5 Dec, so older unpaid ones may be missing\.$/);
+  assert.equal(answerFor({ topic: "unpaid", period: "month", script: "hi" }, { world: w, shopId: "s1", now: NOW + 5 * DAY }).local, undefined, "no Hindi figure that leaves out the missing days");
+  assert.equal(answerFor({ topic: "unpaid", period: "week", script: "latin" }, scope(w)).text.includes("14 days"), false, "a span the device holds whole needs no note");
+  const salon = { world: world("salon"), shopId: "s1", now: NOW + 5 * DAY };
+  const b = answerFor({ topic: "bookings", period: "lastMonth", script: "latin" }, salon);
+  assert.equal(b.text, "I can't count bookings last month (November): this device keeps 14 days of bookings, from 5 Dec");
+  assert.equal(b.kind, "none");
+});
+
 test("best sellers count quantity, and name the money maker when it differs", () => {
   const a = ask("best selling item today");
   assert.equal(a.text, "Most sold today: Masala dosa, 6 sold for ₹360; and Filter coffee, 3 sold for ₹75");

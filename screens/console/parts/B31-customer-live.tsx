@@ -122,9 +122,9 @@ function CustomerPage() {
               </thead>
               <tbody onKeyDown={nav}>
                 {h.orders.map((o, i) => (
-                  <tr key={o.id} data-row="" data-href={`/console/orders/${o.token}`} tabIndex={i === 0 ? 0 : -1} aria-label={`Order #${o.token}, ${inr(o.total)}. Enter to open.`}>
+                  <tr key={o.id} data-row="" data-href={`/console/orders/${o.id}`} tabIndex={i === 0 ? 0 : -1} aria-label={`Order #${o.token}, ${inr(o.total)}. Enter to open.`}>
                     <td>
-                      <Link href={`/console/orders/${o.token}`} transitionTypes={["nav-forward"]} tabIndex={-1}>
+                      <Link href={`/console/orders/${o.id}`} transitionTypes={["nav-forward"]} tabIndex={-1}>
                         #{o.token}
                       </Link>
                     </td>

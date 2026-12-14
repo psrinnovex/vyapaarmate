@@ -132,6 +132,18 @@ const inSpan = (at: number, span: Pick<Span, "from" | "to">) => {
   const day = istDay(at);
   return day >= span.from && day <= span.to;
 };
+/**
+ * The oldest day whose finished orders this device holds in full. The server sends open orders of
+ * any age but finished and cancelled ones from the last 14 days only (server/sync/service.ts).
+ */
+const heldFrom = (now: number) => istDay(now - 13 * 86_400_000);
+/** "on 30 Nov", "from 5 Dec to today": the part of a span the device holds. */
+const heldWords = (span: Pick<Span, "to">, held: string, today: string) => (span.to === held ? `on ${shortDate(held)}` : `from ${shortDate(held)} to ${span.to === today ? "today" : shortDate(span.to)}`);
+/** Unpaid orders, newest first, within the span if one was asked. */
+const unpaidOf = (scope: Scope, span: Pick<Span, "from" | "to"> | null) =>
+  ordersOf(scope)
+    .filter((o) => o.status !== "CANCELLED" && (o.pay === "PENDING" || o.pay === "FAILED") && (!span || inSpan(o.createdAt, span)))
+    .sort((a, b) => b.createdAt - a.createdAt);
 const who = (o: Order) => (o.customer && !/^walk-?in$/i.test(o.customer) ? o.customer : "walk-in");
 const PAY_WORD: Record<PayMethod, string> = { UPI: "UPI", CASH: "cash", ONLINE: "online through your gateway" };
 
@@ -183,7 +195,7 @@ function orders({ scope, kind }: Ctx, period: Exclude<Period, "tomorrow">): Out 
   const n = daysOf(span).length;
   if (n > 1 && t.orders) parts.push(`About ${count(Math.round(t.orders / n))} a day.`);
   if (t.cancelled) parts.push(`${plural(t.cancelled, "more was", "more were")} cancelled and not counted.`);
-  if (span.from >= istDay(scope.now - 13 * 86_400_000)) {
+  if (span.from >= heldFrom(scope.now)) {
     const app = ordersOf(scope).filter((o) => o.status !== "CANCELLED" && inSpan(o.createdAt, span) && o.source === "app").length;
     if (app && app < t.orders) parts.push(`${count(app)} came through the app and ${count(t.orders - app)} at the counter.`);
   }
@@ -222,10 +234,13 @@ function payments({ scope }: Ctx, period: Exclude<Period, "tomorrow">): Out {
 
 function unpaid({ scope, kind, u }: Ctx): Out {
   const span = u.period && u.period !== "tomorrow" ? spanOf(u.period, scope.now) : null;
-  const list = ordersOf(scope)
-    .filter((o) => o.status !== "CANCELLED" && (o.pay === "PENDING" || o.pay === "FAILED") && (!span || inSpan(o.createdAt, span)))
-    .sort((a, b) => b.createdAt - a.createdAt);
+  const list = unpaidOf(scope, span);
   const where = span ? ` ${span.words}` : "";
+  const held = heldFrom(scope.now);
+  // Days older than the device holds can't be called paid: their finished orders aren't here.
+  const short = span && span.from < held;
+  if (!list.length && short && span.to < held) return { title: "Not paid yet", text: `I can't check ${unitOf(kind)}${where}: this device keeps 14 days of ${unitOf(kind)}, from ${shortDate(held)}`, kind: "none" };
+  if (!list.length && short) return { title: "Not paid yet", text: `Every ${unitOf(kind, 1)} ${heldWords(span, held, istDay(scope.now))} is paid; this device keeps 14 days of ${unitOf(kind)}, so I can't check the days before that`, kind: "exact" };
   if (!list.length) return { title: "Not paid yet", text: `Every ${unitOf(kind, 1)}${where} is paid`, kind: "exact" };
   const sum = list.reduce((s, o) => s + o.total, 0);
   const named = list.slice(0, 3).map((o) => `#${o.token} ${who(o)} ${inr(o.total)} (${istDay(o.createdAt) === istDay(scope.now) ? "today" : shortDate(istDay(o.createdAt))})`);
@@ -233,6 +248,7 @@ function unpaid({ scope, kind, u }: Ctx): Out {
   const claims = list.filter((o) => o.claim?.open).length;
   if (claims) parts.push(`${plural(claims, "customer says", "customers say")} they paid by UPI; check your UPI app and confirm them in Orders.`);
   if (!span) parts.push("This covers the last 14 days.");
+  else if (short) parts.push(`This device keeps 14 days of ${unitOf(kind)}, from ${shortDate(held)}, so older unpaid ones may be missing.`);
   return { title: "Not paid yet", text: oneLine(parts), kind: "exact" };
 }
 
@@ -402,6 +418,11 @@ function bookings({ scope, kind }: Ctx, period: Period | null): Out {
     .sort((a, b) => when(a) - when(b));
   const word = kind === "clinic" ? "appointments" : "bookings";
   const title = `${cap(word)} ${span.words.split(" (")[0]}`;
+  // Finished bookings older than the device holds aren't here, so an older span can't be counted whole.
+  const held = heldFrom(scope.now);
+  const short = span.from < held;
+  if (!list.length && short && span.to < held) return { title, text: `I can't count ${word} ${span.words}: this device keeps 14 days of ${word}, from ${shortDate(held)}`, kind: "none" };
+  if (!list.length && short) return { title, text: `No ${word} ${heldWords(span, held, today)}; this device keeps 14 days of ${word}, so I can't count the days before that`, kind: "exact" };
   if (!list.length) return { title, text: `No ${word} ${span.words}`, kind: "exact" };
   const parts = [`${cap(word)} ${span.words}: ${count(list.length)}.`];
   const next = list.filter((o) => when(o) >= scope.now && o.status !== "DELIVERED").slice(0, 3);
@@ -410,6 +431,7 @@ function bookings({ scope, kind }: Ctx, period: Period | null): Out {
   const missed = list.filter((o) => o.noShow).length;
   if (done) parts.push(`${count(done)} done.`);
   if (missed) parts.push(`${plural(missed, "no-show")}.`);
+  if (short) parts.push(`This device keeps 14 days of ${word}, from ${shortDate(held)}, so earlier ones aren't counted.`);
   return { title, text: oneLine(parts), kind: "exact" };
 }
 
@@ -497,8 +519,11 @@ function localOf(u: Understood, scope: Scope, kind: ShopKind | undefined): strin
     case "cancelled":
       return `${when} ${L.cancelled}: ${count(t().cancelled)}`;
     case "unpaid": {
-      const list = ordersOf(scope).filter((o) => o.status !== "CANCELLED" && (o.pay === "PENDING" || o.pay === "FAILED"));
-      return `${L.unpaid}: ${count(list.length)} ${unit}, ${inr(list.reduce((s, o) => s + o.total, 0))}`;
+      // The same orders as the English answer; none where the asked days reach past what the device holds.
+      const span = u.period && u.period !== "tomorrow" ? spanOf(u.period, scope.now) : null;
+      if (span && span.from < heldFrom(scope.now)) return undefined;
+      const list = unpaidOf(scope, span);
+      return `${span ? `${when} ` : ""}${L.unpaid}: ${count(list.length)} ${unit}, ${inr(list.reduce((s, o) => s + o.total, 0))}`;
     }
     case "waiting":
       return `${L.waiting}: ${count(ordersOf(scope).filter((o) => o.status === "NEW").length)} ${unit}`;
