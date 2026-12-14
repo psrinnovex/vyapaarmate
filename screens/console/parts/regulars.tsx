@@ -11,7 +11,7 @@ import { inr } from "@/features/sync/format";
 import { useClient } from "@/features/sync/react";
 import { syncMode } from "@/features/sync/runtime";
 import { Connecting } from "./live";
-import { useMitraLive } from "./mitra-live";
+import { mitraBoard, useMitraLive } from "./mitra-live";
 
 const SHOWN = 4;
 
@@ -145,3 +145,6 @@ export function RegularsScreen() {
     </PhoneScreen>
   );
 }
+
+/** The page's board: the screen inside the owner's sync. */
+export const RegularsBoard = mitraBoard(RegularsScreen);

@@ -101,37 +101,39 @@ export function OrdersBoard() {
 
   return (
     <>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", alignItems: "center" }}>
-        <h1 className="d" style={{ fontSize: "32px", flex: "1" }}>
-          Orders
-        </h1>
-        <Inp
-          type="search"
-          placeholder="Token, name or phone"
-          aria-label="Search orders by token, name or phone"
-          title="Search (/)"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          className="live-full"
-          style={{ width: "280px", gap: "8px", background: "#f2f4f0", borderColor: "#f2f4f0" }}
-          pre={<Icon name="search" size={18} />}
-        />
-        <div role="group" aria-label="Day" style={{ display: "inline-flex", padding: "4px", background: "#f2f4f0", borderRadius: "10px" }}>
-          <Link aria-current="page" style={{ padding: "8px 14px", borderRadius: "7px", background: "#fff", fontWeight: "600", textDecoration: "none" }} href="/console/orders">
-            Today
-          </Link>
-          <Link style={{ padding: "8px 14px", color: "#5b6259", fontWeight: "600", textDecoration: "none" }} href="/console/orders/past" transitionTypes={["nav-forward"]}>
-            Past orders
-          </Link>
+      <div data-head>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", alignItems: "center" }}>
+          <h1 className="d" style={{ fontSize: "32px", flex: "1" }}>
+            Orders
+          </h1>
+          <Inp
+            type="search"
+            placeholder="Token, name or phone"
+            aria-label="Search orders by token, name or phone"
+            title="Search (/)"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            className="live-full"
+            style={{ width: "280px", gap: "8px", background: "#f2f4f0", borderColor: "#f2f4f0" }}
+            pre={<Icon name="search" size={18} />}
+          />
+          <div role="group" aria-label="Day" style={{ display: "inline-flex", padding: "4px", background: "#f2f4f0", borderRadius: "10px" }}>
+            <Link aria-current="page" style={{ padding: "8px 14px", borderRadius: "7px", background: "#fff", fontWeight: "600", textDecoration: "none" }} href="/console/orders">
+              Today
+            </Link>
+            <Link style={{ padding: "8px 14px", color: "#5b6259", fontWeight: "600", textDecoration: "none" }} href="/console/orders/past" transitionTypes={["nav-forward"]}>
+              Past orders
+            </Link>
+          </div>
         </div>
+        <ChipFilter
+          label="Show"
+          index={filter}
+          onChange={setFilter}
+          items={FILTERS.map((f) => ({ label: `${f.label} ${today.filter(f.test).length}`, tone: f.tone ?? "" }))}
+          style={{ display: "flex", gap: "8px", marginTop: "12px", flexWrap: "wrap" }}
+        />
       </div>
-      <ChipFilter
-        label="Show"
-        index={filter}
-        onChange={setFilter}
-        items={FILTERS.map((f) => ({ label: `${f.label} ${today.filter(f.test).length}`, tone: f.tone ?? "" }))}
-        style={{ display: "flex", gap: "8px", marginTop: "12px", flexWrap: "wrap" }}
-      />
       {!ready ? (
         <Connecting />
       ) : (

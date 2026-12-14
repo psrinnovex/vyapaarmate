@@ -1,5 +1,5 @@
 import { useCallback, useContext, useId, useState, type ReactNode } from "react";
-import { RefreshControl, View, type StyleProp, type ViewStyle } from "react-native";
+import { RefreshControl, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import { KeyboardAwareScrollView, KeyboardStickyView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
@@ -8,6 +8,7 @@ import { BottomTabBarHeightContext } from "expo-router/tabs";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { IconButton } from "./button";
 import { setToastInset } from "./toast";
+import { splitPinned } from "./pinned";
 import { color, light, night as nightTheme, ThemeContext } from "./theme";
 
 /** Board padding was drawn under a 44 px status bar: taller notches get the difference on top. */
@@ -50,6 +51,11 @@ export function Screen({ children, back, backTo = "/", onBack, night = false, bg
   const background = bg ?? theme.bg;
   const [padTop, padSide, padBottom = 0] = pad;
   const top = padTop + Math.max(0, insets.top - BOARD_STATUS_BAR);
+  // A scrolling page starts under the status bar, so nothing scrolls behind the clock; its first
+  // child stays pinned at the top when it asked to (TitleBar does), with a hairline once the page moves.
+  const scrollTop = Math.max(0, top - insets.top);
+  const { head: pin, rest } = scroll ? splitPinned(children) : { head: null, rest: children };
+  const [lifted, setLifted] = useState(false);
   // Outside the tab bar the dock keeps clear of the home indicator; in tabs the tab bar does.
   const dockBottom = tabBar ? 12 : Math.max(24, insets.bottom + 8);
   const bottomSpace = (dock ? dockHeight : 0) + padBottom + (tabBar ? 16 : Math.max(24, insets.bottom));
@@ -85,13 +91,22 @@ export function Screen({ children, back, backTo = "/", onBack, night = false, bg
     <KeyboardAwareScrollView
       bottomOffset={(dock ? dockHeight : 0) + 16}
       keyboardShouldPersistTaps="handled"
-      contentContainerStyle={{ flexGrow: 1, paddingTop: top, paddingBottom: bottomSpace }}
-      refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={theme.green} colors={[color.leaf]} progressViewOffset={top} /> : undefined}
+      style={{ marginTop: insets.top }}
+      contentContainerStyle={{ flexGrow: 1, paddingTop: scrollTop, paddingBottom: bottomSpace }}
+      stickyHeaderIndices={pin ? [0] : undefined}
+      onScroll={pin ? (e) => setLifted(e.nativeEvent.contentOffset.y > scrollTop) : undefined}
+      scrollEventThrottle={pin ? 32 : undefined}
+      refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={theme.green} colors={[color.leaf]} progressViewOffset={scrollTop} /> : undefined}
       showsVerticalScrollIndicator={false}
     >
+      {pin ? (
+        <View style={{ backgroundColor: background, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: lifted ? theme.rule : "transparent" }}>
+          <View style={column}>{pin}</View>
+        </View>
+      ) : null}
       <View style={[column, { flexGrow: 1 }, contentStyle]}>
         {head}
-        {children}
+        {rest}
       </View>
     </KeyboardAwareScrollView>
   ) : (

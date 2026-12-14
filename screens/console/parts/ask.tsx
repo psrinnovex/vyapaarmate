@@ -5,6 +5,7 @@ import Link from "@/ui/link";
 import { Icon, Act, Inp, PhoneScreen } from "@/ui/vm";
 import { suggestions } from "@/features/mitra/answer";
 import { AskThread, useAsk } from "./ask-engine";
+import { mitraBoard } from "./mitra-live";
 
 /** A question about VyapaarMate itself, answered by the server, beside the business's own questions. */
 const APP_QUESTION = "How do customers pay me online?";
@@ -110,3 +111,5 @@ export function AskScreen() {
   );
 }
 
+/** The page's board: the screen inside the owner's sync. */
+export const AskBoard = mitraBoard(AskScreen);

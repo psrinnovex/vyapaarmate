@@ -3,7 +3,7 @@ import { BackHandler, Pressable, View, type StyleProp, type ViewStyle } from "re
 import { router, useFocusEffect } from "expo-router";
 import { guessFood } from "@shared/food-mark";
 import type { FoodType } from "@shared/sync/model";
-import { Act, Button, color, ErrorText, FoodMark, Headline, haptic, IconButton, Muted, Panel, Sheet, Skeleton, Text } from "@/ui";
+import { Act, Button, color, ErrorText, FoodMark, Headline, haptic, IconButton, Muted, Panel, pinned, Sheet, Skeleton, Text } from "@/ui";
 import { routes } from "@/routes";
 
 /**
@@ -12,7 +12,7 @@ import { routes } from "@/routes";
  */
 
 /** Back, the title (26 px, as on the boards) and an optional text action on the right ("Save"). */
-export function TitleBar({
+export const TitleBar = pinned(function TitleBar({
   title,
   action,
   backTo = routes.business.more as string,
@@ -47,7 +47,7 @@ export function TitleBar({
       )}
     </View>
   );
-}
+});
 
 export function goBack(backTo: string) {
   if (router.canGoBack()) router.back();

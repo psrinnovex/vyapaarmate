@@ -1,13 +1,25 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, type ComponentType } from "react";
 import { useRouter } from "@/ui/link";
 import { pastDays, type Scope } from "@/features/mitra/engine";
 import { hourNum, hourWord } from "@/features/mitra/words";
 import { BUSINESS } from "@/features/sync/business";
 import type { FoodType, ShopKind } from "@/features/sync/model";
 import { DrawOnView } from "./mitra";
-import { useShopData } from "./shop-ops";
+import { OwnerSync, useShopData } from "./shop-ops";
+
+/** A Mitra board's page: the board inside the owner's sync, which every hook below reads from. */
+export function mitraBoard(Board: ComponentType) {
+  function MitraBoard() {
+    return (
+      <OwnerSync>
+        <Board />
+      </OwnerSync>
+    );
+  }
+  return MitraBoard;
+}
 
 /**
  * What the website's Mitra boards read: the business, its rows, the time and its earlier days,

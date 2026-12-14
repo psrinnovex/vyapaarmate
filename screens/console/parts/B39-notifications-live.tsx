@@ -121,31 +121,33 @@ function Notifications() {
 
   return (
     <div className="ops">
-      <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
-        <Link
-          aria-label="Back"
-          style={{ width: "44px", height: "44px", display: "flex", alignItems: "center", justifyContent: "center", marginLeft: "-10px", color: "inherit" }}
-          href="/console/more"
-          transitionTypes={["nav-back"]}
-        >
-          <Icon name="back" size={22} />
-        </Link>
-        <h1 className="d" style={{ fontSize: "26px", flex: "1" }}>
-          Notifications
-        </h1>
-        <button type="button" className="ops-act" onClick={readAll} disabled={!unread.length} style={{ minHeight: 44, opacity: unread.length ? 1 : 0.45 }}>
-          Mark all read
-        </button>
+      <div data-head>
+        <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
+          <Link
+            aria-label="Back"
+            style={{ width: "44px", height: "44px", display: "flex", alignItems: "center", justifyContent: "center", marginLeft: "-10px", color: "inherit" }}
+            href="/console/more"
+            transitionTypes={["nav-back"]}
+          >
+            <Icon name="back" size={22} />
+          </Link>
+          <h1 className="d" style={{ fontSize: "26px", flex: "1" }}>
+            Notifications
+          </h1>
+          <button type="button" className="ops-act" onClick={readAll} disabled={!unread.length} style={{ minHeight: 44, opacity: unread.length ? 1 : 0.45 }}>
+            Mark all read
+          </button>
+        </div>
+        <Seg
+          index={tab}
+          onChange={setTab}
+          label="Show"
+          style={{ display: "flex", padding: "4px", background: "#f2f4f0", borderRadius: "10px", marginTop: "8px", fontSize: "15px" }}
+          onStyle={{ flex: "1", textAlign: "center", padding: "8px 12px", borderRadius: "7px", textDecoration: "none", fontWeight: "600", background: "#fff" }}
+          offStyle={{ flex: "1", textAlign: "center", padding: "8px 12px", borderRadius: "7px", textDecoration: "none", fontWeight: "600", color: "#5b6259" }}
+          items={[<Fragment key={0}>All</Fragment>, <Fragment key={1}>Orders</Fragment>, <Fragment key={2}>Money</Fragment>, <Fragment key={3}>Account</Fragment>]}
+        />
       </div>
-      <Seg
-        index={tab}
-        onChange={setTab}
-        label="Show"
-        style={{ display: "flex", padding: "4px", background: "#f2f4f0", borderRadius: "10px", marginTop: "8px", fontSize: "15px" }}
-        onStyle={{ flex: "1", textAlign: "center", padding: "8px 12px", borderRadius: "7px", textDecoration: "none", fontWeight: "600", background: "#fff" }}
-        offStyle={{ flex: "1", textAlign: "center", padding: "8px 12px", borderRadius: "7px", textDecoration: "none", fontWeight: "600", color: "#5b6259" }}
-        items={[<Fragment key={0}>All</Fragment>, <Fragment key={1}>Orders</Fragment>, <Fragment key={2}>Money</Fragment>, <Fragment key={3}>Account</Fragment>]}
-      />
       {!data.ready ? (
         <p className="muted" role="status" style={{ marginTop: 14 }}>
           Getting your notifications…

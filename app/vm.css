@@ -254,6 +254,21 @@ html[data-kb="open"] .sheet-panel:not(.as-dialog) { bottom: var(--kb); max-heigh
   .console-bottom { display: grid; position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; }
 }
 @media (min-width: 900px) { .console-bottom { display: none; } }
+/* Computers: a console page's head (its title row, or the block marked data-head that also holds
+   the search and filters) stays at the top while the page scrolls, and gets its hairline once the
+   page has moved. Phones keep the console's own top bar pinned instead, so a page keeps its room. */
+@media (min-width: 900px) {
+  :is(.console-main, .console-col .phone-body, .console-main > .ops, .console-col .phone-body > .ops) > :is([data-head], :first-child:has(> h1, > a[aria-label^="Back"]), h1:first-child) {
+    position: sticky; top: 0; z-index: 25; background: var(--head-bg, #fff); padding-block: 12px; margin-block: -12px;
+  }
+  .phone-screen.night { --head-bg: #000; }
+  @supports (animation-timeline: scroll()) {
+    :is(.console-main, .console-col .phone-body, .console-main > .ops, .console-col .phone-body > .ops) > :is([data-head], :first-child:has(> h1, > a[aria-label^="Back"]), h1:first-child) {
+      animation: vm-head-line linear both; animation-timeline: scroll(root); animation-range: 0 32px;
+    }
+  }
+}
+@keyframes vm-head-line { from { box-shadow: 0 1px 0 rgba(223,227,220,0); } to { box-shadow: 0 1px 0 #dfe3dc; } }
 @media (max-width: 899px) {
   /* Phone console: the tab bar is fixed, so a board's own action dock sits just above it, and both
      make way for the phone keyboard (the tab bar hides, the dock rides on the keyboard). */
