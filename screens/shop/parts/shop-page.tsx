@@ -18,7 +18,7 @@ const iconLink = { width: 44, height: 44, display: "flex", alignItems: "center",
 export function FoodMark({ item }: { item: Item }) {
   if (!item.food) return null;
   if (item.food === "VEG") return <span className="veg" role="img" aria-label="Vegetarian" />;
-  return <span className="nonveg" role="img" aria-label={item.food === "EGG" ? "Contains egg" : "Non-vegetarian"} style={item.food === "EGG" ? { borderColor: "#b7791f" } : undefined} />;
+  return <span className={item.food === "EGG" ? "egg" : "nonveg"} role="img" aria-label={item.food === "EGG" ? "Contains egg" : "Non-vegetarian"} />;
 }
 
 /** The black signboard with the shop's name in its own script, with the shop's logo on its left. */

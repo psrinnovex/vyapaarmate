@@ -157,6 +157,11 @@ export const setCart = (patch: Partial<Cart> | ((c: Cart) => Partial<Cart>)) => 
 export const setCheckout = (patch: Partial<Checkout>) => update((s) => ({ checkout: { ...s.checkout, ...patch } }));
 export const setProfile = (patch: Partial<Profile> | ((p: Profile) => Partial<Profile>)) => update((s) => ({ profile: { ...s.profile, ...(typeof patch === "function" ? patch(s.profile) : patch) } }));
 
+/** After signing out or deleting the account: the name, phone, email, address and orders of whoever used this phone go; the cart and the last shop stay */
+export function forgetCustomer() {
+  update((s) => ({ verify: null, checkout: emptyCheckout, profile: { ...emptyProfile, lastShop: s.profile.lastShop } }));
+}
+
 /** The cart's lines with `itemId` set to `qty` (0 removes it); at most 50 of one thing. */
 export function withQty(lines: CartLine[], itemId: string, qty: number, note?: string): CartLine[] {
   const next = [...lines];

@@ -300,7 +300,9 @@ function Editor({ item, extra, data }: { item: Item | null; extra: ItemExtra; da
             <Fragment key={0}>
               <span className="veg" style={{ verticalAlign: "-3px" }}></span> Veg
             </Fragment>,
-            <Fragment key={1}>Egg</Fragment>,
+            <Fragment key={1}>
+              <span className="egg" style={{ verticalAlign: "-3px" }}></span> Egg
+            </Fragment>,
             <Fragment key={2}>
               <span className="nonveg" style={{ verticalAlign: "-3px" }}></span> Non-veg
             </Fragment>

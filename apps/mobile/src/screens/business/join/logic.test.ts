@@ -5,7 +5,7 @@ import { csv } from "../files/csv";
 import { pdfDocument, pdfText } from "../files/pdf";
 import { shown } from "../settings/team";
 import { deviceTitle, lastUsed } from "../settings/devices";
-import { DEMO_JOIN, REAL_JOIN, clearSamples, docProblem, docRows, docsList, fixItems, goodItems, legalNameOf, parseMenu, priceFor, readyDone, registerArgs, reviewSnapOf, slugOf } from "./logic";
+import { DEMO_JOIN, REAL_JOIN, clearSamples, codesVerified, docProblem, docRows, docsList, fixItems, fssaiApplies, goodItems, legalNameOf, parseMenu, priceFor, readyDone, registerArgs, reviewSnapOf, slugOf } from "./logic";
 
 describe("field checks", () => {
   it("reads Indian mobiles with or without +91", () => {
@@ -88,12 +88,18 @@ describe("registering a shop", () => {
   });
 
   it("asks for the documents each kind of shop needs", () => {
-    const food = docRows({ kind: "tiffin", clinicReg: "", gst: "regular" });
+    const food = docRows({ kind: "tiffin", clinicReg: "", gst: "regular", fssai: "" });
     expect(food.filter((r) => r.needed).map((r) => r.key)).toEqual(["pan", "bank", "fssai", "gst"]);
-    const kirana = docRows({ kind: "kirana", clinicReg: "", gst: "none" });
+    const kirana = docRows({ kind: "kirana", clinicReg: "", gst: "none", fssai: "" });
     expect(kirana.filter((r) => r.needed).map((r) => r.key)).toEqual(["pan", "bank"]);
     expect(kirana.find((r) => r.key === "gst")?.skip).toMatch(/not registered/);
-    const clinic = docRows({ kind: "clinic", clinicReg: "AP/123", gst: "regular" });
+    expect(kirana.some((r) => r.key === "fssai")).toBe(false);
+    // A kirana that gave an FSSAI number sends its certificate; a salon is never asked for FSSAI.
+    expect(docRows({ kind: "kirana", clinicReg: "", gst: "none", fssai: "10019022000123" }).find((r) => r.key === "fssai")?.needed).toBe(true);
+    expect(docRows({ kind: "salon", clinicReg: "", gst: "none", fssai: "10019022000123" }).some((r) => r.key === "fssai")).toBe(false);
+    expect(fssaiApplies("salon") || fssaiApplies("clinic") || fssaiApplies("other")).toBe(false);
+    expect(fssaiApplies("kirana") && fssaiApplies("tiffin")).toBe(true);
+    const clinic = docRows({ kind: "clinic", clinicReg: "AP/123", gst: "regular", fssai: "" });
     expect(clinic.filter((r) => r.needed).map((r) => r.key)).toEqual(["pan", "bank", "clinic"]);
     expect(docsList({ kind: "tiffin", gst: "regular", clinicReg: "" })).toBe("PAN, GSTIN and FSSAI licence");
     expect(docProblem({ name: "aadhaar.jpg", type: "image/jpeg" })).toMatch(/Aadhaar/);
@@ -185,5 +191,15 @@ describe("kept on the phone", () => {
     store.set((cur) => ({ c: cur.a + 1 }));
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(JSON.parse((await AsyncStorage.getItem("test.kept")) ?? "{}")).toEqual({ a: 1, b: 2, c: 2 });
+  });
+});
+
+describe("step 2 codes", () => {
+  it("moves on once the last code needed is verified", () => {
+    expect(codesVerified({ phoneOk: false, emailOk: true }, true)).toBe(true);
+    expect(codesVerified({ phoneOk: false, emailOk: false }, true)).toBe(false);
+    expect(codesVerified({ phoneOk: true, emailOk: false }, false)).toBe(false);
+    expect(codesVerified({ phoneOk: false, emailOk: true }, false)).toBe(false);
+    expect(codesVerified({ phoneOk: true, emailOk: true }, false)).toBe(true);
   });
 });

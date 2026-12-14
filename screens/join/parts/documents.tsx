@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { Icon, PhoneScreen, Sheet, toast } from "@/ui/vm";
 import { FieldError } from "./form";
-import { isFoodKind, joinStore, TitleHead, useStepNav, type DocFile, type JoinData } from "./join";
+import { fssaiApplies, isFoodKind, joinStore, TitleHead, useStepNav, type DocFile, type JoinData } from "./join";
 import { uploadMedia } from "@/features/media/upload";
 import { syncMode } from "@/features/sync/runtime";
 
@@ -27,7 +27,8 @@ function rowsFor(d: JoinData): DocRow[] {
     { key: "bank", title: "Bank proof", sub: "Cancelled cheque or a statement page", needed: true }
   ];
   if (clinic) rows.push({ key: "clinic", title: "Clinic registration", sub: "The certificate from your state", needed: !!d.clinicReg.trim(), skip: d.clinicReg.trim() ? undefined : "Not needed: you left the number blank" });
-  else rows.push({ key: "fssai", title: "FSSAI registration", sub: "Needed for food shops", needed: food, skip: food ? undefined : "Not needed: not a food shop" });
+  else if (food) rows.push({ key: "fssai", title: "FSSAI registration", sub: "Needed for food shops", needed: true });
+  else if (fssaiApplies(d.kind) && d.fssai.replace(/\D/g, "")) rows.push({ key: "fssai", title: "FSSAI registration", sub: "The certificate for the number you gave", needed: true });
   rows.push({
     key: "gst",
     title: "GST certificate",

@@ -19,7 +19,7 @@ import {
   ticketRef,
   ticketsOf,
 } from "./account-data";
-import { flowDepth } from "./sign-in-flow";
+import { backToTask, flowDepth } from "./sign-in-flow";
 import { emptyProfile, parseProfile } from "./profile";
 
 jest.mock("@/sync", () => ({ prefs: { get: jest.fn(async () => null), set: jest.fn(), remove: jest.fn() }, requestCode: jest.fn() }));
@@ -52,6 +52,20 @@ describe("sign-in checks", () => {
     expect(flowDepth(["(tabs)", "shop/[slug]/index", "sign-in/index", "sign-up", "sign-in/code"])).toBe(3);
     expect(flowDepth(["reset-password/new"])).toBe(0);
     expect(flowDepth(["(tabs)", "me/delete"])).toBe(0);
+  });
+
+  test("signing in lands on Home, or back on the task that asked for it", () => {
+    // From the Account or Orders tab: Home
+    expect(backToTask(["(tabs)", "sign-in/index", "sign-in/code"])).toBe(0);
+    expect(backToTask(["(tabs)", "sign-in/index", "sign-up", "sign-in/code"])).toBe(0);
+    expect(backToTask(["(tabs)", "sign-in/index", "sign-in/email"])).toBe(0);
+    // Opened from a link, with nothing under it: Home
+    expect(backToTask(["sign-in/index", "sign-in/code"])).toBe(0);
+    // From the cart, checkout or a shop: back there
+    expect(backToTask(["(tabs)", "cart", "sign-in/index", "sign-in/code"])).toBe(2);
+    expect(backToTask(["(tabs)", "shop/[slug]/index", "checkout/index", "sign-in/index", "sign-up", "sign-in/code"])).toBe(3);
+    // Adding a phone from the Account tab is no sign-in: back to the account
+    expect(backToTask(["(tabs)", "sign-in/index", "sign-in/code"], true)).toBe(2);
   });
 });
 

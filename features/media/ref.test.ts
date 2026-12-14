@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { oldWidthsFor, photoUrl, widthsFor } from "./ref";
+import { oldWidthsFor, photoUrl, uploadEdge, WIDTHS, widthsFor } from "./ref";
 
 test("a photo gets a size for each common screen, and its own width when it falls between them", () => {
   assert.deepEqual(widthsFor(2048), [160, 320, 640, 960, 1280]);
@@ -24,4 +24,10 @@ test("each size comes as AVIF and WebP", () => {
   const ref = { id: "m_0123456789abcdef", width: 1280, height: 960, color: "#aabbcc" };
   assert.equal(photoUrl(ref, 960, "/m"), "/m/i/m_0123456789abcdef/960.webp");
   assert.equal(photoUrl(ref, 960, "/m", "avif"), "/m/i/m_0123456789abcdef/960.avif");
+});
+
+test("item photos go up smaller, still above the largest size kept", () => {
+  assert.equal(uploadEdge("item"), 1600);
+  assert.equal(uploadEdge("shop-cover"), 2048);
+  assert.ok(uploadEdge("item") > WIDTHS[WIDTHS.length - 1]);
 });

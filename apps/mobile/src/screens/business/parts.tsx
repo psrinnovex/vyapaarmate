@@ -175,7 +175,7 @@ export function FoodChoice({ value, onChange, style }: { value: "VEG" | "EGG" | 
               backgroundColor: on ? color.paper : "transparent",
             }}
           >
-            {f.value !== "EGG" && <FoodMark food={f.value} />}
+            <FoodMark food={f.value} />
             <Text size={15} weight={on ? 700 : 600} muted={!on} lh={1.5}>
               {f.label}
             </Text>

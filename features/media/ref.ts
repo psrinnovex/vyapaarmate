@@ -10,6 +10,12 @@ export const WIDTHS = [160, 320, 640, 960, 1280] as const;
 const OLD_WIDTHS = [160, 320, 640, 1280];
 export const BLUR = 16;
 
+/**
+ * The long edge a photo is shrunk to on the device before it goes up. The server keeps sizes up to
+ * 1280 px, so a menu item's photo needs no more than 1600: a quicker upload, the same clarity.
+ */
+export const uploadEdge = (purpose: string) => (purpose === "item" ? 1600 : 2048);
+
 export interface PhotoRef {
   id: string;
   width: number;

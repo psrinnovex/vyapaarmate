@@ -11,6 +11,7 @@ import { COMPLAINTS, KIND_LABEL, PLAN_LABEL, REPORTS, seedHistory, type PlanKey 
 import { Arrive, Chip, ChoiceSheet, Confirm, dm, downloadCsv, enterSends, KV, Num, Row, Rows, useRowNav } from "./kit";
 import { pinCheck, SHOP_STATE, useDirectory, useReady, type ShopRow, type ShopState } from "./live";
 import { PinEditor } from "@/screens/console/parts/shop-pin";
+import { addressLine } from "@/features/geo";
 import { fssaiError, gstinError, gstinPlaceError } from "@/features/tax-ids";
 import { audit, newId, update, useAdmin } from "./store";
 
@@ -235,10 +236,9 @@ function ShopFor({ row }: { row: ShopRow }) {
                 "Not registered (declared)"
               )}
             </KV>
+            {(isFood(shop.kind) || shop.fssai) && (
             <KV k="FSSAI">
-              {!isFood(shop.kind) ? (
-                "Not a food business"
-              ) : shop.fssai ? (
+              {shop.fssai ? (
                 <>
                   {shop.fssai} <NumberCheck problem={fssaiError(shop.fssai)} />
                   <br />
@@ -248,6 +248,7 @@ function ShopFor({ row }: { row: ShopRow }) {
                 "Missing"
               )}
             </KV>
+            )}
             <KV k="UPI ID">{shop.upi}, name matched</KV>
             <KV k="Cashfree">Not connected</KV>
             <KV k="Shop pin">
@@ -260,6 +261,7 @@ function ShopFor({ row }: { row: ShopRow }) {
               who="team"
               pin={shop.geo}
               reach={shop.reachKm}
+              address={addressLine(shop.address, shop.city)}
               onPin={(geo) => {
                 const r = client.mutate("shop.update", { shopId: shop.id, patch: { geo } });
                 if (!r.ok) return toast(r.error, { tone: "bad" });

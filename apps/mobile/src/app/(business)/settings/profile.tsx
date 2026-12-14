@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { addressLine } from "@shared/geo";
 import { Platform, Pressable, View, type TextInput } from "react-native";
 import { Act, Button, color, Field, haptic, Icon, Muted, Panel, Photo, Screen, Sheet, Text, toast, UploadVeil } from "@/ui";
 import { pickPhoto, SYNC_MODE, useBusinessId, useClient, usePhotoUpload, useSnapshot } from "@/sync";
@@ -342,5 +343,5 @@ function ShopPin() {
       toast(r.error, { tone: "bad", ms: 5000 });
     }
   };
-  return <PinCard pin={shop.geo} reach={shop.reachKm} onPin={(geo) => save({ geo }, "Pin saved")} onReach={(reachKm) => save({ reachKm }, `Reach ${reachKm} km`)} />;
+  return <PinCard pin={shop.geo} reach={shop.reachKm} address={addressLine(shop.address, shop.city)} onPin={(geo) => save({ geo }, "Pin saved")} onReach={(reachKm) => save({ reachKm }, `Reach ${reachKm} km`)} />;
 }

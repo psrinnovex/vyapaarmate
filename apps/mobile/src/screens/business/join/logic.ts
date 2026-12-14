@@ -1,4 +1,5 @@
 import type { RegisterShopArgs, ShopKind } from "@shared/sync/model";
+import type { MenuDraft } from "@shared/menu-draft";
 import { stateOf } from "@shared/billing/place";
 import { cleanMobile } from "../checks";
 
@@ -18,6 +19,14 @@ export const KINDS: { value: Kind; label: string }[] = [
   { value: "other", label: "Other" },
 ];
 export const isFoodKind = (k: string) => k === "tiffin" || k === "restaurant" || k === "bakery";
+/**
+ * Where FSSAI applies, as on the website: food shops must have it; a kirana sells packaged food, so
+ * it may give one. Salons, clinics and other businesses are never asked for it.
+ */
+export const fssaiApplies = (k: string) => isFoodKind(k) || k === "kirana";
+
+/** Step 2 is done once every code needed is verified: the email code alone while phone codes are off. */
+export const codesVerified = (d: { phoneOk: boolean; emailOk: boolean }, byEmail: boolean) => (byEmail || d.phoneOk) && d.emailOk;
 
 export interface DocFile {
   name: string;
@@ -104,6 +113,8 @@ export interface JoinData {
   ready: Record<string, boolean>;
   menuText: string;
   menuAdded: number;
+  /** The menu built while joining: sections and their items, kept on this phone until the owner adds it (features/menu-draft.ts). */
+  menuDraft: MenuDraft | null;
   /** Real sign-in: the codes the server sent (and, in development, what they are). */
   phoneOtp: { otpId: string; devCode?: string } | null;
   emailOtp: { otpId: string; devCode?: string } | null;
@@ -167,6 +178,7 @@ export const DEMO_JOIN: JoinData = {
   ready: { menu: true, hours: true, upi: true, whatsapp: true, qr: false, staff: false, test: false },
   menuText: "Idli 2 pcs 40\nMasala dosa 80\nGhee podi dosa 90\nPesarattu 70\nFilter coffee 25",
   menuAdded: 0,
+  menuDraft: null,
   phoneOtp: null,
   emailOtp: null,
   geo: { lat: 16.4995, lng: 80.6564 },
@@ -200,6 +212,7 @@ export const REAL_JOIN: JoinData = {
   agreeTrue: false,
   ready: { menu: false, hours: false, upi: false, whatsapp: false, qr: false, staff: false, test: false },
   menuText: "",
+  menuDraft: null,
   samplesCleared: true,
 };
 
@@ -264,7 +277,7 @@ export function registerArgs(d: JoinData): RegisterShopArgs {
     legalName: legalNameOf(d),
     address: `${d.address}, ${d.pincode}`,
     gstin: d.gst === "none" || d.kind === "clinic" ? "" : d.gstin,
-    fssai: isFoodKind(d.kind) ? d.fssai.replace(/\D/g, "") : "",
+    fssai: fssaiApplies(d.kind) ? d.fssai.replace(/\D/g, "") : "",
     upi: d.upi,
     plan: d.plan === "free" ? "FREE" : "PRO",
     geo: d.geo ?? null,
@@ -282,7 +295,7 @@ export interface DocRow {
   skip?: string;
 }
 
-export function docRows(d: Pick<JoinData, "kind" | "clinicReg" | "gst">): DocRow[] {
+export function docRows(d: Pick<JoinData, "kind" | "clinicReg" | "gst" | "fssai">): DocRow[] {
   const clinic = d.kind === "clinic";
   const food = isFoodKind(d.kind);
   const rows: DocRow[] = [
@@ -290,7 +303,8 @@ export function docRows(d: Pick<JoinData, "kind" | "clinicReg" | "gst">): DocRow
     { key: "bank", title: "Bank proof", sub: "Cancelled cheque or a statement page", needed: true },
   ];
   if (clinic) rows.push({ key: "clinic", title: "Clinic registration", sub: "The certificate from your state", needed: !!d.clinicReg.trim(), skip: d.clinicReg.trim() ? undefined : "Not needed: you left the number blank" });
-  else rows.push({ key: "fssai", title: "FSSAI registration", sub: "Needed for food shops", needed: food, skip: food ? undefined : "Not needed: not a food shop" });
+  else if (food) rows.push({ key: "fssai", title: "FSSAI registration", sub: "Needed for food shops", needed: true });
+  else if (fssaiApplies(d.kind) && d.fssai.replace(/\D/g, "")) rows.push({ key: "fssai", title: "FSSAI registration", sub: "The certificate for the number you gave", needed: true });
   rows.push({
     key: "gst",
     title: "GST certificate",

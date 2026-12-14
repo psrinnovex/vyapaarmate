@@ -3,29 +3,39 @@ import { router, useNavigation } from "expo-router";
 import { signOut, unregisterPushToken } from "@/sync";
 import { toast } from "@/ui";
 import { routes } from "@/routes";
-import { flowDepth } from "./sign-in-flow";
+import { backToTask, flowDepth } from "./sign-in-flow";
+import { clearProfile } from "./profile";
+import { forgetCustomer } from "./store";
 
 /**
  * Signs out on this phone: stops its notifications (while the session still works), forgets the
- * token, and reloads as a guest. Lands on the Account tab, as the website lands on sign-in.
+ * token and the person's details, and reloads as a guest. Lands on the Account tab with nothing
+ * behind it, so Back can't reopen a signed-in screen.
  */
 export async function signOutHere() {
   await unregisterPushToken();
   await signOut();
+  forgetCustomer();
+  clearProfile();
   toast("Signed out on this phone", { tone: "ok" });
-  router.navigate(routes.customer.account);
+  if (router.canDismiss()) router.dismissAll();
+  router.replace(routes.customer.account);
 }
 
 /**
- * Closes the sign-in screens (C18 to C20b) and returns to the screen that opened them; with
- * nothing under them (opened from a link), goes to `fallback`.
+ * Closes the sign-in screens (C18 to C20b). Opened from the cart, checkout or a shop, it returns
+ * there; opened from a tab or a link, it lands on the Home tab.
  */
-export function useLeaveSignIn(fallback = routes.customer.account) {
+export function useLeaveSignIn() {
   const navigation = useNavigation();
   return useCallback(() => {
-    const names = navigation.getState()?.routes.map((r) => r.name) ?? [];
-    const depth = flowDepth(names);
-    if (depth > 0) router.dismiss(depth);
-    else router.replace(fallback);
-  }, [navigation, fallback]);
+    const stack = navigation.getState()?.routes ?? [];
+    const names = stack.map((r) => r.name);
+    // The flow's first screen: ?add=phone there means it was opened to add a phone, not to sign in
+    const opened = stack[names.length - flowDepth(names)]?.params as { add?: string } | undefined;
+    const depth = backToTask(names, opened?.add === "phone");
+    if (depth > 0) return router.dismiss(depth);
+    if (router.canDismiss()) router.dismissAll();
+    router.replace(routes.customer.home);
+  }, [navigation]);
 }

@@ -12,6 +12,8 @@ const config = [
       "legacy/**",
       ".npm-cache/**",
       "coverage/**",
+      // MapLibre's own worker, copied as is (see ui/map/worker.test.ts).
+      "public/vendor/**",
       "dist/**",
       "package-lock.json",
       "*.tsbuildinfo"

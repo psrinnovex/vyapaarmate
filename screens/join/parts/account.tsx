@@ -199,36 +199,39 @@ function CodeBox({
           </span>
         )}
       </p>
-      <Otp
-        key={ok ? "ok" : `open-${round}`}
-        length={6}
-        defaultValue={ok ? code : ""}
-        height={56}
-        fontSize={28}
-        label={label}
-        error={!!error}
-        style={{ marginTop: "10px" }}
-        onChange={(typed) => {
-          // Checked on every change, so pasting a new code over a wrong one is checked too.
-          if (typed.length < 6) return error && setError(null);
-          if (check) {
-            void check(typed).then((problem) => {
-              if (!problem) {
-                setError(null);
-                onOk();
-              } else {
-                setError(problem);
-                setRound((r) => r + 1);
-              }
-            });
-            return;
-          }
-          if (typed === code) {
-            setError(null);
-            onOk();
-          } else setError("That code is not right. Check the message and try again.");
-        }}
-      />
+      {/* Verified with a code we can't show again (a real one): the chip says it all, no empty boxes */}
+      {!(ok && !code) && (
+        <Otp
+          key={ok ? "ok" : `open-${round}`}
+          length={6}
+          defaultValue={ok ? code : ""}
+          height={56}
+          fontSize={28}
+          label={label}
+          error={!!error}
+          style={{ marginTop: "10px" }}
+          onChange={(typed) => {
+            // Checked on every change, so pasting a new code over a wrong one is checked too.
+            if (typed.length < 6) return error && setError(null);
+            if (check) {
+              void check(typed).then((problem) => {
+                if (!problem) {
+                  setError(null);
+                  onOk();
+                } else {
+                  setError(problem);
+                  setRound((r) => r + 1);
+                }
+              });
+              return;
+            }
+            if (typed === code) {
+              setError(null);
+              onOk();
+            } else setError("That code is not right. Check the message and try again.");
+          }}
+        />
+      )}
       {error && <FieldError>{error}</FieldError>}
     </div>
   );
@@ -246,6 +249,12 @@ export function VerifyStep() {
   const phoneBox = useRef<HTMLDivElement>(null);
   const emailBox = useRef<HTMLDivElement>(null);
   const remote = syncMode() === "remote";
+  /** Once the last code needed is verified, the owner goes straight on to step 3. */
+  const verified = (patch: { phoneOk: true } | { emailOk: true }) => {
+    joinStore.set(patch);
+    const d = joinStore.get();
+    if ((byEmail || d.phoneOk) && d.emailOk) go("/join/shop");
+  };
   const sendEmailCode = () =>
     requestEmailCode(joinStore.get().email.trim().toLowerCase())
       .then((sent) => joinStore.set({ emailOtp: sent }))
@@ -336,7 +345,7 @@ export function VerifyStep() {
           sentTo={fmtMobile(data.phone)}
           code={remote ? "" : DEMO_PHONE_CODE}
           ok={data.phoneOk}
-          onOk={() => joinStore.set({ phoneOk: true })}
+          onOk={() => verified({ phoneOk: true })}
           error={phoneErr}
           setError={setPhoneErr}
           boxRef={phoneBox}
@@ -348,7 +357,7 @@ export function VerifyStep() {
         sentTo={data.email}
         code={remote ? "" : DEMO_EMAIL_CODE}
         ok={data.emailOk}
-        onOk={() => joinStore.set({ emailOk: true })}
+        onOk={() => verified({ emailOk: true })}
         error={emailErr}
         setError={setEmailErr}
         boxRef={emailBox}

@@ -210,6 +210,16 @@ export const setCheckout = (patch: Partial<Checkout>) => update((s) => ({ checko
 export const setProfile = (patch: Partial<Profile> | ((p: Profile) => Partial<Profile>)) =>
   update((s) => ({ profile: { ...s.profile, ...(typeof patch === "function" ? patch(s.profile) : patch) } }));
 
+/**
+ * Signing out on this browser: forgets who the customer is and what they did here (name, phone,
+ * email, saved shops, orders, consent, tickets, ratings, checkout details), so Back, another tab or
+ * the next person on this phone sees none of it. The cart, settings and last shop stay with the browser.
+ */
+export function forgetCustomer() {
+  takeAfterSignIn();
+  update((s) => ({ verify: null, checkout: initial.checkout, profile: { ...emptyProfile, settings: s.profile.settings, lastShop: s.profile.lastShop } }));
+}
+
 /** Sets how many of an item are in the cart (0 removes it). Returns false if another shop's cart is in the way. */
 export function setQty(shopId: string, itemId: string, qty: number, note?: string): boolean {
   const { cart } = getShopState();
@@ -264,7 +274,7 @@ export function setAfterSignIn(to: string) {
   try {
     sessionStorage.setItem(AFTER_KEY, JSON.stringify({ to, at: Date.now() }));
   } catch {
-    // Private mode: signing in then goes to the account page as usual.
+    // Private mode: signing in then goes to the shops page as usual.
   }
 }
 

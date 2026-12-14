@@ -4,13 +4,15 @@ import * as Location from "expo-location";
 import { DEFAULT_REACH_KM, MAX_REACH_KM, mapLinkOf, mapsLink, parsePin, pinFromLink, REACH_CHOICES, reachOf, type LatLng } from "@shared/geo";
 import { API_URL } from "@/sync";
 import { Act, Button, color, Field, haptic, Icon, Panel, Seg, Text, toast } from "@/ui";
+import { MapPickModal, mapOnPhone } from "./map-pick";
 
 /**
  * Where the shop is and how far its customers come from (docs/reach.md). Customers discover a shop
  * only within its reach, at most 15 km; the shop's own QR and link open from anywhere.
  */
-export function PinCard({ pin, reach, onPin, onReach }: { pin: LatLng | null | undefined; reach: number | undefined; onPin: (pin: LatLng) => void; onReach: (km: number) => void }) {
+export function PinCard({ pin, reach, onPin, onReach, address = "" }: { pin: LatLng | null | undefined; reach: number | undefined; onPin: (pin: LatLng) => void; onReach: (km: number) => void; address?: string }) {
   const [busy, setBusy] = useState(false);
+  const [mapOpen, setMapOpen] = useState(false);
   const [pasting, setPasting] = useState(false);
   const [paste, setPaste] = useState("");
   const [finding, setFinding] = useState(false);
@@ -82,12 +84,17 @@ export function PinCard({ pin, reach, onPin, onReach }: { pin: LatLng | null | u
         </View>
         {pin && (
           <Text size={15}>
-            <Act weight={600} onPress={() => void Linking.openURL(mapsLink(pin))}>
-              Check
+            <Act weight={600} color={color.leaf} onPress={() => (mapOnPhone ? setMapOpen(true) : void Linking.openURL(mapsLink(pin)))}>
+              View on map
             </Act>
           </Text>
         )}
       </Panel>
+      {mapOnPhone && (
+        <Button tone="ink" full onPress={() => setMapOpen(true)}>
+          {pin ? "Move the pin on the map" : "Set the pin on the map"}
+        </Button>
+      )}
       <Button tone="out" full busy={busy} onPress={() => void here()}>
         I&apos;m at the shop now
       </Button>
@@ -120,6 +127,7 @@ export function PinCard({ pin, reach, onPin, onReach }: { pin: LatLng | null | u
       <Text size={13} muted lh={1.5}>
         Customers within {km} km see your shop. {MAX_REACH_KM} km is the most on VyapaarMate, so pickups stay close. Your QR works from anywhere
       </Text>
+      {mapOnPhone && <MapPickModal open={mapOpen} onClose={() => setMapOpen(false)} start={pin} address={address} onPick={onPin} />}
     </View>
   );
 }

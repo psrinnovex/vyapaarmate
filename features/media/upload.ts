@@ -1,8 +1,11 @@
 /**
  * Uploading a photo or document from a device: shrink it on the device (turned upright, at most
- * 2048 px, WebP or JPEG), ask the server for a slot, upload straight to storage with progress and
- * retries, then let the server check it and make the sizes. Shared by the website and the apps.
+ * 2048 px, 1600 for a menu item, WebP or JPEG), ask the server for a slot, upload straight to
+ * storage with progress and retries, then let the server check it and make the sizes. Shared by
+ * the website and the apps.
  */
+
+import { uploadEdge } from "./ref";
 
 export type Purpose = "shop-logo" | "shop-cover" | "shop-photo" | "item" | "avatar" | "document";
 
@@ -130,7 +133,7 @@ function put(url: string, headers: Record<string, string>, blob: Blob, onProgres
 export async function uploadMedia(file: Blob, options: UploadOptions): Promise<Uploaded> {
   const report = (stage: Progress["stage"], value: number) => options.onProgress?.({ stage, value });
   report("preparing", 0.02);
-  const blob = await preparePhoto(file);
+  const blob = await preparePhoto(file, uploadEdge(options.purpose));
   const contentType = blob.type || "image/jpeg";
   for (let attempt = 0; ; attempt++) {
     try {

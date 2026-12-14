@@ -34,8 +34,11 @@
 .board .en { font-family: var(--font-anek), Anek, Arial, sans-serif; font-weight: 700; font-stretch: 114%; line-height: 1; }
 .veg { display: inline-flex; width: 16px; height: 16px; border: 1.5px solid #0f8a2c; border-radius: 3px; align-items: center; justify-content: center; flex-shrink: 0; }
 .veg::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #0f8a2c; }
-.nonveg { display: inline-flex; width: 16px; height: 16px; border: 1.5px solid #8b4513; border-radius: 3px; align-items: center; justify-content: center; flex-shrink: 0; }
-.nonveg::after { content: ""; width: 0; height: 0; border-left: 4.5px solid transparent; border-right: 4.5px solid transparent; border-bottom: 8px solid #8b4513; }
+.nonveg, .egg { display: inline-flex; width: 16px; height: 16px; border: 1.5px solid #c62828; border-radius: 3px; align-items: center; justify-content: center; flex-shrink: 0; }
+.nonveg::after, .egg::after { content: ""; width: 0; height: 0; border-left: 4.5px solid transparent; border-right: 4.5px solid transparent; border-bottom: 8px solid #c62828; }
+/* Egg counts as non-veg (FSSAI), so it keeps the triangle; amber tells it apart. */
+.egg { border-color: #b7791f; }
+.egg::after { border-bottom-color: #b7791f; }
 .lbl { display: grid; gap: 6px; font-size: 15px; font-weight: 600; }
 .inp { display: flex; align-items: center; height: 48px; padding: 0 14px; border: 1px solid #dfe3dc; border-radius: 6px; background: #fff; font: inherit; font-weight: 400; font-size: 16px; color: #000; width: 100%; }
 .hint { font-size: 14px; font-weight: 400; color: #5b6259; }
@@ -101,6 +104,12 @@
 .btn[disabled], .btn[aria-disabled="true"] { opacity: .45; pointer-events: none; }
 .btn.busy { pointer-events: none; }
 .btn.busy::after { content: ""; width: 16px; height: 16px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: vm-spin .7s linear infinite; }
+/* Coloured text buttons for actions inside text and rows (open a document, view the map). */
+.tbtn { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 8px; margin: 0 -8px; border: 0; border-radius: 6px; background: transparent; color: #06702a; font: inherit; font-size: 15px; font-weight: 600; line-height: 1.2; white-space: nowrap; cursor: pointer;
+  text-decoration: underline; text-decoration-color: transparent; text-decoration-thickness: 2px; text-underline-offset: 4px; transition: text-decoration-color var(--t2) var(--ease), background-color var(--t2) var(--ease); }
+.tbtn:hover { text-decoration-color: currentColor; }
+.tbtn:active { background: #e7f8e5; }
+.tbtn[disabled], .tbtn[aria-busy="true"] { opacity: .55; pointer-events: none; }
 a.card, a.slip, a.panel, button.card, button.slip, button.panel { transition: border-color var(--t2) var(--ease), transform var(--t1) var(--ease), box-shadow var(--t2) var(--ease); }
 a.card:hover, button.card:hover { border-color: #000; }
 a.card:active, button.card:active, a.slip:active, button.slip:active { transform: scale(.99); }
@@ -195,6 +204,23 @@ html[data-kb="open"] .sheet-panel:not(.as-dialog) { bottom: var(--kb); max-heigh
 @media (min-width: 900px) {
   .sheet-panel.as-dialog { bottom: auto; top: 50%; border-radius: 18px; padding: 24px; width: min(560px, 92vw); left: 50%; right: auto; }
 }
+
+/* The approval checks (admin A04): a list that fits a phone, the result and its action on the right. */
+.checks { display: grid; border: 1px solid #dfe3dc; border-radius: 14px; background: #fff; }
+.checks > div { display: grid; grid-template-columns: 120px minmax(0, 1fr) auto; gap: 4px 16px; align-items: center; min-height: 56px; padding: 8px 16px; }
+.checks > div + div { border-top: 1px solid #dfe3dc; }
+.checks .k { font-size: 15px; font-weight: 600; }
+.checks .v { font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
+.checks .r { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: flex-end; }
+@media (max-width: 599px) {
+  .checks > div { grid-template-columns: minmax(0, 1fr) auto; padding: 12px 16px; }
+  .checks .v { grid-column: 1 / -1; grid-row: 2; font-size: 14px; color: #5b6259; }
+}
+
+/* A sheet holding the shop pin map (ui/map): tall on phones, wider as a dialog. */
+.pinmap-sheet { display: flex; flex-direction: column; gap: 12px; height: min(84dvh, 720px); }
+.pinmap-wait { flex: 1; display: grid; place-content: center; border-radius: 14px; background: #f2f4f0; color: #5b6259; font-size: 15px; }
+@media (min-width: 900px) { .sheet-panel.as-dialog:has(.pinmap-sheet) { width: min(820px, 92vw); max-width: none; } }
 
 /* Console */
 /* The line above every demo page (app/(demo)/demo/demo-gate.tsx) */

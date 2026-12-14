@@ -23,9 +23,41 @@ function set(next: State) {
   for (const listener of listeners) listener();
 }
 
+/** When someone last signed out on this browser (real data only): other tabs and pages Back restores follow it. */
+const SIGNED_OUT = "vm.signed-out";
+const openedAt = Date.now();
+
+function signedOutSince(time: number) {
+  try {
+    return Number(localStorage.getItem(SIGNED_OUT) ?? 0) > time;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Shows nothing more of this page and loads it again, signed out: no private screen stays in memory.
+ * The account is dropped first, so nothing this page does before it unloads acts as signed in.
+ */
+function reloadSignedOut() {
+  document.documentElement.style.visibility = "hidden";
+  set({ loaded: true, account: null, next: null });
+  window.location.reload();
+}
+
 if (typeof window !== "undefined") {
   onAccount((account) => {
     if (account?.id !== state.account?.id) set({ loaded: true, account, next: null });
+  });
+  // Signed out in another tab: this tab leaves its signed-in screens too.
+  window.addEventListener("storage", (event) => {
+    if (event.key === SIGNED_OUT && syncMode() === "remote" && state.account) reloadSignedOut();
+  });
+  // A page that Back or Forward brings back from the browser's memory checks the sign-in again first.
+  window.addEventListener("pageshow", (event) => {
+    if (!event.persisted || syncMode() !== "remote" || !state.account) return;
+    if (signedOutSince(openedAt)) reloadSignedOut();
+    else void refreshAccount();
   });
 }
 
@@ -166,6 +198,11 @@ export async function finishTwoStepSetup(secret: string, ticket: string, code: s
 
 export async function signOut() {
   await api("/api/v2/auth/sign-out", {}).catch(() => undefined);
+  try {
+    localStorage.setItem(SIGNED_OUT, String(Date.now()));
+  } catch {
+    // No storage: other tabs find out at their next sync.
+  }
   set({ loaded: true, account: null, next: null });
   restartSync({});
 }

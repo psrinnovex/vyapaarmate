@@ -139,6 +139,44 @@ export function mapsLink(p: LatLng) {
   return `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}`;
 }
 
+/** A shop's address with its city, the city left off when the address already names it. */
+export function addressLine(address: string, city = "") {
+  const a = address.trim();
+  const c = city.trim();
+  return c && !a.toLowerCase().includes(c.toLowerCase()) ? [a, c].filter(Boolean).join(", ") : a;
+}
+
+/** A place on the shop pin map: a search answer or the street under the pin. */
+export interface Place extends LatLng {
+  name: string;
+  /** Where it is: area, city and state, with the pincode last. */
+  detail: string;
+}
+
+async function placesApi<T>(path: string, signal?: AbortSignal): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(path, { signal });
+  } catch (error) {
+    if ((error as Error).name === "AbortError") throw error;
+    throw new Error("Search needs the internet. Move the map to the shop instead");
+  }
+  const data = (await response.json().catch(() => ({}))) as T & { error?: string };
+  if (!response.ok) throw new Error(data.error || "Search isn't working right now. Move the map to the shop instead");
+  return data;
+}
+
+/** Places matching what was typed, nearest to `near` first (GET /api/v2/geo/search). */
+export async function findPlaces(q: string, near: LatLng | null, signal?: AbortSignal): Promise<Place[]> {
+  const at = near ? `&near=${near.lat.toFixed(2)},${near.lng.toFixed(2)}` : "";
+  return (await placesApi<{ places: Place[] }>(`/api/v2/geo/search?q=${encodeURIComponent(q)}${at}`, signal)).places ?? [];
+}
+
+/** The street or place under a pin, or null (GET /api/v2/geo/place). */
+export async function placeNear(p: LatLng, signal?: AbortSignal): Promise<Place | null> {
+  return (await placesApi<{ place: Place | null }>(`/api/v2/geo/place?at=${p.lat.toFixed(4)},${p.lng.toFixed(4)}`, signal)).place ?? null;
+}
+
 /** Areas customers can pick when they don't share their location: shop areas and their middle. */
 export interface Area extends LatLng {
   label: string;

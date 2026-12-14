@@ -662,7 +662,7 @@ export function VerifyCode() {
       router.push("/checkout/pay", { transitionTypes: ["nav-forward"] });
     } else {
       toast(verify.purpose === "signup" ? "Account created" : `Signed in${name ? ` as ${name}` : ""}`, { tone: "ok" });
-      router.push(takeAfterSignIn() ?? "/me", { transitionTypes: ["nav-forward"] });
+      router.push(takeAfterSignIn() ?? "/shops", { transitionTypes: ["nav-forward"] });
     }
   };
   return (
