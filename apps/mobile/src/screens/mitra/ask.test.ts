@@ -1,6 +1,6 @@
 import { istDay } from "@shared/sync/model";
 import { seedWorld } from "@shared/sync/seed";
-import { answer, FALLBACK, reply, SPOKEN, SUGGESTED, suggestions } from "./ask";
+import { answer, FALLBACK, reply, SPOKEN, SUGGESTED, suggestions, welcome } from "./ask";
 import { addDays, hourSpan, hourWord, listWords, longDate, oneLine, rangeLong, rangeShort, share, shortDate, weekdayOf } from "./words";
 
 const NOW = Date.parse("2026-12-01T11:00:00+05:30");
@@ -67,8 +67,12 @@ describe("Ask, with the website's engine", () => {
     expect(hi.by === "phone" && hi.answer.text).toMatch(/^Hello\./);
     expect(reply("How many orders today?", scope, { remote: true })).toMatchObject({ by: "phone", answer: { intent: "orders" } });
     expect(reply("Why did sales drop this week?", scope, { remote: true })).toMatchObject({ by: "server", fallback: { intent: "sales" } });
-    expect(reply("How do customers pay me online?", scope, { remote: true })).toEqual({ by: "server", fallback: null });
-    expect(reply("How do customers pay me online?", scope, { remote: false })).toMatchObject({ by: "phone", answer: { text: FALLBACK } });
+    expect(reply("What is a good name for a new combo?", scope, { remote: true })).toEqual({ by: "server", fallback: null });
+    expect(reply("What is a good name for a new combo?", scope, { remote: false })).toMatchObject({ by: "phone", answer: { text: FALLBACK } });
+    expect(reply("How do customers pay me online?", scope, { remote: true })).toMatchObject({ by: "phone", answer: { title: "Taking payments online", help: { person: false } } });
+    expect(reply("someone is using my account", scope, { remote: true })).toMatchObject({ by: "phone", answer: { help: { person: true } } });
+    expect(reply("my otp is 482913", scope, { remote: true })).toMatchObject({ by: "phone", chat: true, answer: { text: expect.stringMatching(/^Please don't share/) } });
+    expect(welcome(scope, "en")).toMatch(/^Good morning\. I'm Mitra, your shop's assistant\. Sales today: /);
     expect(reply("and yesterday?", scope, { remote: true, last: { topic: "orders", answer: "Orders today: 4 so far." } })).toMatchObject({ by: "phone", answer: { intent: "orders", title: "Orders yesterday" } });
   });
 });

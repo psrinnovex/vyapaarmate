@@ -5,10 +5,10 @@ import { useEffect, useRef, type CSSProperties } from "react";
 import Link from "@/ui/link";
 import { Icon, Act, Inp, PhoneScreen } from "@/ui/vm";
 import { suggestions } from "@/features/mitra/answer";
-import { AskThread, useAsk } from "./ask-engine";
+import { AskThread, indic, tel, useAsk } from "./ask-engine";
 import { mitraBoard } from "./mitra-live";
 
-/** A question about VyapaarMate itself, answered by the server, beside the business's own questions. */
+/** A question about VyapaarMate itself, answered from VyapaarMate's help, beside the business's own questions. */
 const APP_QUESTION = "How do customers pay me online?";
 
 /** The round button beside the field: Send once something is typed, the microphone before. */
@@ -124,17 +124,20 @@ export function AskScreen() {
       </div>
       <div ref={conversation} data-scroll style={{ margin: "0 -16px", padding: "4px 16px 16px" }}>
         <p className="muted" style={{ fontSize: "12px" }}>
-          Questions about your numbers are answered here, any time. Other questions: Free 10 a month, Growth 100, Pro 30 a day.
+          Questions about your numbers and about using VyapaarMate are answered here, any time. Other questions: Free 10 a month, Growth 100, Pro 30 a day.
           {typeof ask.left === "number" ? ` ${ask.left} left this month.` : ""}
         </p>
-        {!ask.thread.length && (
-          <p style={{ fontSize: "15px", lineHeight: "1.45", marginTop: "12px" }}>
-            Ask about your sales, orders, items, customers and payments, in Telugu, Hindi or English, by typing or speaking. Answers come from your shop&apos;s own records, nothing from other shops.
+        {ask.opening && (
+          <p
+            className="arrive"
+            style={{ maxWidth: "330px", marginTop: "12px", background: "#f2f4f0", borderRadius: "16px 16px 16px 4px", padding: "12px 14px", fontSize: "15px", lineHeight: "1.45", ...(indic(ask.opening) ? tel : {}) }}
+          >
+            {ask.opening}
           </p>
         )}
         <AskThread items={ask.thread} lang={ask.lang} />
         <div style={{ display: "flex", gap: "8px", marginTop: "12px", flexWrap: "wrap" }}>
-          {[...suggestions(ask.shopKind), ...(ask.remote ? [APP_QUESTION] : [])].map((q) => (
+          {[...suggestions(ask.shopKind), APP_QUESTION].map((q) => (
             <button key={q} type="button" className="chip" disabled={ask.busy} onClick={() => ask.send(q)}>
               {q}
             </button>

@@ -248,3 +248,47 @@ export function smallTalk(message: string, opts: { kind?: ShopKind; followUp?: b
   else reply = r[intent];
   return { intent, lang, text: reply };
 }
+
+/** The language of Mitra's fixed replies to a message: Telugu or Hindi by script, otherwise English. */
+export function scriptLang(text: string): "en" | "te" | "hi" {
+  return /[\u0C00-\u0C7F]/.test(text) ? "te" : /[\u0900-\u097F]/.test(text) ? "hi" : "en";
+}
+
+const OPENING = {
+  en: {
+    greet: { morning: "Good morning.", afternoon: "Good afternoon.", evening: "Good evening.", night: "Hello." },
+    who: "I'm Mitra, your shop's assistant.",
+    ask: "Ask me about your sales, orders, items, customers and payments, or how to do something in VyapaarMate."
+  },
+  te: {
+    greet: { morning: "శుభోదయం.", afternoon: "నమస్కారం.", evening: "శుభ సాయంత్రం.", night: "నమస్కారం." },
+    who: "నేను మిత్ర, మీ షాప్ సహాయకుడిని.",
+    ask: "మీ అమ్మకాలు, ఆర్డర్లు, ఐటమ్స్, కస్టమర్లు, చెల్లింపుల గురించి, లేదా VyapaarMate లో ఏదైనా ఎలా చేయాలో అడగండి."
+  },
+  hi: {
+    greet: { morning: "सुप्रभात।", afternoon: "नमस्ते।", evening: "शुभ संध्या।", night: "नमस्ते।" },
+    who: "मैं मित्र हूँ, आपकी दुकान का सहायक।",
+    ask: "अपनी बिक्री, ऑर्डर, आइटम, ग्राहक और भुगतान के बारे में, या VyapaarMate में कुछ कैसे करें, यह पूछिए।"
+  }
+} as const;
+
+/** The time of day for a greeting, from the hour in India. */
+export function timeOfDay(hour: number): Time {
+  return hour >= 5 && hour < 12 ? "morning" : hour >= 12 && hour < 17 ? "afternoon" : hour >= 17 && hour < 22 ? "evening" : "night";
+}
+
+/** Mitra's first message when a conversation opens: a greeting for the time of day, who Mitra is, today in one line, and what to ask. */
+export function opening(lang: "en" | "te" | "hi", hour: number, today: string) {
+  const o = OPENING[lang];
+  return [o.greet[timeOfDay(hour)], o.who, today, o.ask].filter(Boolean).join(" ");
+}
+
+/** Mitra's reply to a message holding a code, PIN, password or card, bank or Aadhaar number, which is never sent anywhere. */
+export const SECRET_REPLY = {
+  en: "Please don't share sign-in codes, PINs, passwords, or card, bank or Aadhaar numbers with anyone, Mitra included. I haven't sent this message anywhere. If it was a PIN or password, change it now.",
+  te: "దయచేసి OTP, PIN, పాస్‌వర్డ్, కార్డ్, బ్యాంక్ లేదా ఆధార్ నంబర్లను ఎవరితోనూ పంచుకోకండి, మిత్రతో కూడా. ఈ మెసేజ్‌ను నేను ఎక్కడికీ పంపలేదు. అది PIN లేదా పాస్‌వర్డ్ అయితే, వెంటనే మార్చండి.",
+  hi: "कृपया OTP, PIN, पासवर्ड, कार्ड, बैंक या आधार नंबर किसी से शेयर न करें, मित्र से भी नहीं। मैंने यह मैसेज कहीं नहीं भेजा। अगर यह PIN या पासवर्ड था, तो उसे अभी बदल दीजिए।"
+} as const;
+
+/** Mitra's reply to a message with no words in it ("???", "12"). */
+export const UNCLEAR_REPLY = "I didn't catch that. Ask about your sales, orders, items, customers or payments, or how to do something in VyapaarMate.";

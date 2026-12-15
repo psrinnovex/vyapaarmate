@@ -1,7 +1,8 @@
 # Mitra, VyapaarMate's own assistant
 
 Mitra answers a shop's owner and staff about their own shop and about VyapaarMate, in the
-language they ask in, by typing or speaking. Design notes:
+language they ask in, by typing or speaking. On Help, the same Mitra answers customers and owners
+from VyapaarMate's help and hands a chat to a person (`features/support/mitra.ts`). Design notes:
 https://claude.ai/artifact/8FiTSqxoXazotz6xXAhmuH (approved 13 Dec 2026: open model, hosted for now).
 
 ## What VyapaarMate owns, and what it rents
@@ -9,7 +10,7 @@ https://claude.ai/artifact/8FiTSqxoXazotz6xXAhmuH (approved 13 Dec 2026: open mo
 | Part | Where | Owned by |
 | --- | --- | --- |
 | Persona and rules (understanding, tone, languages, honesty about missing data, no promises, privacy, Indian law, no other shops) | `server/mitra/ask.ts` `systemPrompt` | VyapaarMate |
-| Who answers a message: small talk, the shop's numbers, or the model | `features/mitra/converse.ts`, `chat.ts`, `understand.ts`, `answer.ts` (shared by the website and the phone) | VyapaarMate |
+| Who answers a message: the opening, secrets, small talk, help, the shop's numbers, or the model | `features/mitra/converse.ts`, `chat.ts`, `understand.ts`, `answer.ts`, and `features/support/` for help (shared by the website and the phone) | VyapaarMate |
 | What is kept back from the model: customers' names, contact details, ID numbers | `server/mitra/privacy.ts` | VyapaarMate |
 | Shop facts, worked out in SQL from the shop's own rows | `server/mitra/facts.ts` | VyapaarMate |
 | VyapaarMate knowledge (plans, prices, limits, help articles, questions) | `server/mitra/knowledge.ts` | VyapaarMate |
@@ -22,15 +23,27 @@ with no change to the persona, facts or rules: point `GATEWAY` at an OpenAI-comp
 
 ## How a question is answered
 
-The device decides first (`features/mitra/converse.ts`, the same on the website and the phone):
+The device decides first (`features/mitra/converse.ts`, the same on the website and the phone),
+in this order:
 
 | Message | Answered by | Counted |
 | --- | --- | --- |
-| Small talk: hello, how are you, thanks, bye, okay, who are you, are you a person, what can I ask (English, Telugu, Hindi, and Telugu or Hindi in English letters) | Mitra's own replies on the device (`chat.ts`) | No |
-| A question about the shop's numbers: sales, orders, items, customers, payments, busy hours, forecasts | The shop's own records on the device (`answer.ts`), exact | No |
+| A sign-in code, PIN, password, or card, bank or Aadhaar number | A warning not to share it; the message goes nowhere (`secretIn`). The server refuses it too | No |
+| No words at all ("???", "12") | "I didn't catch that", with what to ask | No |
+| Small talk: hello, how are you, thanks, bye, okay, who are you, are you a person, what can I ask (English, Telugu, Hindi, and Telugu or Hindi in English letters) | Mitra's own replies (`chat.ts`) | No |
+| A problem that needs a person: danger, feeling ill after food, fraud, someone in the account, police or legal, asking for a person | What to do first (call 112, see a doctor, don't share codes) and an Open Help link to reach VyapaarMate support | No |
+| A question about the shop's numbers: sales, orders, items, customers, payments, busy hours, forecasts | The shop's own records (`answer.ts`), exact | No |
 | A short follow-up that names only a day ("and yesterday?", "ninna?") | The last numbers question again, for that day | No |
-| A question that needs thinking (why, advice, plans, comparisons, writing a message or post) | The model, with the numbers answer shown if the model can't answer | Yes |
-| Anything the rules don't place (other languages, questions about VyapaarMate, general business questions) | The model | Yes |
+| How to do something in VyapaarMate ("how do I add an item", "add a staff phone", "how do customers pay me online"), or something not working, a money problem, or a complaint about the app | VyapaarMate's own help (`features/support/knowledge.ts`), with the guide's link and Open Help when a person may be needed | No |
+| A question that needs thinking (why, advice, plans, comparisons, writing a message or post) | The model, with the answer from the device shown if the model can't answer | Yes |
+| Anything else (other languages, general business questions) | The model | Yes |
+
+Numbers win over help, except for a how-to: "today's bookings" is counted, "how do I set booking
+slots" is explained.
+
+When the conversation opens, Mitra speaks first (`welcome`): a greeting for the time of day in
+India, who Mitra is, today's sales from the shop's records, and what to ask. On the website it
+follows the app's language (English, Telugu or Hindi); the phone shows it in English.
 
 Without the model (the demo, or signed out) the numbers answer or what Mitra can always answer is
 shown. The server answers small talk too, before the limit and the model, for app builds older
@@ -102,6 +115,9 @@ questions get the "can't answer questions like this just now" reply.
 
 ## Replies when something is off
 
+All of Mitra's fixed words are plain text, with no emoji and no exclamation marks, and say what to
+do next.
+
 | Case | Status | Shown |
 | --- | --- | --- |
 | No gateway key or token | 503 | Mitra isn't switched on yet |
@@ -115,9 +131,10 @@ questions get the "can't answer questions like this just now" reply.
 
 `server/mitra/mitra.test.ts` (local Postgres, the model stubbed): clean-up, knowledge, facts from
 the shop's own rows only, access, the request sent to the model, failures not counted, a refused
-gateway, small talk without the model, reasoning effort, customers as tags, plan and daily limits.
+gateway, small talk and secrets without the model, reasoning effort, customers as tags, plan and
+daily limits.
 `server/mitra/privacy.test.ts`: what is hidden and what is left. `features/mitra/chat.test.ts` and
-`converse.test.ts`: small talk and who answers each message. The phone's
+`converse.test.ts`: small talk, secrets, help answers, the opening and who answers each message. The phone's
 `apps/mobile/src/screens/mitra/ask.test.ts` checks the same routing there.
 
 ## Next

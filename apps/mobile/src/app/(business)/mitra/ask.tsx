@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Pressable, View, type TextInput } from "react-native";
+import { router } from "expo-router";
+import * as WebBrowser from "expo-web-browser";
 import type Animated from "react-native-reanimated";
 import { KeyboardChatScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Arrive, Chip, color, Field, font, haptic, Icon, IconButton, Muted, radius, Screen, Skeleton, Text, toast, useReduceMotion } from "@/ui";
-import { SYNC_MODE } from "@/sync";
+import { API_URL, SYNC_MODE } from "@/sync";
 import { ApiError } from "@/sync/account";
 import { askMitra } from "@/sync/mitra";
 import { routes } from "@/routes";
-import { FALLBACK, reply, SPOKEN, SUGGESTED, suggestions, type Answer } from "@/screens/mitra/ask";
+import { FALLBACK, reply, SPOKEN, SUGGESTED, suggestions, welcome, type Answer } from "@/screens/mitra/ask";
 import { Bars, MitraChip, MitraHead, useMitraData } from "@/screens/mitra/parts";
 import { speakTelugu } from "@/screens/mitra/speak";
 
@@ -31,7 +33,7 @@ interface Turn {
 const SAID = new Set([0, 429, 503]);
 
 const WORD_MS = 45;
-/** A question about VyapaarMate itself, answered by the server, beside the business's own questions. */
+/** A question about VyapaarMate itself, answered from VyapaarMate's help, beside the business's own questions. */
 const APP_QUESTION = "How do customers pay me online?";
 
 /**
@@ -165,7 +167,7 @@ export default function MitraAsk() {
     <Screen pad={[48, 16, 0]} scroll={false} dock={dock}>
       <MitraHead title="Mitra" backTo={routes.business.mitra.today as string} right={<MitraChip>Your shop only</MitraChip>} />
       <Muted size={12} lh={1.4}>
-        Questions about your numbers are answered on this phone, any time. Other questions: Free 10 a month, Growth 100, Pro 30 a day.
+        Questions about your numbers and about using VyapaarMate are answered on this phone, any time. Other questions: Free 10 a month, Growth 100, Pro 30 a day.
       </Muted>
       {!ready ? (
         <View style={{ gap: 12, marginTop: 12 }}>
@@ -185,12 +187,14 @@ export default function MitraAsk() {
             if (thread.length) list.current?.scrollToEnd({ animated: !reduce });
           }}
         >
-          {!thread.length ? (
-            <Text size={15} lh={1.45}>
-              {SYNC_MODE === "demo"
-                ? "Ask about your sales, items, customers and busy hours, in Telugu, Hindi or English. Answers come only from your shop's orders."
-                : "Ask anything about your shop or about VyapaarMate, in your own language. Answers come from your shop's own records, nothing from other shops."}
-            </Text>
+          {scope ? (
+            <View
+              style={{ alignSelf: "flex-start", maxWidth: 332, marginBottom: 12, backgroundColor: color.counter, borderTopLeftRadius: 16, borderTopRightRadius: 16, borderBottomRightRadius: 16, borderBottomLeftRadius: 4, paddingVertical: 12, paddingHorizontal: 16 }}
+            >
+              <Text size={15} lh={1.45}>
+                {welcome(scope, "en")}
+              </Text>
+            </View>
           ) : null}
           <View style={{ gap: 12 }} accessibilityLiveRegion="polite">
             {thread.map((t) => (
@@ -274,6 +278,20 @@ function AnswerBubble({ turn }: { turn: Turn }) {
         <Muted size={12} lh={1.4} style={{ marginTop: 8 }}>
           {a.basis}
         </Muted>
+      ) : null}
+      {done && a.help && (a.help.href || a.help.person) ? (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 8 }}>
+          {a.help.href ? (
+            <Pressable accessibilityRole="link" onPress={() => void WebBrowser.openBrowserAsync(`${API_URL}${a.help!.href}`)} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+              <Chip height={32}>{a.help.link ?? "Read the guide"}</Chip>
+            </Pressable>
+          ) : null}
+          {a.help.person ? (
+            <Pressable accessibilityRole="button" onPress={() => router.push(routes.business.help)} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+              <Chip height={32}>Open Help</Chip>
+            </Pressable>
+          ) : null}
+        </View>
       ) : null}
       {done && a.telugu ? (
         <Pressable accessibilityRole="button" accessibilityLabel="Listen in Telugu" onPress={() => speakTelugu(a.telugu ?? "")} style={({ pressed }) => ({ marginTop: 8, alignSelf: "flex-start", opacity: pressed ? 0.6 : 1 })}>

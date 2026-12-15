@@ -102,6 +102,9 @@ describe("Mitra on real data", { skip: !enabled }, () => {
     const r = await askMitra(owner, { shopId: "s_sai", question: "hi, how r u?" }, null);
     assert.match(r.answer, /^Hello\./);
     assert.equal(sent, null, "nothing went to the model");
+    const secret = await askMitra(owner, { shopId: "s_sai", question: "my upi pin is 4321, check it" }, "token");
+    assert.match(secret.answer, /^Please don't share/);
+    assert.equal(sent, null, "a PIN never goes to the model");
     const [used] = await query<{ n: number }>("SELECT count(*)::int AS n FROM vm.mitra_use WHERE shop_id = 's_sai'");
     assert.equal(used.n, 1);
   });

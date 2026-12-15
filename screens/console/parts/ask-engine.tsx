@@ -1,14 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { askMitra, MitraError, speechLang } from "@/features/mitra/client";
 import { BASIS, FALLBACK, type MitraAnswer } from "@/features/mitra/answer";
-import { replyTo } from "@/features/mitra/converse";
+import { replyTo, welcome, type Here } from "@/features/mitra/converse";
 import type { Topic } from "@/features/mitra/understand";
 import { BUSINESS } from "@/features/sync/business";
-import { useSnapshot } from "@/features/sync/react";
+import { useNow, useSnapshot } from "@/features/sync/react";
 import { useLang } from "@/features/i18n/store";
 import { syncMode } from "@/features/sync/runtime";
+import Link from "@/ui/link";
 import { Icon, toast } from "@/ui/vm";
 
 export interface Turn {
@@ -33,10 +34,19 @@ export interface Turn {
   chat?: boolean;
   /** What a numbers answer was about, so "and yesterday?" can ask it again. */
   topic?: Topic | null;
+  /** An answer from VyapaarMate's help: a guide to read, and whether a person may be needed. */
+  help?: { href?: string; link?: string; person: boolean };
 }
 
 /** A numbers answer from the shop's own records, as a turn. */
 const fromRecords = (a: MitraAnswer): Partial<Turn> => ({ a: a.text, title: a.title, local: a.local, basis: BASIS[a.kind], topic: a.topic });
+
+/** What Mitra says from its help. */
+export const HELP_BASIS = "From VyapaarMate's own help, on this device.";
+
+/** An answer worked out here, from the shop's records or from VyapaarMate's help, as a turn. */
+const fromHere = (h: Here): Partial<Turn> =>
+  h.kind === "local" ? fromRecords(h.answer) : { a: h.text, title: h.title, basis: HELP_BASIS, help: { href: h.href, link: h.link, person: h.person } };
 
 /** Messages the server or the browser says as they are: a plan limit, Mitra switched off, no internet. */
 const SAID = new Set([0, 429, 503]);
@@ -100,6 +110,9 @@ export function useAsk() {
   const [listening, setListening] = useState(false);
   const [thread, setThread] = useState<Turn[]>([]);
   const [left, setLeft] = useState<number | null | undefined>(undefined);
+  // Mitra's first message: worked out once the page is open (the clock is 0 before), from the shop's records.
+  const clock = useNow(60_000);
+  const opening = useMemo(() => (clock ? welcome({ world, shopId: BUSINESS, now: clock }, lang) : ""), [clock, world, lang]);
   const seq = useRef(0);
   const latest = useRef<Turn[]>([]);
   const ear = useRef<Recognition | null>(null);
@@ -143,8 +156,8 @@ export function useAsk() {
       setThread((list) => [...list, { id, q, spoken, gloss, a: reply.text, chat: true, shown: 0 }]);
       return;
     }
-    if (reply.kind === "local") {
-      setThread((list) => [...list, { id, q, spoken, gloss, ...fromRecords(reply.answer), shown: 0 } as Turn]);
+    if (reply.kind === "local" || reply.kind === "help") {
+      setThread((list) => [...list, { id, q, spoken, gloss, ...fromHere(reply), shown: 0 } as Turn]);
       return;
     }
     if (reply.kind === "none") {
@@ -160,7 +173,7 @@ export function useAsk() {
       })
       // The numbers answer when there is one; otherwise a limit or an outage said as it is, or what Mitra can always answer.
       .catch((e: MitraError) => {
-        if (reply.fallback) return settle(id, { ...fromRecords(reply.fallback), shown: 0 });
+        if (reply.fallback) return settle(id, { ...fromHere(reply.fallback), shown: 0 });
         const a = SAID.has(e.status) ? e.message : FALLBACK;
         settle(id, { a, notice: true, shown: words(a).length });
       });
@@ -212,12 +225,12 @@ export function useAsk() {
     }
   };
 
-  return { draft, setDraft, listening, thread, send, voice, busy, remote, left, lang, shopKind };
+  return { draft, setDraft, listening, thread, send, voice, busy, remote, left, lang, shopKind, opening };
 }
 
-const tel = { fontFamily: "'Noto Sans Telugu', 'Noto Sans Kannada', 'Noto Sans Devanagari', 'Nirmala UI', 'Kohinoor Telugu', sans-serif" };
+export const tel = { fontFamily: "'Noto Sans Telugu', 'Noto Sans Kannada', 'Noto Sans Devanagari', 'Nirmala UI', 'Kohinoor Telugu', sans-serif" };
 
-const indic = (t: string) => /[\u0900-\u0DFF]/.test(t);
+export const indic = (t: string) => /[\u0900-\u0DFF]/.test(t);
 
 export function AskThread({ items, lang = "en" }: { items: Turn[]; lang?: string }) {
   const end = useRef<HTMLDivElement>(null);
@@ -263,6 +276,20 @@ export function AskThread({ items, lang = "en" }: { items: Turn[]; lang?: string
                 <p className="muted" style={{ fontSize: "12px", marginTop: "8px" }}>
                   {t.basis ?? BASIS.none}
                 </p>
+              )}
+              {done && t.help && (t.help.href || t.help.person) && (
+                <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginTop: "8px" }}>
+                  {t.help.href && (
+                    <a className="chip" href={t.help.href} target="_blank" rel="noopener">
+                      {t.help.link ?? "Read the guide"}
+                    </a>
+                  )}
+                  {t.help.person && (
+                    <Link className="chip" href="/console/help">
+                      Open Help
+                    </Link>
+                  )}
+                </div>
               )}
               {done && t.basis && (
                 <button type="button" className="chip" style={{ marginTop: "8px" }} onClick={() => speakAnswer(t.local ?? t.a, lang === "en" ? "en-IN" : `${lang}-IN`)}>

@@ -315,6 +315,18 @@ const OWNER: Entry[] = [
       "Customers pay your own UPI ID, so the money goes straight to your bank in seconds. VyapaarMate never holds it and takes no percentage. Payments through your own Cashfree account settle on Cashfree's schedule"
   },
   {
+    id: "o-online-pay",
+    for: ["owner"],
+    title: "Taking payments online",
+    test: any(
+      /\b(customers?|people)\b.*\bpay (me |us )?(online|by upi|through upi|on (the )?(app|phone|website|link))\b/,
+      /\b(take|accept|receive|get|collect|enable|start)\b.*\b(online|upi|digital) (payments?|money)\b/,
+      /\bhow (do|can|will) (customers?|people) pay\b/
+    ),
+    answer:
+      "Customers pay by UPI from your shop page or your link, straight to your own UPI ID, and you tap Received on the order once the money shows in your bank app. Add your UPI ID in Settings, then Getting paid; to skip the Received tap, add your own Cashfree keys there. VyapaarMate takes nothing from any payment"
+  },
+  {
     id: "o-auto-confirm",
     for: ["owner"],
     title: "Automatic payment confirmation",
@@ -351,7 +363,7 @@ const OWNER: Entry[] = [
     id: "o-menu",
     for: ["owner"],
     title: "Change the menu",
-    test: any(/\b(menu|add(ing)? (an |a |a new |new )?(items?|dish(es)?|products?|services?)|change (the )?(prices?|rates?)|item photo|photo of|category|categories|section)\b/, /\b(photos?|pictures?|images?)\b.*\b(items?|dish(es)?|menu|products?)\b/, /మెనూ/, /मेन्यू|मेनू/),
+    test: any(/\b(menu|add(ing)? (an |a |a new |new )?(items?|dish(es)?|products?|services?)|change (the )?(prices?|rates?)|item photo|photo of|category|categories|section)\b/, /^(please |pls )?(change|update|edit|set|increase|decrease|raise|lower|reduce)\b.*\b(prices?|rates?)\b.*\bto\b/, /\b(photos?|pictures?|images?)\b.*\b(items?|dish(es)?|menu|products?)\b/, /మెనూ/, /मेन्यू|मेनू/),
     answer:
       "Open Menu and stock. Tap Add to add an item with its price, photo and veg or non-veg mark, or tap an item to change it. Changes reach every customer's phone at once"
   },

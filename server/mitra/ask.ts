@@ -1,5 +1,6 @@
 import { LIMITS, type PlanId } from "@/features/billing/plans";
-import { smallTalk } from "@/features/mitra/chat";
+import { scriptLang, SECRET_REPLY, smallTalk } from "@/features/mitra/chat";
+import { secretIn } from "@/features/mitra/converse";
 import { needsThinking } from "@/features/mitra/understand";
 import type { ShopKind } from "@/features/sync/model";
 import { query, tx } from "@/server/db";
@@ -137,11 +138,13 @@ export async function askMitra(grant: Grant, input: { shopId: string; question: 
   const planId = (["free", "growth", "pro"].includes(shop.plan ?? "") ? shop.plan : "free") as PlanId;
   const earlier = (input.history ?? []).slice(-6);
 
-  // Hello, thanks, who are you: Mitra's own replies, not counted, no model.
-  const chat = smallTalk(question, { kind: (shop.kind ?? undefined) as ShopKind | undefined, followUp: /\?\s*$/.test(earlier[earlier.length - 1]?.a ?? "") });
-  if (chat) {
+  // A code, PIN, password or card number is never sent on; hello, thanks, who are you get Mitra's own replies. Not counted, no model.
+  const own = secretIn(question)
+    ? SECRET_REPLY[scriptLang(question)]
+    : smallTalk(question, { kind: (shop.kind ?? undefined) as ShopKind | undefined, followUp: /\?\s*$/.test(earlier[earlier.length - 1]?.a ?? "") })?.text;
+  if (own) {
     const [count] = await query<{ month: number }>(USED, [shopId]);
-    return { answer: chat.text, basis: "", left: leftOf(planId, count?.month ?? 0) };
+    return { answer: own, basis: "", left: leftOf(planId, count?.month ?? 0) };
   }
 
   if (!token) throw new HttpError(503, "Mitra isn't switched on yet");
