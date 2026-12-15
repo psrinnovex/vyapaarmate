@@ -1,5 +1,6 @@
 import { query } from "@/server/db";
-import { sendWhatsApp } from "@/server/notify/senders";
+import { supportAlertEmail } from "@/server/notify/email";
+import { sendEmail, sendWhatsApp } from "@/server/notify/senders";
 import { sendPush, type PushMessage } from "@/server/notify/push";
 import { storage } from "@/server/media/storage";
 import { commitSystem } from "@/server/sync/service";
@@ -87,6 +88,19 @@ async function retention() {
   await (await import("@/server/reseal")).resealOld();
 }
 
+/**
+ * Tells the support team a ticket is waiting, by email to VM_SUPPORT_ALERT_EMAIL, else the company's
+ * own address. The console shows it live; this reaches whoever isn't looking at it.
+ */
+async function supportAlert(job: Job) {
+  const { COMPANY } = await import("@/features/company");
+  const to = process.env.VM_SUPPORT_ALERT_EMAIL?.trim() || COMPANY.email;
+  if (!to) return console.warn("[support] no VM_SUPPORT_ALERT_EMAIL or company email set: ticket alert not sent");
+  const { appUrl } = await import("@/server/payments/provider");
+  const p = job.payload as { ticketId: string; subject: string; from: string; priority: string; reason?: string | null };
+  await sendEmail(to, supportAlertEmail({ ...p, url: `${appUrl()}/admin/support/${encodeURIComponent(p.ticketId)}` }));
+}
+
 /** Tells someone they were added to a business's team. */
 async function teamInvite(job: Job) {
   await sendWhatsApp(String(job.payload.phone), String(job.payload.text));
@@ -95,6 +109,7 @@ async function teamInvite(job: Job) {
 export const handlers: Record<string, (job: Job) => Promise<void>> = {
   "message.send": messageSend,
   "team.invite": teamInvite,
+  "support.alert": supportAlert,
   "push.send": pushSend,
   "webhook.cashfree": cashfreeWebhook,
   retention,

@@ -230,13 +230,6 @@ export function searchFaqs(query: string) {
   return FAQS.filter((f) => !q || f.q.toLowerCase().includes(q) || f.a.toLowerCase().includes(q));
 }
 
-/** The support chat's demo answer: from the help list when a long word matches. */
-export function supportAnswer(text: string) {
-  const lower = text.toLowerCase();
-  const match = FAQS.find((f) => f.a && f.q.toLowerCase().split(" ").some((w) => w.length > 4 && lower.includes(w)));
-  return match ? `${match.a} (Demo: answers come from the help list; nobody reads this chat.)` : "Thanks. In the live app a person takes over from here. This is a demo, so nobody reads this chat.";
-}
-
 // ---------- C27 my data ----------
 
 export interface DataExport {

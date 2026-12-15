@@ -157,7 +157,8 @@ export const argSchemas: { [N in MutationName]: z.ZodType } = {
   "message.remind": z.object({ shopId: id, customerId: id, text: text(500) }).strict(),
   "ticket.status": z.object({ ticketId: id, status: z.enum(["OPEN", "WAITING", "RESOLVED"]) }).strict(),
   "ticket.open": z.object({ orderId: id, subject: text(80), detail: text(600) }).strict(),
-  "ticket.ask": z.object({ shopId: id, subject: text(80), detail: text(1000), device: text(1500).optional() }).strict(),
+  "ticket.ask": z.object({ shopId: id, subject: text(80), detail: text(1000), device: text(1500).optional(), asked: z.array(text(300)).max(8).optional() }).strict(),
+  "ticket.help": z.object({ asked: z.array(text(300)).max(8), detail: text(1000).optional(), name: text(60).optional(), orderId: id.nullable().optional(), device: text(1500).optional() }).strict(),
   "ticket.reply": z.object({ ticketId: id, text: text(1000) }).strict(),
   "order.rate": z.object({ orderId: id, stars: z.number().int().min(1).max(5), tags: z.array(text(40)).max(8), note: text(400) }).strict()
 };

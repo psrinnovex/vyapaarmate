@@ -1,10 +1,13 @@
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
-import { date } from "@shared/sync/format";
-import { Act, Button, Chip, color, ErrorText, Field, Headline, haptic, Icon, Muted, Night, Panel, Screen, Sheet, Text, toast, type ChipTone } from "@/ui";
-import { SYNC_MODE, useBusinessId } from "@/sync";
+import { useLocalSearchParams } from "expo-router";
+import { date, time } from "@shared/sync/format";
+import { answerQuestion } from "@shared/mitra/answer";
+import { Act, Button, Chip, color, Field, Flash, Icon, Muted, Night, Screen, Sheet, Text, toast } from "@/ui";
+import { SYNC_MODE, useBusinessId, useClient, useSnapshot } from "@/sync";
 import { TitleBar } from "@/screens/business/parts";
-import { setOps, useOps, type LocalTicket } from "@/screens/business/ops-store";
+import { MitraChat, type Handoff } from "@/screens/support/mitra-chat";
+import { TicketSheet, ticketStatus } from "@/screens/support/ticket-sheet";
 import { urgentLine } from "@shared/company";
 
 interface Guide {
@@ -44,47 +47,64 @@ const GUIDES: Guide[] = [
   },
 ];
 
-/** The board's two earlier tickets, for the demo only. */
-const DEMO_TICKETS: LocalTicket[] = [
-  { id: "T-20488", subject: "Customer paid twice", at: 0, status: "Answered" },
-  { id: "T-20311", subject: "Change shop name", at: 0, status: "Closed" },
-];
-const demo = SYNC_MODE === "demo";
-const TONE: Record<LocalTicket["status"], ChipTone> = { Waiting: "wait", Answered: "new", Closed: "plain" };
+const WHO: Record<string, string> = { team: "Support", mitra: "Mitra", shop: "You" };
 
 /**
- * B40 Help: chat with support, short guides and your tickets. Messages to support are kept on this
- * phone for now, as the website keeps them in the browser, and the screen says so.
+ * B40 Help: ask Mitra (who hands the chat to a person from VyapaarMate support when needed), short
+ * guides, and the shop's chats with support, live, with replies. As on the website's Help.
  */
 export default function Help() {
   const shopId = useBusinessId();
-  const ops = useOps(shopId);
+  const { world } = useSnapshot();
+  const client = useClient();
+  const params = useLocalSearchParams<{ ticket?: string }>();
   const [query, setQuery] = useState("");
   const [guide, setGuide] = useState<Guide | null>(null);
-  const [ticket, setTicket] = useState<LocalTicket | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
   const [chat, setChat] = useState(false);
-  const [message, setMessage] = useState("");
-  const [tried, setTried] = useState(false);
+
+  // A tapped notification about a reply opens that chat.
+  const [linked, setLinked] = useState<string | undefined>(undefined);
+  if (params.ticket !== linked) {
+    setLinked(params.ticket);
+    if (params.ticket) setOpenId(params.ticket);
+  }
 
   const q = query.trim().toLowerCase();
   const match = (text: string) => !q || text.toLowerCase().includes(q);
   const guides = GUIDES.filter((g) => match(`${g.title} ${g.steps.join(" ")}`));
-  const tickets = [...ops.tickets, ...(demo ? DEMO_TICKETS : [])].filter((t) => match(`${t.id} ${t.subject}`));
-  const short = message.trim().length < 5;
+  const all = useMemo(
+    () =>
+      Object.values(world.tickets)
+        .filter((t) => t.shopId === shopId && !t.phone && !t.account)
+        .sort((a, b) => (b.thread?.at(-1)?.at ?? b.at) - (a.thread?.at(-1)?.at ?? a.at)),
+    [world.tickets, shopId],
+  );
+  const tickets = all.filter((t) => match(`${t.subject} ${t.thread?.map((m) => m.text).join(" ") ?? ""}`));
+  const ticket = openId ? (world.tickets[openId] ?? null) : null;
 
-  const send = () => {
-    setTried(true);
-    if (short || !shopId) {
-      haptic.error();
-      return;
+  // A question about the shop's own numbers is answered from its records, as on Ask Mitra.
+  const fromShop = (question: string) => {
+    if (!shopId) return null;
+    const a = answerQuestion(question, { world, shopId, now: Date.now() });
+    return a.topic && a.text ? a.text : null;
+  };
+
+  const handoff = ({ asked, detail, device }: Handoff) => {
+    if (!shopId) return false;
+    if (SYNC_MODE === "demo") {
+      toast("This is a demo, so nothing reaches support; in the live app a person from VyapaarMate support replies here", { tone: "info", ms: 5000 });
+      return false;
     }
-    const t: LocalTicket = { id: `T-${20500 + ops.tickets.length + 1}`, subject: message.trim().slice(0, 60), at: Date.now(), status: "Waiting" };
-    setOps(shopId, (s) => ({ tickets: [t, ...s.tickets] }));
+    // Without a chat the first words of the message are the subject.
+    const flat = detail.replace(/\s+/g, " ");
+    const subject = asked.length ? "" : flat.length <= 60 ? flat : flat.slice(0, 60).replace(/\s+\S*$/, "") || flat.slice(0, 60);
+    const r = client.mutate("ticket.ask", { shopId, subject, detail, asked, device });
+    if (!r.ok) return false; // The refusal shows as a toast.
     setChat(false);
-    setMessage("");
-    setTried(false);
-    haptic.success();
-    toast(demo ? `Sent. Support replies here as ${t.id}, usually within 30 minutes.` : `Saved on this phone as ${t.id}. Support doesn't receive these yet.`, { tone: demo ? "ok" : "info", ms: 5000 });
+    setOpenId(`tk_${r.id}`);
+    toast("Sent to VyapaarMate support; their reply shows here within 24 hours", { tone: "ok", ms: 4500 });
+    return true;
   };
 
   const row = (key: string, title: string, sub: string, onPress: () => void, last: boolean, right?: ReactNode) => (
@@ -117,14 +137,14 @@ export default function Help() {
       <Night
         onPress={() => setChat(true)}
         role="button"
-        accessibilityLabel="Chat with support"
+        accessibilityLabel="Ask Mitra"
         style={{ flexDirection: "row", gap: 12, alignItems: "center", borderRadius: 14, padding: 16, marginTop: 8 }}
       >
         <Icon name="chat" size={24} color={color.paper} />
         <View style={{ flex: 1 }}>
-          <Text weight={700}>Chat with support</Text>
+          <Text weight={600}>Ask Mitra</Text>
           <Text size={13} color={color.nightMuted}>
-            Telugu, Kannada, Hindi or English. A person joins when you ask.
+            Answers at once from VyapaarMate&apos;s help; a person from support takes over when needed
           </Text>
         </View>
       </Night>
@@ -146,27 +166,31 @@ export default function Help() {
       )}
       <View style={{ marginTop: 4 }}>{guides.map((g, i) => row(g.title, g.title, g.length, () => setGuide(g), i === guides.length - 1))}</View>
       {tickets.length > 0 && (
-        <Text weight={700} style={{ marginTop: 16 }}>
-          Your tickets
+        <Text weight={600} style={{ marginTop: 16 }}>
+          Your chats with support
         </Text>
       )}
       <View style={{ marginTop: 4 }}>
-        {tickets.map((t, i) =>
-          row(
+        {tickets.map((t, i) => {
+          const last = t.thread?.at(-1);
+          const chip = ticketStatus(t);
+          return row(
             t.id,
-            `${t.id} ${t.subject}`,
-            t.status === "Waiting" ? (demo ? "Sent, waiting for a reply" : `Saved on this phone, ${date(t.at)}`) : t.status === "Answered" ? "Replied 1 h ago" : "Closed 12 Nov",
-            () => setTicket(t),
+            t.subject,
+            last ? `${WHO[last.by] ?? last.name}, ${date(last.at)} ${time(last.at)}` : `Sent ${date(t.at)}`,
+            () => setOpenId(t.id),
             i === tickets.length - 1,
-            <Chip tone={TONE[t.status]}>{t.status === "Waiting" && !demo ? "Saved" : t.status}</Chip>,
-          ),
-        )}
+            <Flash id={t.id}>
+              <Chip tone={chip.tone}>{chip.text}</Chip>
+            </Flash>,
+          );
+        })}
       </View>
       {!guides.length && !tickets.length && (
         <Text style={{ marginTop: 16 }}>
-          Nothing matches “{query.trim()}”.{" "}
+          Nothing matches “{query.trim()}”;{" "}
           <Act weight={600} onPress={() => setChat(true)}>
-            Ask support instead
+            ask Mitra instead
           </Act>
         </Text>
       )}
@@ -193,41 +217,9 @@ export default function Help() {
           </View>
         )}
       </Sheet>
-      <Sheet open={!!ticket} onClose={() => setTicket(null)} label={ticket ? `Ticket ${ticket.id}` : "Ticket"}>
-        {ticket && (
-          <View>
-            <Headline size={24}>
-              {ticket.id} {ticket.subject}
-            </Headline>
-            <Muted size={14} style={{ marginTop: 4 }}>
-              {ticket.at ? `${demo ? "Sent" : "Saved"} ${date(ticket.at)}` : "From your earlier chats"}
-            </Muted>
-            <Panel style={{ padding: 16, marginTop: 12 }}>
-              <Text size={15}>
-                {ticket.status === "Waiting"
-                  ? demo
-                    ? "We have your message. A person from support replies here, in your language."
-                    : "This message is saved on this phone. Support doesn't receive these yet."
-                  : ticket.status === "Answered"
-                    ? "Support: Refund the second payment from your UPI app, then add its reference in Payments to check. Reply here if it doesn't show."
-                    : "Support: Your shop name is updated everywhere. Closing this ticket."}
-              </Text>
-            </Panel>
-            <Button size="md" full tone="out" onPress={() => setTicket(null)} style={{ marginTop: 16 }}>
-              Close
-            </Button>
-          </View>
-        )}
-      </Sheet>
-      <Sheet open={chat} onClose={() => setChat(false)} label="Chat with support" title="Chat with support">
-        <Muted size={14} style={{ marginTop: 4 }}>
-          {demo ? "Write in Telugu, Kannada, Hindi or English. Demo: messages stay on this phone." : "Write in Telugu, Kannada, Hindi or English. For now your message stays on this phone."}
-        </Muted>
-        <Field label="Your question" value={message} onChangeText={setMessage} multiline rows={4} invalid={tried && short} style={{ marginTop: 12 }} />
-        {tried && short ? <ErrorText style={{ marginTop: 8 }}>Write a few words about what went wrong</ErrorText> : null}
-        <Button size="lg" full haptic="none" onPress={send} style={{ marginTop: 16 }}>
-          Send
-        </Button>
+      <TicketSheet ticket={ticket} mine="shop" onClose={() => setOpenId(null)} />
+      <Sheet open={chat} onClose={() => setChat(false)} label="Ask Mitra" title="Ask Mitra">
+        <MitraChat asker="owner" fromShop={fromShop} onHandoff={handoff} />
       </Sheet>
     </Screen>
   );

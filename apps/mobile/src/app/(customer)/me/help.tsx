@@ -1,23 +1,59 @@
-import { useRef, useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { useState } from "react";
+import { Pressable, View } from "react-native";
+import { router, useLocalSearchParams } from "expo-router";
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from "react-native-reanimated";
 import * as WebBrowser from "expo-web-browser";
 import { time } from "@shared/sync/format";
-import { Arrive, Button, Chip, color, Field, Flash, haptic, Icon, Muted, Screen, Sheet, Text, useReduceMotion } from "@/ui";
-import { API_URL, refresh, useAccount } from "@/sync";
-import { dayMonth, searchFaqs, supportAnswer, ticketChip, ticketRef, ticketsOf, type Faq } from "@/screens/customer/account-data";
+import { Arrive, Button, Chip, color, Field, Flash, haptic, Icon, Muted, Screen, Sheet, Text, toast, useReduceMotion } from "@/ui";
+import { API_URL, refresh, SYNC_MODE, useAccount, useClient } from "@/sync";
+import { routes } from "@/routes";
+import { dayMonth, searchFaqs, ticketChip, ticketRef, ticketsOf, type Faq } from "@/screens/customer/account-data";
+import { MitraChat, type Handoff } from "@/screens/support/mitra-chat";
+import { TicketSheet } from "@/screens/support/ticket-sheet";
 import { PageHead, Section } from "@/screens/customer/account-kit";
 import { useMyOrders } from "@/screens/customer/hooks";
 
-/** C30 Help: search the common questions, your tickets (reports from your orders, live), and chat with support. */
+/**
+ * C30 Help: search the common questions, ask Mitra (who hands the chat to a person from VyapaarMate
+ * support when needed), and your chats with support, live, with replies.
+ */
 export default function Help() {
   const { account } = useAccount();
+  const client = useClient();
   const { ready, world } = useMyOrders();
+  const params = useLocalSearchParams<{ ticket?: string }>();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const [chat, setChat] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(null);
   const list = searchFaqs(query);
   const tickets = ticketsOf(world, account);
+  const ticket = openId ? (world.tickets[openId] ?? null) : null;
+
+  // A tapped notification about a reply opens that chat.
+  const [linked, setLinked] = useState<string | undefined>(undefined);
+  if (params.ticket !== linked) {
+    setLinked(params.ticket);
+    if (params.ticket) setOpenId(params.ticket);
+  }
+
+  const handoff = ({ asked, detail, device }: Handoff) => {
+    if (SYNC_MODE === "demo") {
+      toast("This is a demo, so nothing reaches support; in the live app a person from VyapaarMate support replies in Help", { tone: "info", ms: 5000 });
+      return false;
+    }
+    if (!account) {
+      toast("Sign in first, so support can reply to you", { tone: "info", ms: 4500 });
+      setChat(false);
+      router.push(routes.customer.signIn);
+      return false;
+    }
+    const r = client.mutate("ticket.help", { asked, detail, device, ...(account.name?.trim() ? { name: account.name.trim() } : {}) });
+    if (!r.ok) return false; // The refusal shows as a toast.
+    setChat(false);
+    toast("Sent to VyapaarMate support; their reply shows here within 24 hours", { tone: "ok", ms: 4500 });
+    return true;
+  };
 
   return (
     <Screen
@@ -26,10 +62,10 @@ export default function Help() {
       dock={
         <>
           <Button size="lg" full icon="chat" onPress={() => setChat(true)}>
-            Chat with support
+            Ask Mitra
           </Button>
           <Text size={13} muted center>
-            Answers come from the help list for now
+            Mitra answers first; a person from VyapaarMate support takes over when you need one
           </Text>
         </>
       }
@@ -47,17 +83,17 @@ export default function Help() {
       />
       <Section style={{ marginTop: 20 }}>Common questions</Section>
       <View style={{ marginTop: 8 }}>
-        {!list.length && <Muted style={{ paddingVertical: 12 }}>Nothing matches “{query}”. Try the chat below.</Muted>}
+        {!list.length && <Muted style={{ paddingVertical: 12 }}>Nothing matches “{query}”; ask Mitra below</Muted>}
         {list.map((faq, i) => (
           <FaqRow key={faq.q} faq={faq} open={open === faq.q} last={i === list.length - 1} onToggle={() => setOpen(open === faq.q ? null : faq.q)} />
         ))}
       </View>
-      <Section style={{ marginTop: 20 }}>Your tickets</Section>
+      <Section style={{ marginTop: 20 }}>Your chats with support</Section>
       <View style={{ marginTop: 8 }}>
         <LayoutAnimationConfig skipEntering>
           {ready && !tickets.length && (
             <Muted size={15} style={{ paddingVertical: 8 }}>
-              No tickets. Report a problem from any order and it shows here.
+              Nothing yet; chats you send to support and problems you report on an order show here
             </Muted>
           )}
           {tickets.map((ticket) => {
@@ -65,25 +101,36 @@ export default function Help() {
             const shop = ticket.shopId ? world.shops[ticket.shopId] : null;
             return (
               <Arrive key={ticket.id}>
-                <View style={{ flexDirection: "row", gap: 12, alignItems: "center", paddingVertical: 12 }}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`${ticket.subject}, ${chip.text}`}
+                  onPress={() => {
+                    haptic.select();
+                    setOpenId(ticket.id);
+                  }}
+                  style={({ pressed }) => ({ flexDirection: "row", gap: 12, alignItems: "center", paddingVertical: 12, opacity: pressed ? 0.6 : 1 })}
+                >
                   <View style={{ flex: 1 }}>
                     <Text lh={1.35}>
                       {ticketRef(ticket.id)} {ticket.subject}
                     </Text>
                     <Text size={14} muted lh={1.35}>
-                      {shop ? `${shop.name}, ` : ""}sent {dayMonth(ticket.at)} {time(ticket.at)}
+                      {shop ? shop.name : "VyapaarMate support"}, sent {dayMonth(ticket.at)} {time(ticket.at)}
                     </Text>
                   </View>
                   <Flash id={ticket.id}>
                     <Chip tone={chip.tone}>{chip.text}</Chip>
                   </Flash>
-                </View>
+                </Pressable>
               </Arrive>
             );
           })}
         </LayoutAnimationConfig>
       </View>
-      <SupportChat open={chat} onClose={() => setChat(false)} />
+      <Sheet open={chat} onClose={() => setChat(false)} label="Ask Mitra" title="Ask Mitra">
+        <MitraChat asker="customer" onHandoff={handoff} />
+      </Sheet>
+      <TicketSheet ticket={ticket} mine="customer" onClose={() => setOpenId(null)} />
     </Screen>
   );
 }
@@ -129,38 +176,5 @@ function FaqRow({ faq, open, last, onToggle }: { faq: Faq; open: boolean; last: 
         </Animated.View>
       )}
     </Animated.View>
-  );
-}
-
-/** The support chat sheet. Answers come from the help list for now (as on the website). */
-function SupportChat({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [draft, setDraft] = useState("");
-  const [messages, setMessages] = useState<{ from: "me" | "help"; text: string }[]>([{ from: "help", text: "Ask about an order, a refund, a code or a booking" }]);
-  const scroll = useRef<ScrollView>(null);
-  const ask = () => {
-    const text = draft.trim();
-    if (!text) return;
-    setMessages((m) => [...m, { from: "me", text }, { from: "help", text: supportAnswer(text) }]);
-    setDraft("");
-    setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
-  };
-  return (
-    <Sheet open={open} onClose={onClose} label="Chat with support" title="Support">
-      <ScrollView ref={scroll} style={{ maxHeight: 320, marginTop: 12 }} contentContainerStyle={{ gap: 8 }} accessibilityLiveRegion="polite">
-        {messages.map((m, i) => (
-          <Arrive key={i} from="fade" style={{ alignSelf: m.from === "me" ? "flex-end" : "flex-start", maxWidth: "85%" }}>
-            <View style={{ paddingVertical: 8, paddingHorizontal: 12, borderRadius: 12, backgroundColor: m.from === "me" ? color.ink : color.counter }}>
-              <Text size={15} color={m.from === "me" ? color.paper : color.ink}>
-                {m.text}
-              </Text>
-            </View>
-          </Arrive>
-        ))}
-      </ScrollView>
-      <View style={{ flexDirection: "row", gap: 8, marginTop: 12, alignItems: "center" }}>
-        <Field value={draft} onChangeText={setDraft} placeholder="Type your question" accessibilityLabel="Your message" returnKeyType="send" onSubmitEditing={ask} autoFocus style={{ flex: 1 }} />
-        <Button onPress={ask}>Send</Button>
-      </View>
-    </Sheet>
   );
 }
