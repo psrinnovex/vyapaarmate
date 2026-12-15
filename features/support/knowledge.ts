@@ -360,6 +360,15 @@ const OWNER: Entry[] = [
     answer: `The first ${FOUNDING.seats} approved shops get Pro free for ${FOUNDING.months} months, with no card. Staying on Pro after that costs ${rupees(FOUNDING_PRO_MONTHLY)} a month, locked for ${FOUNDING.lockMonths} months; or move to Free and keep all your data`
   },
   {
+    id: "o-categories",
+    for: ["owner"],
+    title: "Menu categories",
+    // about the categories themselves; adding an item to one is o-menu's
+    test: any(/^(?!.*\b(items?|dish(es)?|products?|services?)\b).*\bcategor(y|ies)\b/, /కేటగిరీ|వర్గం/, /कैटेगरी|श्रेणी/),
+    answer:
+      "Open Menu and stock and tap Categories. Type a new one, or tap a common one for your kind of shop, like Staples for a kirana or Hair for a salon; rename one with the pencil, drag to change the order customers see, and remove an empty one with the bin. On Menu and stock, the chips show one category at a time, or what is sold out"
+  },
+  {
     id: "o-menu",
     for: ["owner"],
     title: "Change the menu",

@@ -1,6 +1,7 @@
 import { inr, time, ago } from "@shared/sync/format";
 import { billKind, fyOf, gstRateOf, IST_OFFSET_MS, istDay, istHour, nextNumber, type Customer, type DayStat, type Item, type Order, type Payment, type Shop, type World } from "@shared/sync/model";
 import { offerWords } from "@shared/sync/offers";
+import { categoryProblem } from "@shared/menu-categories";
 
 /**
  * Running-the-shop words and sums for the business app (menu, money, customers, offers, reports),
@@ -113,12 +114,8 @@ export const stockValue = (text: string) => (text.trim() === "" ? null : Number(
 /** "Name in Telugu" etc., from the shop's signboard script. */
 export const scriptLanguage = (script: Shop["script"]) => ({ te: "Telugu", kn: "Kannada", hi: "Hindi" })[script] ?? "Telugu";
 
-export function sectionError(name: string, taken: string[]) {
-  const clean = name.trim();
-  if (clean.length < 2) return "Name the category, like Evening specials";
-  if (clean.length > 40) return "Keep it under 40 letters";
-  if (taken.some((t) => t.toLowerCase() === clean.toLowerCase())) return `${clean} is already a category`;
-  return "";
+export function sectionError(name: string, taken: string[], example = "Evening specials") {
+  return categoryProblem(name, taken, example);
 }
 
 /** Moves one id up or down in a list (B25's reorder). */

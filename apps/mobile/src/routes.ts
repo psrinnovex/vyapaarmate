@@ -116,8 +116,8 @@ export const routes = {
     staffPin: href("/(business)/staff-pin"),
     /** B27 payment. */
     payment: (id: string) => href(`/(business)/payment/${seg(id)}`),
-    /** B24 item editor: an item id, or "new". */
-    item: (id: string) => href(`/(business)/item/${seg(id)}`),
+    /** B24 item editor: an item id, or "new" (in a category, when added from one on Menu and stock). */
+    item: (id: string, inCategory?: string) => href(`/(business)/item/${seg(id)}${inCategory ? `?in=${seg(inCategory)}` : ""}`),
     /** B25 sections. */
     sections: href("/(business)/sections"),
     /** B28 payments to check. */

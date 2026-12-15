@@ -3,6 +3,7 @@ import { Platform, Pressable, View, type TextInput } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { inr } from "@shared/sync/format";
 import { gstRateOf, isFood, type FoodType, type Item, type Shop } from "@shared/sync/model";
+import { categoryIdeas } from "@shared/menu-categories";
 import { Act, Button, Card, ChipFilter, color, ErrorText, Field, haptic, Icon, Muted, Panel, Photo, Rule, Screen, Sheet, Skeleton, Text, toast, UploadVeil } from "@/ui";
 import { pickPhoto, SYNC_MODE, useBusinessId, useClient, usePhotoUpload, useSnapshot } from "@/sync";
 import { routes } from "@/routes";
@@ -30,7 +31,8 @@ const back = () => (router.canGoBack() ? router.back() : router.replace(routes.b
  * retry). Saved with item.add / item.update / item.price / item.stock; removed with item.remove.
  */
 export default function ItemEditor() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  // `in`: the category "Add an item" was pressed under on Menu and stock
+  const { id, in: start } = useLocalSearchParams<{ id: string; in?: string }>();
   const shopId = useBusinessId();
   const { world, ready } = useSnapshot();
   const ops = useOps(shopId);
@@ -63,10 +65,10 @@ export default function ItemEditor() {
     );
   }
   const extra: ItemExtra = { ...(demo && item ? DESIGN_DEFAULTS[item.name] : null), ...(item ? ops.items[item.id] : null) };
-  return <Editor key={item?.id ?? "new"} item={item ?? null} extra={extra} shop={shop} />;
+  return <Editor key={item?.id ?? "new"} item={item ?? null} extra={extra} shop={shop} start={isNew ? (start ?? null) : null} />;
 }
 
-function Editor({ item, extra, shop }: { item: Item | null; extra: ItemExtra; shop: Shop }) {
+function Editor({ item, extra, shop, start }: { item: Item | null; extra: ItemExtra; shop: Shop; start: string | null }) {
   const client = useClient();
   const { world } = useSnapshot();
   const ops = useOps(shop.id);
@@ -84,8 +86,10 @@ function Editor({ item, extra, shop }: { item: Item | null; extra: ItemExtra; sh
   });
   // The owner's own mark; until they pick one it follows the item's name (see FoodPick).
   const [picked, setPicked] = useState<FoodType | null>(item?.food ?? null);
-  // Every item goes in a category: a new one starts in the shop's only category; with more, the owner picks.
-  const [categoryId, setCategoryId] = useState<string | null>(item?.categoryId ?? (sections.length === 1 ? sections[0].id : null));
+  // Every item goes in a category: a new one starts in the one it was added from, or the shop's only
+  // category; with more, the owner picks.
+  const [categoryId, setCategoryId] = useState<string | null>(item?.categoryId ?? (start && sections.some((s) => s.id === start) ? start : sections.length === 1 ? sections[0].id : null));
+  const [ideaA, ideaB] = categoryIdeas(shop.kind, []);
   const [newCategory, setNewCategory] = useState("");
   const [options, setOptions] = useState(extra.options ?? []);
   const [photo, setPhoto] = useState<string>((demo ? (extra.photo ?? item?.photo) : item?.photo) ?? "");
@@ -314,9 +318,11 @@ function Editor({ item, extra, shop }: { item: Item | null; extra: ItemExtra; sh
           <Text size={15} weight={600}>
             Add a category first
           </Text>
-          <Muted size={13}>{food ? "Like Breakfast or Meals, then this item goes in it" : "Like Haircuts or Groceries, then this item goes in it"}</Muted>
+          <Muted size={13}>
+            Like {ideaA} or {ideaB}, then this item goes in it
+          </Muted>
           <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-start" }}>
-            <Field value={newCategory} onChangeText={setNewCategory} placeholder={food ? "Breakfast" : "Haircuts"} accessibilityLabel="Category name" maxLength={40} height={44} style={{ flex: 1 }} returnKeyType="done" onSubmitEditing={addCategory} />
+            <Field value={newCategory} onChangeText={setNewCategory} placeholder={ideaA} accessibilityLabel="Category name" maxLength={40} height={44} style={{ flex: 1 }} returnKeyType="done" onSubmitEditing={addCategory} />
             <Button size="md" tone="ink" onPress={addCategory}>
               Add category
             </Button>

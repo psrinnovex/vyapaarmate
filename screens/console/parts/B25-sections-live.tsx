@@ -8,6 +8,7 @@ import { plural } from "@/features/sync/format";
 import { useClient } from "@/features/sync/react";
 import { inSection } from "@/features/sync/model";
 import { BUSINESS } from "@/features/sync/business";
+import { categoryExample, categoryIdeas, categoryProblem } from "@/features/menu-categories";
 import { setLocal } from "./shop-ops-store";
 import { OwnerSync, focusRow, useShopData } from "./shop-ops";
 
@@ -47,24 +48,53 @@ function Sections() {
     toast(`${sectionName} is on your menu now`, { tone: "ok" });
   };
 
-  const add = () => {
-    const clean = name.trim();
-    const problem =
-      clean.length < 2 ? "Name the category, like Evening specials." : clean.length > 40 ? "Keep it under 40 letters." : data.sections.some((s) => s.name.toLowerCase() === clean.toLowerCase()) ? `${clean} is already a category.` : "";
-    setError(problem);
+  // Common categories for this kind of shop (a kirana's Staples, a salon's Hair), one tap to add
+  const names = data.sections.map((s) => s.name);
+  const ideas = data.ready ? categoryIdeas(data.shop.kind, names) : [];
+  const example = data.ready ? categoryExample(data.shop.kind, names) : "";
+
+  const add = (typed = name, fromField = true) => {
+    const clean = typed.trim();
+    const problem = categoryProblem(clean, names, example);
+    if (fromField) setError(problem);
     if (problem) {
-      field.current?.focus();
+      if (fromField) field.current?.focus();
+      else toast(problem, { tone: "bad" });
       return;
     }
     const r = client.mutate("category.add", { shopId: BUSINESS, name: clean });
     if (!r.ok) {
-      setError(r.error);
+      if (fromField) setError(r.error);
+      else toast(r.error, { tone: "bad" });
       return;
     }
     const id = `k_${r.id}`;
-    setName("");
+    if (fromField) setName("");
     setSaid(`${clean} added at the end.`);
     toast(`${clean} added`, { tone: "ok", action: { label: "Undo", onClick: () => client.mutate("category.remove", { categoryId: id }) } });
+  };
+
+  /** Only an empty category goes (the shop says what to move first); Undo puts it back in its place. */
+  const remove = (id: string, sectionName: string, local: boolean) => {
+    if (local) {
+      setLocal((s) => ({ newSections: s.newSections.filter((n) => n.id !== id) }));
+      setSaid(`${sectionName} removed.`);
+      return toast(`${sectionName} removed`, { tone: "ok" });
+    }
+    const order = data.sections.filter((s) => !s.local).map((s) => s.id);
+    const r = client.mutate("category.remove", { categoryId: id });
+    if (!r.ok) return toast(r.error, { tone: "bad" });
+    setSaid(`${sectionName} removed.`);
+    toast(`${sectionName} removed`, {
+      tone: "ok",
+      action: {
+        label: "Undo",
+        onClick: () => {
+          const back = client.mutate("category.add", { shopId: BUSINESS, name: sectionName });
+          if (back.ok) client.mutate("category.order", { shopId: BUSINESS, ids: order.map((x) => (x === id ? `k_${back.id}` : x)) });
+        }
+      }
+    });
   };
 
   const move = (id: string, by: number) => {
@@ -94,6 +124,9 @@ function Sections() {
     } else if (event.key === "Enter" || event.key === "F2") {
       event.preventDefault();
       row.querySelector<HTMLButtonElement>("[data-edit]")?.click();
+    } else if (event.key === "Delete") {
+      event.preventDefault();
+      row.querySelector<HTMLButtonElement>("[data-remove]")?.click();
     }
   };
 
@@ -103,7 +136,7 @@ function Sections() {
       pad="48px 20px 0"
       bottom={
         <div style={{ display: "grid", gap: "8px" }}>
-          <button className="btn ink lg" style={{ width: "100%" }} type="button" onClick={add}>
+          <button className="btn ink lg" style={{ width: "100%" }} type="button" onClick={() => add()}>
             <Icon name="plus" size={18} />
             Add category
           </button>
@@ -126,7 +159,7 @@ function Sections() {
         </div>
         <p className="muted" style={{ fontSize: "14px", marginTop: "2px" }}>
           Every item goes in a category, drag to change the order customers see.
-          <span className="sr-only"> With the keyboard, Alt and the up or down arrow moves the chosen category.</span>
+          <span className="sr-only"> With the keyboard, Alt and the up or down arrow moves the chosen category, and Delete removes an empty one.</span>
         </p>
         <p className="sr-only" role="status" aria-live="polite">
           {said}
@@ -155,6 +188,7 @@ function Sections() {
                   index={i}
                   total={ids.length}
                   onPromote={() => promote(s.id, s.name)}
+                  onRemove={() => remove(s.id, s.name, s.local)}
                   onRename={(next) => {
                     if (s.local) {
                       setLocal((l) => ({ sectionNames: { ...l.sectionNames, [s.id]: next } }));
@@ -186,8 +220,15 @@ function Sections() {
               setName(e.target.value);
               if (error) setError("");
             }}
-            placeholder="Like Evening specials"
+            placeholder={example ? `Like ${example}` : ""}
+            maxLength={40}
             type="text"
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                add();
+              }
+            }}
             invalid={!!error}
             aria-describedby={error ? "section-error" : undefined}
             style={{ height: "48px", gap: "8px" }}
@@ -198,12 +239,27 @@ function Sections() {
             </p>
           )}
         </label>
+        {ideas.length > 0 && (
+          <div style={{ marginTop: "16px" }}>
+            <p style={{ fontWeight: 600, fontSize: "15px" }} id="category-ideas">
+              Common for shops like yours
+            </p>
+            <div role="group" aria-labelledby="category-ideas" style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginTop: "8px" }}>
+              {ideas.map((idea) => (
+                <button key={idea} type="button" className="chip" aria-label={`Add ${idea}`} onClick={() => add(idea, false)}>
+                  <Icon name="plus" size={14} />
+                  {idea}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </PhoneScreen>
   );
 }
 
-function Row({ id, name, local, count, first, index, total, onMoved, onRename, onPromote }: { id: string; name: string; local: boolean; count: number; first: boolean; index: number; total: number; onMoved: () => void; onRename: (name: string) => boolean; onPromote: () => void }) {
+function Row({ id, name, local, count, first, index, total, onMoved, onRename, onPromote, onRemove }: { id: string; name: string; local: boolean; count: number; first: boolean; index: number; total: number; onMoved: () => void; onRename: (name: string) => boolean; onPromote: () => void; onRemove: () => void }) {
   const controls = useDragControls();
   const [dragging, setDragging] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -293,6 +349,11 @@ function Row({ id, name, local, count, first, index, total, onMoved, onRename, o
       {!dragging && (
         <button type="button" data-edit="" tabIndex={-1} aria-label={`Rename ${name}`} title="Rename (Enter)" onClick={() => { setText(name); setEditing(true); }} style={{ border: 0, background: "transparent", padding: 4, margin: -4, display: "flex", color: "inherit" }}>
           <Icon name="edit" size={18} />
+        </button>
+      )}
+      {!dragging && !editing && (
+        <button type="button" data-remove="" tabIndex={-1} aria-label={`Remove ${name}`} title="Remove (Delete)" onClick={onRemove} style={{ border: 0, background: "transparent", padding: 4, margin: -4, display: "flex", color: "inherit" }}>
+          <Icon name="trash" size={18} />
         </button>
       )}
     </Reorder.Item>

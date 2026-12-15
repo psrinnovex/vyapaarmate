@@ -4,7 +4,8 @@ import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTi
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { plural } from "@shared/sync/format";
 import { inSection } from "@shared/sync/model";
-import { Button, color, Field, haptic, Icon, Muted, motion, radius, Screen, Skeleton, Text, toast, useReduceMotion } from "@/ui";
+import { categoryExample, categoryIdeas } from "@shared/menu-categories";
+import { Button, Chip, color, Field, haptic, Icon, Muted, motion, radius, Screen, Skeleton, Text, toast, useReduceMotion } from "@/ui";
 import { useBusinessId, useClient, useSnapshot } from "@/sync";
 import { routes } from "@/routes";
 import { TitleBar } from "@/screens/business/parts";
@@ -17,7 +18,8 @@ const STEP = ROW + GAP;
 
 /**
  * B25 Categories (the shop's menu sections): drag one (press and hold, then move) to change the order customers see;
- * rename with the pencil; add a new one at the end. Screen readers move sections with the
+ * rename with the pencil; remove an empty one with the bin; add a new one at the end, typed or
+ * picked from the common ones for this kind of shop. Screen readers move sections with the
  * Move up / Move down actions. Saved on the shop, so every device and customer sees them.
  */
 export default function Sections() {
@@ -31,38 +33,66 @@ export default function Sections() {
   const sections = shopId ? sectionsOf(world, shopId, ops) : [];
   const ids = sections.map((s) => s.id);
   const counts = (id: string) => Object.values(world.items).filter((i) => inSection(i, id)).length;
+  // Common categories for this kind of shop (a kirana's Staples, a salon's Hair), one tap to add
+  const kind = shopId ? world.shops[shopId]?.kind : undefined;
+  const names = sections.map((s) => s.name);
+  const ideas = kind ? categoryIdeas(kind, names) : [];
+  const example = kind ? categoryExample(kind, names) : "Evening specials";
 
   const saveOrder = (next: string[]) => {
     if (!shopId) return false;
     const synced = next.filter((id) => !sections.find((s) => s.id === id)?.local);
-    const r = client.mutate("category.order", { shopId, ids: synced });
-    if (!r.ok && r.error !== "Nothing changed.") toast(r.error, { tone: "bad" });
-    return r.ok;
+    // a refusal shows on its own (SyncNotices), so it isn't toasted twice
+    return client.mutate("category.order", { shopId, ids: synced }).ok;
   };
 
-  const add = () => {
+  const add = (typed = name, fromField = true) => {
     if (!shopId) return;
-    const clean = name.trim();
-    const problem = sectionError(
-      clean,
-      sections.map((s) => s.name),
-    );
-    setError(problem);
+    const clean = typed.trim();
+    const problem = sectionError(clean, names, example);
+    if (fromField) setError(problem);
     if (problem) {
       haptic.error();
-      field.current?.focus();
+      if (fromField) field.current?.focus();
+      else toast(problem, { tone: "bad" });
       return;
     }
+    // a refusal shows on its own (SyncNotices), and under the field when typed there
     const r = client.mutate("category.add", { shopId, name: clean });
     if (!r.ok) {
-      setError(r.error);
+      if (fromField) setError(r.error);
       haptic.error();
       return;
     }
     const id = `k_${r.id}`;
-    setName("");
+    if (fromField) setName("");
     haptic.success();
     toast(`${clean} added`, { tone: "ok", action: { label: "Undo", onPress: () => client.mutate("category.remove", { categoryId: id }) } });
+  };
+
+  /** Only an empty category goes (the shop says what to move first); Undo puts it back in its place. */
+  const remove = (id: string) => {
+    const section = sections.find((s) => s.id === id);
+    if (!shopId || !section) return;
+    if (section.local) {
+      setOps(shopId, (s) => ({ newSections: s.newSections.filter((n) => n.id !== id) }));
+      return toast(`${section.name} removed`, { tone: "ok" });
+    }
+    const order = sections.filter((s) => !s.local).map((s) => s.id);
+    // a category still holding items stays; the refusal says what to move first (SyncNotices)
+    const r = client.mutate("category.remove", { categoryId: id });
+    if (!r.ok) return haptic.error();
+    haptic.success();
+    toast(`${section.name} removed`, {
+      tone: "ok",
+      action: {
+        label: "Undo",
+        onPress: () => {
+          const back = client.mutate("category.add", { shopId, name: section.name });
+          if (back.ok) client.mutate("category.order", { shopId, ids: order.map((x) => (x === id ? `k_${back.id}` : x)) });
+        },
+      },
+    });
   };
 
   const moved = (id: string, to: number) => {
@@ -80,7 +110,7 @@ export default function Sections() {
     <Screen
       pad={[48, 20, 0]}
       dock={
-        <Button size="lg" tone="ink" icon="plus" full onPress={add} testID="add-section">
+        <Button size="lg" tone="ink" icon="plus" full onPress={() => add()} testID="add-section">
           Add category
         </Button>
       }
@@ -100,15 +130,14 @@ export default function Sections() {
           key={ids.join("|")}
           sections={sections.map((s) => ({ id: s.id, name: s.name, count: counts(s.id) }))}
           onMove={moved}
+          onRemove={remove}
           onRename={(id, next) => {
             const section = sections.find((s) => s.id === id);
             const old = section?.name ?? "";
             if (next === old) return;
             const rename = (to: string) => {
               if (section?.local) return setOps(shopId, (s) => ({ sectionNames: { ...s.sectionNames, [id]: to } })), true;
-              const r = client.mutate("category.update", { categoryId: id, name: to });
-              if (!r.ok) toast(r.error, { tone: "bad" });
-              return r.ok;
+              return client.mutate("category.update", { categoryId: id, name: to }).ok;
             };
             if (rename(next)) toast(`Renamed to ${next}`, { tone: "ok", action: { label: "Undo", onPress: () => rename(old) } });
           }}
@@ -122,26 +151,41 @@ export default function Sections() {
           setName(t);
           if (error) setError("");
         }}
-        placeholder="Like Evening specials"
+        placeholder={`Like ${example}`}
         error={error}
         autoCapitalize="sentences"
+        maxLength={40}
         returnKeyType="done"
-        onSubmitEditing={add}
+        onSubmitEditing={() => add()}
         style={{ marginTop: 20 }}
       />
+      {ideas.length > 0 && (
+        <View style={{ marginTop: 16, gap: 8 }}>
+          <Text size={15} weight={600}>
+            Common for shops like yours
+          </Text>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            {ideas.map((idea) => (
+              <Pressable key={idea} accessibilityRole="button" accessibilityLabel={`Add ${idea}`} onPress={() => add(idea, false)} hitSlop={4} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+                <Chip icon="plus">{idea}</Chip>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      )}
     </Screen>
   );
 }
 
 type Entry = { id: string; name: string; count: number };
 
-function SortableList({ sections, onMove, onRename }: { sections: Entry[]; onMove: (id: string, to: number) => void; onRename: (id: string, name: string) => void }) {
+function SortableList({ sections, onMove, onRename, onRemove }: { sections: Entry[]; onMove: (id: string, to: number) => void; onRename: (id: string, name: string) => void; onRemove: (id: string) => void }) {
   const positions = useSharedValue<Record<string, number>>(Object.fromEntries(sections.map((s, i) => [s.id, i])));
   const [dragging, setDragging] = useState<string | null>(null);
   return (
     <View style={{ height: sections.length * STEP, marginTop: GAP }}>
       {sections.map((s, i) => (
-        <SortableRow key={s.id} entry={s} index={i} total={sections.length} positions={positions} dragging={dragging === s.id} setDragging={setDragging} onMove={onMove} onRename={onRename} />
+        <SortableRow key={s.id} entry={s} index={i} total={sections.length} positions={positions} dragging={dragging === s.id} setDragging={setDragging} onMove={onMove} onRename={onRename} onRemove={onRemove} />
       ))}
     </View>
   );
@@ -156,6 +200,7 @@ function SortableRow({
   setDragging,
   onMove,
   onRename,
+  onRemove,
 }: {
   entry: Entry;
   index: number;
@@ -165,6 +210,7 @@ function SortableRow({
   setDragging: (id: string | null) => void;
   onMove: (id: string, to: number) => void;
   onRename: (id: string, name: string) => void;
+  onRemove: (id: string) => void;
 }) {
   const reduce = useReduceMotion();
   const top = useSharedValue(index * STEP);
@@ -244,6 +290,7 @@ function SortableRow({
           { name: "moveUp", label: "Move up" },
           { name: "moveDown", label: "Move down" },
           { name: "activate", label: "Rename" },
+          { name: "remove", label: "Remove" },
         ]}
         onAccessibilityAction={(e) => {
           if (e.nativeEvent.actionName === "moveUp" && index > 0) onMove(id, index - 1);
@@ -251,7 +298,7 @@ function SortableRow({
           else if (e.nativeEvent.actionName === "activate") {
             setText(entry.name);
             setEditing(true);
-          }
+          } else if (e.nativeEvent.actionName === "remove") onRemove(id);
         }}
         style={[
           {
@@ -305,6 +352,11 @@ function SortableRow({
             style={{ padding: 4, margin: -4 }}
           >
             <Icon name="edit" size={18} />
+          </Pressable>
+        )}
+        {!dragging && !editing && (
+          <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${entry.name}`} hitSlop={8} onPress={() => onRemove(id)} style={{ padding: 4, margin: -4 }}>
+            <Icon name="trash" size={18} />
           </Pressable>
         )}
       </Animated.View>

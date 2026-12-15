@@ -56,7 +56,10 @@ test("how to do something in VyapaarMate is answered from VyapaarMate's help, on
     ["how do I add a new item", "o-menu"],
     ["add a staff phone", "o-staff"],
     ["cancel order 12", "o-cancel-order"],
-    ["change dosa price to 60", "o-menu"]
+    ["change dosa price to 60", "o-menu"],
+    ["how do I add a category", "o-categories"],
+    ["delete a category", "o-categories"],
+    ["add an item to the snacks category", "o-menu"]
   ] as const) {
     for (const remote of [true, false]) {
       const r = reply(q, remote);

@@ -307,7 +307,7 @@ export const CASES: Case[] = [
   ["compare plans", "owner", "o-plans", "none"],
   ["recharge my balance", "owner", "o-order-fee", "none"],
   ["samosa finished for today", "owner", "o-sold-out", "none"],
-  ["add a category for drinks", "owner", "o-menu", "none"],
+  ["add a category for drinks", "owner", "o-categories", "none"],
   ["remove a staff member", "owner", "o-staff", "none"],
   ["new order alert is not coming", "owner", "o-sound", "offer", "bug"],
   ["kot printing", "owner", "o-printer", "none"],

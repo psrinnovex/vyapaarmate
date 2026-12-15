@@ -3,17 +3,18 @@ import { Pressable, View } from "react-native";
 import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 import { router } from "expo-router";
 import { inr } from "@shared/sync/format";
-import { inSection, isFood, type Item } from "@shared/sync/model";
-import { arrive, Button, color, Field, FlashOnChange, FoodMark, Headline, Icon, Muted, Num, Photo, Screen, Skeleton, Switch, Text, toast, useReduceMotion } from "@/ui";
+import { isFood, type Item } from "@shared/sync/model";
+import { categoryIdeas, menuFilters, menuGroups, stockLine } from "@shared/menu-categories";
+import { arrive, Button, ChipFilter, color, Field, FlashOnChange, FoodMark, Headline, Icon, Muted, Num, Photo, Screen, Skeleton, Switch, Text, toast, useReduceMotion } from "@/ui";
 import { refresh, SYNC_MODE, useBusinessId, useClient, useSnapshot } from "@/sync";
 import { routes } from "@/routes";
 import { isOut, sectionsOf } from "@/screens/business/ops";
 import { useOps } from "@/screens/business/ops-store";
 
 /**
- * B23 Menu and stock: the shop's sections and items with photos, a sold-out switch on each (the
- * customer's shop page changes at once), and stock left. Tap an item to edit it, a section name to
- * change sections.
+ * B23 Menu and stock: the shop's categories and items with photos, a sold-out switch on each (the
+ * customer's shop page changes at once), and stock left. Chips show one category or what is sold
+ * out; Categories adds, renames, reorders and removes them. Tap an item to edit it.
  */
 export default function MenuTab() {
   const shopId = useBusinessId();
@@ -22,12 +23,19 @@ export default function MenuTab() {
   const ops = useOps(shopId);
   const reduce = useReduceMotion();
   const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState("all");
 
   const items = useMemo(() => Object.values(world.items).filter((i) => i.shopId === shopId), [world.items, shopId]);
   const sections = useMemo(() => (shopId ? sectionsOf(world, shopId, ops) : []), [world, shopId, ops]);
   const q = query.trim().toLowerCase();
-  const shown = items.filter((i) => !q || i.name.toLowerCase().includes(q));
+  // Chips over the list: every category, and what is sold out; a chip that went away shows everything.
+  const filters = menuFilters(items, sections);
+  const active = filters.some((f) => f.id === filter) ? filter : "all";
+  const { groups, loose } = menuGroups(items, sections, { query, filter: active });
+  const shownGroups = groups.filter((g) => g.items.length || !g.section.local);
+  const shownCount = shownGroups.reduce((n, g) => n + g.items.length, 0) + loose.length;
   const shop = shopId ? world.shops[shopId] : undefined;
+  const [first, second] = shop ? categoryIdeas(shop.kind, []) : [];
   // A food shop's items each carry a veg, egg or non-veg mark; older ones may still need one.
   const foodShop = !!shop && isFood(shop.kind);
   const unmarked = foodShop ? items.filter((i) => !i.food).length : 0;
@@ -82,37 +90,66 @@ export default function MenuTab() {
         </View>
       ) : (
         <LayoutAnimationConfig skipEntering>
-          {sections.map((section) => {
-            const list = shown.filter((i) => inSection(i, section.id));
-            if (!list.length) return null;
-            return (
-              <View key={section.id} accessibilityLabel={section.name}>
-                <Pressable onPress={() => router.push(routes.business.sections)} accessibilityRole="link" accessibilityHint="Change categories" style={{ marginTop: 16, alignSelf: "flex-start" }}>
-                  <Headline size={20}>{section.name}</Headline>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 12 }}>
+            <ChipFilter
+              items={filters.map((f) => ({ label: f.label, tone: f.tone }))}
+              index={filters.findIndex((f) => f.id === active)}
+              onChange={(i) => setFilter(filters[i].id)}
+              label="Show"
+              style={{ flex: 1 }}
+            />
+            <Button size="sm" tone="out" icon="edit" onPress={() => router.push(routes.business.sections)} testID="edit-categories">
+              Categories
+            </Button>
+          </View>
+          {shownGroups.map((group) => (
+            <View key={group.id} accessibilityLabel={group.name}>
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", gap: 8, marginTop: 16 }}>
+                <Pressable onPress={() => router.push(routes.business.sections)} accessibilityRole="link" accessibilityHint="Change categories" style={{ flexShrink: 1 }}>
+                  <Headline size={20}>{group.name}</Headline>
                 </Pressable>
-                {list.map((item, index) => (
-                  <Animated.View key={item.id} entering={reduce ? undefined : arrive.fade} exiting={reduce ? undefined : arrive.leave} layout={reduce ? undefined : arrive.layout}>
-                    <ItemRow item={item} photo={photoOf(item)} last={index === list.length - 1} needsMark={foodShop && !item.food} onToggle={(on) => toggle(item, on)} />
-                  </Animated.View>
-                ))}
+                <Text size={13} color={group.out ? color.alert : color.smoke}>
+                  {stockLine(group)}
+                </Text>
               </View>
-            );
-          })}
-          {!items.length && (
-            <View style={{ marginTop: 20, gap: 12, alignItems: "flex-start" }}>
-              {sections.some((s) => !s.local) ? (
-                <Text>Your menu is empty, add your first item to a category and customers can order it at once</Text>
+              {group.items.length ? (
+                group.items.map((item, index) => (
+                  <Animated.View key={item.id} entering={reduce ? undefined : arrive.fade} exiting={reduce ? undefined : arrive.leave} layout={reduce ? undefined : arrive.layout}>
+                    <ItemRow item={item} photo={photoOf(item)} last={index === group.items.length - 1} needsMark={foodShop && !item.food} onToggle={(on) => toggle(item, on)} />
+                  </Animated.View>
+                ))
               ) : (
-                <>
-                  <Text>Start with a category, like Breakfast or Haircuts, then add items to it</Text>
-                  <Button size="sm" tone="out" onPress={() => router.push(routes.business.sections)}>
-                    Add a category
-                  </Button>
-                </>
+                <Button size="sm" tone="out" icon="plus" onPress={() => router.push(routes.business.item("new", group.id))} accessibilityLabel={`Add an item to ${group.name}`} style={{ marginTop: 8, alignSelf: "flex-start" }}>
+                  Add an item
+                </Button>
               )}
             </View>
+          ))}
+          {loose.length > 0 && (
+            <View accessibilityLabel="Not in a category">
+              <Headline size={20} style={{ marginTop: 16 }}>
+                Not in a category
+              </Headline>
+              <Text size={14} weight={500} color={color.alert} style={{ marginTop: 4 }}>
+                Open each item to choose its category
+              </Text>
+              {loose.map((item, index) => (
+                <ItemRow key={item.id} item={item} photo={photoOf(item)} last={index === loose.length - 1} needsMark={foodShop && !item.food} onToggle={(on) => toggle(item, on)} />
+              ))}
+            </View>
           )}
-          {items.length > 0 && !shown.length && <Muted style={{ marginTop: 20 }}>No item matches “{query.trim()}”</Muted>}
+          {!items.length && !sections.some((s) => !s.local) && (
+            <View style={{ marginTop: 16, gap: 12, alignItems: "flex-start" }}>
+              <Text>
+                Start with a category, like {first} or {second}, then add items to it
+              </Text>
+              <Button size="sm" tone="out" onPress={() => router.push(routes.business.sections)}>
+                Add a category
+              </Button>
+            </View>
+          )}
+          {!items.length && sections.some((s) => !s.local) && <Muted style={{ marginTop: 16 }}>Your menu is empty, add your first item to a category and customers can order it at once</Muted>}
+          {items.length > 0 && !shownCount && <Muted style={{ marginTop: 16 }}>{q ? `No item matches “${query.trim()}”` : active === "out" ? "Nothing is sold out" : "No items here yet"}</Muted>}
         </LayoutAnimationConfig>
       )}
     </Screen>
