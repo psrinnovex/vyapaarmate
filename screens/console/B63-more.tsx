@@ -114,6 +114,7 @@ export default function ScreenB63More() {
           href="/console/settings"
           transitionTypes={["nav-forward"]}
         >
+          <Icon name="store" size={22} />
           <span style={{ flex: "1", fontSize: "16px", lineHeight: "1.35" }}>Shop profile, logo and hours</span>
         </Link>
         <Link
@@ -121,6 +122,7 @@ export default function ScreenB63More() {
           href="/console/settings/ordering"
           transitionTypes={["nav-forward"]}
         >
+          <Icon name="sliders" size={22} />
           <span style={{ flex: "1", fontSize: "16px", lineHeight: "1.35" }}>Ordering rules</span>
         </Link>
         <Link
@@ -128,6 +130,7 @@ export default function ScreenB63More() {
           href="/console/settings/bank"
           transitionTypes={["nav-forward"]}
         >
+          <Icon name="bank" size={22} />
           <span style={{ flex: "1", fontSize: "16px", lineHeight: "1.35" }}>Getting paid</span>
         </Link>
         <Link
@@ -135,6 +138,7 @@ export default function ScreenB63More() {
           href="/console/settings/printer"
           transitionTypes={["nav-forward"]}
         >
+          <Icon name="print" size={22} />
           <span style={{ flex: "1", fontSize: "16px", lineHeight: "1.35" }}>Printer and bills</span>
         </Link>
         <Link
@@ -142,6 +146,7 @@ export default function ScreenB63More() {
           href="/console/settings/language"
           transitionTypes={["nav-forward"]}
         >
+          <Icon name="globe" size={22} />
           <span style={{ flex: "1", fontSize: "16px", lineHeight: "1.35" }}>Language</span>
         </Link>
         <Link
@@ -149,6 +154,7 @@ export default function ScreenB63More() {
           href="/console/staff"
           transitionTypes={["nav-forward"]}
         >
+          <Icon name="badge" size={22} />
           <span style={{ flex: "1", fontSize: "16px", lineHeight: "1.35" }}>Staff and roles</span>
         </Link>
         <Link
@@ -156,6 +162,7 @@ export default function ScreenB63More() {
           href="/console/settings/plan"
           transitionTypes={["nav-forward"]}
         >
+          <Icon name="rupee" size={22} />
           <span style={{ flex: "1", fontSize: "16px", lineHeight: "1.35" }}>
             Plan and billing
             <br />
@@ -169,6 +176,7 @@ export default function ScreenB63More() {
           href="/console/help"
           transitionTypes={["nav-forward"]}
         >
+          <Icon name="help" size={22} />
           <span style={{ flex: "1", fontSize: "16px", lineHeight: "1.35" }}>Help</span>
         </Link>
       </div>

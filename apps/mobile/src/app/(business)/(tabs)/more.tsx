@@ -38,13 +38,13 @@ export default function MoreTab() {
             ? "Growth"
             : "Free";
 
-  const settings: { title: string; sub?: string; to: Href }[] = [
-    { title: "Shop profile and hours", to: routes.business.settings.profile },
-    { title: "Ordering rules", to: routes.business.settings.ordering },
-    { title: "Getting paid", to: routes.business.settings.bank },
-    { title: "Staff and roles", to: routes.business.settings.staff },
-    { title: "Plan and billing", sub: plan, to: routes.business.settings.plan },
-    { title: "Help", to: routes.business.help },
+  const settings: { title: string; icon: IconName; sub?: string; to: Href }[] = [
+    { title: "Shop profile and hours", icon: "store", to: routes.business.settings.profile },
+    { title: "Ordering rules", icon: "sliders", to: routes.business.settings.ordering },
+    { title: "Getting paid", icon: "bank", to: routes.business.settings.bank },
+    { title: "Staff and roles", icon: "badge", to: routes.business.settings.staff },
+    { title: "Plan and billing", icon: "rupee", sub: plan, to: routes.business.settings.plan },
+    { title: "Help", icon: "help", to: routes.business.help },
   ];
 
   const leave = async () => {
@@ -80,7 +80,7 @@ export default function MoreTab() {
       </Text>
       <View style={{ marginTop: 4 }}>
         {settings.map((s, i) => (
-          <Row key={s.title} title={<Text lh={1.35}>{s.title}</Text>} sub={s.sub || undefined} onPress={() => router.push(s.to)} chevron={false} pad={12} divider={i < settings.length - 1} />
+          <Row key={s.title} left={<Icon name={s.icon} size={22} />} title={<Text lh={1.35}>{s.title}</Text>} sub={s.sub || undefined} onPress={() => router.push(s.to)} chevron={false} pad={12} divider={i < settings.length - 1} />
         ))}
       </View>
       <Text size={15} style={{ marginTop: 12, marginBottom: 8 }}>

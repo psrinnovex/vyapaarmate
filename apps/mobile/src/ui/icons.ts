@@ -19,6 +19,7 @@ export const ICONS = {
   "calendar": [["rect",{"x":3,"y":4,"width":18,"height":18,"rx":2}],["path",{"d":"M16 2v4M8 2v4M3 10h18"}]],
   "store": [["path",{"d":"M3 9l1.5-5h15L21 9"}],["path",{"d":"M4 9v11h16V9"}],["path",{"d":"M9 20v-6h6v6"}]],
   "share": [["circle",{"cx":18,"cy":5,"r":3}],["circle",{"cx":6,"cy":12,"r":3}],["circle",{"cx":18,"cy":19,"r":3}],["path",{"d":"m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"}]],
+  "send": [["path",{"d":"M4 4l17 8-17 8 3-8z"}],["path",{"d":"M7 12h6"}]],
   "plus": [["path",{"d":"M12 5v14M5 12h14"}]],
   "clock": [["circle",{"cx":12,"cy":12,"r":9}],["path",{"d":"M12 7v5l3 3"}]],
   "users": [["circle",{"cx":9,"cy":8,"r":4}],["path",{"d":"M2 21a7 7 0 0 1 14 0"}],["path",{"d":"M16 4a4 4 0 0 1 0 8M22 21a7 7 0 0 0-5-6.7"}]],
@@ -55,6 +56,11 @@ export const ICONS = {
   "mic": [["rect",{"x":9,"y":2,"width":6,"height":12,"rx":3}],["path",{"d":"M5 10a7 7 0 0 0 14 0M12 17v4"}]],
   "bluetooth": [["path",{"d":"m7 7 10 10-5 5V2l5 5L7 17"}]],
   "fingerprint": [["path",{"d":"M12 11v3a8 8 0 0 1-2 5M8 11a4 4 0 0 1 8 0v2a12 12 0 0 1-1 5M4.5 15a14 14 0 0 0 .5-4 7 7 0 0 1 12-5M19.5 9a7 7 0 0 1 .5 3c0 2-.2 4-.8 6"}]],
+  "sliders": [["path",{"d":"M4 7h8M16 7h4M4 17h4M12 17h8"}],["circle",{"cx":14,"cy":7,"r":2}],["circle",{"cx":10,"cy":17,"r":2}]],
+  "bank": [["path",{"d":"M3 9h18L12 4z"}],["path",{"d":"M5 12v6M10 12v6M14 12v6M19 12v6M3 21h18"}]],
+  "badge": [["rect",{"x":3,"y":5,"width":18,"height":14,"rx":2}],["circle",{"cx":9,"cy":11,"r":2}],["path",{"d":"M6 16a3 3 0 0 1 6 0M15 10h3M15 14h3"}]],
+  "rupee": [["path",{"d":"M6 4h12M6 8.5h12M10 4a4.5 4.5 0 0 1 0 9H6l8.5 7"}]],
+  "help": [["circle",{"cx":12,"cy":12,"r":9}],["path",{"d":"M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.5v.4M12 17h.01"}]],
 } as unknown as Record<IconName, Shape[]>;
 
-export type IconName = "home" | "orders" | "menu" | "money" | "more" | "search" | "back" | "close" | "phone" | "check" | "qr" | "bell" | "user" | "calendar" | "store" | "share" | "plus" | "clock" | "users" | "chart" | "upload" | "shield" | "speaker" | "print" | "chat" | "pin" | "settings" | "refresh" | "doc" | "star" | "heart" | "mail" | "globe" | "lock" | "wifioff" | "trash" | "download" | "alert" | "info" | "edit" | "eye" | "key" | "torch" | "pulse" | "tag" | "map" | "flag" | "logout" | "image" | "mic" | "bluetooth" | "fingerprint";
+export type IconName = "home" | "orders" | "menu" | "money" | "more" | "search" | "back" | "close" | "phone" | "check" | "qr" | "bell" | "user" | "calendar" | "store" | "share" | "send" | "plus" | "clock" | "users" | "chart" | "upload" | "shield" | "speaker" | "print" | "chat" | "pin" | "settings" | "refresh" | "doc" | "star" | "heart" | "mail" | "globe" | "lock" | "wifioff" | "trash" | "download" | "alert" | "info" | "edit" | "eye" | "key" | "torch" | "pulse" | "tag" | "map" | "flag" | "logout" | "image" | "mic" | "bluetooth" | "fingerprint" | "sliders" | "bank" | "badge" | "rupee" | "help";
