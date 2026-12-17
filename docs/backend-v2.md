@@ -198,9 +198,9 @@ create policy "VyapaarMate buckets: server only" on storage.objects as restricti
 ```
 
 Production settings: `VM_STORAGE_DRIVER=s3`,
-`VM_S3_ENDPOINT=https://leavfxauztmjgftipvuc.storage.supabase.co/storage/v1/s3`,
-`VM_S3_REGION=ap-northeast-2`, `VM_S3_PUBLIC_BUCKET=vm-public`, `VM_S3_PRIVATE_BUCKET=vm-private`,
-`NEXT_PUBLIC_MEDIA_BASE=https://leavfxauztmjgftipvuc.supabase.co/storage/v1/object/public/vm-public`,
+`VM_S3_ENDPOINT=https://xtxiigpsysomqhfhriie.storage.supabase.co/storage/v1/s3`,
+`VM_S3_REGION=ap-south-1`, `VM_S3_PUBLIC_BUCKET=vm-public`, `VM_S3_PRIVATE_BUCKET=vm-private`,
+`NEXT_PUBLIC_MEDIA_BASE=https://xtxiigpsysomqhfhriie.supabase.co/storage/v1/object/public/vm-public`,
 and the access key pair from Storage settings (S3 connection) as Sensitive `VM_S3_ACCESS_KEY` and
 `VM_S3_SECRET_KEY`.
 

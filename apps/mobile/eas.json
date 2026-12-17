@@ -10,7 +10,7 @@
       "env": {
         "APP_VARIANT": "customer",
         "EXPO_PUBLIC_API_URL": "https://www.vyapaarmate.com",
-        "EXPO_PUBLIC_MEDIA_BASE": "https://leavfxauztmjgftipvuc.supabase.co/storage/v1/object/public/vm-public"
+        "EXPO_PUBLIC_MEDIA_BASE": "https://xtxiigpsysomqhfhriie.supabase.co/storage/v1/object/public/vm-public"
       }
     },
     "ios-simulator": {
@@ -25,7 +25,7 @@
       "env": {
         "APP_VARIANT": "customer",
         "EXPO_PUBLIC_API_URL": "https://www.vyapaarmate.com",
-        "EXPO_PUBLIC_MEDIA_BASE": "https://leavfxauztmjgftipvuc.supabase.co/storage/v1/object/public/vm-public"
+        "EXPO_PUBLIC_MEDIA_BASE": "https://xtxiigpsysomqhfhriie.supabase.co/storage/v1/object/public/vm-public"
       },
       "android": {
         "buildType": "apk"
@@ -37,7 +37,7 @@
       "env": {
         "APP_VARIANT": "customer",
         "EXPO_PUBLIC_API_URL": "https://www.vyapaarmate.com",
-        "EXPO_PUBLIC_MEDIA_BASE": "https://leavfxauztmjgftipvuc.supabase.co/storage/v1/object/public/vm-public"
+        "EXPO_PUBLIC_MEDIA_BASE": "https://xtxiigpsysomqhfhriie.supabase.co/storage/v1/object/public/vm-public"
       }
     },
     "development-business": {

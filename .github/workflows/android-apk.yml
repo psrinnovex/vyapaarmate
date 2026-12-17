@@ -1,0 +1,134 @@
+name: Android APKs
+
+# Builds both phone apps as installable APKs: VyapaarMate (customers) and VyapaarMate Business
+# (owners and staff), live on www.vyapaarmate.com. Each run publishes a private pre-release of this
+# repository with both files, so they can be downloaded on a phone and installed directly.
+#
+# The APKs are release builds signed with the project template's debug key (android/app/debug.keystore
+# from expo prebuild), the same key on every run, so a new APK installs over the last one. They are for
+# installing by hand and testing; the Play Store needs an AAB signed with the upload key.
+#
+# Run it from GitHub, Actions, Android APKs, Run workflow.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/**"]
+    paths: [".github/workflows/android-apk.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  EXPO_PUBLIC_API_URL: https://www.vyapaarmate.com
+  EXPO_PUBLIC_MEDIA_BASE: https://xtxiigpsysomqhfhriie.supabase.co/storage/v1/object/public/vm-public
+  EXPO_NO_TELEMETRY: "1"
+  CI: "1"
+
+jobs:
+  build:
+    name: Build ${{ matrix.label }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: customer
+            label: VyapaarMate
+            file: VyapaarMate
+          - variant: business
+            label: VyapaarMate Business
+            file: VyapaarMate-Business
+    env:
+      APP_VARIANT: ${{ matrix.variant }}
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.0
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Android SDK parts this app builds with
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-36" "build-tools;36.0.0" "ndk;27.1.12297006" > /dev/null
+
+      - name: Install
+        run: npm ci
+
+      - name: Make the Android project
+        run: npx expo prebuild --platform android --clean --no-install
+
+      - name: Build the APK
+        working-directory: apps/mobile/android
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+
+      - name: Name and check it
+        run: |
+          version=$(npx expo config --json 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).version))')
+          out="${{ matrix.file }}-$version-${GITHUB_SHA::7}.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/$out"
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/aapt2" dump badging "$GITHUB_WORKSPACE/$out" | grep -E "^package:|^application-label:|^sdkVersion|^targetSdkVersion|^native-code"
+          "$tools/apksigner" verify --print-certs "$GITHUB_WORKSPACE/$out" | grep -E "Signer #1 certificate (DN|SHA-256)"
+          ls -l "$GITHUB_WORKSPACE/$out"
+          echo "OUT=$out" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.file }}
+          path: ${{ env.OUT }}
+          retention-days: 30
+          compression-level: 0
+          if-no-files-found: error
+
+  release:
+    name: Publish the APKs
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: apks
+          merge-multiple: true
+
+      - name: Pre-release with both APKs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd apks
+          sha256sum *.apk > SHA256SUMS.txt
+          tag="android-$(TZ=Asia/Kolkata date +%Y%m%d-%H%M)-${GITHUB_SHA::7}"
+          {
+            echo "Android APKs built from ${GITHUB_SHA::7} on $(TZ=Asia/Kolkata date '+%d %b %Y, %H:%M') IST."
+            echo
+            echo "- VyapaarMate: the customer app"
+            echo "- VyapaarMate Business: the app for owners and staff"
+            echo
+            echo "Both connect to https://www.vyapaarmate.com. They are release builds signed with the project's debug key, for installing by hand (allow installs from your browser or Files app when Android asks). The Play Store needs a separately signed AAB."
+            echo
+            echo "SHA-256:"
+            echo '```'
+            cat SHA256SUMS.txt
+            echo '```'
+          } > notes.md
+          gh release create "$tag" *.apk SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "Android APKs $(TZ=Asia/Kolkata date '+%d %b %Y, %H:%M') IST" --notes-file notes.md
