@@ -9,6 +9,7 @@ import { useClient, useSnapshot } from "@/features/sync/react";
 import { syncMode } from "@/features/sync/runtime";
 import { date, inr, phone as phoneText, time } from "@/features/sync/format";
 import { canMove, type Order, type OrderStatus, type World } from "@/features/sync/model";
+import { waLink } from "@/features/whatsapp";
 import {
   COUNTER_SHOP,
   Connecting,
@@ -392,18 +393,40 @@ export function OrderBody() {
       {messages.length > 0 && (
         <>
           <p className="muted" style={{ fontSize: "13px", fontWeight: "600", marginTop: "14px" }}>
-            Sent on WhatsApp
+            WhatsApp updates
           </p>
           <AnimatePresence initial={false}>
-            {messages.map((m) => (
-              <motion.p key={m.id} layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} style={{ fontSize: "14px", marginTop: "4px", display: "flex", gap: "8px", alignItems: "center" }}>
-                <Icon name="chat" size={16} />
-                <span style={{ flex: 1 }}>{m.text.replace(`${shop?.name}: `, "")}</span>
-                <FlashOnChange value={m.status} className="muted" style={{ marginLeft: "auto", fontSize: "12px", whiteSpace: "nowrap" }}>
-                  {{ QUEUED: "Sending", SENT: "Sent", DELIVERED: "Delivered", FAILED: "Not sent" }[m.status]}
-                </FlashOnChange>
-              </motion.p>
-            ))}
+            {messages.map((m) => {
+              const link = m.status === "FAILED" && customer ? waLink(customer.phone, m.text) : null;
+              return (
+                <motion.div key={m.id} layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} style={{ marginTop: "4px" }}>
+                  <p style={{ fontSize: "14px", display: "flex", gap: "8px", alignItems: "center" }}>
+                    <Icon name="chat" size={16} />
+                    <span style={{ flex: 1 }}>{m.text.replace(`${shop?.name}: `, "")}</span>
+                    <FlashOnChange value={m.status} className="muted" style={{ marginLeft: "auto", fontSize: "12px", whiteSpace: "nowrap" }}>
+                      {{ QUEUED: "Sending", SENT: "Sent", DELIVERED: "Delivered", FAILED: "Not sent" }[m.status]}
+                    </FlashOnChange>
+                  </p>
+                  {link && (
+                    <a
+                      className="btn out sm"
+                      style={{ marginTop: "6px", marginLeft: "24px" }}
+                      href={link}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-send-by-hand
+                      onClick={() => {
+                        const r = client.mutate("message.sent", { messageId: m.id });
+                        if (!r.ok && r.error) toast(r.error, { tone: "bad" });
+                      }}
+                    >
+                      <Icon name="chat" size={16} />
+                      Send on WhatsApp
+                    </a>
+                  )}
+                </motion.div>
+              );
+            })}
           </AnimatePresence>
         </>
       )}

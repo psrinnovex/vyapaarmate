@@ -11,7 +11,7 @@ import { useClient } from "@/features/sync/react";
 import { Connecting, SALON_SHOP } from "./live";
 import { useLocal } from "./local-store";
 import { OnceButton } from "./mitra";
-import { mitraBoard, useKindBoard, useMitraLive } from "./mitra-live";
+import { GrowList, mitraBoard, useGrowPlan, useKindBoard, useMitraLive } from "./mitra-live";
 import { salonStore, serviceName } from "./salon";
 
 const LIKELY = "rgba(30,201,38,.5)";
@@ -23,6 +23,7 @@ const LIKELY = "rgba(30,201,38,.5)";
  */
 function ScreenAi11Salon() {
   const { ready, shop, world, now, scope, days } = useMitraLive(SALON_SHOP);
+  const grow = useGrowPlan(scope, days);
   useKindBoard(shop?.kind, "salon");
   const salon = useLocal(salonStore);
   const client = useClient();
@@ -108,6 +109,7 @@ function ScreenAi11Salon() {
           <p className="muted" style={{ fontSize: "14px", marginTop: "2px" }}>
             {shop.name}, {rangeShort(today, addDays(today, 6))}
           </p>
+          {grow && grow.stage !== "growing" && <GrowList plan={grow} style={{ marginTop: "12px" }} />}
           <div role="img" aria-label={data.week.map((d) => `${WEEKDAYS[d.weekday]}: ${plural(d.booked, "booking")}, about ${d.likely} more likely`).join(". ")} style={{ display: "flex", gap: "6px", marginTop: "12px" }}>
             {data.week.map((d) => (
               <div key={d.day} style={{ flex: "1" }}>
@@ -135,6 +137,7 @@ function ScreenAi11Salon() {
               Likely visits show after 3 earlier days of bookings
             </p>
           )}
+          {grow?.stage === "growing" && <GrowList plan={grow} />}
           <p style={{ fontWeight: "600", marginTop: "16px" }}>Tips</p>
           <div style={{ marginTop: "6px" }}>
             {tips.length ? (

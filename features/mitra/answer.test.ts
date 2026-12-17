@@ -184,7 +184,7 @@ test("forecasts are ranges and say so", () => {
 });
 
 test("every topic and period answers on a shop with no orders at all, without a made-up number", () => {
-  const topics: Topic[] = ["sales", "orders", "average", "forecast", "prep", "stock", "busy", "best", "worst", "regulars", "customers", "price", "unpaid", "payments", "waiting", "cancelled", "ratings", "offers", "bookings"];
+  const topics: Topic[] = ["sales", "orders", "average", "forecast", "prep", "stock", "busy", "best", "worst", "regulars", "customers", "price", "unpaid", "payments", "waiting", "cancelled", "ratings", "offers", "bookings", "grow"];
   const periods: (Period | null)[] = [null, "today", "yesterday", "tomorrow", "week", "lastWeek", "last7", "month", "lastMonth"];
   for (const kind of ["tiffin", "kitchen", "bakery", "kirana", "salon", "clinic"] as const) {
     const w = emptyWorld();

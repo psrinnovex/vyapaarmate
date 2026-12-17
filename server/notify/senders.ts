@@ -116,12 +116,16 @@ export async function sendEmail(to: string, email: Email) {
   throw new Error(`Unknown VM_EMAIL_DRIVER ${driver}.`);
 }
 
-/** A business message to a customer (order updates, reminders). Free-form text works inside WhatsApp's 24-hour window. */
-export async function sendWhatsApp(phone: string, text: string): Promise<{ id: string | null }> {
+/**
+ * A business message to a customer (order updates, reminders). Free-form text works inside WhatsApp's
+ * 24-hour window. `sent` is false when it only reached the log on a live site (WhatsApp not set up):
+ * the shop then sends it from its own phone. In development the log stands in for WhatsApp.
+ */
+export async function sendWhatsApp(phone: string, text: string): Promise<{ id: string | null; sent: boolean }> {
   const driver = process.env.VM_MSG_DRIVER ?? "log";
   if (driver === "log") {
     console.log(printable() ? `[whatsapp] ${phone}: ${text}` : `[whatsapp] to ${hidden(phone)}: not printed on a live site`);
-    return { id: null };
+    return { id: null, sent: printable() };
   }
   if (driver === "whatsapp") {
     const result = (await post(
@@ -129,7 +133,7 @@ export async function sendWhatsApp(phone: string, text: string): Promise<{ id: s
       { messaging_product: "whatsapp", to: `91${phone}`, type: "text", text: { body: text.slice(0, 4000) } },
       { Authorization: `Bearer ${need("WHATSAPP_ACCESS_TOKEN")}` }
     )) as { messages?: { id: string }[] };
-    return { id: result.messages?.[0]?.id ?? null };
+    return { id: result.messages?.[0]?.id ?? null, sent: true };
   }
   throw new Error(`Unknown VM_MSG_DRIVER ${driver}.`);
 }

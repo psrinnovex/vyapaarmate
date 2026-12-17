@@ -10,7 +10,7 @@ import { clinicStore, doctorOnDuty, type Doctor } from "./clinic";
 import { CLINIC_SHOP, Connecting } from "./live";
 import { useLocal } from "./local-store";
 import { DrawOnView, OnceButton } from "./mitra";
-import { mitraBoard, useKindBoard, useMitraLive } from "./mitra-live";
+import { GrowList, mitraBoard, useGrowPlan, useKindBoard, useMitraLive } from "./mitra-live";
 
 const CLOSES = /closes when \d+ tokens are given/;
 const morning = (d: Doctor) => / am/.test(d.hours.split(" to ")[0] ?? "") && !d.leaveUntil;
@@ -21,7 +21,8 @@ const morning = (d: Doctor) => / am/.test(d.hours.split(" to ")[0] ?? "") && !d.
  * forecast says waits would pass 45 minutes. The same engine as the phone's board.
  */
 function ScreenAi10Clinic() {
-  const { ready, shop, now, days } = useMitraLive(CLINIC_SHOP);
+  const { ready, shop, now, scope, days } = useMitraLive(CLINIC_SHOP);
+  const grow = useGrowPlan(scope, days);
   useKindBoard(shop?.kind, "clinic");
   const clinic = useLocal(clinicStore);
   const doctor = doctorOnDuty(clinic);
@@ -75,6 +76,7 @@ function ScreenAi10Clinic() {
           <p className="muted" style={{ fontSize: "14px", marginTop: "2px" }}>
             {shop.name}, {WEEKDAYS[new Date(`${today}T12:00:00Z`).getUTCDay()]}. Queue and staffing hints only: token counts and times, never patients or health details.
           </p>
+          {grow && grow.stage !== "growing" && <GrowList plan={grow} style={{ marginTop: "12px" }} />}
           <div className="night" style={{ borderRadius: "16px", padding: "14px 16px", marginTop: "12px" }}>
             <p style={{ fontSize: "13px", color: "#a6ada3" }}>Forecast: patients</p>
             {data.f ? (
@@ -90,6 +92,7 @@ function ScreenAi10Clinic() {
               <p style={{ fontSize: "14px", marginTop: "4px" }}>Mitra gives a range after 3 earlier days of tokens. So far it has {plural(days.length, "day")}.</p>
             )}
           </div>
+          {grow?.stage === "growing" && <GrowList plan={grow} />}
           {data.hours.length > 0 && (
             <>
               <p style={{ fontWeight: "600", marginTop: "16px" }}>Patients per hour and the wait</p>

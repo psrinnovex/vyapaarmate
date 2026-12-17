@@ -314,7 +314,7 @@ function CounterSale({ world }: { world: World }) {
 // ---------- the page ----------
 
 export function Counter() {
-  const { world, ready } = useSnapshot();
+  const { world, ready, status } = useSnapshot();
   const client = useClient();
   const router = useRouter();
   const now = useClock(15_000);
@@ -525,7 +525,8 @@ export function Counter() {
 
   const told = (o: Order) => {
     const m = Object.values(world.messages).find((x) => x.orderId === o.id && x.text.includes("ready"));
-    return m ? `Told on WhatsApp at ${time(m.at)}` : world.customers[o.customerId]?.updates ? "Telling on WhatsApp" : "No WhatsApp updates";
+    if (m?.status === "FAILED") return "WhatsApp update not sent, open the order to send it";
+    return m && m.status !== "QUEUED" ? `Told on WhatsApp at ${time(m.at)}` : world.customers[o.customerId]?.updates ? "Telling on WhatsApp" : "No WhatsApp updates";
   };
   const dropTo = (to: OrderStatus) => {
     if (dragging) move(dragging, to);
@@ -539,8 +540,8 @@ export function Counter() {
           Counter
         </h1>
         <span style={{ display: "flex", gap: "8px", alignItems: "center", fontWeight: "600", fontSize: "14px" }}>
-          <span className="live" />
-          Live with 2 phones
+          {(status === "live" || syncMode() !== "remote") && <span className="live" />}
+          {syncMode() === "remote" ? { live: "Live", syncing: "Saving", connecting: "Connecting", offline: "Offline, saved on this computer" }[status] : "Live with 2 phones"}
         </span>
         <span className="panel" style={{ padding: "8px 14px", fontSize: "14px" }}>
           Money in today <Money paise={money.total} className="num" style={{ fontSize: "20px", marginLeft: "6px", fontWeight: 650 }} />

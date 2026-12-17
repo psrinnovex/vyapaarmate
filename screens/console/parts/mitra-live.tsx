@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, type ComponentType } from "react";
-import { useRouter } from "@/ui/link";
-import { pastDays, type Scope } from "@/features/mitra/engine";
+import { useEffect, useMemo, type ComponentType, type CSSProperties } from "react";
+import Link, { useRouter } from "@/ui/link";
+import { Icon } from "@/ui/vm";
+import { pastDays, type Day, type Scope } from "@/features/mitra/engine";
+import { growPlan, type GrowPlan, type GrowTo } from "@/features/mitra/grow";
 import { hourNum, hourWord } from "@/features/mitra/words";
 import { BUSINESS } from "@/features/sync/business";
 import type { FoodType, ShopKind } from "@/features/sync/model";
@@ -32,6 +34,61 @@ export function useMitraLive(shopId: string = BUSINESS) {
   const scope = useMemo<Scope | null>(() => (now ? { world, shopId, now } : null), [world, shopId, now]);
   const days = useMemo(() => (scope ? pastDays(scope) : []), [scope]);
   return { ready: ready && !!scope && !!shop, shop, world, now, scope, days };
+}
+
+const GROW_HREF: Record<GrowTo, string> = {
+  profile: "/console/settings",
+  menu: "/console/menu",
+  bank: "/console/settings/bank",
+  qr: "/console/qr",
+  regulars: "/console/mitra/regulars",
+  offerNew: "/console/offers/new",
+  tip: "/console/mitra/tip",
+  paymentsCheck: "/console/money/check"
+};
+const GROW_HEADING: Record<GrowPlan["stage"], string> = { setup: "Get ready for orders", first: "Get your first orders", growing: "To grow" };
+
+/** The shop's grow plan from the board's own rows (features/mitra/grow.ts), the same as the phone's. */
+export function useGrowPlan(scope: Scope | null, days: Day[]) {
+  return useMemo(() => (scope ? growPlan(scope, days) : null), [scope, days]);
+}
+
+/** The plan on a Mitra board: where the shop stands, then up to three steps, each opening its screen. */
+export function GrowList({ plan, style }: { plan: GrowPlan | null; style?: CSSProperties }) {
+  if (!plan || !plan.steps.length) return null;
+  return (
+    <section data-grow style={{ marginTop: "16px", ...style }}>
+      <p className="d" style={{ fontSize: "20px" }}>
+        {GROW_HEADING[plan.stage]}
+      </p>
+      <p className="muted" style={{ fontSize: "14px", lineHeight: 1.4 }}>
+        {plan.headline}
+      </p>
+      <div style={{ marginTop: "4px" }}>
+        {plan.steps.map((s, i) => (
+          <Link
+            key={s.id}
+            href={GROW_HREF[s.to]}
+            transitionTypes={["nav-forward"]}
+            data-grow-step={s.id}
+            style={{ display: "flex", gap: "12px", alignItems: "center", padding: "10px 0", borderBottom: i < plan.steps.length - 1 ? "1px solid #dfe3dc" : "none", color: "inherit", textDecoration: "none" }}
+          >
+            <span className="num" aria-hidden style={{ width: "24px", height: "24px", borderRadius: "12px", background: "#000", color: "#1ec926", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "13px", flexShrink: 0 }}>
+              {i + 1}
+            </span>
+            <span style={{ flex: 1, minWidth: 0, fontSize: "15px", lineHeight: 1.35 }}>
+              <b>{s.title}</b>
+              <br />
+              <span className="muted" style={{ fontSize: "13px" }}>
+                {s.why}
+              </span>
+            </span>
+            <Icon name="back" size={16} style={{ transform: "rotate(180deg)", flexShrink: 0 }} />
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
 }
 
 /** Sends a clinic or a salon to its own board, as the phone does. */

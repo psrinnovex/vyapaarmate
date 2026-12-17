@@ -28,7 +28,8 @@ export type Topic =
   | "cancelled"
   | "ratings"
   | "offers"
-  | "bookings";
+  | "bookings"
+  | "grow";
 
 export type Period = "today" | "yesterday" | "tomorrow" | "week" | "lastWeek" | "last7" | "month" | "lastMonth";
 
@@ -78,7 +79,7 @@ function periodOf(t: string, topic: Topic | null): Period | null {
 /** Questions about the app itself (plans, settings, how to do something): the model answers them from VyapaarMate's help. */
 const ABOUT_APP = any(
   /\b(how do i|how can i|how to|how do customers|how do people|vyapaarmate|subscription|plans?|install|password|log ?in|settings?)\b/,
-  // General advice ("tips to get more customers"): the model answers it, marked as general advice.
+  // General advice the grow plan doesn't place ("tips for my staff"): the model answers it.
   /\b(tips?|ideas?|advice|grow my|more customers)\b/,
   // Writing something for the owner (a message, a post): the model writes it.
   /\b(write|draft|compose|caption|poster)\b/
@@ -94,6 +95,21 @@ const FUTURE = any(
   /\b(aayenge|ayenge|vastayi|vastaayi|anchana|hoga|hogi)\b/
 );
 const TREND = any(/\b(down|drop|dropped|dropping|fall|fell|falling|going up|up or down|decrease|decreased|trend|better|worse)\b/, /తగ్గ|పెరిగ/, /घट|बढ़ी|बढ़ा/);
+
+/**
+ * How to get more business: Mitra's grow plan (features/mitra/grow.ts), from the shop's own records.
+ * Checked before the app-question rule, since "how can I grow my business" is about the shop. Not
+ * the Growth plan, which is billing.
+ */
+const GROW = any(
+  /\b(grow|expand)\b(?!.*\b(plan|subscription)\b)/,
+  /\b(get|bring|attract|find|win|more|new) (more |new )?(customers|clients|patients|orders|sales|business)\b.*\b(how|ways?|tips?|ideas?|help)\b|\b(how|ways?|tips?|ideas?|help)\b.*\b(get|bring|attract|find|win) (more|new) (customers|clients|patients|orders|sales|business)\b/,
+  /\b(increase|boost|improve|double)\b.{0,20}\b(sales|orders|customers|business|income|revenue|footfall|patients)\b/,
+  /\bwhat should i (do|focus on|work on) (today|next|now|first)\b/,
+  /వ్యాపారం(\s+ఎలా)?\s+పెంచ|కస్టమర్లను?\s+(ఎలా\s+)?పెంచ|అమ్మకాలు(\s+ఎలా)?\s+పెంచ/,
+  /(धंधा|बिक्री|ग्राहक|बिज़नेस|बिजनेस)\s+(कैसे\s+)?बढ़ा/,
+  /\b(dhanda|bikri|business|grahak|customers?) (kaise |kese )?(badhau|badhaun|badhaye|badhayein|badhana)\b|\b(vyaparam|business|customers?) (ela )?penchali\b/
+);
 
 const RULES: [Topic, (t: string) => boolean][] = [
   ["unpaid", any(/\b(unpaid|not paid|hasn'?t paid|haven'?t paid|didn'?t pay|payment due|dues?|owes?|outstanding|to collect|collect|udhaa?r|baa?ki)\b/, /\bpayments?\b.*\bpending\b|\bpending\b.*\b(payments?|amount|money)\b/, /\b(to be collected|yet to (be )?collect(ed)?|not (yet )?collected|still to collect)\b/, /\b(paise|paisa|money) (nahi|nahin|not) (diye|diya|di|given|paid)\b/, /(డబ్బు|పైసలు).*ఇవ్వలేదు|ఇవ్వలేదు/, /(पैसे|पैसा).*नहीं (दिए|दिया|दी)/, /బాకీ|ఉధార్/, /उधार|बकाया/)],
@@ -183,7 +199,9 @@ export function needsThinking(question: string): boolean {
 export function understand(question: string): Understood {
   const t = clean(question);
   const script = scriptOf(t);
-  if (OFF_TOPIC(t) || (ABOUT_APP(t) && !periodOf(t, null))) return { topic: null, period: null, script };
+  if (OFF_TOPIC(t)) return { topic: null, period: null, script };
+  if (GROW(t)) return { topic: "grow", period: null, script };
+  if (ABOUT_APP(t) && !periodOf(t, null)) return { topic: null, period: null, script };
   const topic = topicOf(t);
   let period = topic ? periodOf(t, topic) : null;
   if (!period && topic === "sales" && TREND(t)) period = "week";

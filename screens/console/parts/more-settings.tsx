@@ -2,7 +2,8 @@
 
 import "@/screens/join/parts/forms.css";
 import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from "react";
-import { SyncProvider, useWorld } from "@/features/sync/react";
+import { SyncProvider, useClient, useNow, useWorld } from "@/features/sync/react";
+import { toSendByHand, whatsAppCounts } from "@/features/whatsapp";
 import { ownerKey, syncMode } from "@/features/sync/runtime";
 import { BUSINESS } from "@/features/sync/business";
 import { Act, Icon, Sheet, toast } from "@/ui/vm";
@@ -181,6 +182,11 @@ type SignedIn = { id: string; kind: "web" | "app"; createdAt: number; lastSeen: 
 /** Shown only with the demo's sample data (the printer is simulated). */
 export function DemoOnly({ children }: { children: ReactNode }) {
   return syncMode() === "remote" ? null : <>{children}</>;
+}
+
+/** The other side of DemoOnly: what a real shop sees in place of the demo's sample rows. */
+export function LiveOnly({ children }: { children: ReactNode }) {
+  return syncMode() === "remote" ? <>{children}</> : null;
 }
 
 /** B48 on real data: where this account is signed in, from the server; others can be signed out. */
@@ -426,10 +432,12 @@ export function StoppedOffers() {
 function StoppedCount({ onOpen }: { onOpen: () => void }) {
   const world = useWorld();
   const n = Object.values(world.customers).filter((c) => c.shopId === BUSINESS && !c.offers).length;
+  // The demo's picture keeps a full list; a real shop shows its own count, none included.
+  const shown = syncMode() === "remote" ? n : n || 9;
   return (
     <div style={{ display: "flex", gap: "12px", alignItems: "center", padding: "12px 0" }}>
       <span style={{ flex: "1", fontSize: "16px", lineHeight: "1.35" }}>
-        {n || 9} customers
+        {shown} {shown === 1 ? "customer" : "customers"}
         <br />
         <span className="muted" style={{ fontSize: "14px" }}>
           They never get offers again from this shop
@@ -442,6 +450,84 @@ function StoppedCount({ onOpen }: { onOpen: () => void }) {
   );
 }
 
+/** B45 on real data: how the shop's WhatsApp updates went in the last 30 days, and the ones to send by hand. */
+export function WhatsAppUpdates() {
+  if (syncMode() !== "remote") return null;
+  return (
+    <SyncProvider device={ownerKey()}>
+      <WhatsAppInner />
+    </SyncProvider>
+  );
+}
+
+function WhatsAppInner() {
+  const world = useWorld();
+  const client = useClient();
+  const now = useNow(60_000);
+  const shop = world.shops[BUSINESS];
+  if (!shop || !now) return <p className="muted" style={{ padding: "12px 0" }}>Loading your updates…</p>;
+  const agreed = Object.values(world.customers).filter((c) => c.shopId === shop.id && c.updates).length;
+  const counts = whatsAppCounts(world, shop.id, now);
+  const waiting = toSendByHand(world, shop.id, now);
+  const send = (id: string) => {
+    const r = client.mutate("message.sent", { messageId: id });
+    if (!r.ok && r.error) toast(r.error, { tone: "bad" });
+  };
+  return (
+    <>
+      <div className="card" style={{ padding: "14px", marginTop: "8px" }} data-whatsapp-live>
+        <p style={{ fontWeight: "600" }}>Order updates on WhatsApp</p>
+        <p className="muted" style={{ fontSize: "14px" }}>
+          {agreed ? `${agreed} ${agreed === 1 ? "customer has" : "customers have"} agreed to get them` : "Customers choose to get them when they order"}
+        </p>
+      </div>
+      <p style={{ fontWeight: "600", marginTop: "14px" }}>Last 30 days</p>
+      <div style={{ marginTop: "6px" }}>
+        <div style={rowStyle}>
+          <span style={{ flex: "1", fontSize: "16px" }}>Sent</span>
+          <b className="num">{counts.sent}</b>
+        </div>
+        <div style={{ ...rowStyle, borderBottom: counts.sending ? rowStyle.borderBottom : "none" }}>
+          <span style={{ flex: "1", fontSize: "16px" }}>Not sent</span>
+          <b className="num" style={counts.notSent ? { color: "#c21f1f" } : undefined}>
+            {counts.notSent}
+          </b>
+        </div>
+        {counts.sending > 0 && (
+          <div style={{ ...rowStyle, borderBottom: "none" }}>
+            <span style={{ flex: "1", fontSize: "16px" }}>Sending now</span>
+            <b className="num">{counts.sending}</b>
+          </div>
+        )}
+      </div>
+      {waiting.length > 0 && (
+        <>
+          <p style={{ fontWeight: "600", marginTop: "14px" }}>Send from your phone</p>
+          <div style={{ marginTop: "6px" }}>
+            {waiting.map((w, i) => (
+              <div key={w.message.id} style={{ ...rowStyle, borderBottom: i < waiting.length - 1 ? rowStyle.borderBottom : "none" }}>
+                <span style={{ flex: "1", minWidth: 0, fontSize: "16px", lineHeight: "1.35" }}>
+                  {w.name}
+                  <br />
+                  <span className="muted" style={{ fontSize: "14px" }}>
+                    {w.message.text.replace(`${shop.name}: `, "")}
+                  </span>
+                </span>
+                <a className="btn out sm" href={w.link} target="_blank" rel="noopener noreferrer" data-send-by-hand onClick={() => send(w.message.id)}>
+                  Send
+                </a>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+      <div className="panel" style={{ padding: "14px 16px", marginTop: "10px", fontSize: "14px", lineHeight: "1.5" }}>
+        When an update can&apos;t go by itself, it shows here and on the order, with a button that opens WhatsApp on your phone with the message written
+      </div>
+    </>
+  );
+}
+
 function ExportInner({ kind, label }: { kind: "all" | "accountant"; label: string }) {
   const world = useWorld();
   const run = () => {
@@ -450,7 +536,8 @@ function ExportInner({ kind, label }: { kind: "all" | "accountant"; label: strin
       kind === "all"
         ? [["Order", "Customer", "Phone", "Status", "Paid", "Method", "Total (₹)", "Placed"], ...orders.map((o) => [o.token, o.customer, o.phone, o.status, o.pay, o.method, o.total / 100, new Date(o.createdAt).toISOString()])]
         : [["Bill", "Date", "Taxable (₹)", "CGST (₹)", "SGST (₹)", "Total (₹)"], ...orders.filter((o) => o.status !== "CANCELLED").map((o) => [o.token, new Date(o.createdAt).toISOString().slice(0, 10), (o.subtotal - o.discount) / 100, o.gst / 200, o.gst / 200, o.total / 100])];
-    download(csv(rows), kind === "all" ? "sri-sai-tiffins-orders.csv" : "sri-sai-tiffins-gst-summary.csv");
+    const name = world.shops[BUSINESS]?.slug || "shop";
+    download(csv(rows), kind === "all" ? `${name}-orders.csv` : `${name}-gst-summary.csv`);
     toast(`${label}: ${orders.length} orders exported`, { tone: "ok" });
   };
   return (

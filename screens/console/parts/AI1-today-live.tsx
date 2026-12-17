@@ -7,7 +7,7 @@ import { backtest, chartHours, dayCompare, forecastDay, hourly, prepPlan, readyB
 import { hourWord, longDate, moneyRange, oneLine, plural, rangeWords, WEEKDAYS } from "@/features/mitra/words";
 import { istDay } from "@/features/sync/model";
 import { Connecting } from "./live";
-import { FoodDot, HourBars, mitraBoard, useKindBoard, useMitraLive } from "./mitra-live";
+import { FoodDot, GrowList, HourBars, mitraBoard, useGrowPlan, useKindBoard, useMitraLive } from "./mitra-live";
 
 /**
  * AI1 Today's plan: today's orders forecast (a range from the shop's own earlier days), what to
@@ -27,6 +27,7 @@ function ScreenAi1Today() {
     const tested = same.length >= 2 ? same.slice(-4) : checks.slice(-7);
     return { forecast, compare: dayCompare(days, today), items: prepPlan(scope, days, forecast), avg, hours: chartHours(avg), r: rush(avg), tested, sameDay: same.length >= 2 };
   }, [scope, days, today]);
+  const grow = useGrowPlan(scope, days);
 
   const dock = (
     <div data-console-dock style={{ display: "grid", gap: "8px" }}>
@@ -58,6 +59,7 @@ function ScreenAi1Today() {
           <p className="muted" style={{ fontSize: "13px", marginTop: "6px" }}>
             {longDate(today)}
           </p>
+          {grow && grow.stage !== "growing" && <GrowList plan={grow} style={{ marginTop: "12px" }} />}
           <div className="night" style={{ borderRadius: "16px", padding: "14px 16px", marginTop: "12px" }}>
             <p style={{ fontSize: "13px", color: "#a6ada3" }}>Forecast for today</p>
             {plan.forecast ? (
@@ -79,6 +81,7 @@ function ScreenAi1Today() {
               </>
             )}
           </div>
+          {grow?.stage === "growing" && <GrowList plan={grow} />}
 
           <p className="d" style={{ fontSize: "20px", marginTop: "16px" }}>
             {plan.r ? `Make ready by ${hourWord(readyBy(plan.avg, plan.hours))}` : "Make ready"}

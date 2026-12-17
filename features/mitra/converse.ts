@@ -130,8 +130,9 @@ export function replyTo(question: string, scope: Scope, opts: { remote: boolean;
   // A how-to goes to the help; otherwise the shop's numbers win, and the help answers what they don't.
   const here: Here | null = howTo || (helps && !placed) ? fromHelp(help) : placed ? { kind: "local", answer: placed } : null;
 
-  // Why, advice and plans go to the model when it is there; a how-to stays with the help.
-  if (here && !(opts.remote && needsThinking(question) && !howTo)) return here;
+  // Why, advice and plans go to the model when it is there; a how-to stays with the help. How to
+  // grow is answered from the shop's own grow plan, the same as the Today board shows.
+  if (here && (u.topic === "grow" || !(opts.remote && needsThinking(question) && !howTo))) return here;
   if (opts.remote) return { kind: "model", fallback: here };
   return here ?? { kind: "none" };
 }

@@ -300,7 +300,7 @@ export function Reception() {
             <p className="muted" style={{ fontSize: "14px" }}>
               {lastMessage ? (
                 <FlashOnChange value={lastMessage.id + lastMessage.status}>
-                  {msgOrder ? `Token ${clinicToken(msgOrder)}` : "A patient"} was told &ldquo;{lastMessage.text.replace(/^[^:]+: /, "")}&rdquo; on WhatsApp at {time(lastMessage.at)}.
+                  {msgOrder ? `Token ${clinicToken(msgOrder)}` : "A patient"} {lastMessage.status === "FAILED" ? "was not sent" : "was told"} &ldquo;{lastMessage.text.replace(/^[^:]+: /, "")}&rdquo; on WhatsApp at {time(lastMessage.at)}.
                 </FlashOnChange>
               ) : (
                 "WhatsApp updates to patients show here."

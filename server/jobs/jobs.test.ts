@@ -53,6 +53,33 @@ describe("background work", { skip: !enabled && "set VM_DATABASE_URL to a local 
     if (messages.length) assert.ok(seen.shops.s_sai.events.some((e) => e.kind === "message.status"), "Ramesh's own message status reaches him");
   });
 
+  test("on a live site without WhatsApp, an update shows as not sent until the owner sends it from their phone", async () => {
+    const env = process.env as Record<string, string | undefined>;
+    const was = env.NODE_ENV;
+    env.NODE_ENV = "production";
+    const log = console.log;
+    console.log = () => undefined;
+    try {
+      const order = { id: mid(), name: "order.place", args: { shopId: "s_sai", customer: { name: "Ramesh Kumar", phone: "9000001001", updates: true, offers: false }, type: "PICKUP", lines: [{ itemId: "i_s_sai_0_0", qty: 1 }], method: "CASH" }, at: Date.now() };
+      assert.equal((await push(ramesh, [order]))[0].ok, true);
+      assert.equal((await push(owner, [{ id: mid(), name: "order.status", args: { orderId: `o_${order.id}`, status: "ACCEPTED" }, at: Date.now() }]))[0].ok, true);
+      await runJobs({ deadlineMs: 10_000 });
+      const messages = await query<{ id: string; status: string }>("SELECT id, data->>'status' AS status FROM vm.row WHERE tbl = 'messages' AND data->>'orderId' = $1", [`o_${order.id}`]);
+      assert.ok(messages.length >= 1);
+      assert.ok(messages.every((m) => m.status === "FAILED"), JSON.stringify(messages));
+      // Another shop's owner can't touch it; the shop's own owner marks it sent once it went from their phone.
+      const glow: Grant = { accountId: "a_s_glow", role: "owner", shopId: "s_glow", phone: "9000000102", device: "glow-jobs" };
+      assert.equal((await push(glow, [{ id: mid(), name: "message.sent", args: { messageId: messages[0].id }, at: Date.now() }]))[0].ok, false);
+      const [sent] = await push(owner, [{ id: mid(), name: "message.sent", args: { messageId: messages[0].id }, at: Date.now() }]);
+      assert.equal(sent.ok, true, sent.error);
+      const [after] = await query<{ status: string }>("SELECT data->>'status' AS status FROM vm.row WHERE tbl = 'messages' AND id = $1", [messages[0].id]);
+      assert.equal(after.status, "SENT");
+    } finally {
+      env.NODE_ENV = was;
+      console.log = log;
+    }
+  });
+
   test("a failing job is tried again later, then given up on", async () => {
     await enqueue("no.such.kind", {}, { dedupe: `bad:${Date.now()}` });
     await runJobs({ deadlineMs: 5_000 });

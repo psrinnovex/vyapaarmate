@@ -25,7 +25,12 @@ async function messageSend(job: Job) {
     await commitSystem(message.shop_id, "message.status", "WhatsApp update not sent: no valid number", [{ table: "messages", op: "patch", id: String(message.data.id), patch: { status: "FAILED" } }], "whatsapp");
     return;
   }
-  await sendWhatsApp(phone, String(message.data.text));
+  const { sent } = await sendWhatsApp(phone, String(message.data.text));
+  if (!sent) {
+    // WhatsApp isn't set up on this site: the shop sees "Not sent" and a button to send it from its phone.
+    await commitSystem(message.shop_id, "message.status", "WhatsApp update not sent: send it from your phone", [{ table: "messages", op: "patch", id: String(message.data.id), patch: { status: "FAILED" } }], "whatsapp");
+    return;
+  }
   await commitSystem(message.shop_id, "message.status", "WhatsApp update sent", [{ table: "messages", op: "patch", id: String(message.data.id), patch: { status: "SENT" } }], "whatsapp");
 }
 

@@ -3,6 +3,7 @@ import { count, inr } from "../sync/format";
 import { dayFor } from "./days";
 import { offerState, offerWords } from "../sync/offers";
 import { awayRegulars, forecastDay, hourly, pastDays, prepPlan, priceTip, rush, trackedItem, type Scope } from "./engine";
+import { growAnswer, growPlan } from "./grow";
 import { understand, type Period, type Topic, type Understood } from "./understand";
 import { addDays, daysBetween, hourSpan, hourWord, listWords, lower, oneLine, plural, rangeWords, shortDate, weekdayOf, WEEKDAYS, dayParts } from "./words";
 
@@ -554,6 +555,13 @@ function localOf(u: Understood, scope: Scope, kind: ShopKind | undefined): strin
 /** What each topic means when no day was said. */
 const DEFAULT_PERIOD: Partial<Record<Topic, Exclude<Period, "tomorrow">>> = { best: "last7", worst: "last7", ratings: "month", offers: "today" };
 
+/** How to get more business: the grow plan, the same as on the Today board. */
+function grow({ scope }: Ctx): Out {
+  const plan = growPlan(scope, pastDays(scope));
+  if (!plan) return { title: "Growing your shop", text: "I can't see this shop's records on this device yet. Open Mitra again in a moment.", kind: "none" };
+  return { title: "What would help most now", text: growAnswer(plan), kind: "suggestion" };
+}
+
 /** Answers a question from the shop's rows. Topic null: Mitra didn't place it (the language model may). */
 export function answerQuestion(question: string, scope: Scope): MitraAnswer {
   return answerFor(understand(question), scope);
@@ -604,6 +612,8 @@ export function answerFor(u: Understood, scope: Scope): MitraAnswer {
         return regulars(ctx);
       case "price":
         return price(ctx);
+      case "grow":
+        return grow(ctx);
       default:
         return null;
     }
@@ -627,8 +637,9 @@ export const FALLBACK =
 
 /** Questions that always answer exactly, for the business's kind: shown when a question isn't placed. */
 export function suggestions(kind: ShopKind | undefined): string[] {
-  if (kind === "clinic") return ["How many patients today", "Next appointments", "Who hasn't paid", "Busy hours"];
-  if (kind === "salon") return ["Bookings today", "Sales this week", "Who hasn't paid", "Regulars to bring back"];
-  if (kind === "kirana") return ["Sales today", "What is running low", "Best sellers this week", "Who hasn't paid"];
-  return ["Sales today", "What should I make tomorrow", "Best sellers this week", "Who hasn't paid"];
+  const grow = "How can I grow my business";
+  if (kind === "clinic") return [grow, "How many patients today", "Next appointments", "Who hasn't paid", "Busy hours"];
+  if (kind === "salon") return [grow, "Bookings today", "Sales this week", "Who hasn't paid", "Regulars to bring back"];
+  if (kind === "kirana") return [grow, "Sales today", "What is running low", "Best sellers this week", "Who hasn't paid"];
+  return [grow, "Sales today", "What should I make tomorrow", "Best sellers this week", "Who hasn't paid"];
 }

@@ -187,7 +187,7 @@ export default function Reception() {
         {lastMessage ? (
           <FlashOnChange value={lastMessage.id + lastMessage.status}>
             <Muted size={14}>
-              {msgOrder ? `Token ${clinicToken(msgOrder)}` : "A patient"} was told &ldquo;{lastMessage.text.replace(/^[^:]+: /, "")}&rdquo; on WhatsApp at {time(lastMessage.at)}
+              {msgOrder ? `Token ${clinicToken(msgOrder)}` : "A patient"} {lastMessage.status === "FAILED" ? "was not sent" : "was told"} &ldquo;{lastMessage.text.replace(/^[^:]+: /, "")}&rdquo; on WhatsApp at {time(lastMessage.at)}
             </Muted>
           </FlashOnChange>
         ) : (

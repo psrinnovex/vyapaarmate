@@ -10,6 +10,7 @@ import { salonStore, useLocal } from "@/screens/business/stores";
 import { serviceName } from "@/screens/business/service-rules";
 import { fullPerson, quietHours, salonWeek, unsureBookings } from "@/screens/mitra/engine";
 import { MitraChip, MitraHead, OnceButton, TipRow, Title, useMitraData } from "@/screens/mitra/parts";
+import { GrowList, useGrowPlan } from "@/screens/mitra/grow";
 import { addDays, hourSpan, plural, rangeShort, shortDate, WEEKDAYS, WEEKDAYS_SHORT } from "@/screens/mitra/words";
 import Animated, { FadeIn } from "react-native-reanimated";
 
@@ -20,6 +21,7 @@ import Animated, { FadeIn } from "react-native-reanimated";
  */
 export default function MitraSalon() {
   const { shopId, shop, world, ready, now, scope, days } = useMitraData();
+  const grow = useGrowPlan(scope, days);
   const salon = useLocal(salonStore);
   const client = useClient();
   const reduce = useReduceMotion();
@@ -102,6 +104,8 @@ export default function MitraSalon() {
         {shop.name}, {rangeShort(today, addDays(today, 6))}
       </Muted>
 
+      {grow && grow.stage !== "growing" ? <GrowList plan={grow} style={{ marginTop: 12 }} /> : null}
+
       <Animated.View
         entering={reduce ? undefined : FadeIn.duration(320)}
         accessible
@@ -131,6 +135,8 @@ export default function MitraSalon() {
           Likely visits show after 3 earlier days of bookings
         </Muted>
       ) : null}
+
+      {grow?.stage === "growing" ? <GrowList plan={grow} /> : null}
 
       <Title style={{ marginTop: 16 }}>Tips</Title>
       {tips.length ? (

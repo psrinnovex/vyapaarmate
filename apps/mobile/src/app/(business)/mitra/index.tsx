@@ -8,6 +8,7 @@ import { routes } from "@/routes";
 import { backtest, chartHours, dayCompare, forecastDay, hourly, prepPlan, readyBy, rush, rushWords } from "@/screens/mitra/engine";
 import { Bars, InfoLine, MitraChip, Title, useMitraData } from "@/screens/mitra/parts";
 import { sendAtWords } from "@/screens/mitra/store";
+import { GrowList, useGrowPlan } from "@/screens/mitra/grow";
 import { hourNum, hourWord, longDate, moneyRange, oneLine, plural, rangeWords, WEEKDAYS } from "@/screens/mitra/words";
 
 /**
@@ -38,6 +39,7 @@ export default function MitraToday() {
       sameDay: same.length >= 2,
     };
   }, [scope, days, today]);
+  const grow = useGrowPlan(scope, days);
 
   if (shop?.kind === "clinic") return <Redirect href={routes.business.mitra.clinic} />;
   if (shop?.kind === "salon") return <Redirect href={routes.business.mitra.salon} />;
@@ -83,6 +85,8 @@ export default function MitraToday() {
         {longDate(today)}, {sendAtWords(settings.sendAt)}
       </Muted>
 
+      {grow && grow.stage !== "growing" ? <GrowList plan={grow} style={{ marginTop: 12 }} /> : null}
+
       <Night style={{ borderRadius: 16, paddingVertical: 16, paddingHorizontal: 16, marginTop: 12 }}>
         <Text size={13} muted>
           Forecast for today
@@ -110,6 +114,8 @@ export default function MitraToday() {
           </>
         )}
       </Night>
+
+      {grow?.stage === "growing" ? <GrowList plan={grow} /> : null}
 
       {settings.prepAndStock ? (
         <>

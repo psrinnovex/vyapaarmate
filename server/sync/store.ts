@@ -67,6 +67,8 @@ export async function targetShop(db: Db, mutation: Mutation): Promise<string | n
       return (await rowById(db, "categories", String(args.categoryId)))?.shop_id ?? null;
     case "offer.active":
       return (await rowById(db, "offers", String(args.offerId)))?.shop_id ?? null;
+    case "message.sent":
+      return (await rowById(db, "messages", String(args.messageId)))?.shop_id ?? null;
     case "ticket.status":
     case "ticket.reply":
       return (await rowById(db, "tickets", String(args.ticketId)))?.shop_id ?? null;
@@ -175,6 +177,10 @@ export async function loadFor(db: Db, mutation: Mutation, shopId: string, now: n
     case "message.remind":
       await shop();
       add(await rows(db, `${SELECT} WHERE tbl = 'customers' AND id = $1 AND shop_id = $2`, [String(args.customerId), shopId]));
+      break;
+    case "message.sent":
+      await shop();
+      add(await rows(db, `${SELECT} WHERE tbl = 'messages' AND id = $1 AND shop_id = $2`, [String(args.messageId), shopId]));
       break;
     case "ticket.help":
       // The order it is about (any business), and the asker's open chats with support (at most 3).

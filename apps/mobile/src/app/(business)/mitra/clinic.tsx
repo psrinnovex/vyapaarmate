@@ -8,6 +8,7 @@ import { clinicStore, useLocal } from "@/screens/business/stores";
 import { doctorOnDuty, type Doctor } from "@/screens/business/service-rules";
 import { clinicDay, dayCompare, forecastDay, morningCap } from "@/screens/mitra/engine";
 import { Bars, MitraChip, MitraHead, OnceButton, TipRow, Title, useMitraData } from "@/screens/mitra/parts";
+import { GrowList, useGrowPlan } from "@/screens/mitra/grow";
 import { hourNum, hourWord, oneLine, plural, rangeWords, WEEKDAYS } from "@/screens/mitra/words";
 
 const CLOSES = /closes when \d+ tokens are given/;
@@ -19,7 +20,8 @@ const morning = (d: Doctor) => / am/.test(d.hours.split(" to ")[0] ?? "") && !d.
  * forecast says waits would pass 45 minutes.
  */
 export default function MitraClinic() {
-  const { shop, ready, now, days } = useMitraData();
+  const { shop, ready, now, scope, days } = useMitraData();
+  const grow = useGrowPlan(scope, days);
   const clinic = useLocal(clinicStore);
   const doctor = doctorOnDuty(clinic);
   const perPatient = doctor?.perPatient || 15;
@@ -67,6 +69,8 @@ export default function MitraClinic() {
         {shop.name}, {WEEKDAYS[f?.weekday ?? new Date(`${today}T12:00:00Z`).getUTCDay()]}. Queue and staffing hints only: token counts and times, never patients or health details.
       </Muted>
 
+      {grow && grow.stage !== "growing" ? <GrowList plan={grow} style={{ marginTop: 12 }} /> : null}
+
       <Night style={{ borderRadius: 16, padding: 16, marginTop: 12 }}>
         <Text size={13} muted>
           Forecast: patients
@@ -86,6 +90,8 @@ export default function MitraClinic() {
           </Text>
         )}
       </Night>
+
+      {grow?.stage === "growing" ? <GrowList plan={grow} /> : null}
 
       {hours.length ? (
         <>

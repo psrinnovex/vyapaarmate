@@ -4,6 +4,7 @@ import { router } from "expo-router";
 import Animated, { useAnimatedStyle, withTiming } from "react-native-reanimated";
 import { date, inr, phone as phoneText, time } from "@shared/sync/format";
 import type { Order, World } from "@shared/sync/model";
+import { waLink } from "@shared/whatsapp";
 import { Arrive, Button, Card, Chip, color, ErrorText, Field, FlashOnChange, FoodMark, Headline, haptic, Icon, IconButton, motion, Muted, Num, Panel, Rule, Screen, Sheet, Skeleton, Slip, Text, toast, useReduceMotion } from "@/ui";
 import { useBusinessId, useClient, useClock, useSnapshot } from "@/sync";
 import { routes } from "@/routes";
@@ -235,7 +236,9 @@ function PaymentCard({ order, world, onRecord }: { order: Order; world: World; o
 }
 
 function Messages({ order, world }: { order: Order; world: World }) {
+  const client = useClient();
   const shop = world.shops[order.shopId];
+  const customer = world.customers[order.customerId];
   const list = Object.values(world.messages)
     .filter((m) => m.orderId === order.id)
     .sort((a, b) => a.at - b.at);
@@ -244,18 +247,35 @@ function Messages({ order, world }: { order: Order; world: World }) {
   return (
     <>
       <Muted size={13} weight={600} style={{ marginTop: 16 }}>
-        Sent on WhatsApp
+        WhatsApp updates
       </Muted>
       {list.map((m) => {
+        const link = m.status === "FAILED" && customer ? waLink(customer.phone, m.text) : null;
         const line = (
-          <View style={{ flexDirection: "row", gap: 8, alignItems: "center", marginTop: 4 }}>
-            <Icon name="chat" size={16} />
-            <Text size={14} style={{ flex: 1 }}>
-              {m.text.replace(`${shop?.name}: `, "")}
-            </Text>
-            <FlashOnChange value={m.status}>
-              <Muted size={12}>{{ QUEUED: "Sending", SENT: "Sent", DELIVERED: "Delivered", FAILED: "Not sent" }[m.status]}</Muted>
-            </FlashOnChange>
+          <View style={{ marginTop: 4 }}>
+            <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
+              <Icon name="chat" size={16} />
+              <Text size={14} style={{ flex: 1 }}>
+                {m.text.replace(`${shop?.name}: `, "")}
+              </Text>
+              <FlashOnChange value={m.status}>
+                <Muted size={12}>{{ QUEUED: "Sending", SENT: "Sent", DELIVERED: "Delivered", FAILED: "Not sent" }[m.status]}</Muted>
+              </FlashOnChange>
+            </View>
+            {link ? (
+              <Button
+                size="sm"
+                tone="out"
+                icon="chat"
+                testID="send-by-hand"
+                style={{ alignSelf: "flex-start", marginTop: 6, marginLeft: 24 }}
+                onPress={() => {
+                  void Linking.openURL(link).then(() => client.mutate("message.sent", { messageId: m.id })).catch(() => toast("WhatsApp didn't open on this phone", { tone: "bad" }));
+                }}
+              >
+                Send on WhatsApp
+              </Button>
+            ) : null}
           </View>
         );
         return fresh(m.id) ? (

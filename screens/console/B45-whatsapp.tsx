@@ -2,7 +2,7 @@ import Link from "@/ui/link";
 import { Icon, PhoneScreen } from "@/ui/vm";
 
 import { FormBoard } from "./parts/settings-form";
-import { DemoOnly, StoppedOffers } from "./parts/more-settings";
+import { DemoOnly, StoppedOffers, WhatsAppUpdates } from "./parts/more-settings";
 
 /** B45 WhatsApp */
 export default function ScreenB45Whatsapp() {
@@ -40,7 +40,6 @@ export default function ScreenB45Whatsapp() {
           Sri Sai Tiffins, WhatsApp Business. Messages go from your number.
         </p>
       </div>
-</DemoOnly>
       <p style={{ fontWeight: "600", marginTop: "14px" }}>Message templates</p>
       <div style={{ marginTop: "6px" }}>
         <div
@@ -114,11 +113,15 @@ export default function ScreenB45Whatsapp() {
           <span className="chip wait">With Meta</span>
         </div>
       </div>
+</DemoOnly>
+      <WhatsAppUpdates />
       <p style={{ fontWeight: "600", marginTop: "14px" }}>Stopped offers</p>
       <StoppedOffers />
+<DemoOnly>
       <div className="panel" style={{ padding: "14px 16px", marginTop: "10px", fontSize: "14px", lineHeight: "1.5" }}>
         On Free, updates open WhatsApp on your phone with the message ready to send. Growth and Pro send them by themselves.
       </div>
+</DemoOnly>
     </PhoneScreen>
     </FormBoard>
   );

@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { View } from "react-native";
+import { Linking, View } from "react-native";
 import { phone } from "@shared/sync/format";
-import { Act, Button, Card, Chip, Muted, Screen, Sheet, Text } from "@/ui";
-import { refresh, SYNC_MODE, useSnapshot } from "@/sync";
+import { Act, Button, Card, Chip, color, Muted, Num, Screen, Sheet, Text, toast } from "@/ui";
+import { refresh, SYNC_MODE, useClient, useClock, useSnapshot } from "@/sync";
+import { toSendByHand, whatsAppCounts } from "@shared/whatsapp";
 import { routes } from "@/routes";
 import { Note, SettingRow, TitleHead } from "@/screens/business/forms";
 import { useShop } from "@/screens/business/settings/board";
@@ -25,21 +26,27 @@ export default function WhatsAppSettings() {
   return (
     <Screen pad={[48, 18, 0]} onRefresh={refresh}>
       <TitleHead title="WhatsApp" back={routes.business.more} />
-      <Card style={{ padding: 16, marginTop: 8 }}>
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-          <Text weight={600}>{shop?.phone ? phone(shop.phone) : "+91 98490 12345"}</Text>
-          {demo ? <Chip tone="ok">Connected</Chip> : null}
-        </View>
-        <Muted size={14}>{`${shop?.name ?? "Sri Sai Tiffins"}, WhatsApp Business. Messages go from your number.`}</Muted>
-      </Card>
-      <Text weight={600} style={{ marginTop: 16 }}>
-        Message templates
-      </Text>
-      <View style={{ marginTop: 4 }}>
-        {TEMPLATES.map((t, i) => (
-          <SettingRow key={t.title} title={t.title} bold={false} sub={t.kind} divider={i < TEMPLATES.length - 1} right={t.approved ? <Chip tone="ok">Approved</Chip> : <Chip tone="wait">With Meta</Chip>} />
-        ))}
-      </View>
+      {demo ? (
+        <>
+          <Card style={{ padding: 16, marginTop: 8 }}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+              <Text weight={600}>{shop?.phone ? phone(shop.phone) : "+91 98490 12345"}</Text>
+              <Chip tone="ok">Connected</Chip>
+            </View>
+            <Muted size={14}>{`${shop?.name ?? "Sri Sai Tiffins"}, WhatsApp Business. Messages go from your number.`}</Muted>
+          </Card>
+          <Text weight={600} style={{ marginTop: 16 }}>
+            Message templates
+          </Text>
+          <View style={{ marginTop: 4 }}>
+            {TEMPLATES.map((t, i) => (
+              <SettingRow key={t.title} title={t.title} bold={false} sub={t.kind} divider={i < TEMPLATES.length - 1} right={t.approved ? <Chip tone="ok">Approved</Chip> : <Chip tone="wait">With Meta</Chip>} />
+            ))}
+          </View>
+        </>
+      ) : shop ? (
+        <Updates shopId={shop.id} />
+      ) : null}
       <Text weight={600} style={{ marginTop: 16 }}>
         Stopped offers
       </Text>
@@ -54,7 +61,11 @@ export default function WhatsAppSettings() {
           </Text>
         }
       />
-      <Note style={{ marginTop: 8 }}>On Free, updates open WhatsApp on your phone with the message ready to send. Growth and Pro send them by themselves.</Note>
+      <Note style={{ marginTop: 8 }}>
+        {demo
+          ? "On Free, updates open WhatsApp on your phone with the message ready to send. Growth and Pro send them by themselves."
+          : "When an update can't go by itself, it shows here and on the order, with a button that opens WhatsApp on your phone with the message written"}
+      </Note>
       <Sheet open={open} onClose={() => setOpen(false)} label="Stopped offers" title="Stopped offers">
         <Muted size={14}>They still get order updates. Offers and campaigns never include them.</Muted>
         <View style={{ marginTop: 8 }}>
@@ -69,5 +80,59 @@ export default function WhatsAppSettings() {
         </Button>
       </Sheet>
     </Screen>
+  );
+}
+
+/** The shop's real WhatsApp updates: who agreed, how the last 30 days went, and the ones to send by hand. */
+function Updates({ shopId }: { shopId: string }) {
+  const { world } = useSnapshot();
+  const client = useClient();
+  const now = useClock(60_000);
+  const agreed = Object.values(world.customers).filter((c) => c.shopId === shopId && c.updates).length;
+  const counts = whatsAppCounts(world, shopId, now);
+  const waiting = toSendByHand(world, shopId, now);
+  const send = (id: string, link: string) => {
+    void Linking.openURL(link)
+      .then(() => client.mutate("message.sent", { messageId: id }))
+      .catch(() => toast("WhatsApp didn't open on this phone", { tone: "bad" }));
+  };
+  return (
+    <>
+      <Card style={{ padding: 16, marginTop: 8 }}>
+        <Text weight={600}>Order updates on WhatsApp</Text>
+        <Muted size={14}>{agreed ? `${agreed} ${agreed === 1 ? "customer has" : "customers have"} agreed to get them` : "Customers choose to get them when they order"}</Muted>
+      </Card>
+      <Text weight={600} style={{ marginTop: 16 }}>
+        Last 30 days
+      </Text>
+      <View style={{ marginTop: 4 }}>
+        <SettingRow title="Sent" bold={false} right={<Num size={16}>{String(counts.sent)}</Num>} />
+        <SettingRow title="Not sent" bold={false} divider={counts.sending > 0} right={<Num size={16} color={counts.notSent ? color.alert : undefined}>{String(counts.notSent)}</Num>} />
+        {counts.sending > 0 ? <SettingRow title="Sending now" bold={false} divider={false} right={<Num size={16}>{String(counts.sending)}</Num>} /> : null}
+      </View>
+      {waiting.length ? (
+        <>
+          <Text weight={600} style={{ marginTop: 16 }}>
+            Send from your phone
+          </Text>
+          <View style={{ marginTop: 4 }}>
+            {waiting.map((w, i) => (
+              <SettingRow
+                key={w.message.id}
+                title={w.name}
+                bold={false}
+                sub={w.message.text.replace(/^[^:]+: /, "")}
+                divider={i < waiting.length - 1}
+                right={
+                  <Button size="sm" tone="out" testID="send-by-hand" onPress={() => send(w.message.id, w.link)}>
+                    Send
+                  </Button>
+                }
+              />
+            ))}
+          </View>
+        </>
+      ) : null}
+    </>
   );
 }

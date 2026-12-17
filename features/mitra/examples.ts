@@ -7,6 +7,16 @@ import type { Period, Topic } from "./understand";
  * Add a line whenever an owner's question is understood wrongly.
  */
 export const EXAMPLES: [string, Topic | null, Period | null][] = [
+  // Getting more business: the grow plan (not the Growth plan, which is billing)
+  ["How can I grow my business?", "grow", null],
+  ["how to get more orders", "grow", null],
+  ["what should I do today", "grow", null],
+  ["how do I bring new customers", "grow", null],
+  ["increase my sales", "grow", null],
+  ["వ్యాపారం ఎలా పెంచాలి", "grow", null],
+  ["धंधा कैसे बढ़ाएं", "grow", null],
+  ["business kaise badhaye", "grow", null],
+  ["Is the Growth plan worth it", null, null],
   // Sales and orders, by period
   ["How much did I sell today?", "sales", "today"],
   ["Today's sales", "sales", "today"],
@@ -234,7 +244,7 @@ export const EXAMPLES: [string, Topic | null, Period | null][] = [
   ["repu entha cheyali", "prep", "tomorrow"],
   ["how do i change my upi id", null, null],
   ["what does the growth plan include", null, null],
-  ["tips to get more customers", null, null],
+  ["tips to get more customers", "grow", null],
   ["how to print a bill", null, null],
   ["how did today go", "sales", "today"],
   ["money made this week", "sales", "week"],
@@ -325,7 +335,7 @@ export const EXAMPLES: [string, Topic | null, Period | null][] = [
   ["how many customers stopped coming", "regulars", null],
   ["how do I print a bill", null, null],
   ["how do I add a new item", null, null],
-  ["give me ideas to increase sales", null, null],
+  ["give me ideas to increase sales", "grow", null],
   ["write a whatsapp message for diwali offer", null, null],
   ["hello", null, null],
   ["what is GST on food", null, null],

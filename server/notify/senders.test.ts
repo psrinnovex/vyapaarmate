@@ -38,3 +38,12 @@ test("a live site never prints codes, messages or full numbers in its logs", asy
   // In development the code is printed, so testing needs no phone.
   assert.match(await printed("development", () => sendCode("9876543210", "482913")), /482913/);
 });
+
+test("an update only logged on a live site is not counted as sent, so the shop can send it from its phone", async () => {
+  let result: { sent: boolean } | null = null;
+  await printed("production", async () => void (result = await sendWhatsApp("9876543210", "Your order #12 is ready")));
+  assert.equal(result!.sent, false);
+  // In development the log stands in for WhatsApp, so the screens behave as they will live.
+  await printed("development", async () => void (result = await sendWhatsApp("9876543210", "Your order #12 is ready")));
+  assert.equal(result!.sent, true);
+});

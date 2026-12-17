@@ -629,6 +629,8 @@ export interface MutationArgs {
   "offer.active": { offerId: string; active: boolean };
   "offer.add": { shopId: string; code: string; title: string; percent: number; minOrder: Paise; rupees?: Paise; starts?: string; ends?: string; perCustomer?: number };
   "message.remind": { shopId: string; customerId: string; text: string };
+  /** The owner sent a WhatsApp update that did not go by itself, from their own phone. */
+  "message.sent": { messageId: string };
   "ticket.status": { ticketId: string; status: Ticket["status"] };
   "ticket.open": { orderId: string; subject: string; detail: string };
   /**
@@ -1748,6 +1750,19 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
       kind: "message.reminder",
       summary: `Reminder sent to ${customer.name}`,
       changes: [messagePut(ctx, shop.id, customer, null, "reminder", `${shop.name}: ${text}`, "remind")]
+    };
+  },
+
+  "message.sent"(ctx, args) {
+    const message = ctx.world.messages[args.messageId] ?? fail("This message no longer exists.");
+    const shop = requireShop(ctx, message.shopId);
+    requireOwner(ctx, shop.id);
+    if (message.status !== "FAILED") fail("This WhatsApp update already went.");
+    return {
+      shopId: shop.id,
+      kind: "message.status",
+      summary: "WhatsApp update sent from your phone",
+      changes: [{ table: "messages", op: "patch", id: message.id, patch: { status: "SENT" } }]
     };
   },
 
