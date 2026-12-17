@@ -124,14 +124,7 @@ function Menu() {
                     {stockLine(group)}
                   </span>
                 </div>
-                {group.items.length ? (
-                  <Rows items={group.items} firstId={firstId} foodShop={foodShop} onOpen={(href) => router.push(href, { transitionTypes: ["nav-forward"] })} onToggle={toggle} reduce={!!reduce} />
-                ) : (
-                  <Link className="btn out sm" href={`/console/menu/item/new?in=${encodeURIComponent(group.id)}`} transitionTypes={["nav-forward"]} aria-label={`Add an item to ${group.name}`} style={{ marginTop: "8px" }}>
-                    <Icon name="plus" size={16} />
-                    Add an item
-                  </Link>
-                )}
+                {group.items.length > 0 && <Rows items={group.items} firstId={firstId} foodShop={foodShop} onOpen={(href) => router.push(href, { transitionTypes: ["nav-forward"] })} onToggle={toggle} reduce={!!reduce} />}
               </section>
             ))}
             {loose.length > 0 && (

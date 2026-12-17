@@ -112,17 +112,11 @@ export default function MenuTab() {
                   {stockLine(group)}
                 </Text>
               </View>
-              {group.items.length ? (
-                group.items.map((item, index) => (
-                  <Animated.View key={item.id} entering={reduce ? undefined : arrive.fade} exiting={reduce ? undefined : arrive.leave} layout={reduce ? undefined : arrive.layout}>
-                    <ItemRow item={item} photo={photoOf(item)} last={index === group.items.length - 1} needsMark={foodShop && !item.food} onToggle={(on) => toggle(item, on)} />
-                  </Animated.View>
-                ))
-              ) : (
-                <Button size="sm" tone="out" icon="plus" onPress={() => router.push(routes.business.item("new", group.id))} accessibilityLabel={`Add an item to ${group.name}`} style={{ marginTop: 8, alignSelf: "flex-start" }}>
-                  Add an item
-                </Button>
-              )}
+              {group.items.map((item, index) => (
+                <Animated.View key={item.id} entering={reduce ? undefined : arrive.fade} exiting={reduce ? undefined : arrive.leave} layout={reduce ? undefined : arrive.layout}>
+                  <ItemRow item={item} photo={photoOf(item)} last={index === group.items.length - 1} needsMark={foodShop && !item.food} onToggle={(on) => toggle(item, on)} />
+                </Animated.View>
+              ))}
             </View>
           ))}
           {loose.length > 0 && (

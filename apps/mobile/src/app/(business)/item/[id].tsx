@@ -31,8 +31,7 @@ const back = () => (router.canGoBack() ? router.back() : router.replace(routes.b
  * retry). Saved with item.add / item.update / item.price / item.stock; removed with item.remove.
  */
 export default function ItemEditor() {
-  // `in`: the category "Add an item" was pressed under on Menu and stock
-  const { id, in: start } = useLocalSearchParams<{ id: string; in?: string }>();
+  const { id } = useLocalSearchParams<{ id: string }>();
   const shopId = useBusinessId();
   const { world, ready } = useSnapshot();
   const ops = useOps(shopId);
@@ -65,10 +64,10 @@ export default function ItemEditor() {
     );
   }
   const extra: ItemExtra = { ...(demo && item ? DESIGN_DEFAULTS[item.name] : null), ...(item ? ops.items[item.id] : null) };
-  return <Editor key={item?.id ?? "new"} item={item ?? null} extra={extra} shop={shop} start={isNew ? (start ?? null) : null} />;
+  return <Editor key={item?.id ?? "new"} item={item ?? null} extra={extra} shop={shop} />;
 }
 
-function Editor({ item, extra, shop, start }: { item: Item | null; extra: ItemExtra; shop: Shop; start: string | null }) {
+function Editor({ item, extra, shop }: { item: Item | null; extra: ItemExtra; shop: Shop }) {
   const client = useClient();
   const { world } = useSnapshot();
   const ops = useOps(shop.id);
@@ -86,9 +85,8 @@ function Editor({ item, extra, shop, start }: { item: Item | null; extra: ItemEx
   });
   // The owner's own mark; until they pick one it follows the item's name (see FoodPick).
   const [picked, setPicked] = useState<FoodType | null>(item?.food ?? null);
-  // Every item goes in a category: a new one starts in the one it was added from, or the shop's only
-  // category; with more, the owner picks.
-  const [categoryId, setCategoryId] = useState<string | null>(item?.categoryId ?? (start && sections.some((s) => s.id === start) ? start : sections.length === 1 ? sections[0].id : null));
+  // Every item goes in a category: a new one starts in the shop's only category; with more, the owner picks.
+  const [categoryId, setCategoryId] = useState<string | null>(item?.categoryId ?? (sections.length === 1 ? sections[0].id : null));
   const [ideaA, ideaB] = categoryIdeas(shop.kind, []);
   const [newCategory, setNewCategory] = useState("");
   const [options, setOptions] = useState(extra.options ?? []);

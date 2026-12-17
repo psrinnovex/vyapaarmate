@@ -1,7 +1,7 @@
 "use client";
 
 import Link, { useRouter } from "@/ui/link";
-import { useParams, useSearchParams } from "next/navigation";
+import { useParams } from "next/navigation";
 import { useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { Act, FoodField, foodOf, Icon, Inp, Photo, toast, UploadVeil, usePhotoUpload } from "@/ui/vm";
 import { syncMode } from "@/features/sync/runtime";
@@ -53,8 +53,6 @@ function Header({ title, onSave }: { title: string; onSave?: () => void }) {
 function ItemEditorPage() {
   const params = useParams<{ item: string }>();
   const key = decodeURIComponent(params.item ?? "");
-  // "Add an item" under a category on Menu and stock opens here with ?in=<that category>
-  const start = useSearchParams().get("in");
   const data = useShopData();
   const local = useLocal();
   if (!data.ready) {
@@ -81,12 +79,12 @@ function ItemEditorPage() {
     );
   }
   const extra = { ...(item ? DESIGN_DEFAULTS[data.world.items[item.id]?.name ?? ""] : null), ...(item ? local.items[item.id] : null) };
-  return <Editor key={item?.id ?? "new"} item={item} extra={extra} data={data} start={isNew ? start : null} />;
+  return <Editor key={item?.id ?? "new"} item={item} extra={extra} data={data} />;
 }
 
 type Field = "name" | "local" | "price" | "stock" | "hsn";
 
-function Editor({ item, extra, data, start }: { item: Item | null; extra: ItemExtra; data: ShopData; start: string | null }) {
+function Editor({ item, extra, data }: { item: Item | null; extra: ItemExtra; data: ShopData }) {
   const client = useClient();
   const router = useRouter();
   const food = isFood(data.shop.kind);
@@ -97,10 +95,8 @@ function Editor({ item, extra, data, start }: { item: Item | null; extra: ItemEx
   const [picked, setPicked] = useState<FoodType | null>(extra.food ?? item?.food ?? null);
   const mark = foodOf(picked, name).food;
   // Every category the item shows in; the first is its own (categoryId), the rest `alsoIn`. A new
-  // item starts in the category it was added from, or the shop's only one; with more, the owner picks.
-  const [chosen, setChosen] = useState<string[]>(() =>
-    item ? [item.categoryId, ...(item.alsoIn ?? [])] : start && syncedSections.some((s) => s.id === start) ? [start] : syncedSections.length === 1 ? [syncedSections[0].id] : []
-  );
+  // item starts in the shop's only category; with more, the owner picks.
+  const [chosen, setChosen] = useState<string[]>(() => (item ? [item.categoryId, ...(item.alsoIn ?? [])] : syncedSections.length === 1 ? [syncedSections[0].id] : []));
   const [ideaA, ideaB] = categoryIdeas(data.shop.kind, []);
   const [newCategory, setNewCategory] = useState("");
   const toggleSection = (id: string) => setChosen((c) => (c.includes(id) ? (c.length > 1 ? c.filter((x) => x !== id) : c) : [...c, id]));
