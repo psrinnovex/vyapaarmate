@@ -107,6 +107,11 @@ export function refreshAccount(): Promise<State> {
   return loading;
 }
 
+/** The name of whoever is signed in on this browser (real data), or null before it loads. */
+export function signedInName(): string | null {
+  return state.account?.name || null;
+}
+
 export function useAccount(): State {
   const snap = useSyncExternalStore(
     (listener) => {

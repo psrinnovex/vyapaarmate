@@ -3,7 +3,7 @@ import { Pressable, View, type TextInput } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { Act, Button, Chip, ChipFilter, color, ErrorText, Field, FlashOnChange, Headline, haptic, IconButton, Muted, Screen, Switch, Text, toast } from "@/ui";
 import { routes } from "@/routes";
-import { bookingsToMove, DAY_WORD, DAYS, dayError, offRange, summary, type Day, type DayHours, type Person, type TimeOff } from "@/screens/business/service-rules";
+import { bookingsToMove, DAY_WORD, DAYS, dayError, newPerson, offRange, summary, type Day, type DayHours, type Person, type TimeOff } from "@/screens/business/service-rules";
 import { NotForThisShop, useShop } from "@/screens/business/service-shop";
 import { salonStore, useLocal } from "@/screens/business/stores";
 
@@ -18,9 +18,55 @@ const leave = () => (router.canGoBack() ? router.back() : router.replace(routes.
  */
 export default function StaffHours() {
   const params = useLocalSearchParams<{ who?: string }>();
-  const { world, shop, shopId, fits } = useShop("service");
+  const { shop, fits } = useShop("service");
   const salon = useLocal(salonStore);
   const saved = salon.people.find((p) => p.id === params.who) ?? salon.people[salon.people.length - 1];
+  if (!fits) return <NotForThisShop title="Staff hours are for salons and clinics" text="This shop takes orders, so there are no booking hours to set" />;
+  if (params.who === "new" || !saved) return <AddPerson shopName={shop?.name ?? "the salon"} />;
+  return <PersonHours saved={saved} />;
+}
+
+/** A new person at the salon: a name and what they do; their hours come next. */
+function AddPerson({ shopName }: { shopName: string }) {
+  const [name, setName] = useState("");
+  const [role, setRole] = useState("Stylist");
+  const [error, setError] = useState<string | null>(null);
+  const add = () => {
+    if (name.trim().length < 2) {
+      setError("Write the person's name");
+      haptic.error();
+      return;
+    }
+    const id = `p${Date.now().toString(36)}`;
+    salonStore.set((s) => ({ ...s, people: [...s.people, newPerson(id, name.trim(), role.trim() || "Stylist")] }));
+    haptic.success();
+    toast(`${name.trim()} added, now set their hours`, { tone: "ok" });
+    router.setParams({ who: id });
+  };
+  return (
+    <Screen
+      dock={
+        <Button size="lg" tone="ink" full haptic="none" onPress={add} testID="add-person">
+          Add person
+        </Button>
+      }
+    >
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+        <IconButton name="back" label="Back" onPress={leave} style={{ marginLeft: -10 }} />
+        <Headline size={26} style={{ flex: 1 }}>
+          Add a person
+        </Headline>
+      </View>
+      <Muted size={14}>Someone who takes bookings at {shopName}</Muted>
+      <Field label="Name" value={name} onChangeText={(v) => (setName(v), setError(null))} error={error} autoFocus returnKeyType="next" style={{ marginTop: 16 }} />
+      <Field label="What they do" value={role} onChangeText={setRole} returnKeyType="done" onSubmitEditing={add} style={{ marginTop: 12 }} />
+    </Screen>
+  );
+}
+
+function PersonHours({ saved }: { saved: Person }) {
+  const { world, shop, shopId } = useShop("service");
+  const salon = useLocal(salonStore);
   const [draft, setDraft] = useState<Person | null>(null);
   const [tried, setTried] = useState(false);
   const [adding, setAdding] = useState<TimeOff | null>(null);
@@ -29,7 +75,6 @@ export default function StaffHours() {
   const toRef = useRef<TextInput>(null);
   const whyRef = useRef<TextInput>(null);
 
-  if (!fits) return <NotForThisShop title="Staff hours are for salons and clinics" text="This shop takes orders, so there are no booking hours to set" />;
   const p = draft && draft.id === saved.id ? draft : saved;
   const errors = Object.fromEntries(DAYS.map((k) => [k, dayError(p.week[k])])) as Record<Day, string>;
 
@@ -78,6 +123,9 @@ export default function StaffHours() {
         {p.role} at {shop?.name ?? "the salon"}
       </Muted>
       <ChipFilter label="Whose hours" index={salon.people.indexOf(saved)} onChange={(i) => router.setParams({ who: salon.people[i].id })} items={salon.people.map((x) => ({ label: x.name }))} style={{ marginTop: 12 }} />
+      <Text size={15} style={{ marginTop: 8 }}>
+        <Act onPress={() => router.setParams({ who: "new" })}>Add person</Act>
+      </Text>
       <Text weight={600} style={{ marginTop: 16 }}>
         Every week
       </Text>

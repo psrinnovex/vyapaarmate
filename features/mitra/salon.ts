@@ -76,7 +76,7 @@ export function staffFor(order: Order, salon: Salon) {
     return h && m >= h.start && m < h.end;
   });
   const pool = working.length ? working : salon.people;
-  return pool[hash(order.id) % pool.length].id;
+  return pool.length ? pool[hash(order.id) % pool.length].id : "";
 }
 
 export function serviceMinutes(world: World, order: Order) {

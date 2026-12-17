@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { View } from "react-native";
 import { router, type Href } from "expo-router";
-import { Act, Button, haptic, Icon, Panel, Row, Screen, ShopBoard, Skeleton, Text, toast, type IconName } from "@/ui";
+import { Act, Button, color, haptic, Icon, Panel, Row, Screen, ShopBoard, Skeleton, Text, toast, type IconName } from "@/ui";
 import { signOut, SYNC_MODE, unregisterPushToken, useBusinessId, useSnapshot } from "@/sync";
 import { routes } from "@/routes";
 import { planLine } from "@shared/plan-line";
@@ -75,7 +75,7 @@ export default function MoreTab() {
         ))}
       </View>
       <Text size={15} style={{ marginTop: 12, marginBottom: 8 }}>
-        <Act weight={600} onPress={() => !leaving && void leave()}>
+        <Act weight={600} color={color.alert} onPress={() => !leaving && void leave()}>
           {leaving ? "Signing out" : "Sign out"}
         </Act>
       </Text>

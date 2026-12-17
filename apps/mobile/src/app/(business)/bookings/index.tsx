@@ -3,7 +3,7 @@ import { Pressable, View } from "react-native";
 import { router } from "expo-router";
 import { date, time, weekday } from "@shared/sync/format";
 import type { Order, World } from "@shared/sync/model";
-import { Arrive, Button, Chip, ChipFilter, color, FlashOnChange, Headline, LiveDot, Muted, Num, Rule, Screen, Seg, ShopBoard, Skeleton, Text } from "@/ui";
+import { Arrive, Button, Chip, ChipFilter, color, FlashOnChange, Headline, LiveDot, Muted, Num, Panel, Rule, Screen, Seg, ShopBoard, Skeleton, Text } from "@/ui";
 import { refresh, useClock } from "@/sync";
 import { routes } from "@/routes";
 import { useFresh } from "@/screens/business/fresh";
@@ -60,6 +60,16 @@ export default function Bookings() {
         <Skeleton h={320} r={14} style={{ marginTop: 16 }} />
       ) : week ? (
         <WeekList world={world} salon={salon} all={all} midnight={midnight} now={now} />
+      ) : !person ? (
+        <Panel style={{ marginTop: 16, padding: 16, gap: 4 }}>
+          <Text weight={600}>Add the people who take bookings</Text>
+          <Muted size={14} lh={1.5}>
+            Each person gets their own day here, with their hours and time off
+          </Muted>
+          <Button size="sm" tone="ink" onPress={() => router.push(routes.business.staffHours("new"))} style={{ marginTop: 8, alignSelf: "flex-start" }}>
+            Add a person
+          </Button>
+        </Panel>
       ) : (
         <>
           <ChipFilter
@@ -238,7 +248,8 @@ function WeekList({ world, salon, all, midnight, now }: { world: World; salon: S
                       , {o.customer}
                     </Text>
                     <Muted size={13}>
-                      With {salon.people.find((p) => p.id === staffFor(o, salon))?.name}, {serviceMinutes(world, o)} min
+                      {salon.people.some((p) => p.id === staffFor(o, salon)) ? `With ${salon.people.find((p) => p.id === staffFor(o, salon))?.name}, ` : ""}
+                      {serviceMinutes(world, o)} min
                     </Muted>
                   </View>
                   <Chip tone={st.tone} height={24} size={12}>

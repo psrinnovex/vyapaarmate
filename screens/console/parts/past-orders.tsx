@@ -6,6 +6,7 @@ import { Icon, Inp, Sheet, toast } from "@/ui/vm";
 import { useSnapshot } from "@/features/sync/react";
 import { count, inr, phone as phoneText, time } from "@/features/sync/format";
 import { IST_OFFSET_MS, istDay, type World } from "@/features/sync/model";
+import { syncMode } from "@/features/sync/runtime";
 import { COUNTER_SHOP, Connecting, itemsText, shopOrders, useClock, useListKeys, useScrollHighlight } from "./live";
 
 type Row = {
@@ -94,27 +95,48 @@ function earlierRows(world: World): Row[] {
   return rows;
 }
 
-function todayRows(world: World, now: number): Row[] {
-  const day = istDay(now);
+/**
+ * Orders the device holds, handed over or cancelled: today's in the demo (earlier days come from
+ * earlierRows), every loaded day on a real shop. A real payment says how it was confirmed, never
+ * by whom, as the payment doesn't record a person.
+ */
+function orderRows(world: World, day: string | null): Row[] {
+  const real = syncMode() === "remote";
   return shopOrders(world, COUNTER_SHOP)
-    .filter((o) => (o.status === "DELIVERED" || o.status === "CANCELLED") && istDay(o.createdAt) === day)
+    .filter((o) => (o.status === "DELIVERED" || o.status === "CANCELLED") && (day === null || istDay(o.createdAt) === day))
     .map((o) => {
       const pay = Object.values(world.payments).find((p) => p.orderId === o.id);
       const cancelled = o.status === "CANCELLED";
       const method = o.method === "UPI" ? "UPI" : o.method === "ONLINE" ? "Online" : "Cash";
+      const auto = method === "Online" || (method === "UPI" && (pay?.via === "gateway" || pay?.via === "alert"));
+      const paid = real
+        ? method === "Cash"
+          ? "Cash"
+          : method === "Online"
+            ? "Online, confirmed automatically"
+            : pay?.via === "gateway"
+              ? "UPI, confirmed by the payment gateway"
+              : pay?.via === "alert"
+                ? "UPI, matched to a payment alert"
+                : "UPI, confirmed at the shop"
+        : method === "UPI"
+          ? "UPI, auto-confirmed"
+          : method === "Online"
+            ? "Online, confirmed automatically"
+            : "Cash, confirmed by Venkata";
       return {
         id: o.id,
         orderId: o.id,
         token: o.token,
         at: o.createdAt,
-        day,
+        day: istDay(o.createdAt),
         customer: o.customer,
         phone: o.phone,
         items: itemsText(o),
         type: o.type === "DINE_IN" ? "Eat here" : o.type === "DELIVERY" ? "Delivery" : "Pickup",
         method,
-        payment: cancelled ? (o.pay === "REFUNDED" ? `${method}, refunded` : "Not paid") : o.pay === "COMPLETED" ? (method === "UPI" ? "UPI, auto-confirmed" : method === "Online" ? "Online, confirmed automatically" : "Cash, confirmed by Venkata") : "Not paid",
-        staff: method === "Cash" ? "Venkata" : "auto",
+        payment: cancelled ? (o.pay === "REFUNDED" ? `${method}, refunded` : "Not paid") : o.pay === "COMPLETED" ? paid : "Not paid",
+        staff: real ? (auto ? "auto" : "shop") : method === "Cash" ? "Venkata" : "auto",
         ref: pay?.ref ?? "",
         total: o.total,
         cancelled
@@ -145,8 +167,10 @@ function Pick({ label, value, options, onChange }: { label: string; value: numbe
 export function PastOrders() {
   const { world, ready } = useSnapshot();
   const now = useClock(30_000);
-  const earlier = useMemo(() => earlierRows(world), [world]);
-  const all = useMemo(() => [...todayRows(world, now), ...earlier].sort((a, b) => b.at - a.at), [world, now, earlier]);
+  const real = syncMode() === "remote";
+  // A real shop lists its real orders; only the demo rebuilds earlier days from day totals.
+  const earlier = useMemo(() => (real ? [] : earlierRows(world)), [world, real]);
+  const all = useMemo(() => [...orderRows(world, real ? null : istDay(now)), ...earlier].sort((a, b) => b.at - a.at), [world, now, earlier, real]);
   const days = useMemo(() => [...new Set(all.map((r) => r.day))].sort(), [all]);
   const [q, setQ] = useState("");
   const [range, setRange] = useState(0);
@@ -163,7 +187,8 @@ export function PastOrders() {
   const ranges = [rangeLabel, "Today", "Yesterday", "Last 3 days"];
   const types = ["All types", "Pickup", "Eat here"];
   const pays = ["All payments", "UPI", "Cash", "Refunded"];
-  const staffs = ["Staff: anyone", ...STAFF.map((s) => `Staff: ${s}`), "Auto-confirmed"];
+  const confirmers = real ? ["shop"] : STAFF;
+  const staffs = ["Staff: anyone", ...confirmers.map((s) => (real ? "Confirmed at the shop" : `Staff: ${s}`)), "Auto-confirmed"];
 
   const s = q.trim().toLowerCase().replace(/^#/, "");
   const rows = all.filter((r) => {
@@ -174,7 +199,7 @@ export function PastOrders() {
     if (pay === 1 && r.method === "Cash") return false; // UPI to the shop, or paid online
     if (pay === 2 && r.method !== "Cash") return false;
     if (pay === 3 && !r.cancelled) return false;
-    if (staff && (staff === staffs.length - 1 ? r.staff !== "auto" : r.staff !== STAFF[staff - 1])) return false;
+    if (staff && (staff === staffs.length - 1 ? r.staff !== "auto" : r.staff !== confirmers[staff - 1])) return false;
     if (!s) return true;
     return String(r.token) === s || r.customer.toLowerCase().includes(s) || (r.phone && r.phone.includes(s.replace(/\D/g, "") || "~")) || r.ref.toLowerCase().includes(s);
   });
@@ -222,6 +247,11 @@ export function PastOrders() {
           <h1 className="d" style={{ fontSize: "32px", flex: "1" }}>
             Past orders
           </h1>
+          {real && (
+            <span className="muted" style={{ fontSize: "14px" }}>
+              The last 14 days, Reports has every day&apos;s totals
+            </span>
+          )}
           <Inp
             type="search"
             placeholder="Token, name, phone or UPI ref"

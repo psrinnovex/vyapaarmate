@@ -163,8 +163,8 @@ export function Reception() {
         <h1 className="d" style={{ fontSize: "32px", flex: "1" }}>
           Today&apos;s queue
         </h1>
-        <Link className="chip" href="/console/doctors" style={{ textDecoration: "none", color: "inherit" }} title="Change who is on today's queue">
-          {doctor.name}, {doctor.hours}
+        <Link className="chip" href="/console/doctors" style={{ textDecoration: "none", color: "inherit" }} title={doctor ? "Change who is on today's queue" : "Add the clinic's doctors"}>
+          {doctor ? `${doctor.name}, ${doctor.hours}` : "Add a doctor"}
         </Link>
         <button type="button" className="btn out sm" onClick={() => setWalkIn(true)} title="Add walk-in (W)">
           <Icon name="plus" size={16} />
@@ -345,7 +345,7 @@ export function WaitingRoom() {
             {shop?.name ?? "Care Clinic"}
           </span>
         </div>
-        <p style={{ flex: "1", fontSize: "24px", color: "#a6ada3" }}>{doctor.name}</p>
+        <p style={{ flex: "1", fontSize: "24px", color: "#a6ada3" }}>{doctor?.name ?? ""}</p>
         <p className="num" style={{ fontSize: "40px" }}>
           {now ? time(now) : ""}
         </p>
@@ -437,17 +437,30 @@ export function Doctors() {
     const n = Number(v.replace(/[^\d]/g, ""));
     return v.trim() && Number.isFinite(n) && n >= 0 && n <= 10_000 ? n * 100 : null;
   };
+  const head = (
+    <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", alignItems: "center" }}>
+      <h1 className="d" style={{ fontSize: "32px", flex: "1" }}>
+        Doctors
+      </h1>
+      <button type="button" className="btn ink sm" onClick={add}>
+        <Icon name="plus" size={18} />
+        Add doctor
+      </button>
+    </div>
+  );
+  if (!sel) {
+    return (
+      <>
+        {head}
+        <p className="muted" style={{ marginTop: "16px", maxWidth: 520 }}>
+          No doctors yet, add each doctor with their council registration so patients know who treats them
+        </p>
+      </>
+    );
+  }
   return (
     <>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", alignItems: "center" }}>
-        <h1 className="d" style={{ fontSize: "32px", flex: "1" }}>
-          Doctors
-        </h1>
-        <button type="button" className="btn ink sm" onClick={add}>
-          <Icon name="plus" size={18} />
-          Add doctor
-        </button>
-      </div>
+      {head}
       <div style={{ display: "flex", flexWrap: "wrap", gap: "20px", marginTop: "20px" }}>
         <section style={{ flex: "1 1 380px", minWidth: "0" }} aria-label="Doctors at the clinic">
           {clinic.doctors.map((d) => {

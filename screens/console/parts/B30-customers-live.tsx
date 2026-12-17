@@ -78,7 +78,7 @@ function Customers() {
 
   const send = () => {
     if (!chosen) return;
-    if (mutate("message.remind", { shopId: data.shop.id, customerId: chosen.id, text })) toast(`Reminder sent to ${chosen.name} on WhatsApp`, { tone: "ok" });
+    if (mutate("message.remind", { shopId: data.shop.id, customerId: chosen.id, text })) toast(`Reminder queued for ${chosen.name}, WhatsApp settings shows it if it needs sending from your phone`, { tone: "ok" });
   };
 
   return (

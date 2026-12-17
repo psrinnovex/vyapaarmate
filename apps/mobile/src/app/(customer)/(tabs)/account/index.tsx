@@ -42,7 +42,8 @@ export default function AccountTab() {
           <AccountRow
             label="Sign out"
             role="button"
-            left={<RowIcon name="logout" />}
+            danger
+            left={<RowIcon name="logout" tint={color.alert} />}
             onPress={async () => {
               if (busy) return;
               setBusy(true);

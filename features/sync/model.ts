@@ -1748,7 +1748,7 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     return {
       shopId: shop.id,
       kind: "message.reminder",
-      summary: `Reminder sent to ${customer.name}`,
+      summary: `Reminder queued for ${customer.name}`,
       changes: [messagePut(ctx, shop.id, customer, null, "reminder", `${shop.name}: ${text}`, "remind")]
     };
   },

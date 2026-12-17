@@ -1,4 +1,5 @@
 import { IST_OFFSET_MS, type Order, type World } from "@/features/sync/model";
+import { syncMode } from "@/features/sync/runtime";
 import { localStore } from "./local-store";
 import { SALON_SHOP } from "./live";
 
@@ -55,9 +56,17 @@ const people: Person[] = [
   }
 ];
 
-/** Glow Salon's people, their hours, walk-in assignments and notes for stylists. */
+/** A person the owner adds: open every day from 10 am to 7 pm until their hours are set. */
+export function newPerson(id: string, name: string, role: string): Person {
+  return { id, name, role, week: every(day("10:00", "19:00")), off: [], slot: 15 };
+}
+
+/**
+ * The salon's people, their hours, walk-in assignments and notes for stylists. The demo starts
+ * with Glow Salon's four; a real salon starts with nobody and adds its own.
+ */
 export const salonStore = localStore("vyapaarmate.salon.v1", {
-  people,
+  people: syncMode() === "remote" ? [] : people,
   assigned: {} as Record<string, string>,
   notes: {} as Record<string, string>
 });
@@ -120,7 +129,7 @@ export function staffFor(order: Order, salon: Salon) {
     return h && m >= h.start && m < h.end;
   });
   const pool = working.length ? working : salon.people;
-  return pool[hash(order.id) % pool.length].id;
+  return pool.length ? pool[hash(order.id) % pool.length].id : "";
 }
 
 export function bookings(world: World) {

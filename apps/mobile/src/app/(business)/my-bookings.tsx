@@ -1,7 +1,7 @@
 import { View } from "react-native";
 import { time } from "@shared/sync/format";
 import { Arrive, Button, Card, Chip, FlashOnChange, Headline, Muted, Screen, Skeleton, Slip, Text, type ChipTone } from "@/ui";
-import { refresh, useAccount, useClock } from "@/sync";
+import { refresh, SYNC_MODE, useAccount, useClock } from "@/sync";
 import { useFresh } from "@/screens/business/fresh";
 import { useBookingStep } from "@/screens/business/salon-parts";
 import { bookings, istMidnight, serviceMinutes, serviceName, slotOf, staffFor } from "@/screens/business/service-rules";
@@ -19,16 +19,27 @@ export default function MyBookings() {
   const now = useClock(30_000);
   const step = useBookingStep();
 
-  // The stylist signed in on this phone (by first name), else the website's demo stylist.
-  const first = (account?.name ?? "").split(" ")[0].toLowerCase();
-  const me = salon.people.find((p) => p.name.toLowerCase() === first) ?? salon.people.find((p) => p.id === "divya") ?? salon.people[0];
+  // The stylist signed in on this phone, by first name; the demo falls back to its stylist, Divya.
+  const firstName = (name: string) => name.trim().split(/\s+/)[0]?.toLowerCase() ?? "";
+  const first = firstName(account?.name ?? "");
+  const me = salon.people.find((p) => !!first && firstName(p.name) === first) ?? (SYNC_MODE === "demo" ? (salon.people.find((p) => p.id === "divya") ?? salon.people[0]) : undefined);
   const midnight = istMidnight(now);
   const mine = bookings(world, shopId)
-    .filter((o) => slotOf(o) >= midnight && slotOf(o) < midnight + 86_400_000 && staffFor(o, salon) === me.id)
+    .filter((o) => !!me && slotOf(o) >= midnight && slotOf(o) < midnight + 86_400_000 && staffFor(o, salon) === me.id)
     .sort((a, b) => slotOf(a) - slotOf(b));
   const fresh = useFresh(ready, mine.map((o) => o.id));
   if (!fits) return <NotForThisShop title="My bookings are for salon staff" text="This shop takes orders. Find them on the Orders tab." />;
   const nextId = mine.find((o) => o.status === "ACCEPTED" || o.status === "NEW")?.id;
+  if (!me) {
+    return (
+      <Screen back onRefresh={refresh}>
+        <Headline size={30}>Your bookings</Headline>
+        <Muted style={{ marginTop: 8 }} lh={1.5}>
+          {`Your bookings show here once the owner adds you to the salon's people with the name ${account?.name ?? "you signed in with"}`}
+        </Muted>
+      </Screen>
+    );
+  }
 
   return (
     <Screen back onRefresh={refresh}>

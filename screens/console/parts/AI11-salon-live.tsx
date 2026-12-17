@@ -70,7 +70,7 @@ function ScreenAi11Salon() {
               key: "unsure",
               title: `${plural(data.unsure.length, "booking")} may not turn up`,
               why: "Booked 6+ days ahead by first-time customers. A reminder helps them keep the time.",
-              right: <OnceButton label="Remind" done="Reminded" message={`Reminder sent to ${plural(data.unsure.length, "customer")}`} onDo={remind} />
+              right: <OnceButton label="Remind" done="Queued" message={`Reminder queued for ${plural(data.unsure.length, "customer")}`} onDo={remind} />
             }
           : null,
         data.full && data.busyDay

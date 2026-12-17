@@ -48,7 +48,7 @@ export const waitingCount = (world: World, shopId: string) => shopOrders(world, 
 
 /** The toast after a step, as on the web. */
 export function stepWords(order: Pick<Order, "token" | "type">, to: OrderStatus) {
-  const word = to === "ACCEPTED" ? "accepted" : to === "READY" ? "ready, customer told" : to === "DELIVERED" ? (order.type === "DINE_IN" ? "served" : "handed over") : to.toLowerCase();
+  const word = to === "ACCEPTED" ? "accepted" : to === "READY" ? "ready" : to === "DELIVERED" ? (order.type === "DINE_IN" ? "served" : "handed over") : to.toLowerCase();
   return `Order #${order.token} ${word}`;
 }
 

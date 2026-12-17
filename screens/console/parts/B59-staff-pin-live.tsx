@@ -3,6 +3,7 @@
 import Link, { useRouter } from "@/ui/link";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Icon, toast } from "@/ui/vm";
+import { syncMode } from "@/features/sync/runtime";
 import { setLocal } from "./shop-ops-store";
 
 interface Person {
@@ -19,7 +20,36 @@ const PEOPLE: Person[] = [
 const MAX_TRIES = 5;
 const keyStyle = { height: "64px", borderRadius: "12px", background: "#f2f4f0", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "30px", width: "100%" } as const;
 
+/**
+ * The shared counter screen. Staff PINs are in the demo only: the server has no PINs yet, so on a
+ * real shop each person signs in with the phone number the owner added to the team.
+ */
 export function StaffPinLive() {
+  return syncMode() === "remote" ? <SignInEach /> : <StaffPinPad />;
+}
+
+function SignInEach() {
+  return (
+    <div className="vm ops ops-pin-stage" style={{ width: "100%", minHeight: "100dvh", background: "#f2f4f0", display: "flex", alignItems: "center", justifyContent: "center", padding: "40px" }}>
+      <div className="ops-pin-card" style={{ width: "100%", maxWidth: "560px", background: "#fff", borderRadius: "28px", padding: "40px", boxShadow: "0 30px 60px -40px rgba(0,0,0,.4)" }}>
+        <h1 className="d" style={{ fontSize: "36px" }}>
+          Who&apos;s at the counter?
+        </h1>
+        <p className="muted" style={{ fontSize: "16px", marginTop: "10px" }}>
+          Each person signs in with the phone number the owner added to the team, and the shop sees who did what
+        </p>
+        <Link className="btn ink lg" href="/console/sign-in" transitionTypes={["nav-back"]} style={{ width: "100%", marginTop: "24px" }}>
+          Sign in
+        </Link>
+        <p className="muted" style={{ fontSize: "14px", marginTop: "12px" }}>
+          The owner adds people in More, Staff and roles
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function StaffPinPad() {
   const router = useRouter();
   const [who, setWho] = useState(0);
   const [pin, setPin] = useState("");

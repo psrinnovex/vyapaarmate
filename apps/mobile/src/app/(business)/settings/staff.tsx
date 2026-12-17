@@ -159,7 +159,7 @@ function EditForm({ editing, onClose, people, setTeam, setDemoPeople }: EditProp
     const before = people;
     const v = { name: name.trim(), phone: digits, role };
     if (remote) {
-      if (isNew) return void run(() => teamCall("/api/v2/team", "POST", { name: v.name, phone: v.phone, job: v.role }), `${v.name} added. They get a WhatsApp invite to sign in.`);
+      if (isNew) return void run(() => teamCall("/api/v2/team", "POST", { name: v.name, phone: v.phone, job: v.role }), `${v.name} added, they sign in with this phone number`);
       if (!isNew && !owner) return void run(() => teamCall(`/api/v2/team/${editing.id}`, "PATCH", { name: v.name, job: v.role }), "Saved");
       toast("The owner's details change in Shop profile", { tone: "info" });
       return onClose();

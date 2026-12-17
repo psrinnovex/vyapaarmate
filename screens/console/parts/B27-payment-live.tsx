@@ -4,6 +4,7 @@ import Link from "@/ui/link";
 import { useParams } from "next/navigation";
 import { Icon, PhoneScreen, toast } from "@/ui/vm";
 import { inr, time } from "@/features/sync/format";
+import { syncMode } from "@/features/sync/runtime";
 import { useLocal } from "./shop-ops-store";
 import { OwnerSync, useShopData } from "./shop-ops";
 
@@ -34,6 +35,7 @@ function Payment() {
     if (!payment) return;
     const at = tap?.at ?? payment.at;
     if (data.now - at > UNDO_MS) toast("It's been more than 10 minutes. Ask a manager to correct this payment.", { tone: "info" });
+    else if (syncMode() === "remote") toast("A confirmed payment can't be undone here yet, write to us in Help and we correct it", { tone: "info", ms: 5000 });
     else toast("Demo: confirmed payments stay confirmed for now. Undo comes with live payments.", { tone: "info" });
   };
 

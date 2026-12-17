@@ -45,7 +45,7 @@ export default function WaitingRoom() {
         <IconButton name="back" label="Back to reception" color={color.nightMuted} onPress={() => (router.canGoBack() ? router.back() : router.replace(routes.business.reception))} style={{ marginLeft: -12 }} />
         {shop && <ShopBoard shop={shop} size={s(26)} style={{ backgroundColor: color.nightRaised }} />}
         <Text size={s(24)} muted style={{ flex: 1 }} numberOfLines={1}>
-          {doctor.name}
+          {doctor?.name ?? ""}
         </Text>
         <Num size={s(40)} color={color.paper}>
           {time(now)}

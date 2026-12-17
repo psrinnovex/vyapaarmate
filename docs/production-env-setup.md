@@ -131,7 +131,6 @@ Authorization: Bearer $CRON_SECRET
 
 Protected job routes:
 - `/api/jobs/automatic-payouts`
-- `/api/jobs/intelligence-refresh`
 - `/api/jobs/payment-reconciliation`
 - `/api/jobs/payment-reminders`
 - `/api/jobs/appointment-reminders`

@@ -58,7 +58,7 @@ function CustomerPage() {
   const send = () => {
     if (mutate("message.remind", { shopId: data.shop.id, customerId: c.id, text })) {
       setSheet(false);
-      toast(`Reminder sent to ${c.name} on WhatsApp`, { tone: "ok" });
+      toast(`Reminder queued for ${c.name}, WhatsApp settings shows it if it needs sending from your phone`, { tone: "ok" });
     }
   };
 

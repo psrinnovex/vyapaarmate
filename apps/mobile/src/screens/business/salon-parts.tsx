@@ -63,9 +63,9 @@ export function SalonWalkIn({ open, onClose, world, shopId, salon, now }: { open
     const orderId = `o_${placed.id}`;
     client.mutate("order.status", { orderId, status: "ACCEPTED" });
     const person = people[who] ?? salon.people[0];
-    salonStore.set((s) => ({ ...s, assigned: { ...s.assigned, [orderId]: person.id } }));
+    if (person) salonStore.set((s) => ({ ...s, assigned: { ...s.assigned, [orderId]: person.id } }));
     haptic.success();
-    toast(`${name.trim()} booked at ${time(at)} with ${person.name}`, { tone: "ok" });
+    toast(`${name.trim()} booked at ${time(at)}${person ? ` with ${person.name}` : ""}`, { tone: "ok" });
     setName("");
     setPhone("");
     setTried(false);

@@ -7,7 +7,7 @@ import { toSendByHand, whatsAppCounts } from "@/features/whatsapp";
 import { ownerKey, syncMode } from "@/features/sync/runtime";
 import { BUSINESS } from "@/features/sync/business";
 import { Act, Icon, Sheet, toast } from "@/ui/vm";
-import { demoStop } from "@/ui/link";
+import { demoStop, useRouter } from "@/ui/link";
 import { SIGN_OUT_NOTE } from "@/features/sync/demo-scope";
 import { Field, FieldError, FormProvider, SelectField, useLocalForm } from "@/screens/join/parts/form";
 import { csv, download } from "@/screens/join/parts/pdf";
@@ -557,7 +557,21 @@ export function ExportAct({ kind, label }: { kind: "all" | "accountant"; label: 
 }
 
 /** B51: deleting the shop asks for its name first. Demo: nothing is deleted. */
+/**
+ * Delete this shop. Closing has no server step yet: the demo says nothing was deleted; a real shop
+ * asks us in Help, as on the phone. The name to type is the shop's own.
+ */
 export function DeleteShop({ children, style }: { children: ReactNode; style?: CSSProperties }) {
+  return (
+    <SyncProvider device={ownerKey()}>
+      <DeleteShopSheet style={style}>{children}</DeleteShopSheet>
+    </SyncProvider>
+  );
+}
+
+function DeleteShopSheet({ children, style }: { children: ReactNode; style?: CSSProperties }) {
+  const name = useWorld().shops[BUSINESS]?.name ?? "this shop";
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const { form, reset } = useLocalForm({ name: "" });
   const [err, setErr] = useState<string | null>(null);
@@ -579,10 +593,10 @@ export function DeleteShop({ children, style }: { children: ReactNode; style?: C
         <FormProvider form={form}>
           <div data-form style={{ display: "grid", gap: "12px" }}>
             <p className="d" style={{ fontSize: "24px", color: "#c21f1f" }}>
-              Delete Sri Sai Tiffins?
+              Delete {name}?
             </p>
             <p style={{ fontSize: "15px" }}>Your link and QR stop working at once. Bills stay as long as tax law requires; everything else is deleted after 30 days.</p>
-            <Field name="name" label="Type the shop name to confirm" placeholder="Sri Sai Tiffins" check={(v) => (v.trim().toLowerCase() !== "sri sai tiffins" ? "Type Sri Sai Tiffins exactly." : null)} />
+            <Field name="name" label="Type the shop name to confirm" placeholder={name} check={(v) => (v.trim().toLowerCase() !== name.toLowerCase() ? `Type ${name} exactly.` : null)} />
             {err && <FieldError>{err}</FieldError>}
             <button
               type="button"
@@ -591,7 +605,12 @@ export function DeleteShop({ children, style }: { children: ReactNode; style?: C
               onClick={() => {
                 if (!form.validateAll()) return;
                 setOpen(false);
-                toast("Demo: nothing was deleted. In the real app this starts the 30-day countdown.", { tone: "info", ms: 5000 });
+                if (syncMode() !== "remote") {
+                  toast("Demo: nothing was deleted. In the real app this starts the 30-day countdown.", { tone: "info", ms: 5000 });
+                  return;
+                }
+                toast("Tell us in the chat and we close the shop and start the 30-day countdown", { tone: "info", ms: 5000 });
+                router.push("/console/help", { transitionTypes: ["nav-forward"] });
               }}
             >
               Delete this shop

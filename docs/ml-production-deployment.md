@@ -86,6 +86,8 @@ The Vercel production build also runs `prisma migrate deploy` before `next build
 
 ## 4. Preview deployment
 
+> Removed in December 2026: the `/api/jobs/intelligence-refresh` route and its daily cron are gone, because the live app no longer fills the tables it read. This section is kept for the record.
+
 Deploy the branch to Vercel Preview after migration validation against a non-production Supabase branch/project. Preview deployments do not execute Vercel Cron automatically, so invoke the protected endpoint manually with the preview-only `CRON_SECRET`:
 
 ```bash
@@ -133,7 +135,7 @@ Manual rollback body:
 
 `GET /api/health` is a non-sensitive release proof. On Production it must report `status: "ok"`, the deployed Git commit, and `passed` for both `productionGates.databaseMigration` and `productionGates.cronSecret`. It never returns connection details or secret values. Preview/local builds report those gates as `not-applicable`.
 
-`vercel.json` schedules `/api/jobs/intelligence-refresh` daily at `02:00 UTC` (`07:30 IST`) with the route's default five-business batch. The route allows at most 25 businesses per call, rotates through the least recently refreshed active businesses, and stops admitting more businesses when its 270-second work budget cannot safely cover another worst-case training cycle. Deferred IDs are returned for the next protected invocation. The Vercel function has a 300-second duration. Other payment and payout jobs continue to use their existing external schedules.
+`vercel.json` schedules one job, `/api/v2/jobs/run`, daily at `22:30 UTC` (`04:00 IST`). The old `/api/jobs/intelligence-refresh` job was removed in December 2026, because the live app no longer fills the tables it refreshed. Other payment and payout jobs continue to use their existing external schedules.
 
 ## 6. Post-deploy validation
 

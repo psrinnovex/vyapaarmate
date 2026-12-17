@@ -1,4 +1,5 @@
 import type { Order, World } from "@/features/sync/model";
+import { syncMode } from "@/features/sync/runtime";
 import { CLINIC_SHOP, isToday } from "./live";
 import { localStore } from "./local-store";
 
@@ -24,8 +25,12 @@ const doctors: Doctor[] = [
   { id: "d3", name: "Dr. Farah Siddiqui", registered: "Dr. Farah Siddiqui", qualifications: "MBBS, DCH (Paediatrics)", council: "Andhra Pradesh Medical Council", reg: "", fee: 50000, followUp: 25000, days: "Tue, Thu, Sat", hours: "11 am to 2 pm", perPatient: 20, queue: "Opens 10:30 am, closes when 15 tokens are given", leaveUntil: "1 Dec" }
 ];
 
-/** Care Clinic's doctors, which of them is on today's queue, and tokens the desk skipped. */
-export const clinicStore = localStore("vyapaarmate.clinic.v1", { doctors, onDuty: "d2", skipped: [] as string[] });
+/**
+ * The clinic's doctors, which of them is on today's queue, and tokens the desk skipped. The demo
+ * starts with Care Clinic's three; a real clinic starts with none and adds its own doctors.
+ */
+const real = syncMode() === "remote";
+export const clinicStore = localStore("vyapaarmate.clinic.v1", { doctors: real ? [] : doctors, onDuty: real ? "" : "d2", skipped: [] as string[] });
 
 export type Clinic = ReturnType<typeof clinicStore.get>;
 
@@ -44,6 +49,7 @@ export function queueOf(world: World, clinic: Clinic, now: number) {
   return { today, seeing, waiting, gone };
 }
 
-export function doctorOnDuty(clinic: Clinic) {
+/** The doctor on today's queue; none until the clinic adds one. */
+export function doctorOnDuty(clinic: Clinic): Doctor | undefined {
   return clinic.doctors.find((d) => d.id === clinic.onDuty && !d.leaveUntil) ?? clinic.doctors.find((d) => !d.leaveUntil) ?? clinic.doctors[0];
 }

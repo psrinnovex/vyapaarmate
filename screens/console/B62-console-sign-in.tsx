@@ -1,7 +1,7 @@
 import Link from "@/ui/link";
 import { Screen } from "@/ui/vm";
 import { LangMenu } from "@/features/i18n/picker";
-import { SignInForm, SignInLivePanel } from "./parts/B62-console-sign-in-live";
+import { SignInForm, SignInLivePanel, WhoSignsIn } from "./parts/B62-console-sign-in-live";
 import "./shop-ops.css";
 
 /** B62 Console sign in (new) */
@@ -21,12 +21,7 @@ export default function ScreenB62ConsoleSignIn() {
             <h1 className="d" style={{ fontSize: "clamp(34px, 9vw, 44px)", marginTop: "0px" }}>
               Sign in to your counter
             </h1>
-            <p className="muted" style={{ fontSize: "16px", marginTop: "12px" }}>
-              For owners and managers on a computer. Cashiers and receptionists use a staff PIN on the shop&apos;s counter screen.
-            </p>
-            <Link href="/console/pin" transitionTypes={["nav-forward"]} style={{ display: "inline-block", fontSize: "15px", fontWeight: 600, marginTop: "6px" }}>
-              Open the counter screen
-            </Link>
+            <WhoSignsIn />
             <SignInForm />
             <p style={{ fontSize: "15px", marginTop: "18px" }}>
               New shop?{" "}

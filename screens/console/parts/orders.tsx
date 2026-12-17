@@ -43,7 +43,7 @@ function useStep() {
       return false;
     }
     const result = client.mutate("order.status", { orderId: order.id, status: to });
-    if (result.ok) toast(`Order #${order.token} ${to === "ACCEPTED" ? "accepted" : to === "READY" ? "ready, customer told" : to === "DELIVERED" ? (order.type === "DINE_IN" ? "served" : "handed over") : to.toLowerCase()}`, { tone: "ok" });
+    if (result.ok) toast(`Order #${order.token} ${to === "ACCEPTED" ? "accepted" : to === "READY" ? "ready" : to === "DELIVERED" ? (order.type === "DINE_IN" ? "served" : "handed over") : to.toLowerCase()}`, { tone: "ok" });
     return result.ok;
   };
 }

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { prefs } from "@/sync";
+import { prefs, SYNC_MODE } from "@/sync";
 import type { Lang } from "./alerts";
 import { CLINIC_DOCTORS, SALON_PEOPLE, type Clinic, type Salon } from "./service-rules";
 
@@ -58,11 +58,14 @@ export function useLocal<T>(store: LocalStore<T>) {
   return useSyncExternalStore(store.subscribe, store.get, store.get);
 }
 
-/** Glow Salon's people, their hours, walk-in assignments and notes for stylists. */
-export const salonStore = localStore<Salon>("salon.v1", { people: SALON_PEOPLE, assigned: {}, notes: {} });
+/** A real shop starts with nobody: the demo's people and doctors never show on a real shop. */
+const real = SYNC_MODE !== "demo";
 
-/** Care Clinic's doctors, which of them is on today's queue, and tokens the desk skipped. */
-export const clinicStore = localStore<Clinic>("clinic.v1", { doctors: CLINIC_DOCTORS, onDuty: "d2", skipped: [] });
+/** The salon's people, their hours, walk-in assignments and notes for stylists. */
+export const salonStore = localStore<Salon>("salon.v1", { people: real ? [] : SALON_PEOPLE, assigned: {}, notes: {} });
+
+/** The clinic's doctors, which of them is on today's queue, and tokens the desk skipped. */
+export const clinicStore = localStore<Clinic>("clinic.v1", { doctors: real ? [] : CLINIC_DOCTORS, onDuty: real ? "" : "d2", skipped: [] });
 
 /** BA05: read Cashfree-confirmed payments aloud. */
 export const soundboxStore = localStore<{ on: boolean; lang: Lang; last: { amount: number; payer: string; at: number } | null }>("soundbox.v1", { on: true, lang: "Telugu", last: null });

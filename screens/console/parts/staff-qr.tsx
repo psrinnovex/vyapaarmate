@@ -91,7 +91,7 @@ export function StaffPeople() {
       const target = editing;
       const done =
         target === "new"
-          ? team.call("/api/v2/team", "POST", { name: v.name, phone: v.phone, job: v.role }).then(() => toast(`${v.name} added. They get a WhatsApp invite to sign in.`, { tone: "ok" }))
+          ? team.call("/api/v2/team", "POST", { name: v.name, phone: v.phone, job: v.role }).then(() => toast(`${v.name} added, they sign in with this phone number`, { tone: "ok" }))
           : target && target.role !== "Owner"
             ? team.call(`/api/v2/team/${target.id}`, "PATCH", { name: v.name, job: v.role }).then(() => toast("Saved", { tone: "ok" }))
             : Promise.resolve(toast("The owner's details change in Shop profile.", { tone: "info" }));

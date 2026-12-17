@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
-import { Pressable, View, type TextInput } from "react-native";
+import { Linking, Pressable, View, type TextInput } from "react-native";
 import { inr } from "@shared/sync/format";
+import { waShare } from "@shared/whatsapp";
 import { Button, Chip, color, ErrorText, Field, Headline, haptic, Muted, Panel, radius, Screen, Sheet, Skeleton, Text, toast } from "@/ui";
 import { SYNC_MODE, useAccount, useBusinessId, useClient, useClock, useSnapshot } from "@/sync";
 import { routes } from "@/routes";
@@ -41,10 +42,11 @@ function CampaignForm({ shopName }: { shopName: string }) {
   const { account } = useAccount();
   const client = useClient();
   const now = useClock(60_000);
+  // A real shop writes its own offer; only the demo starts with Sri Sai Tiffins' sample one.
   const [initial] = useState(() => ({
-    name: "Saturday breakfast offer",
+    name: demo ? "Saturday breakfast offer" : "New offer",
     template: 0,
-    words: `Dosa Saturday at ${shopName}: 15% off orders over ₹200 before 10 am. Use code SAT15.`,
+    words: demo ? `Dosa Saturday at ${shopName}: 15% off orders over ₹200 before 10 am. Use code SAT15.` : "",
     audience: "everyone" as Audience,
     day: nextSaturday(Date.now()),
     time: "07:30",
@@ -97,13 +99,17 @@ function CampaignForm({ shopName }: { shopName: string }) {
     setOps(shopId, () => ({ campaigns: [row, ...before] }));
     setConfirm(false);
     haptic.success();
-    toast(sendNow ? `Sent to ${sent} customers.${demo ? " Demo: nothing left this phone." : ""}` : `Scheduled for ${whenText}. You can cancel it until then.`, { tone: "ok", ms: 4500 });
+    if (!demo) toast(`Queued for ${sent} customers, WhatsApp settings shows any that need sending from your phone`, { tone: "ok", ms: 4500 });
+    else toast(sendNow ? `Sent to ${sent} customers. Demo: nothing left this phone.` : `Scheduled for ${whenText}. You can cancel it until then.`, { tone: "ok", ms: 4500 });
     goBack(routes.business.campaigns as string);
   };
 
   const sendTest = () => {
     const to = account?.phone ? `+91 ${account.phone.slice(0, 5)} ${account.phone.slice(5)}` : "your WhatsApp";
-    toast(demo ? `Test sent to your WhatsApp, ${to} (demo)` : "Test messages come with your WhatsApp Business number. Nothing was sent.", { tone: demo ? "ok" : "info" });
+    if (demo) return toast(`Test sent to your WhatsApp, ${to} (demo)`, { tone: "ok" });
+    // A real shop sees the message in WhatsApp, written, and sends it to itself
+    if (!v.words.trim()) return toast("Write your words first", { tone: "info" });
+    Linking.openURL(waShare(`${shopName}\n${v.words.trim()}\nReply STOP to stop offers from this shop.`)).catch(() => toast("WhatsApp didn't open on this phone", { tone: "bad" }));
   };
 
   const box = (label: string, value: string, onPress: () => void, error?: string) => (
@@ -145,7 +151,7 @@ function CampaignForm({ shopName }: { shopName: string }) {
       dock={
         <>
           <Button size="lg" full haptic="none" disabled={!group.length} onPress={ask}>
-            Schedule campaign
+            {demo ? "Schedule campaign" : "Send campaign"}
           </Button>
           <Button size="md" full tone="out" onPress={sendTest}>
             Send me a test
@@ -218,7 +224,7 @@ function CampaignForm({ shopName }: { shopName: string }) {
           );
         })}
       </View>
-      <View style={{ flexDirection: "row", gap: 12, alignItems: "flex-start", marginTop: 12 }}>
+      <View style={{ flexDirection: "row", gap: 12, alignItems: "flex-start", marginTop: 12, display: demo ? "flex" : "none" }}>
         {box("Send on", isoLabel(v.day, true), () => setPicker("day"), submitted ? errors.day : undefined)}
         {box("At", clock12(v.time), () => setPicker("time"), submitted ? errors.time : undefined)}
       </View>
@@ -277,20 +283,34 @@ function CampaignForm({ shopName }: { shopName: string }) {
         />
       </Sheet>
       <Sheet open={confirm} onClose={() => setConfirm(false)} label="Confirm campaign" title={`Send to ${group.length} customers?`}>
-        <Text size={15} style={{ marginTop: 8 }}>
-          Only people who agreed to offers get it. About {inr(cost)} + GST, billed to you by Meta. Scheduled for{" "}
-          <Text size={15} weight={700}>
-            {whenText}
+        {demo ? (
+          <Text size={15} style={{ marginTop: 8 }}>
+            Only people who agreed to offers get it. About {inr(cost)} + GST, billed to you by Meta. Scheduled for{" "}
+            <Text size={15} weight={700}>
+              {whenText}
+            </Text>
+            .
           </Text>
-          .
-        </Text>
+        ) : (
+          <Text size={15} style={{ marginTop: 8 }}>
+            Only people who agreed to offers get it, about {inr(cost)} + GST, billed to you by Meta
+          </Text>
+        )}
         <View style={{ gap: 8, marginTop: 16 }}>
-          <Button size="lg" full haptic="none" onPress={() => finish(false)}>
-            {`Schedule for ${whenText}`}
-          </Button>
-          <Button size="md" full tone="out" haptic="none" onPress={() => finish(true)}>
-            Send now instead
-          </Button>
+          {demo ? (
+            <>
+              <Button size="lg" full haptic="none" onPress={() => finish(false)}>
+                {`Schedule for ${whenText}`}
+              </Button>
+              <Button size="md" full tone="out" haptic="none" onPress={() => finish(true)}>
+                Send now instead
+              </Button>
+            </>
+          ) : (
+            <Button size="lg" full haptic="none" onPress={() => finish(true)}>
+              Send now
+            </Button>
+          )}
           <Button size="md" full tone="ghost" onPress={() => setConfirm(false)}>
             Keep editing
           </Button>

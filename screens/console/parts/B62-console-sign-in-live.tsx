@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "@/ui/link";
+import Link, { useRouter } from "@/ui/link";
 import { Fragment, useState } from "react";
 import { Act, Icon, Inp, Otp, Seg, Tick, toast } from "@/ui/vm";
 import { inr } from "@/features/sync/format";
@@ -257,6 +257,30 @@ export function SignInForm() {
   );
 }
 
+/**
+ * Who signs in here. In the demo cashiers use a staff PIN on the counter screen; a real shop has
+ * no PINs yet, so each person on the team signs in with their own account.
+ */
+export function WhoSignsIn() {
+  if (syncMode() === "remote") {
+    return (
+      <p className="muted" style={{ fontSize: "16px", marginTop: "12px" }}>
+        For the owner and the team on a computer, each person signs in with their own account
+      </p>
+    );
+  }
+  return (
+    <>
+      <p className="muted" style={{ fontSize: "16px", marginTop: "12px" }}>
+        For owners and managers on a computer. Cashiers and receptionists use a staff PIN on the shop&apos;s counter screen.
+      </p>
+      <Link href="/console/pin" transitionTypes={["nav-forward"]} style={{ display: "inline-block", fontSize: "15px", fontWeight: 600, marginTop: "6px" }}>
+        Open the counter screen
+      </Link>
+    </>
+  );
+}
+
 /** A live preview of a demo shop beside the form; it never shows a real business's data. */
 export function SignInLivePanel() {
   return (
@@ -273,10 +297,16 @@ function LivePanel() {
   return (
     <>
       <p style={{ display: "flex", gap: "10px", alignItems: "center", color: "#a6ada3" }}>
-        <span className="live"></span>
-        <span>
-          <span translate="no">{data.shop?.name ?? "Sri Sai Tiffins"}</span>, live right now
-        </span>
+        {syncMode() === "remote" ? (
+          <span>A sample shop, to show how your counter looks</span>
+        ) : (
+          <>
+            <span className="live"></span>
+            <span>
+              <span translate="no">{data.shop?.name ?? "Sri Sai Tiffins"}</span>, live right now
+            </span>
+          </>
+        )}
       </p>
       <div style={{ background: "#fff", color: "#000", borderRadius: "16px", padding: "16px", maxWidth: "420px", minHeight: 122 }} aria-live="polite">
         {latest ? (

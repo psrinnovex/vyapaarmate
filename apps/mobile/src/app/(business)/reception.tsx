@@ -65,8 +65,8 @@ export default function Reception() {
     <Screen pad={[48, 16, 0]} back onRefresh={refresh}>
       <Headline size={32}>Today&apos;s queue</Headline>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 12 }}>
-        <Pressable accessibilityRole="link" accessibilityLabel={`${doctor.name}, ${doctor.hours}. Change who is on today's queue`} onPress={() => router.push(routes.business.doctors)} style={{ flexShrink: 1 }}>
-          <Chip>{`${doctor.name}, ${doctor.hours}`}</Chip>
+        <Pressable accessibilityRole="link" accessibilityLabel={doctor ? `${doctor.name}, ${doctor.hours}. Change who is on today's queue` : "Add the clinic's doctors"} onPress={() => router.push(routes.business.doctors)} style={{ flexShrink: 1 }}>
+          <Chip>{doctor ? `${doctor.name}, ${doctor.hours}` : "Add a doctor"}</Chip>
         </Pressable>
         <View style={{ flex: 1 }} />
         <Button size="sm" tone="out" icon="plus" onPress={() => setWalkIn(true)}>

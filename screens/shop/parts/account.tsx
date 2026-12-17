@@ -439,7 +439,7 @@ export function SignOutRow() {
     <button
       type="button"
       className="shop-plain"
-      style={{ ...rowStyle, width: "100%" }}
+      style={{ ...rowStyle, width: "100%", color: "#c21f1f" }}
       onClick={() => void signOutHere(router)}
     >
       <span style={{ width: 30, display: "flex", justifyContent: "center" }}>

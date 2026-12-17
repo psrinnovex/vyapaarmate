@@ -39,7 +39,7 @@ export default function Counter() {
     const result = client.mutate("order.status", { orderId: order.id, status: step.to });
     if (!result.ok) return; // The engine shows why as a toast.
     haptic.success();
-    const words: Record<string, string> = { ACCEPTED: "accepted", READY: "ready, customer told", DELIVERED: order.type === "DINE_IN" ? "served" : "handed over" };
+    const words: Record<string, string> = { ACCEPTED: "accepted", READY: "ready", DELIVERED: order.type === "DINE_IN" ? "served" : "handed over" };
     toast(`Order #${order.token} ${words[step.to] ?? step.to.toLowerCase()}`, { tone: "ok" });
   };
 

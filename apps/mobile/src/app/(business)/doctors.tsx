@@ -36,9 +36,14 @@ export default function Doctors() {
           Add doctor
         </Button>
       </View>
+      {!sel && (
+        <Muted style={{ marginTop: 16 }} lh={1.5}>
+          No doctors yet, add each doctor with their council registration so patients know who treats them
+        </Muted>
+      )}
       <View accessibilityLabel="Doctors at the clinic" style={{ marginTop: 8 }}>
         {clinic.doctors.map((d) => {
-          const on = d.id === sel.id;
+          const on = d.id === sel?.id;
           const Box = on ? Slip : Card;
           return (
             <Box key={d.id} role="button" accessibilityLabel={`${d.name}${on ? ", selected" : ""}`} onPress={() => setSelId(d.id)} style={{ padding: on ? 14 : 15, marginTop: 12 }}>
@@ -56,7 +61,7 @@ export default function Doctors() {
           );
         })}
       </View>
-      <Editor key={sel.id} doctor={sel} onDuty={clinic.onDuty === sel.id} />
+      {sel && <Editor key={sel.id} doctor={sel} onDuty={clinic.onDuty === sel.id} />}
     </Screen>
   );
 }

@@ -4,7 +4,8 @@ import { useRouter } from "@/ui/link";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { toast } from "@/ui/vm";
 import { SyncProvider, useClient, useNow, useSnapshot } from "@/features/sync/react";
-import { ownerKey } from "@/features/sync/runtime";
+import { ownerKey, syncMode } from "@/features/sync/runtime";
+import { signedInName } from "@/features/sync/account";
 import { BUSINESS } from "@/features/sync/business";
 import { istDay, type Category, type Customer, type Item, type MutationArgs, type MutationName, type Order, type Payment, type World } from "@/features/sync/model";
 import { readLocal, useLocal } from "./shop-ops-store";
@@ -92,8 +93,9 @@ export function useMutate() {
   };
 }
 
-/** Who is signed in at the counter (from the staff PIN screen). */
+/** Who is at the counter: the signed-in account on a real shop, the staff PIN's person in the demo. */
 export function currentPerson() {
+  if (syncMode() === "remote") return signedInName() ?? "You";
   return readLocal().person || "Venkata";
 }
 

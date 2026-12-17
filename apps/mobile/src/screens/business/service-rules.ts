@@ -17,6 +17,9 @@ const day = (start: string, end: string, breakStart = "", breakEnd = ""): DayHou
 const dayOff = (): DayHours => ({ on: false, start: "10:00", end: "19:00", breakStart: "", breakEnd: "" });
 const every = (h: DayHours, off?: Day) => Object.fromEntries(DAYS.map((d) => [d, d === off ? dayOff() : { ...h }])) as Record<Day, DayHours>;
 
+/** A person the owner adds: open every day from 10 am to 7 pm until their hours are set. */
+export const newPerson = (id: string, name: string, role: string): Person => ({ id, name, role, week: every(day("10:00", "19:00")), off: [], slot: 15 });
+
 /** Glow Salon's people (the website's demo team, until staff hours have a table). */
 export const SALON_PEOPLE: Person[] = [
   { id: "meena", name: "Meena", role: "Senior stylist", week: every(day("10:00", "20:30", "14:00", "14:30"), "tue"), off: [], slot: 15 },
@@ -146,7 +149,8 @@ export function queueOf(world: World, shopId: string, clinic: Clinic, now: numbe
   return { today, seeing, waiting, gone, next };
 }
 
-export function doctorOnDuty(clinic: Clinic) {
+/** The doctor on today's queue; none until the clinic adds one. */
+export function doctorOnDuty(clinic: Clinic): Doctor | undefined {
   return clinic.doctors.find((d) => d.id === clinic.onDuty && !d.leaveUntil) ?? clinic.doctors.find((d) => !d.leaveUntil) ?? clinic.doctors[0];
 }
 

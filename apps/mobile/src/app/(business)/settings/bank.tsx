@@ -2,7 +2,8 @@ import { useState } from "react";
 import { View } from "react-native";
 import { date, time } from "@shared/sync/format";
 import { Act, Arrive, Button, Card, Chip, color, ErrorText, Field, haptic, Muted, Otp, Screen, Sheet, Text, toast } from "@/ui";
-import { SYNC_MODE } from "@/sync";
+import { SYNC_MODE, useClient } from "@/sync";
+import type { Shop } from "@shared/sync/model";
 import { routes } from "@/routes";
 import { CHECKS } from "@/screens/business/checks";
 import { KeyLines, Note, SwitchRow, TitleHead } from "@/screens/business/forms";
@@ -14,9 +15,10 @@ const DEFAULTS = { cashAtTheCounter: true };
 const remote = SYNC_MODE === "remote";
 
 /**
- * B44 Getting paid (owner only): the business UPI ID (a change needs the owner's code and waits 24
- * hours), cash at the counter, and the shop's own Cashfree account (real on real data). The UPI
- * change runs as on the website: the server has no delayed UPI change yet, so that step is a demo.
+ * B44 Getting paid (owner only): the business UPI ID, cash at the counter, and the shop's own
+ * Cashfree account (real on real data). A real shop's new UPI ID goes through shop.update: an
+ * approved shop's waits for the VyapaarMate team to check it, as on the website. The demo shows
+ * the code and the 24-hour wait.
  */
 export default function BankSettings() {
   const board = useBoard("B44", DEFAULTS);
@@ -24,7 +26,7 @@ export default function BankSettings() {
   return (
     <Screen pad={[48, 18, 0]} dock={board.dirty ? <SaveBar board={board} /> : undefined}>
       <TitleHead title="Getting paid" back={routes.business.more} right={<Chip tone="ink">Owner only</Chip>} />
-      <UpiCard current={remote ? (shop?.upi ?? "") : "srisaitiffins@demo"} name={(shop?.name ?? "Sri Sai Tiffins").toUpperCase()} />
+      <UpiCard current={remote ? (shop?.upi ?? "") : "srisaitiffins@demo"} name={(shop?.name ?? "Sri Sai Tiffins").toUpperCase()} shop={remote ? shop : undefined} />
       <SwitchRow title="Cash at the counter" divider={false} on={board.get<boolean>("cashAtTheCounter")} onChange={(on) => board.set("cashAtTheCounter", on)} />
       {remote ? (
         <GatewayCard />
@@ -39,7 +41,11 @@ export default function BankSettings() {
           </Text>
         </Card>
       )}
-      <Note style={{ marginTop: 12 }}>Changing the UPI ID asks for a code on your phone, waits 24 hours, and tells every staff member. It protects you from someone swapping it.</Note>
+      <Note style={{ marginTop: 12 }}>
+        {remote
+          ? "A new UPI ID is checked by the VyapaarMate team before customers pay it, which protects you from someone swapping it"
+          : "Changing the UPI ID asks for a code on your phone, waits 24 hours, and tells every staff member. It protects you from someone swapping it."}
+      </Note>
       <LeaveGuard board={board} />
     </Screen>
   );
@@ -50,8 +56,12 @@ interface PendingUpi {
   at: number;
 }
 
-function UpiCard({ current, name }: { current: string; name: string }) {
+function UpiCard({ current, name, shop }: { current: string; name: string; shop?: Shop }) {
+  const client = useClient();
   const [pending, setPending] = useKeptAction<PendingUpi | null>("upiPending", null);
+  const change = shop?.pendingChange && !shop.pendingChange.declined ? shop.pendingChange.patch : {};
+  const waiting = "upi" in change ? (change.upi ?? "") : null;
+  const approved = shop?.status === "APPROVED";
   const [open, setOpen] = useState(false);
   const [stage, setStage] = useState<"id" | "code">("id");
   const [upi, setUpi] = useState("");
@@ -63,7 +73,11 @@ function UpiCard({ current, name }: { current: string; name: string }) {
   const next = () => {
     setTried(true);
     if (problem) return haptic.error();
-    setStage("code");
+    if (!remote) return setStage("code");
+    if (!shop || !client.mutate("shop.update", { shopId: shop.id, patch: { upi: upi.trim() } }).ok) return; // the engine shows why
+    setOpen(false);
+    haptic.success();
+    toast(approved ? "Sent to the VyapaarMate team, customers pay the new UPI ID once they check it" : "Saved, customers pay this UPI ID from now on", { tone: "ok", ms: 4500 });
   };
 
   return (
@@ -73,9 +87,10 @@ function UpiCard({ current, name }: { current: string; name: string }) {
           ["Business UPI ID", current || "Not added"],
           ["Name it shows", name],
           ...(remote ? [] : ([["Checked", "24 Nov, ₹1 test"]] as [string, string][])),
+          ...(waiting !== null ? ([["Waiting for the team", waiting]] as [string, string][]) : []),
         ]}
       />
-      {pending ? (
+      {!remote && pending ? (
         <Arrive from="fade">
           <View style={{ flexDirection: "row", gap: 12, justifyContent: "space-between", backgroundColor: color.pendingBg, borderRadius: 8, paddingVertical: 8, paddingHorizontal: 12, marginTop: 8 }}>
             <Text size={14} color="#5C3D00" style={{ flex: 1 }}>
@@ -123,11 +138,11 @@ function UpiCard({ current, name }: { current: string; name: string }) {
                 placeholder="yourshop@okaxis"
                 returnKeyType="next"
                 onSubmitEditing={next}
-                hint="We send ₹1 to it and check the name it comes back with"
+                hint={remote ? (approved ? "The VyapaarMate team checks it before customers pay it" : undefined) : "We send ₹1 to it and check the name it comes back with"}
                 error={tried ? problem : null}
               />
               <Button size="lg" full onPress={next} haptic="none">
-                Send me the code
+                {remote ? (approved ? "Send for checking" : "Save") : "Send me the code"}
               </Button>
             </>
           ) : (

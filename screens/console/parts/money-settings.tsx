@@ -63,22 +63,48 @@ export function UpiCard() {
   );
 }
 
-function LiveUpiCard() {
-  const shop = useSnapshot().world.shops[SHOP_ID];
-  return <UpiCardView upi={shop?.upi ?? ""} name={(shop?.name ?? "").toUpperCase()} />;
+interface LiveUpi {
+  upi: string;
+  name: string;
+  /** A UPI ID the team has not checked yet, or null. */
+  pending: string | null;
+  approved: boolean;
+  save: (upi: string) => boolean;
 }
 
-/** A change needs the owner's code and waits 24 hours before it is used. */
-function UpiCardView({ upi, name }: { upi?: string; name?: string }) {
-  const live = upi !== undefined;
+/**
+ * A real shop's new UPI ID goes through shop.update: an approved shop's waits for the VyapaarMate
+ * team to check it (shop.change), as its GSTIN does.
+ */
+function LiveUpiCard() {
+  const shop = useSnapshot().world.shops[SHOP_ID];
+  const mutate = useMutate();
+  if (!shop) return null;
+  const change = shop.pendingChange && !shop.pendingChange.declined ? shop.pendingChange.patch : {};
+  const live: LiveUpi = {
+    upi: shop.upi ?? "",
+    name: shop.name.toUpperCase(),
+    pending: "upi" in change ? (change.upi ?? "") : null,
+    approved: shop.status === "APPROVED",
+    save: (upi) => mutate("shop.update", { shopId: shop.id, patch: { upi } })
+  };
+  return <UpiCardView live={live} />;
+}
+
+/** The demo: a change needs the owner's code and waits 24 hours before it is used. */
+function UpiCardView({ live }: { live?: LiveUpi }) {
   const [demoUpi] = useBoardData("upi", "srisaitiffins@demo");
-  const current = live ? upi : demoUpi;
+  const current = live ? live.upi : demoUpi;
   const [pending, setPending] = useBoardData<PendingUpi | null>("upiPending", null);
   const [open, setOpen] = useState(false);
   const [stage, setStage] = useState<"id" | "code">("id");
   const { form, reset } = useLocalForm({ upi: "" });
   const next = () => {
-    if (form.validateAll()) setStage("code");
+    if (!form.validateAll()) return;
+    if (!live) return setStage("code");
+    if (!live.save(String(form.values.get("upi")).trim())) return;
+    setOpen(false);
+    toast(live.approved ? "Sent to the VyapaarMate team, customers pay the new UPI ID once they check it" : "Saved, customers pay this UPI ID from now on", { tone: "ok", ms: 4500 });
   };
   return (
     <div className="card" style={{ padding: "14px", marginTop: "8px" }}>
@@ -89,7 +115,7 @@ function UpiCardView({ upi, name }: { upi?: string; name?: string }) {
         </p>
         <p style={row}>
           <span className="muted">Name it shows</span>
-          <span style={{ textAlign: "right" }}>{live ? name : "SRI SAI TIFFINS"}</span>
+          <span style={{ textAlign: "right" }}>{live ? live.name : "SRI SAI TIFFINS"}</span>
         </p>
         {!live && (
           <p style={row}>
@@ -97,7 +123,13 @@ function UpiCardView({ upi, name }: { upi?: string; name?: string }) {
             <span style={{ textAlign: "right" }}>24 Nov, ₹1 test</span>
           </p>
         )}
-        {pending && (
+        {live?.pending != null && (
+          <p style={row}>
+            <span className="muted">Waiting for the team</span>
+            <span style={{ textAlign: "right", overflowWrap: "anywhere" }}>{live.pending}</span>
+          </p>
+        )}
+        {!live && pending && (
           <p className="arrive" style={{ ...row, background: "#fff1d6", color: "#5c3d00", borderRadius: "8px", padding: "8px 10px", marginTop: "6px", fontSize: "14px" }}>
             <span>
               Changing to <b style={{ overflowWrap: "anywhere" }}>{pending.upi}</b> on {istDate(pending.at + 86_400_000).replace(/ \d{4}$/, "")}, {istTime(pending.at + 86_400_000)}. Staff have been told.
@@ -144,10 +176,10 @@ function UpiCardView({ upi, name }: { upi?: string; name?: string }) {
                   autoCapitalize="none"
                   spellCheck={false}
                   placeholder="yourshop@okaxis"
-                  hint="We send ₹1 to it and check the name it comes back with"
+                  hint={live ? (live.approved ? "The VyapaarMate team checks it before customers pay it" : undefined) : "We send ₹1 to it and check the name it comes back with"}
                 />
                 <button type="button" className="btn signal lg" data-submit onClick={next}>
-                  Send me the code
+                  {live ? (live.approved ? "Send for checking" : "Save") : "Send me the code"}
                 </button>
               </>
             ) : (

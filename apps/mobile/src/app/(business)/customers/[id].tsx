@@ -75,7 +75,7 @@ function CustomerPage({ c, shop }: { c: Customer; shop: Shop }) {
     if (!client.mutate("message.remind", { shopId: shop.id, customerId: c.id, text: text.trim() }).ok) return;
     haptic.success();
     setSheet(false);
-    toast(`Reminder sent to ${c.name} on WhatsApp`, { tone: "ok" });
+    toast(`Reminder queued for ${c.name}, WhatsApp settings shows it if it needs sending from your phone`, { tone: "ok" });
   };
 
   return (

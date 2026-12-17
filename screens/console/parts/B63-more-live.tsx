@@ -19,7 +19,7 @@ export function SignOut() {
   const router = useRouter();
   return (
     <Act
-      style={{ fontWeight: "600" }}
+      style={{ fontWeight: "600", color: "#c21f1f" }}
       onClick={async () => {
         if (demoStop(SIGN_OUT_NOTE)) return;
         setLocal(() => ({ person: "Venkata", taps: {}, snoozed: {} }));

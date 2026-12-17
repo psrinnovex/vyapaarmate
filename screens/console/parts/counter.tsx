@@ -59,7 +59,7 @@ function useMove() {
     }
     const result = client.mutate("order.status", { orderId: order.id, status: to });
     if (!result.ok) return;
-    const words: Partial<Record<OrderStatus, string>> = { ACCEPTED: "accepted", READY: "ready, customer told", DELIVERED: order.type === "DINE_IN" ? "served" : "handed over" };
+    const words: Partial<Record<OrderStatus, string>> = { ACCEPTED: "accepted", READY: "ready", DELIVERED: order.type === "DINE_IN" ? "served" : "handed over" };
     toast(`Order #${order.token} ${words[to] ?? to.toLowerCase()}`, { tone: "ok" });
   };
 }

@@ -11,6 +11,8 @@ import { cleanPhone, phonePattern, type Order, type World } from "@/features/syn
 import { COUNTER_SHOP, Connecting, FlashOnChange, SALON_SHOP, findOrder, useClock, useKeys } from "./live";
 import { useLocal } from "./local-store";
 import { typedMobile } from "@/screens/join/parts/checks";
+import { useAccount } from "@/features/sync/account";
+import { syncMode } from "@/features/sync/runtime";
 import {
   DAYS,
   DAY_WORD,
@@ -19,6 +21,7 @@ import {
   hoursOn,
   istMidnight,
   istMinutes,
+  newPerson,
   onLeave,
   salonStore,
   serviceMinutes,
@@ -100,9 +103,10 @@ function WalkIn({ open, onClose, world, salon, now }: { open: boolean; onClose: 
     if (!placed.ok) return;
     const orderId = `o_${placed.id}`;
     client.mutate("order.status", { orderId, status: "ACCEPTED" });
-    const person = who || working[0]?.id || salon.people[0].id;
-    salonStore.set((s) => ({ ...s, assigned: { ...s.assigned, [orderId]: person } }));
-    toast(`${name.trim()} booked at ${time(slot || slots[0])} with ${salon.people.find((p) => p.id === person)?.name}`, { tone: "ok" });
+    const person = who || working[0]?.id || salon.people[0]?.id;
+    if (person) salonStore.set((s) => ({ ...s, assigned: { ...s.assigned, [orderId]: person } }));
+    const withWhom = salon.people.find((p) => p.id === person)?.name;
+    toast(`${name.trim()} booked at ${time(slot || slots[0])}${withWhom ? ` with ${withWhom}` : ""}`, { tone: "ok" });
     setName("");
     setPhone("");
     setErrors({});
@@ -265,6 +269,9 @@ export function BookingsCalendar() {
             );
           })}
         </div>
+        <Link className="btn out" href="/console/staff/hours?who=new" transitionTypes={["nav-forward"]}>
+          Add person
+        </Link>
         <button type="button" className="btn signal" onClick={() => setWalkIn(true)} title="Add walk-in (N)">
           <Icon name="plus" size={18} />
           Add walk-in
@@ -274,6 +281,16 @@ export function BookingsCalendar() {
         <Connecting />
       ) : week ? (
         <WeekList world={world} salon={salon} all={all} midnight={midnight} now={now} />
+      ) : !salon.people.length ? (
+        <div className="panel" style={{ padding: "16px", marginTop: "16px", maxWidth: 520 }}>
+          <p style={{ fontWeight: 600 }}>Add the people who take bookings</p>
+          <p className="muted" style={{ fontSize: 14, marginTop: 4 }}>
+            Each person gets a column here, with their own hours and time off
+          </p>
+          <Link className="btn ink sm" href="/console/staff/hours?who=new" transitionTypes={["nav-forward"]} style={{ marginTop: 12 }}>
+            Add a person
+          </Link>
+        </div>
       ) : (
         <div className="cal-wrap" ref={scroller} style={{ ["--cols" as string]: salon.people.length }}>
           <div className="cal-grid cal-head">
@@ -390,7 +407,7 @@ function WeekList({ world, salon, all, midnight, now }: { world: World; salon: S
                   </span>
                   <span style={{ flex: 1 }}>
                     <b>{serviceName(o)}</b>, {o.customer}
-                    <span className="muted"> with {salon.people.find((p) => p.id === staffFor(o, salon))?.name}</span>
+                    {salon.people.some((p) => p.id === staffFor(o, salon)) && <span className="muted"> with {salon.people.find((p) => p.id === staffFor(o, salon))?.name}</span>}
                   </span>
                   <span className={st.cls}>{st.word}</span>
                   <span className="muted" style={{ fontSize: 13 }}>
@@ -512,7 +529,7 @@ function BookingActions({ order }: { order: Order }) {
           Call
         </button>
       )}
-      <button type="button" className="btn out sm" style={{ width: "100%" }} aria-disabled={!open} onClick={() => toast("Demo: moving a booking to another time needs the next sync update. Cancel it and add it again for now.", { tone: "info", ms: 5000 })}>
+      <button type="button" className="btn out sm" style={{ width: "100%" }} aria-disabled={!open} onClick={() => toast("Moving a booking to another time comes in a later update, cancel it and add it again for now", { tone: "info", ms: 5000 })}>
         Move
       </button>
       <button type="button" className="btn out sm" style={{ width: "100%" }} aria-disabled={!open} onClick={() => step(order, "CANCELLED", "No-show") && router.push("/console/bookings", { transitionTypes: ["nav-back"] })}>
@@ -631,11 +648,65 @@ function dayError(d: DayHours) {
 
 export function StaffHours() {
   const salon = useLocal(salonStore);
+  const params = useSearchParams();
+  const who = params.get("who") ?? "";
+  const saved = salon.people.find((p) => p.id === who) ?? salon.people[salon.people.length - 1];
+  if (who === "new" || !saved) return <AddPerson />;
+  return <PersonHours salon={salon} saved={saved} />;
+}
+
+/** A new person at the salon: a name and what they do; their hours come next. */
+function AddPerson() {
   const { world } = useSnapshot();
   const router = useRouter();
-  const params = useSearchParams();
-  const who = params.get("who") ?? "divya";
-  const saved = salon.people.find((p) => p.id === who) ?? salon.people[salon.people.length - 1];
+  const [name, setName] = useState("");
+  const [role, setRole] = useState("Stylist");
+  const [error, setError] = useState("");
+  const add = () => {
+    if (name.trim().length < 2) return setError("Write the person's name");
+    const id = `p${Date.now().toString(36)}`;
+    salonStore.set((s) => ({ ...s, people: [...s.people, newPerson(id, name.trim(), role.trim() || "Stylist")] }));
+    toast(`${name.trim()} added, now set their hours`, { tone: "ok" });
+    router.replace(`/console/staff/hours?who=${id}`);
+  };
+  return (
+    <>
+      <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
+        <Link aria-label="Back to bookings" style={{ width: "44px", height: "44px", display: "flex", alignItems: "center", justifyContent: "center", marginLeft: "-10px", color: "inherit" }} href="/console/bookings" transitionTypes={["nav-back"]}>
+          <Icon name="back" size={22} />
+        </Link>
+        <h1 className="d" style={{ fontSize: "26px", flex: "1" }}>
+          Add a person
+        </h1>
+      </div>
+      <p className="muted" style={{ fontSize: "14px", marginTop: "2px" }}>
+        Someone who takes bookings at {world.shops[SALON_SHOP]?.name ?? "your salon"}
+      </p>
+      <div data-form style={{ display: "grid", gap: "12px", marginTop: "14px", maxWidth: 420 }}>
+        <label className="lbl">
+          Name
+          <Inp value={name} onChange={(e) => (setName(e.target.value), setError(""))} invalid={!!error} autoFocus onKeyDown={(e) => e.key === "Enter" && add()} />
+        </label>
+        {error && (
+          <p className="field-error" role="alert">
+            {error}
+          </p>
+        )}
+        <label className="lbl">
+          What they do
+          <Inp value={role} onChange={(e) => setRole(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
+        </label>
+        <button type="button" className="btn ink" data-submit onClick={add}>
+          Add person
+        </button>
+      </div>
+    </>
+  );
+}
+
+function PersonHours({ salon, saved }: { salon: Salon; saved: Person }) {
+  const { world } = useSnapshot();
+  const router = useRouter();
   const [draft, setDraft] = useState<Person | null>(null);
   const [adding, setAdding] = useState<TimeOff | null>(null);
   const [offError, setOffError] = useState("");
@@ -789,10 +860,13 @@ export function MyBookings() {
   const now = useClock(30_000);
   const step = useBookingStep();
   const reduce = useReducedMotion();
-  const me = salon.people.find((p) => p.id === "divya") ?? salon.people[0];
+  const { account } = useAccount();
+  // A real salon finds the signed-in person among its people by first name; the demo is Divya.
+  const first = (name: string) => name.trim().split(/\s+/)[0]?.toLowerCase() ?? "";
+  const me = syncMode() === "remote" ? salon.people.find((p) => !!account && first(p.name) === first(account.name)) : (salon.people.find((p) => p.id === "divya") ?? salon.people[0]);
   const midnight = now ? istMidnight(now) : 0;
   const mine = bookings(world)
-    .filter((o) => midnight && (o.slot ?? o.createdAt) >= midnight && (o.slot ?? o.createdAt) < midnight + 86_400_000 && staffFor(o, salon) === me.id)
+    .filter((o) => midnight && me && (o.slot ?? o.createdAt) >= midnight && (o.slot ?? o.createdAt) < midnight + 86_400_000 && staffFor(o, salon) === me.id)
     .sort((a, b) => (a.slot ?? a.createdAt) - (b.slot ?? b.createdAt));
   const nextId = mine.find((o) => o.status === "ACCEPTED" || o.status === "NEW")?.id;
   const inChair = mine.find((o) => o.status === "PREPARING");
@@ -803,6 +877,18 @@ export function MyBookings() {
       if (o) step(o, "PREPARING");
     }
   });
+  if (!me) {
+    return (
+      <>
+        <h1 className="d" style={{ fontSize: "30px" }}>
+          Your bookings
+        </h1>
+        <p className="card" style={{ padding: "12px 16px", marginTop: 10 }}>
+          Your bookings show here once the owner adds you to the salon&apos;s people with the name {account?.name ?? "you signed in with"}
+        </p>
+      </>
+    );
+  }
   return (
     <>
       <p className="muted" style={{ fontSize: "14px" }}>
