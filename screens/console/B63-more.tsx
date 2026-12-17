@@ -1,6 +1,6 @@
 import Link from "@/ui/link";
 import { Icon, PhoneScreen } from "@/ui/vm";
-import { SignOut } from "./parts/B63-more-live";
+import { PlanLine, SignOut } from "./parts/B63-more-live";
 import { LiveShopSign } from "./parts/shop-sign";
 import "./shop-ops.css";
 
@@ -167,7 +167,7 @@ export default function ScreenB63More() {
             Plan and billing
             <br />
             <span className="muted" style={{ fontSize: "14px" }}>
-              Pro, free till 26 May
+              <PlanLine />
             </span>
           </span>
         </Link>

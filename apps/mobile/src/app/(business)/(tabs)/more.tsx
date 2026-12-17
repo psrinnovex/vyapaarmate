@@ -4,6 +4,7 @@ import { router, type Href } from "expo-router";
 import { Act, Button, haptic, Icon, Panel, Row, Screen, ShopBoard, Skeleton, Text, toast, type IconName } from "@/ui";
 import { signOut, SYNC_MODE, unregisterPushToken, useBusinessId, useSnapshot } from "@/sync";
 import { routes } from "@/routes";
+import { planLine } from "@shared/plan-line";
 
 const TILES: { label: string; icon: IconName; to: Href }[] = [
   { label: "Bookings", icon: "calendar", to: routes.business.bookings },
@@ -26,17 +27,7 @@ export default function MoreTab() {
   const { world } = useSnapshot();
   const shop = shopId ? world.shops[shopId] : undefined;
   const [leaving, setLeaving] = useState(false);
-  const plan = !shop
-    ? ""
-    : SYNC_MODE === "demo"
-      ? "Pro, free till 26 May"
-      : shop.planStatus === "trialing" && shop.planEnds
-        ? `Pro, free till ${new Date(shop.planEnds).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}`
-        : shop.plan === "PRO"
-          ? "Pro"
-          : shop.plan === "GROWTH"
-            ? "Growth"
-            : "Free";
+  const plan = !shop ? "" : SYNC_MODE === "demo" ? "Pro, free till 26 May" : planLine(shop);
 
   const settings: { title: string; icon: IconName; sub?: string; to: Href }[] = [
     { title: "Shop profile and hours", icon: "store", to: routes.business.settings.profile },
