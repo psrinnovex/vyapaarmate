@@ -9,6 +9,7 @@ import { demoTeamReview } from "@/screens/business/join/demo";
 import { DEMO_NOTE, docsList, reviewSnapOf, slugOf, upiNameOf } from "@/screens/business/join/logic";
 import { JoinLoading, Stage, useJoinLoaded } from "@/screens/business/join/parts";
 import { joinStore, useJoin } from "@/screens/business/join/store";
+import { useMyBusinesses } from "@/screens/business/businesses";
 
 const titleCase = (s: string) => s.replace(/\b(\w)(\w*)/g, (_, a: string, b: string) => a + b.toLowerCase());
 
@@ -27,6 +28,8 @@ export default function RegisterWaiting() {
   const [asking, setAsking] = useState<"approve" | "changes" | null>(null);
   const shop = shopId ? world.shops[shopId] : undefined;
   const status = shop?.status ?? null;
+  // An owner of other businesses can run them while this one waits.
+  const others = (useMyBusinesses().list ?? []).filter((b) => b.id !== shopId).length;
 
   // Real data: just after registering, the server makes this person the shop's owner; reload as them.
   useEffect(() => {
@@ -117,6 +120,11 @@ export default function RegisterWaiting() {
         />
         <Stage state={approved ? "done" : "todo"} title="Your link goes live" sub={`vyapaarmate.com/b/${slug}`} last />
       </View>
+      {others > 0 && (
+        <Button tone="out" size="sm" style={{ marginTop: 16 }} onPress={() => router.push(routes.business.chooseShop)} testID="other-businesses">
+          Switch to another business
+        </Button>
+      )}
       {!approved && (
         <Panel style={{ paddingVertical: 14, paddingHorizontal: 16, marginTop: 24 }}>
           <Text weight={600}>Meanwhile, set up your menu</Text>

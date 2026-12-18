@@ -27,7 +27,8 @@ export async function listTeam(session: Session) {
   const rows = await query<{ id: string; name: string; phone: string | null; role: string; job: string | null; last: Date | null }>(
     `SELECT a.id, a.name, a.phone, a.role, a.job, max(s.last_seen) AS last
        FROM vm.account a LEFT JOIN vm.session s ON s.account_id = a.id
-      WHERE a.shop_id = $1 AND a.role IN ('owner', 'staff') AND a.disabled_at IS NULL
+      WHERE a.disabled_at IS NULL AND ((a.shop_id = $1 AND a.role IN ('owner', 'staff'))
+         OR (a.role = 'owner' AND EXISTS (SELECT 1 FROM vm.owner_shop o WHERE o.account_id = a.id AND o.shop_id = $1)))
       GROUP BY a.id ORDER BY a.role = 'owner' DESC, a.created_at`,
     [shopId]
   );

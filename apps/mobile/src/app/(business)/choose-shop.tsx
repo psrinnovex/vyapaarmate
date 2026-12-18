@@ -1,82 +1,152 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { View } from "react-native";
-import { Redirect } from "expo-router";
+import { Redirect, useFocusEffect } from "expo-router";
+import { placeLine, reviewWords, type MyBusiness } from "@shared/sync/businesses";
 import { isService } from "@shared/sync/model";
-import { Button, Chip, Headline, Muted, Screen, ShopBoard, Skeleton, Slip, Text } from "@/ui";
-import { isBusiness, useAccount, useBusinessId, useClock, useSnapshot } from "@/sync";
-import { routes } from "@/routes";
+import { Button, Card, Chip, Headline, Muted, Screen, ShopBoard, Skeleton, Slip, Text, toast } from "@/ui";
+import { isBusiness, useAccount, useClock, useSnapshot } from "@/sync";
 import { isToday, shopOrders } from "@/screens/business/live";
-import { openCounter } from "@/screens/business/after-sign-in";
+import { openBusiness, startAnotherBusiness, useMyBusinesses } from "@/screens/business/businesses";
+import { routes } from "@/routes";
+
+const SCRIPTS = ["te", "kn", "hi"] as const;
 
 /**
- * BA03 Which counter? Someone on more than one team picks the shop here. For now an account runs
- * one business, so this shows it and continues.
+ * BA03 Your businesses: every business this person works on, with where each stands with the
+ * VyapaarMate team. Tapping one opens it on this phone. An owner adds another here; it is checked by
+ * the team before it takes orders, and shows "Waiting for approval" until then.
  */
 export default function ChooseShop() {
   const { loaded, account } = useAccount();
-  const shopId = useBusinessId();
-  const { world, ready } = useSnapshot();
+  const { world } = useSnapshot();
   const now = useClock(30_000);
-  const [busy, setBusy] = useState(false);
-  const opened = useRef(false);
-  const shopStatus = shopId ? world.shops[shopId]?.status : undefined;
-  // Continue waits for the shop's review status, so a shop still with the team opens the waiting
-  // screen; offline it gives up after 3 seconds and opens the counter, as the app's start does.
-  useEffect(() => {
-    if (!busy) return;
-    const open = () => {
-      if (opened.current) return;
-      opened.current = true;
-      void openCounter(shopStatus);
-    };
-    if (shopStatus) return open();
-    const late = setTimeout(open, 3000);
-    return () => clearTimeout(late);
-  }, [busy, shopStatus]);
+  const { list, failed, reload } = useMyBusinesses();
+  const [opening, setOpening] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  // A business the team approved while this screen was away shows its new state on return.
+  useFocusEffect(useCallback(() => reload(), [])); // eslint-disable-line react-hooks/exhaustive-deps
   if (loaded && !isBusiness(account)) return <Redirect href={routes.business.signIn} />;
-  const shop = shopId ? world.shops[shopId] : undefined;
-  const orders = shop ? shopOrders(world, shop.id) : [];
-  const status = !shop
-    ? ""
-    : isService(shop.kind)
-      ? `${orders.filter((o) => o.status !== "CANCELLED" && isToday(o.slot ?? o.createdAt, now)).length} bookings today`
-      : shop.open
-        ? `Open, ${orders.filter((o) => o.status === "NEW").length} waiting`
-        : "Paused";
-  const go = () => setBusy(true);
+  const owner = account?.role === "owner";
+
+  // Offline: the business open on this phone still opens, from what the phone holds.
+  const here = account?.shopId ? world.shops[account.shopId] : undefined;
+  const shown: MyBusiness[] | null =
+    list ??
+    (failed && here
+      ? [{ id: here.id, name: here.name, local: here.local, script: here.script, kind: here.kind, area: here.area, city: here.city, status: here.status, reviewNote: here.reviewNote, role: owner ? "owner" : "staff", current: true }]
+      : null);
+
+  const liveLine = (id: string) => {
+    const shop = world.shops[id];
+    if (!shop) return null;
+    const orders = shopOrders(world, id);
+    if (isService(shop.kind)) return `${orders.filter((o) => o.status !== "CANCELLED" && isToday(o.slot ?? o.createdAt, now)).length} bookings today`;
+    return shop.open ? `Open, ${orders.filter((o) => o.status === "NEW").length} waiting` : "Paused";
+  };
+
+  const open = async (business: MyBusiness) => {
+    if (!account || opening) return;
+    setOpening(business.id);
+    try {
+      await openBusiness(business, account);
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "That didn't open. Try again.", { tone: "bad" });
+    } finally {
+      setOpening(null);
+    }
+  };
+  const add = async () => {
+    if (!account || adding) return;
+    setAdding(true);
+    await startAnotherBusiness(account).finally(() => setAdding(false));
+  };
+  const current = shown?.find((b) => b.current) ?? shown?.[0];
+  const count = shown?.length ?? 0;
 
   return (
     <Screen
       dock={
-        <Button size="lg" full busy={busy} onPress={go} testID="continue">
-          Continue
-        </Button>
+        <>
+          {current && (
+            <Button size="lg" full busy={opening === current.id} onPress={() => void open(current)} testID="continue">
+              {count > 1 ? `Open ${current.name}` : "Continue"}
+            </Button>
+          )}
+          {owner && (
+            <Button tone="out" full busy={adding} onPress={() => void add()} testID="add-business">
+              Add another business
+            </Button>
+          )}
+        </>
       }
     >
       <Headline size={36} style={{ marginTop: 24 }}>
-        Which counter?
+        Your businesses
       </Headline>
       <Muted size={16} style={{ marginTop: 8 }}>
-        You work at 1 place. Switch any time from More.
+        {!owner ? "You work at 1 place" : count > 1 ? "Choose the one to open on this phone" : "Open it, or add another business"}
       </Muted>
-      {!ready || !shop ? (
-        <Skeleton h={78} r={14} style={{ marginTop: 16 }} />
+      {!shown ? (
+        <>
+          <Skeleton h={112} r={14} style={{ marginTop: 16 }} />
+          <Skeleton h={112} r={14} style={{ marginTop: 12 }} />
+        </>
       ) : (
-        <Slip onPress={go} accessibilityLabel={`${shop.name}, ${shop.area}, ${status}`} style={{ padding: 12, marginTop: 16, flexDirection: "row", alignItems: "center", gap: 12 }}>
-          <ShopBoard shop={shop} size={13} style={{ maxWidth: "50%" }} />
-          <View style={{ flex: 1 }}>
-            <Text weight={600} numberOfLines={1}>
-              {shop.area || shop.name}
-            </Text>
-            <Muted size={15} numberOfLines={1}>
-              {status}
-            </Muted>
-          </View>
-          <Chip tone={account?.role === "owner" ? "ink" : "plain"}>{account?.role === "owner" ? "Owner" : "Staff"}</Chip>
-        </Slip>
+        shown.map((b) => {
+          const words = reviewWords(b.status);
+          const live = b.current && b.status === "APPROVED" ? liveLine(b.id) : null;
+          const place = placeLine(b);
+          const Box = b.current ? Slip : Card;
+          return (
+            <Box
+              key={b.id}
+              onPress={() => void open(b)}
+              role="button"
+              testID={`business-${b.id}`}
+              accessibilityLabel={[b.name, place, words.text, b.current ? "open on this phone" : ""].filter(Boolean).join(", ")}
+              style={{ padding: 12, marginTop: 12, gap: 10, opacity: opening && opening !== b.id ? 0.6 : 1 }}
+            >
+              <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
+                <ShopBoard local={b.local} name={b.name} script={SCRIPTS.find((s) => s === b.script) ?? "te"} size={13} />
+                <View style={{ flex: 1 }} />
+                {b.current && (
+                  <Chip tone="ink" style={{ flexShrink: 0 }}>
+                    On this phone
+                  </Chip>
+                )}
+              </View>
+              <View style={{ gap: 6 }}>
+                {place ? (
+                  <Text weight={600} numberOfLines={2}>
+                    {place}
+                  </Text>
+                ) : null}
+                <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8, rowGap: 6 }}>
+                  <Chip tone={words.tone}>{words.text}</Chip>
+                  {live && (
+                    <Muted size={15} style={{ flexShrink: 1 }}>
+                      {live}
+                    </Muted>
+                  )}
+                  {!owner && <Muted size={15}>Staff</Muted>}
+                </View>
+                {b.status === "REJECTED" && b.reviewNote ? (
+                  <Muted size={14} numberOfLines={3}>
+                    {b.reviewNote}
+                  </Muted>
+                ) : null}
+              </View>
+            </Box>
+          );
+        })
+      )}
+      {failed && (
+        <Muted size={14} style={{ marginTop: 12 }}>
+          Your other businesses show when you are online
+        </Muted>
       )}
       <Muted size={14} style={{ marginTop: 16 }}>
-        Each shop&apos;s orders, money and customers stay separate
+        {owner ? "Each business keeps its own orders, money and customers, and a new one takes orders once our team approves it" : "Each shop's orders, money and customers stay separate"}
       </Muted>
     </Screen>
   );

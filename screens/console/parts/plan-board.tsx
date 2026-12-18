@@ -10,7 +10,7 @@ import { dayMonth, planStore, priceFor, PLAN_NAMES } from "@/screens/join/parts/
 import { syncMode } from "@/features/sync/runtime";
 import { LiveCancel, LiveChangePlan, LivePlanBilling, LivePlanHero } from "./plan-live";
 
-const FOUNDING_END = Date.parse("2027-05-26T00:00:00+05:30");
+const FOUNDING_END = Date.parse("2027-02-26T00:00:00+05:30");
 const FOUNDING_START = Date.parse("2026-11-26T00:00:00+05:30");
 
 /** B50: the plan card on the night stage, from the shop's current plan. */

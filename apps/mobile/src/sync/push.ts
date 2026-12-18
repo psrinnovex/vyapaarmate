@@ -5,7 +5,7 @@ import * as Device from "expo-device";
 import Constants from "expo-constants";
 import { router, type Href } from "expo-router";
 import { API_URL, SYNC_MODE, VARIANT } from "./config";
-import { api } from "./account";
+import { api, currentAccount, switchBusiness } from "./account";
 import { authHeaders } from "./runtime";
 import { routes } from "../routes";
 
@@ -105,8 +105,19 @@ export function useNotificationTaps(enabled: boolean) {
   const last = Notifications.useLastNotificationResponse();
   useEffect(() => {
     if (!supported || !enabled || !last || last.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
-    const href = notificationHref(last.notification.request.content.data as Record<string, unknown>);
-    if (href) router.push(href);
+    const data = last.notification.request.content.data as Record<string, unknown> | undefined;
+    const href = notificationHref(data);
     void Notifications.clearLastNotificationResponseAsync().catch(() => undefined);
+    if (!href) return;
+    // An alert for another of the owner's businesses opens that business first.
+    const shopId = VARIANT === "business" && typeof data?.shopId === "string" ? data.shopId : null;
+    const account = currentAccount();
+    if (shopId && account?.role === "owner" && account.shopId !== shopId) {
+      void switchBusiness(shopId)
+        .catch(() => null)
+        .then(() => router.push(href));
+      return;
+    }
+    router.push(href);
   }, [last, enabled]);
 }

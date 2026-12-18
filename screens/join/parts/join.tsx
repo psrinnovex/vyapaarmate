@@ -4,6 +4,8 @@ import Link, { useRouter } from "@/ui/link";
 import { useMemo, type ReactNode } from "react";
 import { deviceClient, syncMode } from "@/features/sync/runtime";
 import { becomeOwnerOf } from "@/features/sync/account";
+import type { MyBusiness } from "@/features/sync/businesses";
+import type { Account } from "@/features/sync/remote";
 import type { RegisterShopArgs, ShopKind } from "@/features/sync/model";
 import { Icon } from "@/ui/vm";
 import { cleanMobile } from "./checks";
@@ -120,6 +122,8 @@ export interface JoinData {
   /** Real sign-in: the codes the server sent (and, in development, what they are). */
   phoneOtp?: { otpId: string; devCode?: string } | null;
   emailOtp?: { otpId: string; devCode?: string } | null;
+  /** An owner already signed in is adding another business: who they are is known, so it starts at B03. */
+  another?: boolean;
 }
 
 /** The sample registration (Sri Sai Tiffins): the examples shown in the fields, never their values. */
@@ -360,6 +364,35 @@ function scriptOf(text: string): RegisterShopArgs["script"] {
   if (/[ಀ-೿]/.test(text)) return "kn";
   if (/[ऀ-ॿ]/.test(text)) return "hi";
   return "te";
+}
+
+/** The answers a signed-in owner starts another registration with (B03 onwards). */
+function freshFor(account: Pick<Account, "name" | "phone" | "email">): JoinData {
+  return { ...JOIN_DEFAULTS, owner: account.name, phone: account.phone ?? "", email: account.email ?? "", adult: true, agree: true, phoneOk: true, emailOk: true, another: true };
+}
+
+/** Starts registering another business for this owner; the caller opens /join/shop. */
+export function startAnotherBusiness(account: Pick<Account, "name" | "phone" | "email">) {
+  joinStore.set(freshFor(account));
+}
+
+/**
+ * Before opening the waiting screen for one of the owner's businesses that this browser did not
+ * register: starts it from what the server knows, so it follows that business.
+ */
+export function followBusiness(business: MyBusiness, account: Pick<Account, "name" | "phone" | "email">) {
+  if (joinStore.get().shopId === business.id) return;
+  const kind = (Object.keys(KIND_MAP) as Kind[]).find((k) => KIND_MAP[k] === business.kind) ?? "other";
+  joinStore.set({
+    ...freshFor(account),
+    shopName: business.name,
+    shopLocal: business.local,
+    kind,
+    shopId: business.id,
+    review: business.status === "REJECTED" ? "changes" : "waiting",
+    reviewNote: business.reviewNote,
+    worldStatus: business.status
+  });
 }
 
 /** Sends the answers to the demo server, where the team console sees them in Approvals. */

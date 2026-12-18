@@ -76,7 +76,7 @@ export default function ScreenB50Plan() {
           </p>
         </div>
       </div>
-      <p style={{ fontWeight: "600", marginTop: "16px" }}>After 26 May</p>
+      <p style={{ fontWeight: "600", marginTop: "16px" }}>After 26 Feb</p>
       <div style={{ display: "grid", gap: "8px", marginTop: "8px" }}>
         <AfterChoice />
       </div>

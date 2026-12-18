@@ -25,7 +25,7 @@ test("the free period and complaint times match the product", () => {
   assert.equal(FOUNDING.months, 3);
   assert.match(words("seller"), /Pro plan free for 3 calendar months/);
   assert.match(words("seller"), /invoice for ₹0/);
-  assert.doesNotMatch(words("seller"), /free for six months|180 days/);
+  for (const doc of DOCS) assert.doesNotMatch(words(doc), /six months|180 days/, doc);
   for (const doc of ["privacy", "terms", "refunds"] as const) assert.match(words(doc), /reply within 24 hours and resolve the complaint within 15 days/);
   assert.match(words("privacy"), /within the 90 days the rules allow/);
 });

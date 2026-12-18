@@ -18,7 +18,7 @@ import { useShop } from "./board";
  * demo payment (B08), as on the website.
  */
 
-const FOUNDING_END = Date.parse("2027-05-26T00:00:00+05:30");
+const FOUNDING_END = Date.parse("2027-02-26T00:00:00+05:30");
 const FOUNDING_START = Date.parse("2026-11-26T00:00:00+05:30");
 
 function PlanHero({ plan, now }: { plan: PlanState; now: number }) {
@@ -128,7 +128,7 @@ export function PlanScreen({ cancel = false }: { cancel?: boolean }) {
       {plan.current === "pro-founding" && (
         <>
           <Text weight={600} style={{ marginTop: 16 }}>
-            After 26 May
+            After 26 Feb
           </Text>
           <View style={{ gap: 8, marginTop: 8 }}>
             {(() => {

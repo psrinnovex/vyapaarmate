@@ -350,7 +350,7 @@ export function legalText(doc: LegalDoc): LegalText {
             heading: "Founding 100 offer",
             paras: [
               `The first ${FOUNDING.seats} approved businesses in our launch regions (${FOUNDING.regions.bengaluru} in Bengaluru, ${FOUNDING.regions["andhra-pradesh"]} in Andhra Pradesh) get the Pro plan free for ${FOUNDING.months} calendar months from approval. No card or payment details are taken, and nothing is charged automatically. You get an invoice for ₹0 that shows the Pro price for the ${FOUNDING.months} months and the same amount taken off.`,
-              `We remind you 30, 15 and 3 days before the free months end. Then you move to Free with all your data, unless you choose to pay for a plan; Founding businesses that stay on Pro pay ${rupees(FOUNDING_PRO_MONTHLY)} a month plus GST, locked for ${FOUNDING.lockMonths} months. Businesses that joined while the offer was six months keep the end date they were given. We may end the offer for new businesses at any time; places already given are kept.`,
+              `We remind you 30, 15 and 3 days before the free months end. Then you move to Free with all your data, unless you choose to pay for a plan; Founding businesses that stay on Pro pay ${rupees(FOUNDING_PRO_MONTHLY)} a month plus GST, locked for ${FOUNDING.lockMonths} months. We may end the offer for new businesses at any time; places already given are kept.`,
             ],
           },
           {

@@ -220,6 +220,12 @@ describe("plans and payments", { skip: !enabled && "set VM_DATABASE_URL to a loc
     assert.equal(after.plan, "pro");
     assert.equal(after.status, "active");
 
+    // A period fixed by hand in the database reaches the shop the next time its owner opens billing.
+    const fixed = await newShop("Nellore Meals", "Nellore", "Andhra Pradesh", "9876511009");
+    await query("UPDATE vm.subscription SET period_end = period_end - interval '10 days' WHERE shop_id = $1", [fixed.shopId]);
+    await summary(fixed, fixed.shopId!);
+    assert.equal((await shopRow(fixed.shopId!)).planEnds, new Date((await subscriptionOf(fixed.shopId!)).period_end!).getTime());
+
     const other = await newShop("Vizag Curry", "Visakhapatnam", "Andhra Pradesh", "9876511007");
     const otherEnd = new Date((await subscriptionOf(other.shopId!)).period_end!).getTime();
     await advance(other.shopId!, otherEnd + 1000);

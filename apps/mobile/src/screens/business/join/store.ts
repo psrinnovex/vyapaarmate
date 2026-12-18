@@ -36,7 +36,7 @@ export interface PlanState {
 export const planStore = createKept<PlanState>("vm.plan.v1", {
   current: "pro-founding",
   cycle: "month",
-  freeUntil: "26 May 2027",
+  freeUntil: "26 Feb 2027",
   after: "keep",
   paidAt: null,
   nextCharge: null,

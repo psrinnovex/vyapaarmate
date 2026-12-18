@@ -25,6 +25,12 @@ import { newId, newToken, pepper, recoveryCode, sha256 } from "./tokens";
 
 const ACCOUNT_COLUMNS = "id, phone, email, name, role, shop_id, job, totp_secret, password_hash, disabled_at";
 
+/** Why someone already on VyapaarMate can't start a new sign-up: owners add more businesses once signed in. */
+const joinTaken = (account: { role: string }, by: "number" | "email") =>
+  account.role === "owner"
+    ? `This ${by} already runs a business on VyapaarMate. Sign in, then choose Add another business.`
+    : `This ${by} is on a business's team. Register your own business with another ${by}.`;
+
 const phone = z
   .string()
   .transform((v) => cleanPhone(v))
@@ -115,7 +121,7 @@ export async function confirmCode(request: Request) {
   if (input.purpose === "business") {
     if (!account || (account.role !== "owner" && account.role !== "staff")) throw new HttpError(404, "No business uses this number.");
   } else if (input.purpose === "join" && account && account.shop_id) {
-    throw new HttpError(409, "This number already runs a business on VyapaarMate. Sign in to the console instead.");
+    throw new HttpError(409, joinTaken(account, "number"));
   } else if (!account) {
     const id = newId("a");
     const email = input.email || null;
@@ -152,7 +158,7 @@ async function confirmEmailSignIn(request: Request, raw: Record<string, unknown>
   if (input.purpose === "business") {
     if (!account || !worksForBusiness(account)) throw new HttpError(404, "No business uses this email.");
   } else if (input.purpose === "join" && account?.shop_id) {
-    throw new HttpError(409, "This email already runs a business on VyapaarMate. Sign in to the console instead.");
+    throw new HttpError(409, joinTaken(account, "email"));
   } else if (!account) {
     const id = newId("a");
     await query("INSERT INTO vm.account (id, email, name, role) VALUES ($1, $2, $3, 'customer')", [id, input.email, input.name ?? ""]);

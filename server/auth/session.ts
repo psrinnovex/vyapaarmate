@@ -84,7 +84,11 @@ export async function readSession(request: Request): Promise<Session | null> {
   if (!found?.token || found.token.length > 200) return null;
   const tokenHash = sha256(found.token);
   const [row] = await query<Account & { device: string; kind: "web" | "app"; two_step_ok: boolean; last_seen: Date }>(
-    `SELECT a.id, a.phone, a.email, a.name, a.role, a.shop_id, a.job, a.totp_secret, a.password_hash, a.disabled_at,
+    // An owner's device works on the business chosen on it (server/businesses), while they still own it.
+    `SELECT a.id, a.phone, a.email, a.name, a.role, a.job, a.totp_secret, a.password_hash, a.disabled_at,
+            CASE WHEN a.role = 'owner' AND s.shop_id IS NOT NULL
+                  AND EXISTS (SELECT 1 FROM vm.owner_shop o WHERE o.account_id = a.id AND o.shop_id = s.shop_id)
+                 THEN s.shop_id ELSE a.shop_id END AS shop_id,
             s.device, s.kind, s.two_step_ok, s.last_seen
        FROM vm.session s JOIN vm.account a ON a.id = s.account_id
       WHERE s.token_hash = $1 AND s.expires_at > now()`,

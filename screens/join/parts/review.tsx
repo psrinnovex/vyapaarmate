@@ -8,7 +8,7 @@ import { istDate, istTime } from "./checks";
 import { FieldError, FormProvider, TickField } from "./form";
 import { isFoodKind, joinStore, legalNameOf, registerShop, slugOf, teamReview, TitleHead, upiNameOf, useJoinForm, useStepNav, withShop, type JoinData } from "./join";
 import { syncMode } from "@/features/sync/runtime";
-import { becomeOwnerOf } from "@/features/sync/account";
+import { becomeOwnerOf, useAccount } from "@/features/sync/account";
 
 const DEMO_NOTE = "The FSSAI photo is blurry, and the legal name must match the PAN.";
 
@@ -140,6 +140,8 @@ function docsList(d: JoinData) {
 
 function WaitingInner() {
   const d = useTeamDecision();
+  // An owner of other businesses can open them while this one waits.
+  const { account } = useAccount();
   const router = useRouter();
   const [asking, setAsking] = useState<"approve" | "changes" | null>(null);
   const approved = d.review === "approved";
@@ -223,6 +225,11 @@ function WaitingInner() {
             Add menu items
           </Link>
         </div>
+      )}
+      {syncMode() === "remote" && account?.role === "owner" && (
+        <Link className="btn out sm" style={{ marginTop: "16px" }} href="/console/businesses" transitionTypes={["nav-forward"]}>
+          Your businesses
+        </Link>
       )}
       {!approved && !changes && syncMode() !== "remote" && (
         <p className="muted" style={{ fontSize: "13px", marginTop: "14px" }}>

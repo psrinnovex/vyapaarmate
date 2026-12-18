@@ -46,5 +46,5 @@ function Plan() {
   // nothing until the shop is here, so the page drawn on the server and in the browser agree
   const shop = useSnapshot().world.shops[COUNTER_SHOP];
   if (!shop) return null;
-  return <>{syncMode() === "remote" ? planLine(shop) : "Pro, free till 26 May"}</>;
+  return <>{syncMode() === "remote" ? planLine(shop) : "Pro, free till 26 Feb"}</>;
 }

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import { router, type Href } from "expo-router";
 import { Act, Button, color, haptic, Icon, Panel, Row, Screen, ShopBoard, Skeleton, Text, toast, type IconName } from "@/ui";
-import { signOut, SYNC_MODE, unregisterPushToken, useBusinessId, useSnapshot } from "@/sync";
+import { signOut, SYNC_MODE, unregisterPushToken, useAccount, useBusinessId, useSnapshot } from "@/sync";
 import { routes } from "@/routes";
 import { planLine } from "@shared/plan-line";
 
@@ -20,14 +20,16 @@ const TILES: { label: string; icon: IconName; to: Href }[] = [
 
 /**
  * B63 More: the shop's signboard and Switch shop, the tools grid (bookings, customers, offers,
- * WhatsApp, reports, QR, Mitra, alerts, bills), settings, help and Sign out.
+ * WhatsApp, reports, QR, Mitra, alerts, bills), settings (with Your businesses for owners), help and
+ * Sign out.
  */
 export default function MoreTab() {
   const shopId = useBusinessId();
+  const { account } = useAccount();
   const { world } = useSnapshot();
   const shop = shopId ? world.shops[shopId] : undefined;
   const [leaving, setLeaving] = useState(false);
-  const plan = !shop ? "" : SYNC_MODE === "demo" ? "Pro, free till 26 May" : planLine(shop);
+  const plan = !shop ? "" : SYNC_MODE === "demo" ? "Pro, free till 26 Feb" : planLine(shop);
 
   const settings: { title: string; icon: IconName; sub?: string; to: Href }[] = [
     { title: "Shop profile and hours", icon: "store", to: routes.business.settings.profile },
@@ -36,6 +38,8 @@ export default function MoreTab() {
     { title: "Staff and roles", icon: "badge", to: routes.business.settings.staff },
     { title: "Phone permissions", icon: "settings", sub: "Order ring, camera and battery", to: routes.business.phonePermissions },
     { title: "Plan and billing", icon: "rupee", sub: plan, to: routes.business.settings.plan },
+    // An owner can run more than one business; each new one is checked by the team first.
+    ...(account?.role === "owner" ? [{ title: "Your businesses", icon: "plus" as IconName, sub: "Switch, or add another business", to: routes.business.chooseShop }] : []),
     { title: "Help", icon: "help", to: routes.business.help },
   ];
 

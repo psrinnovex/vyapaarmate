@@ -1,8 +1,9 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
+import type { MyBusiness } from "@shared/sync/businesses";
 import type { Account, Scope } from "@shared/sync/remote";
 import { DEMO_OWNER_SHOP } from "@shared/sync/seed";
 import { API_URL, SYNC_MODE, VARIANT } from "./config";
-import { appFetch, authHeaders, follow, onLinkAccount, restartSync, scopeFor } from "./runtime";
+import { appClient, appFetch, authHeaders, follow, onLinkAccount, restartSync, scopeFor } from "./runtime";
 import { session } from "./storage";
 
 /**
@@ -73,7 +74,7 @@ export async function startAccount() {
       return;
     }
     if (account) void session.saveAccount(account);
-    if (account?.id !== state.account?.id || !state.loaded) set({ loaded: true, account });
+    if (account?.id !== state.account?.id || account?.shopId !== state.account?.shopId || !state.loaded) set({ loaded: true, account });
   });
   if (!session.token) {
     set({ loaded: true, account: null });
@@ -239,18 +240,46 @@ export async function deleteAccount() {
   restartSync({});
 }
 
-/** Waits until the server says the signed-in person runs `shopId` (just after registering it), then reloads as them. */
+/**
+ * Waits until the server says the signed-in person runs `shopId` (just after registering it), then
+ * reloads as them. An owner adding another business switches this phone to it.
+ */
 export async function becomeOwnerOf(shopId: string) {
-  if (demo) return true;
+  if (demo) {
+    if (state.account?.role === "owner" && state.account.shopId !== shopId) await switchBusiness(shopId);
+    return true;
+  }
   for (let attempt = 0; attempt < 20; attempt++) {
     const now = await refreshAccount();
     if (now.account?.shopId === shopId) {
       restartSync(scopeFor(now.account));
       return true;
     }
+    if (now.account?.role === "owner" && (await switchBusiness(shopId).catch(() => null))) return true;
     await wait(600);
   }
   return false;
+}
+
+/** The businesses this account works on, each with its review status (an owner may run several). */
+export async function listBusinesses(): Promise<MyBusiness[]> {
+  const data = await api<{ businesses: MyBusiness[] }>("/api/v2/account/businesses");
+  return data.businesses;
+}
+
+/** Makes this phone work on another of the owner's businesses, and loads that one's data. */
+export async function switchBusiness(shopId: string): Promise<Account> {
+  if (demo) {
+    const account = { ...(state.account ?? DEMO_OWNER), shopId };
+    appClient().actor = { ...appClient().actor, shopId };
+    set({ loaded: true, account });
+    return account;
+  }
+  const data = await api<{ account: Account }>("/api/v2/account/businesses", { shopId });
+  await session.saveAccount(data.account);
+  set({ loaded: true, account: data.account });
+  restartSync(scopeFor(data.account));
+  return data.account;
 }
 
 /** The phone this customer is known by (signed in), if any. */

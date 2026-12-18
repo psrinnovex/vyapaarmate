@@ -3,6 +3,7 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useRouter } from "@/ui/link";
 import { adoptBusiness } from "./business";
+import type { MyBusiness } from "./businesses";
 import type { Account, Scope } from "./remote";
 import { follow, onAccount, restartSync, syncMode } from "./runtime";
 
@@ -47,7 +48,7 @@ function reloadSignedOut() {
 
 if (typeof window !== "undefined") {
   onAccount((account) => {
-    if (account?.id !== state.account?.id) set({ loaded: true, account, next: null });
+    if (account?.id !== state.account?.id || account?.shopId !== state.account?.shopId) set({ loaded: true, account, next: null });
   });
   // Signed out in another tab: this tab leaves its signed-in screens too.
   window.addEventListener("storage", (event) => {
@@ -222,7 +223,10 @@ export async function confirmEmailCode(otpId: string, email: string, code: strin
   return data.account;
 }
 
-/** Waits until the server says the signed-in person runs `shopId` (just after registering it), then reloads as them. */
+/**
+ * Waits until the server says the signed-in person runs `shopId` (just after registering it), then
+ * reloads as them. An owner adding another business switches this browser to it.
+ */
 export async function becomeOwnerOf(shopId: string) {
   for (let attempt = 0; attempt < 20; attempt++) {
     const now = await refreshAccount();
@@ -230,9 +234,23 @@ export async function becomeOwnerOf(shopId: string) {
       restartSync(scopeFor(now.account));
       return true;
     }
+    if (now.account?.role === "owner" && (await switchBusiness(shopId).catch(() => null))) return true;
     await new Promise((resolve) => setTimeout(resolve, 600));
   }
   return false;
+}
+
+/** The businesses the signed-in person works on, each with its review status (an owner may run several). */
+export async function listBusinesses(): Promise<MyBusiness[]> {
+  return (await api<{ businesses: MyBusiness[] }>("/api/v2/account/businesses")).businesses;
+}
+
+/** Makes this browser work on another of the owner's businesses, and loads that one's data. */
+export async function switchBusiness(shopId: string): Promise<Account> {
+  const data = await api<{ account: Account }>("/api/v2/account/businesses", { shopId });
+  set({ loaded: true, account: data.account, next: null });
+  restartSync(scopeFor(data.account));
+  return data.account;
 }
 
 /** The phone of the person signed in on this browser, if any (remote mode). */

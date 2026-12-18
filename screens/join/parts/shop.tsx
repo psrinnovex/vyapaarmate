@@ -86,7 +86,7 @@ export function ShopStep() {
   return (
     <FormProvider form={form}>
       <PhoneScreen area="join" pad="48px 20px 0" bottom={<ContinueDock onClick={submit} />}>
-        <InlineHead back="/join/verify" step={3} />
+        <InlineHead back={data.another ? "/console/businesses" : "/join/verify"} step={3} />
         <h1 className="d" style={{ fontSize: "30px", marginTop: "8px" }}>
           Your shop
         </h1>

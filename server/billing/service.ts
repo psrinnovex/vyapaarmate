@@ -135,7 +135,9 @@ async function shopData(shopId: string) {
 
 async function ownerOf(shopId: string) {
   const [owner] = await query<{ id: string; phone: string | null; email: string | null; name: string | null }>(
-    "SELECT id, phone, email, name FROM vm.account WHERE role = 'owner' AND shop_id = $1 AND disabled_at IS NULL ORDER BY created_at LIMIT 1",
+    `SELECT id, phone, email, name FROM vm.account a
+      WHERE role = 'owner' AND disabled_at IS NULL AND (shop_id = $1 OR EXISTS (SELECT 1 FROM vm.owner_shop o WHERE o.account_id = a.id AND o.shop_id = $1))
+      ORDER BY created_at LIMIT 1`,
     [shopId]
   );
   return owner ?? null;
@@ -542,6 +544,8 @@ export async function syncShop(shopId: string) {
 export async function summary(grant: Grant, shopId: string) {
   requireBilling(grant, shopId);
   await advance(shopId);
+  // A period fixed by hand in the database reaches the shop's own row here.
+  await syncShop(shopId);
   const sub = await subscriptionOf(shopId);
   const now = Date.now();
   const invoices = await query<{ id: string; number: string; kind: string; issued_at: Date; total_paise: number }>(

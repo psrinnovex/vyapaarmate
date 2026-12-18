@@ -26,7 +26,7 @@ export const COMPANY = {
     .filter(([name, role]) => name && role)
     .map(([name, role]) => ({ name, role })),
   /** When the legal drafts were last changed. Update it with the text. */
-  legalUpdated: "14 December 2026",
+  legalUpdated: "18 December 2026",
 } as const;
 
 /** "Name, email, phone" for the grievance officer, from whatever is set. */

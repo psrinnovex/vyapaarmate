@@ -39,6 +39,24 @@ function useShopDocuments(shopId: string) {
   return docs;
 }
 
+/** Real data: the other businesses this business's owner runs or has sent, each checked on its own. */
+function useSameOwner(shopId: string) {
+  const [others, setOthers] = useState<{ id: string; name: string; area: string; city: string; status: string }[]>([]);
+  useEffect(() => {
+    if (syncMode() !== "remote") return;
+    let live = true;
+    api<{ businesses: { id: string; name: string; area: string; city: string; status: string }[] }>(`/api/v2/shops/${shopId}/same-owner`)
+      .then((data) => live && setOthers(data.businesses))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [shopId]);
+  return others;
+}
+
+const STATUS_CHIP: Record<string, { text: string; tone: string }> = { APPROVED: { text: "Approved", tone: "ok" }, PENDING: { text: "Waiting", tone: "new" }, REJECTED: { text: "Sent back", tone: "bad" } };
+
 const SHORT: Record<string, string> = { FSSAI: "FSSAI expiry date", Doctors: "Doctors' registrations", Menu: "Menu items", Owner: "Phone check", "UPI ID": "UPI name check" };
 
 export function ApprovalsBoard() {
@@ -196,6 +214,7 @@ function ReviewFor({ shop }: { shop: Shop }) {
   const [busy, setBusy] = useState(false);
   const remote = syncMode() === "remote";
   const realDocs = useShopDocuments(shop.id);
+  const sameOwner = useSameOwner(shop.id);
   const [viewer, setViewer] = useState<{ title: string; url: string; pdf: boolean } | null>(null);
   const [opening, setOpening] = useState<string | null>(null);
   const [seeing, setSeeing] = useState(false);
@@ -372,6 +391,26 @@ function ReviewFor({ shop }: { shop: Shop }) {
             />
             <p className="hint" style={{ marginTop: 8 }}>View it on the map and compare the street with the address before approving</p>
           </div>
+          {sameOwner.length > 0 && (
+            <div className="card" style={{ padding: "14px" }}>
+              <p style={{ fontWeight: "600" }}>Same owner also runs</p>
+              <ul style={{ listStyle: "none", padding: 0, margin: "8px 0 0", display: "grid", gap: 8 }}>
+                {sameOwner.map((b) => {
+                  const chip = STATUS_CHIP[b.status] ?? STATUS_CHIP.PENDING;
+                  return (
+                    <li key={b.id} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "4px 8px" }}>
+                      <Link href={`/admin/shops/${world.shops[b.id]?.slug ?? b.id}`} transitionTypes={["nav-forward"]} style={{ flex: "1 1 160px", minWidth: 0, fontWeight: 600, overflowWrap: "anywhere" }}>
+                        {b.name}
+                        <span className="muted" style={{ display: "block", fontWeight: 400, fontSize: 13 }}>{[b.area, b.city].filter(Boolean).join(", ")}</span>
+                      </Link>
+                      <span className={`chip ${chip.tone}`}>{chip.text}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+              <p className="hint" style={{ marginTop: 8 }}>Each business is checked on its own, with its own documents</p>
+            </div>
+          )}
           <label className="lbl">
             Note to the shop (needed to send back)
             <Inp

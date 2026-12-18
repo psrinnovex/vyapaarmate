@@ -27,6 +27,8 @@ export {
   signOutDevice,
   type SignedInDevice,
   becomeOwnerOf,
+  listBusinesses,
+  switchBusiness,
   signedInPhone,
   isBusiness,
   useBusinessId,

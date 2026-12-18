@@ -26,7 +26,7 @@ const SHOP_ITEMS: Item[] = [
   { key: "insights", icon: "star", label: "Insights", href: "/console/insights", match: ["/console/insights", "/console/mitra"], keys: "g i" },
   { key: "reports", icon: "chart", label: "Reports", href: "/console/reports", match: ["/console/reports"], keys: "g r" },
   { key: "share", icon: "qr", label: "QR and share kit", href: "/console/qr", match: ["/console/qr"] },
-  { key: "settings", icon: "settings", label: "Settings", href: "/console/more", match: ["/console/settings", "/console/staff$", "/console/more"], keys: "g s" }
+  { key: "settings", icon: "settings", label: "Settings", href: "/console/more", match: ["/console/settings", "/console/staff$", "/console/more", "/console/businesses"], keys: "g s" }
 ];
 
 const shopItems = (books: boolean) => (books ? SHOP_ITEMS : SHOP_ITEMS.filter((it) => it.key !== "bookings"));
@@ -167,6 +167,9 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
             Signed in
           </p>
           <WhoIs>{(who) => <p style={{ fontWeight: 600 }}>{who.person}</p>}</WhoIs>
+          <Link href="/console/businesses" style={{ display: "inline-block", marginTop: 6, padding: 0, fontWeight: 600 }}>
+            Your businesses
+          </Link>
           <LangSelect style={{ marginTop: 10 }} />
         </div>
       </aside>

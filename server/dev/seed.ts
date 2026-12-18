@@ -52,6 +52,7 @@ export async function seedLocal(url: string, options: { adminPassword?: string; 
     // Sign-in accounts: each business owner signs in with the shop's phone; one customer; one admin.
     for (const shop of Object.values(world.shops)) {
       await client.query("INSERT INTO vm.account (id, phone, name, role, shop_id) VALUES ($1, $2, $3, 'owner', $4)", [`a_${shop.id}`, shop.phone, shop.owner, shop.id]);
+      await client.query("INSERT INTO vm.owner_shop (account_id, shop_id) VALUES ($1, $2)", [`a_${shop.id}`, shop.id]);
     }
     // Plans: the sample shops' paid month started yesterday (Free shops have no period).
     for (const shop of Object.values(world.shops)) {

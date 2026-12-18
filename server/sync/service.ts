@@ -117,6 +117,8 @@ export async function pushOne(grant: Grant, mutation: Mutation): Promise<PushRes
         let draft;
         try {
           const actor = actorFor(grant);
+          // Staff work for one business; their own needs a number that is not on a team.
+          if (mutation.name === "shop.register" && grant.role === "staff") throw new MutationError("This number is on a business's team. Register your own business with another number, or ask the owner to remove you first.");
           // Paying at the counter depends on the customer's record at every shop (server/trust).
           if (mutation.name === "order.place" && (mutation.args as { method?: string }).method === "CASH" && (grant.role === "customer" || grant.shopId !== shopId)) {
             actor.payAtCounter = grant.phone ? (await trustOf(grant.phone, db)).payAtCounter : false;
@@ -142,8 +144,10 @@ export async function pushOne(grant: Grant, mutation: Mutation): Promise<PushRes
         await db.query("UPDATE vm.shop_head SET seq = $2 WHERE shop_id = $1", [shopId, seq]);
         const jobs = await queueFollowUps(db, draft, before, after, shopId);
         if (mutation.name === "shop.register" && grant.accountId) {
-          // The person who registered runs it; their sessions now act for it.
+          // The person who registered runs it. A first business is the one their devices open; an
+          // owner's next one joins their list, and each device picks which one it works on (server/businesses).
           await db.query("UPDATE vm.account SET role = 'owner', shop_id = $2 WHERE id = $1 AND role IN ('owner', 'customer') AND shop_id IS NULL", [grant.accountId, shopId]);
+          await db.query("INSERT INTO vm.owner_shop (account_id, shop_id) SELECT id, $2 FROM vm.account WHERE id = $1 AND role = 'owner' ON CONFLICT DO NOTHING", [grant.accountId, shopId]);
           // Documents uploaded while registering now belong to the business, for the reviewers.
           await db.query("UPDATE vm.media SET shop_id = $2 WHERE account_id = $1 AND shop_id IS NULL AND purpose = 'document'", [grant.accountId, shopId]);
         }

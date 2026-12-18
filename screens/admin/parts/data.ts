@@ -37,7 +37,7 @@ export interface Billing {
 }
 
 const BILLING: Record<string, Billing> = {
-  s_sai: { plan: "founding", label: "Pro, Founding", next: "26 May 2027", amount: "₹0 till then", monthly: 0, state: { text: "Free period", tone: "new" } },
+  s_sai: { plan: "founding", label: "Pro, Founding", next: "26 Feb 2027", amount: "₹0 till then", monthly: 0, state: { text: "Free period", tone: "new" } },
   s_glow: { plan: "growth", label: "Growth monthly", next: "4 Dec", amount: "₹234.82 AutoPay", monthly: 19900, state: { text: "Active", tone: "ok" } },
   s_spice: { plan: "growth", label: "Growth monthly", next: "4 Dec", amount: "₹234.82 AutoPay", monthly: 19900, state: { text: "Active", tone: "ok" } },
   s_anna: { plan: "growth", label: "Growth monthly", next: "24 Nov", amount: "₹234.82", monthly: 0, state: { text: "Payment failed, retry 27 Nov", tone: "bad" } },

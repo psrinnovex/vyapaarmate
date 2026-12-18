@@ -29,7 +29,9 @@ async function rowsFor(to: PushTarget) {
   if ("accountId" in to) return query<TokenRow>("SELECT token, token_sealed FROM vm.push_token WHERE account_id = $1", [to.accountId]);
   if ("shopStaff" in to) {
     return query<TokenRow>(
-      "SELECT t.token, t.token_sealed FROM vm.push_token t JOIN vm.account a ON a.id = t.account_id WHERE a.shop_id = $1 AND a.role IN ('owner', 'staff') AND t.app = 'business' AND a.disabled_at IS NULL",
+      `SELECT t.token, t.token_sealed FROM vm.push_token t JOIN vm.account a ON a.id = t.account_id
+        WHERE t.app = 'business' AND a.disabled_at IS NULL
+          AND ((a.shop_id = $1 AND a.role IN ('owner', 'staff')) OR (a.role = 'owner' AND EXISTS (SELECT 1 FROM vm.owner_shop o WHERE o.account_id = a.id AND o.shop_id = $1)))`,
       [to.shopStaff]
     );
   }
@@ -62,7 +64,8 @@ export async function sendPush(message: PushMessage) {
   const response = await fetch("https://exp.host/--/api/v2/push/send", {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json", ...(process.env.EXPO_ACCESS_TOKEN ? { Authorization: `Bearer ${process.env.EXPO_ACCESS_TOKEN}` } : {}) },
-    body: JSON.stringify(tokens.map((to) => ({ to, title: message.title, body: message.body, data: message.data ?? {}, sound: "default", channelId: "orders", priority: "high" }))),
+    // A business alert names its business, so an owner of several opens the right one when tapping it.
+    body: JSON.stringify(tokens.map((to) => ({ to, title: message.title, body: message.body, data: { ...message.data, ...("shopStaff" in message.to ? { shopId: message.to.shopStaff } : {}) }, sound: "default", channelId: "orders", priority: "high" }))),
     signal: AbortSignal.timeout(10_000)
   });
   if (!response.ok) throw new Error(`Expo push answered ${response.status}`);

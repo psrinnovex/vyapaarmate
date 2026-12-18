@@ -11,7 +11,7 @@ export default function ScreenB63More() {
       <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
         <LiveShopSign size={14} />
         <span style={{ flex: "1" }}></span>
-        <Link className="btn out sm" href="/console" transitionTypes={["nav-forward"]}>
+        <Link className="btn out sm" href="/console/businesses" transitionTypes={["nav-forward"]} style={{ flexShrink: 0 }}>
           Switch shop
         </Link>
       </div>
@@ -168,6 +168,20 @@ export default function ScreenB63More() {
             <br />
             <span className="muted" style={{ fontSize: "14px" }}>
               <PlanLine />
+            </span>
+          </span>
+        </Link>
+        <Link
+          style={{ display: "flex", gap: "12px", alignItems: "center", padding: "12px 0", borderBottom: "1px solid #dfe3dc", textDecoration: "none", color: "inherit" }}
+          href="/console/businesses"
+          transitionTypes={["nav-forward"]}
+        >
+          <Icon name="plus" size={22} />
+          <span style={{ flex: "1", fontSize: "16px", lineHeight: "1.35" }}>
+            Your businesses
+            <br />
+            <span className="muted" style={{ fontSize: "14px" }}>
+              Switch, or add another business
             </span>
           </span>
         </Link>
