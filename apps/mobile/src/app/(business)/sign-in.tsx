@@ -17,7 +17,12 @@ export default function SignIn() {
   const params = useLocalSearchParams<{ mode?: string }>();
   const [mode, setMode] = useState(params.mode === "email" ? 1 : 0);
   // Until WhatsApp is set up, the sign-in code goes to the email on the account.
-  const byEmail = codesByEmail(useCodeRoutes());
+  const codeRoutes = useCodeRoutes();
+  // Someone on the team with no mobile number gets the code by email instead.
+  const [viaEmail, setViaEmail] = useState(false);
+  const emailCodes = SYNC_MODE === "demo" || !!codeRoutes?.email;
+  const byEmail = codesByEmail(codeRoutes) || (viaEmail && emailCodes);
+  const canSwitch = !codesByEmail(codeRoutes) && !!codeRoutes?.phone && emailCodes;
   return (
     <Screen
       back={router.canGoBack()}
@@ -34,7 +39,7 @@ export default function SignIn() {
         Sign in
       </Headline>
       <Seg items={byEmail ? ["Email code", "Password"] : ["Phone code", "Email"]} index={mode} onChange={setMode} label="Sign in with" style={{ marginTop: 20 }} />
-      {mode === 0 ? <PhoneForm byEmail={byEmail} /> : <EmailForm />}
+      {mode === 0 ? <PhoneForm key={byEmail ? "email" : "phone"} byEmail={byEmail} onSwitch={canSwitch ? () => setViaEmail(!viaEmail) : undefined} /> : <EmailForm />}
       <Panel style={{ paddingVertical: 14, paddingHorizontal: 16, marginTop: 22, flexDirection: "row", gap: 10 }}>
         <Icon name="lock" size={18} style={{ marginTop: 2 }} />
         <Text size={14} lh={1.5} style={{ flex: 1 }}>
@@ -45,8 +50,8 @@ export default function SignIn() {
   );
 }
 
-/** A code to the number the owner added, or to the account's email while phone codes are off. */
-function PhoneForm({ byEmail }: { byEmail: boolean }) {
+/** A code to the number the owner added, or to the account's email (phone codes off, or no number). */
+function PhoneForm({ byEmail, onSwitch }: { byEmail: boolean; onSwitch?: () => void }) {
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [tried, setTried] = useState(false);
@@ -124,6 +129,13 @@ function PhoneForm({ byEmail }: { byEmail: boolean }) {
           testID="phone"
         />
       )}
+      {onSwitch ? (
+        <Text size={15} style={{ marginTop: 12 }}>
+          <Act weight={600} onPress={onSwitch}>
+            {byEmail ? "Use my mobile number instead" : "No mobile number? Get the code by email"}
+          </Act>
+        </Text>
+      ) : null}
       <Button size="lg" full busy={busy} onPress={send} style={{ marginTop: 18 }} testID="send-code">
         Send code
       </Button>

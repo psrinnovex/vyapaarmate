@@ -1,7 +1,7 @@
 "use client";
 
 import Link, { useRouter } from "@/ui/link";
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Act, Icon, Inp, Otp, Seg, Tick, toast } from "@/ui/vm";
 import { inr } from "@/features/sync/format";
 import { cleanPhone, phonePattern } from "@/features/sync/model";
@@ -31,10 +31,31 @@ export function SignInForm() {
   const [busy, setBusy] = useState(false);
   const [otp, setOtp] = useState<{ otpId: string; devCode?: string } | null>(null);
   const [failure, setFailure] = useState("");
+  // Someone on the team with no mobile number gets the code by email instead.
+  const [viaEmail, setViaEmail] = useState(false);
   const remote = syncMode() === "remote";
   // Until WhatsApp is set up, the sign-in code goes to the email on the account.
   const routes = useCodeRoutes();
-  const byEmail = codesByEmail(routes);
+  const emailCodes = !remote || !!routes?.email;
+  const byEmail = codesByEmail(routes) || (viaEmail && emailCodes);
+  const canSwitch = !codesByEmail(routes) && !!routes?.phone && emailCodes;
+  const pickEmail = (on: boolean) => {
+    setViaEmail(on);
+    setCodeSent(false);
+    setOtp(null);
+    setTried(false);
+    setFailure("");
+  };
+  // A team invite by email links here with the address after #, so it never reaches a server log.
+  useEffect(() => {
+    const invited = new URLSearchParams(window.location.hash.slice(1)).get("email");
+    if (!invited) return;
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from the link on arrival
+    setEmail(invited);
+    setMode(0);
+    setViaEmail(true);
+  }, []);
   const failed = (error: Error) => {
     setBusy(false);
     setFailure(error.message);
@@ -98,7 +119,7 @@ export function SignInForm() {
     }
     setCodeSent(true);
     setTried(false);
-    toast(`Code sent to +91 ${cleanPhone(mobile)} by SMS`, { tone: "ok" });
+    toast(byEmail ? `Code sent to ${email.trim()}` : `Code sent to +91 ${cleanPhone(mobile)} by SMS`, { tone: "ok" });
   };
 
   const error = (id: string, text: string) =>
@@ -229,6 +250,11 @@ export function SignInForm() {
               />
               {error("phone-err", phoneErr)}
             </label>
+          )}
+          {canSwitch && (
+            <Act onClick={() => pickEmail(!viaEmail)} style={{ fontWeight: 600, fontSize: 15, marginTop: 12, display: "inline-block" }}>
+              {viaEmail ? "Use my mobile number instead" : "No mobile number? Get the code by email"}
+            </Act>
           )}
           {!codeSent ? (
             <button type="button" data-submit="" className="btn signal lg" style={{ width: "100%", marginTop: "20px" }} onClick={sendCode}>

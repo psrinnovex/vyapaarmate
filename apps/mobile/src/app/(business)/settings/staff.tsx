@@ -12,10 +12,12 @@ import { ABILITIES, contactOf, DEMO_PEOPLE, isPhoneRole, ROLES, USES, type Perso
 import { teamCall } from "@/screens/business/settings/team-api";
 
 const remote = SYNC_MODE === "remote";
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 /**
- * B46 Staff and roles (the board is desktop-only; this is its phone layout): the people, Invite by
- * phone number, Edit (role, name, remove) and what each role can do. Real data uses the team API;
+ * B46 Staff and roles (the board is desktop-only; this is its phone layout): the people, Invite staff
+ * (by mobile number, or by email for someone with no number), Edit (role, name, remove) and what each
+ * role can do. Real data uses the team API;
  * changes save on the server (no Undo there). The demo keeps its sample team on the phone.
  */
 export default function StaffSettings() {
@@ -52,7 +54,7 @@ export default function StaffSettings() {
         Owners and managers use the phone app. Cashiers and receptionists use a shared counter screen with their own PIN.
       </Muted>
       <Button tone="ink" size="sm" icon="plus" style={{ marginTop: 12 }} onPress={() => setEditing("new")}>
-        Invite by phone number
+        Invite staff
       </Button>
       <View style={{ marginTop: 8 }}>
         {!people && !failed && [0, 1, 2].map((i) => <Skeleton key={i} h={56} style={{ marginTop: 12 }} />)}
@@ -111,22 +113,32 @@ export default function StaffSettings() {
 
 type EditProps = { onClose: () => void; people: Person[]; setTeam: (p: Person[]) => void; setDemoPeople: (p: Person[]) => void };
 
+const byEmail = (p: Person | "new") => p !== "new" && p.contact.includes("@");
+
 /** The invite and edit sheet; it keeps showing the last person while it slides away. */
 function EditSheet({ editing, round, ...rest }: EditProps & { editing: Person | "new" | null; round: number }) {
   const [shown, setShown] = useState(editing);
   if (editing && editing !== shown) setShown(editing);
+  // A new invite starts with the mobile number; someone added by email is edited by email.
+  const [mail, setMail] = useState(false);
+  const [seen, setSeen] = useState(round);
+  if (round !== seen) {
+    setSeen(round);
+    setMail(editing ? byEmail(editing) : false);
+  }
   const isNew = shown === "new";
-  const title = isNew ? "Invite by phone number" : shown ? `Edit ${shown.name.replace(/ \(you\)$/, "")}` : "";
+  const title = isNew ? (mail ? "Invite by email" : "Invite by phone number") : shown ? `Edit ${shown.name.replace(/ \(you\)$/, "")}` : "";
   return (
     <Sheet open={!!editing} onClose={rest.onClose} label={isNew ? "Invite staff" : "Edit staff"} title={title}>
-      {shown ? <EditForm key={round} editing={shown} {...rest} /> : null}
+      {shown ? <EditForm key={round} editing={shown} mail={mail} setMail={setMail} {...rest} /> : null}
     </Sheet>
   );
 }
 
-function EditForm({ editing, onClose, people, setTeam, setDemoPeople }: EditProps & { editing: Person | "new" }) {
+function EditForm({ editing, mail, setMail, onClose, people, setTeam, setDemoPeople }: EditProps & { editing: Person | "new"; mail: boolean; setMail: (on: boolean) => void }) {
   const [name, setName] = useState(editing === "new" ? "" : editing.name.replace(/ \(you\)$/, ""));
   const [phone, setPhone] = useState(editing !== "new" && editing.contact.startsWith("+91") ? formatPhoneInput(editing.contact.slice(4)) : "");
+  const [email, setEmail] = useState(byEmail(editing) && editing !== "new" ? editing.contact : "");
   const [role, setRole] = useState(editing === "new" ? "Cashier" : editing.role);
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -135,8 +147,21 @@ function EditForm({ editing, onClose, people, setTeam, setDemoPeople }: EditProp
   const owner = !isNew && editing.role === "Owner";
 
   const digits = cleanMobile(phone);
+  const address = email.trim().toLowerCase();
   const nameProblem = name.trim().length < 2 ? "Add the full name." : null;
-  const phoneProblem = owner ? null : !digits ? (isPhoneRole(role) || (remote && isNew) ? "Managers and service staff sign in with their phone number." : null) : digits.length !== 10 || !/^[6-9]/.test(digits) ? "Enter a 10-digit Indian mobile number." : null;
+  const phoneProblem =
+    owner || mail
+      ? null
+      : !digits
+        ? remote && isNew
+          ? "Add their mobile number, or invite them by email"
+          : isPhoneRole(role)
+            ? "Managers and service staff sign in with a mobile number or email"
+            : null
+        : digits.length !== 10 || !/^[6-9]/.test(digits)
+          ? "Enter a 10-digit Indian mobile number."
+          : null;
+  const emailProblem = !mail || (remote && !isNew) ? null : emailPattern.test(address) ? null : "Enter an email address like name@gmail.com";
 
   const run = async (work: () => Promise<Person[]>, done: string) => {
     setBusy(true);
@@ -155,20 +180,22 @@ function EditForm({ editing, onClose, people, setTeam, setDemoPeople }: EditProp
 
   const save = () => {
     setTried(true);
-    if (nameProblem || phoneProblem) return haptic.error();
+    if (nameProblem || phoneProblem || emailProblem) return haptic.error();
     const before = people;
-    const v = { name: name.trim(), phone: digits, role };
+    const v = { name: name.trim(), phone: mail ? "" : digits, email: mail ? address : "", role };
+    const contact = v.email || contactOf(v.phone);
     if (remote) {
+      if (isNew && v.email) return void run(() => teamCall("/api/v2/team", "POST", { name: v.name, email: v.email, job: v.role }), `${v.name} added, a sign-in link is on its way to ${v.email}`);
       if (isNew) return void run(() => teamCall("/api/v2/team", "POST", { name: v.name, phone: v.phone, job: v.role }), `${v.name} added, they sign in with this phone number`);
       if (!isNew && !owner) return void run(() => teamCall(`/api/v2/team/${editing.id}`, "PATCH", { name: v.name, job: v.role }), "Saved");
       toast("The owner's details change in Shop profile", { tone: "info" });
       return onClose();
     }
     if (isNew) {
-      setDemoPeople([...people, { id: `p${Date.now()}`, name: v.name, contact: contactOf(v.phone), role: v.role, uses: USES[v.role] ?? "Phone app", last: "Invited, not joined yet" }]);
-      toast(`Invite sent to ${v.name} on WhatsApp (demo)`, { tone: "ok", action: { label: "Undo", onPress: () => setDemoPeople(before) } });
+      setDemoPeople([...people, { id: `p${Date.now()}`, name: v.name, contact, role: v.role, uses: USES[v.role] ?? "Phone app", last: "Invited, not joined yet" }]);
+      toast(`Invite sent to ${v.name} ${v.email ? "by email" : "on WhatsApp"} (demo)`, { tone: "ok", action: { label: "Undo", onPress: () => setDemoPeople(before) } });
     } else {
-      setDemoPeople(people.map((p) => (p.id === editing.id ? { ...p, name: v.name, role: owner ? "Owner" : v.role, uses: owner ? p.uses : USES[v.role] ?? p.uses, contact: v.phone ? contactOf(v.phone) : p.contact } : p)));
+      setDemoPeople(people.map((p) => (p.id === editing.id ? { ...p, name: v.name, role: owner ? "Owner" : v.role, uses: owner ? p.uses : USES[v.role] ?? p.uses, contact: v.phone || v.email ? contact : p.contact } : p)));
       toast("Saved", { tone: "ok", action: { label: "Undo", onPress: () => setDemoPeople(before) } });
     }
     haptic.success();
@@ -191,20 +218,53 @@ function EditForm({ editing, onClose, people, setTeam, setDemoPeople }: EditProp
         ) : (
           <>
             <ChipChoice label="Role" value={role} options={ROLES} onPick={setRole} hint="See what each role can do below" />
-            <Field
-              ref={phoneRef}
-              label="Mobile number"
-              value={phone}
-              onChangeText={(t) => setPhone(formatPhoneInput(t))}
-              pre={<FieldPrefix>+91</FieldPrefix>}
-              keyboardType="phone-pad"
-              maxLength={11}
-              editable={isNew || !remote}
-              returnKeyType="done"
-              onSubmitEditing={save}
-              hint={remote && !isNew ? "To change their number, remove them and invite the new number" : "Cashiers and receptionists can skip this: they get a PIN for the counter screen"}
-              error={tried ? phoneProblem : null}
-            />
+            {mail ? (
+              <Field
+                ref={phoneRef}
+                label="Email"
+                value={email}
+                onChangeText={setEmail}
+                placeholder="name@gmail.com"
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoComplete="off"
+                editable={isNew || !remote}
+                returnKeyType="done"
+                onSubmitEditing={save}
+                hint={remote && !isNew ? "To change their email, remove them and invite the new one" : "They sign in with this email and a code, no password needed"}
+                error={tried ? emailProblem : null}
+                testID="invite-email"
+              />
+            ) : (
+              <Field
+                ref={phoneRef}
+                label="Mobile number"
+                value={phone}
+                onChangeText={(t) => setPhone(formatPhoneInput(t))}
+                pre={<FieldPrefix>+91</FieldPrefix>}
+                keyboardType="phone-pad"
+                maxLength={11}
+                editable={isNew || !remote}
+                returnKeyType="done"
+                onSubmitEditing={save}
+                hint={remote && !isNew ? "To change their number, remove them and invite the new number" : remote ? "They sign in with this number and a code" : "Cashiers and receptionists can skip this: they get a PIN for the counter screen"}
+                error={tried ? phoneProblem : null}
+              />
+            )}
+            {isNew ? (
+              <Text size={15}>
+                <Act
+                  weight={600}
+                  onPress={() => {
+                    setMail(!mail);
+                    setTried(false);
+                  }}
+                >
+                  {mail ? "Invite by mobile number instead" : "No mobile number? Invite by email"}
+                </Act>
+              </Text>
+            ) : null}
           </>
         )}
         <Button size="lg" full busy={busy} onPress={save} haptic="none">

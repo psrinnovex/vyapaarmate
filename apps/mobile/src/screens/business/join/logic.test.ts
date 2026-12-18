@@ -165,6 +165,7 @@ describe("team", () => {
       last: "Invited, not joined yet",
     });
     expect(shown({ id: "a2", name: "Lakshmi", phone: null, role: "Cashier", lastActive: Date.parse("2026-12-07T07:11:00Z"), you: false })).toMatchObject({ contact: "", uses: "Counter screen", last: "7 Dec, 12:41 pm" });
+    expect(shown({ id: "a3", name: "Meena", phone: null, email: "meena@example.com", role: "Cashier", lastActive: null, you: false }).contact).toBe("meena@example.com");
   });
 });
 

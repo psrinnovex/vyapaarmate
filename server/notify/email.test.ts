@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { codeEmail, ownerNoticeEmail, renderEmail, resetEmail, supportAlertEmail } from "./email";
+import { codeEmail, ownerNoticeEmail, renderEmail, resetEmail, supportAlertEmail, teamInviteEmail } from "./email";
 
 test("every email has a subject, a plain-text part and an HTML part from one layout", () => {
   for (const mail of [codeEmail("482913", 10), resetEmail("https://www.vyapaarmate.com/reset-password/new?token=abc&email=a%40b.in", 30), ownerNoticeEmail({ name: "Ramana", title: "Payment received", body: "₹499 for VyapaarMate Growth.", url: "https://www.vyapaarmate.com/console/settings/plan" })]) {
@@ -42,4 +42,15 @@ test("the support team's ticket alert says how urgent it is and links to the tic
   assert.ok(mail.text.includes("https://www.vyapaarmate.com/admin/support/tk_1"));
   assert.doesNotMatch(`${mail.subject} ${mail.text}`, /!|\d{10}/);
   assert.equal(supportAlertEmail({ subject: "Change my plan", from: "Sri Sai Tiffins", priority: "MEDIUM", url: "https://x.in/admin/support/tk_2" }).subject, "New ticket: Change my plan");
+});
+
+test("a team invite by email names the business and the role, and its button opens sign-in with the address", () => {
+  const url = "https://www.vyapaarmate.com/console/sign-in#email=meena%40example.com";
+  const mail = teamInviteEmail({ name: "Meena", by: "Venkata Ramana", shop: "Sri Sai Tiffins", job: "Cashier", url });
+  assert.equal(mail.subject, "Venkata Ramana added you to Sri Sai Tiffins on VyapaarMate");
+  assert.match(mail.text, /as Cashier/);
+  assert.match(mail.text, /Business app, tap Sign in and get the code with this email/);
+  assert.ok(mail.text.includes(`Sign in to VyapaarMate: ${url}`));
+  assert.ok(mail.html.includes(`href="${url}"`));
+  assert.doesNotMatch(`${mail.subject} ${mail.text}`, /!/);
 });

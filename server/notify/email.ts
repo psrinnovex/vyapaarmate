@@ -36,7 +36,7 @@ const COUNTER = "#F2F4F0";
 const SIGNAL = "#1EC926";
 const FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans', Helvetica, Arial, sans-serif";
 
-const site = () => (process.env.NEXT_PUBLIC_APP_URL || process.env.VM_APP_URL || "https://www.vyapaarmate.com").replace(/\/$/, "");
+export const site = () => (process.env.NEXT_PUBLIC_APP_URL || process.env.VM_APP_URL || "https://www.vyapaarmate.com").replace(/\/$/, "");
 
 export function escapeHtml(value: string) {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
@@ -156,6 +156,25 @@ export function supportAlertEmail(input: { subject: string; from: string; priori
     body: [`From ${input.from}.${input.reason ? ` Mitra handed it over: ${input.reason}.` : ""}`, urgent ? "Reply within 4 hours." : "Reply within 24 hours."],
     action: { label: "Open the ticket", url: input.url },
     note: "You get this email because this address is VyapaarMate's support inbox."
+  });
+}
+
+/**
+ * An invite to join a business's team, for someone added by email (no mobile number). The button
+ * opens the console's sign-in with the address filled in; the Business app takes the same email.
+ */
+export function teamInviteEmail(input: { name: string; by: string; shop: string; job: string; url: string }): Email {
+  return renderEmail({
+    subject: `${input.by} added you to ${input.shop} on VyapaarMate`,
+    preview: `Sign in with this email as ${input.job}`,
+    heading: `Join ${input.shop} on VyapaarMate`,
+    body: [
+      `Hello ${input.name},`,
+      `${input.by} added you to the team as ${input.job}. Sign in with this email address and the code we send to it, no password needed.`,
+      "On a phone, open the VyapaarMate Business app, tap Sign in and get the code with this email."
+    ],
+    action: { label: "Sign in to VyapaarMate", url: input.url },
+    note: "You get this email because the business added this address to its team. If you don't know them, ignore it: nobody can sign in without the code."
   });
 }
 

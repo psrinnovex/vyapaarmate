@@ -423,7 +423,7 @@ const OWNER: Entry[] = [
     title: "Add staff or a counter screen",
     test: any(/\b(staff|employee|worker|cashier|manager|helper|counter screen|kitchen (screen|tablet)|pin|another phone|second phone|device)\b/, /స్టాఫ్|సిబ్బంది/, /स्टाफ|कर्मचारी/),
     answer:
-      `Open Staff and roles and tap Add. Enter their name and mobile number, and choose what they can do: cashier, manager or kitchen. For a counter screen, open the counter page in Chrome and enter the shop PIN. Free includes ${LIMITS.free.counterScreens} counter screen and no staff phones, Growth ${LIMITS.growth.staffSeats} staff phones and Pro ${LIMITS.pro.staffSeats}, and extras can be added`,
+      `Open Staff and roles and tap Invite staff. Enter their name and mobile number, or their email if they have no number, and choose what they can do: cashier, manager or kitchen. They sign in with a code sent there. For a counter screen, open the counter page in Chrome and enter the shop PIN. Free includes ${LIMITS.free.counterScreens} counter screen and no staff phones, Growth ${LIMITS.growth.staffSeats} staff phones and Pro ${LIMITS.pro.staffSeats}, and extras can be added`,
     href: "/help/add-staff",
     link: "Add a staff phone or counter screen"
   },

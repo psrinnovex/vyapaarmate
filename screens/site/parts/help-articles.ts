@@ -175,9 +175,9 @@ export const ARTICLES: Article[] = [
     topic: "shop",
     title: "Add a staff phone or counter screen",
     for: ["shop"],
-    words: "staff phone counter screen kitchen tablet pin device add",
+    words: "staff phone email invite counter screen kitchen tablet pin device add",
     body: [
-      { ol: ["Open **Staff** and tap **Add staff**.", "Enter their name and mobile number, and choose what they can do.", "For a counter screen, open the counter page in Chrome and enter the shop PIN."] },
+      { ol: ["Open **Staff and roles** and tap **Invite staff**.", "Enter their name and mobile number, or their email if they have no number, and choose what they can do. They sign in with a code sent there.", "For a counter screen, open the counter page in Chrome and enter the shop PIN."] },
       { p: "Free includes one counter screen; Growth and Pro include more, and extras can be added." }
     ]
   },

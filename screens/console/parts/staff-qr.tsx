@@ -37,12 +37,14 @@ function usePeople(): [Person[], (p: Person[]) => void] {
   return [list, (p) => settingsStore.set((cur) => ({ actions: { ...(cur.actions ?? {}), staff: p } }))];
 }
 
-type TeamPerson = { id: string; name: string; phone: string | null; role: string; lastActive: number | null; you: boolean };
+type TeamPerson = { id: string; name: string; phone: string | null; email?: string | null; role: string; lastActive: number | null; you: boolean };
+
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 const shown = (t: TeamPerson): Person => ({
   id: t.id,
   name: t.you ? `${t.name} (you)` : t.name,
-  contact: t.phone ? `+91 ${t.phone.slice(0, 5)} ${t.phone.slice(5)}` : "",
+  contact: t.phone ? `+91 ${t.phone.slice(0, 5)} ${t.phone.slice(5)}` : (t.email ?? ""),
   role: t.role,
   uses: t.role === "Owner" ? "Phone app, console" : (USES[t.role] ?? "Phone app"),
   last: t.lastActive ? new Date(t.lastActive).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "Invited, not joined yet"
@@ -66,32 +68,45 @@ function useTeam() {
   return { people, call };
 }
 
-/** B46: the people table. Invite adds a row; Edit changes the role or removes someone, with Undo. */
+/**
+ * B46: the people table. Invite adds a row, by mobile number or, for someone with no number, by email;
+ * Edit changes the role or removes someone, with Undo.
+ */
 export function StaffPeople() {
   const [localPeople, setPeople] = usePeople();
   const remote = syncMode() === "remote";
   const team = useTeam();
   const people = remote ? (team.people ?? []) : localPeople;
   const [editing, setEditing] = useState<Person | "new" | null>(null);
+  // A new invite starts with the mobile number; someone added by email is edited by email.
+  const [mail, setMail] = useState(false);
   const [hi, setHi] = useState(-1);
   const rows = useRef<(HTMLTableRowElement | null)[]>([]);
-  const { form, reset } = useLocalForm({ name: "", phone: "", role: "Cashier" });
+  const { form, reset } = useLocalForm({ name: "", phone: "", email: "", role: "Cashier" });
   const open = (p: Person | "new") => {
-    reset(p === "new" ? { name: "", phone: "", role: "Cashier" } : { name: p.name, phone: p.contact.startsWith("+91") ? p.contact.slice(4) : "", role: p.role });
+    const byEmail = p !== "new" && p.contact.includes("@");
+    reset(p === "new" ? { name: "", phone: "", email: "", role: "Cashier" } : { name: p.name, phone: p.contact.startsWith("+91") ? p.contact.slice(4) : "", email: byEmail ? p.contact : "", role: p.role });
+    setMail(byEmail);
     setEditing(p);
   };
   useShortcuts({ i: () => open("new") });
   const save = () => {
     if (!form.validateAll()) return;
-    const v = { name: String(form.values.get("name")).trim(), phone: cleanMobile(String(form.values.get("phone") ?? "")), role: String(form.values.get("role")) };
+    const v = {
+      name: String(form.values.get("name")).trim(),
+      phone: mail ? "" : cleanMobile(String(form.values.get("phone") ?? "")),
+      email: mail ? String(form.values.get("email") ?? "").trim().toLowerCase() : "",
+      role: String(form.values.get("role"))
+    };
     const before = people;
-    const contact = v.phone ? `+91 ${v.phone.slice(0, 5)} ${v.phone.slice(5)}` : "PIN on counter screen";
+    const contact = v.email || (v.phone ? `+91 ${v.phone.slice(0, 5)} ${v.phone.slice(5)}` : "PIN on counter screen");
     if (remote) {
-      if (editing === "new" && !v.phone) return toast("Add their mobile number: they sign in with it", { tone: "bad" });
       const target = editing;
       const done =
         target === "new"
-          ? team.call("/api/v2/team", "POST", { name: v.name, phone: v.phone, job: v.role }).then(() => toast(`${v.name} added, they sign in with this phone number`, { tone: "ok" }))
+          ? v.email
+            ? team.call("/api/v2/team", "POST", { name: v.name, email: v.email, job: v.role }).then(() => toast(`${v.name} added, a sign-in link is on its way to ${v.email}`, { tone: "ok" }))
+            : team.call("/api/v2/team", "POST", { name: v.name, phone: v.phone, job: v.role }).then(() => toast(`${v.name} added, they sign in with this phone number`, { tone: "ok" }))
           : target && target.role !== "Owner"
             ? team.call(`/api/v2/team/${target.id}`, "PATCH", { name: v.name, job: v.role }).then(() => toast("Saved", { tone: "ok" }))
             : Promise.resolve(toast("The owner's details change in Shop profile.", { tone: "info" }));
@@ -100,9 +115,9 @@ export function StaffPeople() {
     }
     if (editing === "new") {
       setPeople([...people, { id: `p${Date.now()}`, name: v.name, contact, role: v.role, uses: USES[v.role] ?? "Phone app", last: "Invited, not joined yet" }]);
-      toast(`Invite sent to ${v.name} on WhatsApp (demo)`, { tone: "ok", action: { label: "Undo", onClick: () => setPeople(before) } });
+      toast(`Invite sent to ${v.name} ${v.email ? "by email" : "on WhatsApp"} (demo)`, { tone: "ok", action: { label: "Undo", onClick: () => setPeople(before) } });
     } else if (editing) {
-      setPeople(people.map((p) => (p.id === editing.id ? { ...p, name: v.name, role: editing.role === "Owner" ? "Owner" : v.role, uses: editing.role === "Owner" ? p.uses : USES[v.role] ?? p.uses, contact: v.phone ? contact : p.contact } : p)));
+      setPeople(people.map((p) => (p.id === editing.id ? { ...p, name: v.name, role: editing.role === "Owner" ? "Owner" : v.role, uses: editing.role === "Owner" ? p.uses : USES[v.role] ?? p.uses, contact: v.phone || v.email ? contact : p.contact } : p)));
       toast("Saved", { tone: "ok", action: { label: "Undo", onClick: () => setPeople(before) } });
     }
     setEditing(null);
@@ -139,7 +154,7 @@ export function StaffPeople() {
         </h1>
         <button className="btn ink sm" type="button" onClick={() => open("new")} title="Invite (I)">
           <Icon name="plus" size={18} />
-          Invite by phone number
+          Invite staff
         </button>
       </div>
       <p className="muted" style={{ fontSize: "15px", marginTop: "4px" }}>
@@ -197,7 +212,7 @@ export function StaffPeople() {
         <FormProvider form={form}>
           <div data-form style={{ display: "grid", gap: "12px" }}>
             <p className="d" style={{ fontSize: "24px" }}>
-              {editing === "new" ? "Invite by phone number" : editing ? `Edit ${editing.name}` : ""}
+              {editing === "new" ? (mail ? "Invite by email" : "Invite by phone number") : editing ? `Edit ${editing.name}` : ""}
             </p>
             <Field name="name" label="Name" check="name" autoComplete="off" />
             {editing !== "new" && editing?.role === "Owner" ? (
@@ -207,23 +222,44 @@ export function StaffPeople() {
             ) : (
               <>
                 <SelectField name="role" label="Role" defaultValue="Cashier" options={ROLES} hint="See what each role can do in the table below" />
-                <Field
-                  name="phone"
-                  label="Mobile number"
-                  check={(v) => {
-                    const role = String(form.values.get("role") ?? "Cashier");
-                    if (!v.trim()) return isPhoneRole(role) ? "Managers and service staff sign in with their phone number." : null;
-                    const d = cleanMobile(v);
-                    return d.length !== 10 || !/^[6-9]/.test(d) ? "Enter a 10-digit Indian mobile number." : null;
-                  }}
-                  type="tel"
-                  inputMode="tel"
-                  autoComplete="off"
-                  transform="mobile"
-                  placeholder="98765 43210"
-                  pre={<span className="muted" style={{ marginRight: "8px" }}>+91</span>}
-                  hint="Cashiers and receptionists can skip this: they get a PIN for the counter screen"
-                />
+                {mail ? (
+                  <Field
+                    name="email"
+                    label="Email"
+                    check={(v) => (emailPattern.test(v.trim()) ? null : "Enter an email address like name@gmail.com")}
+                    type="email"
+                    inputMode="email"
+                    autoComplete="off"
+                    transform="lower"
+                    placeholder="name@gmail.com"
+                    readOnly={remote && editing !== "new"}
+                    hint={remote && editing !== "new" ? "To change their email, remove them and invite the new one" : "They sign in with this email and a code, no password needed"}
+                  />
+                ) : (
+                  <Field
+                    name="phone"
+                    label="Mobile number"
+                    check={(v) => {
+                      const role = String(form.values.get("role") ?? "Cashier");
+                      if (!v.trim()) return remote && editing === "new" ? "Add their mobile number, or invite them by email" : isPhoneRole(role) ? "Managers and service staff sign in with a mobile number or email" : null;
+                      const d = cleanMobile(v);
+                      return d.length !== 10 || !/^[6-9]/.test(d) ? "Enter a 10-digit Indian mobile number." : null;
+                    }}
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="off"
+                    transform="mobile"
+                    placeholder="98765 43210"
+                    readOnly={remote && editing !== "new"}
+                    pre={<span className="muted" style={{ marginRight: "8px" }}>+91</span>}
+                    hint={remote && editing !== "new" ? "To change their number, remove them and invite the new number" : remote ? "They sign in with this number and a code" : "Cashiers and receptionists can skip this: they get a PIN for the counter screen"}
+                  />
+                )}
+                {editing === "new" && (
+                  <Act style={{ fontWeight: 600, justifySelf: "start" }} onClick={() => setMail(!mail)}>
+                    {mail ? "Invite by mobile number instead" : "No mobile number? Invite by email"}
+                  </Act>
+                )}
               </>
             )}
             <button type="button" className="btn signal lg" data-submit onClick={save}>

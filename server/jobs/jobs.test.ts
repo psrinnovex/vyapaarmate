@@ -80,6 +80,21 @@ describe("background work", { skip: !enabled && "set VM_DATABASE_URL to a local 
     }
   });
 
+  test("a team invite goes by email to someone added without a mobile number, and on WhatsApp otherwise", async () => {
+    const lines: string[] = [];
+    const log = console.log;
+    console.log = (...args: unknown[]) => void lines.push(args.join(" "));
+    try {
+      const job = (payload: Record<string, unknown>) => ({ id: 0, kind: "team.invite", payload, attempts: 0, shopId: "s_sai" }) as unknown as Parameters<(typeof handlers)["team.invite"]>[0];
+      await handlers["team.invite"](job({ email: "meena@example.com", name: "Meena", by: "Venkata Ramana", shop: "Sri Sai Tiffins", job: "Cashier", url: "https://www.vyapaarmate.com/console/sign-in#email=meena%40example.com" }));
+      await handlers["team.invite"](job({ phone: "9988766554", text: "Venkata Ramana added you to Sri Sai Tiffins on VyapaarMate as Manager." }));
+    } finally {
+      console.log = log;
+    }
+    assert.ok(lines.some((l) => l.includes("[email] to meena@example.com: Venkata Ramana added you to Sri Sai Tiffins on VyapaarMate")));
+    assert.ok(lines.some((l) => l.startsWith("[whatsapp] 9988766554: Venkata Ramana added you")));
+  });
+
   test("a failing job is tried again later, then given up on", async () => {
     await enqueue("no.such.kind", {}, { dedupe: `bad:${Date.now()}` });
     await runJobs({ deadlineMs: 5_000 });

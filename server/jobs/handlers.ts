@@ -1,5 +1,5 @@
 import { query } from "@/server/db";
-import { supportAlertEmail } from "@/server/notify/email";
+import { supportAlertEmail, teamInviteEmail } from "@/server/notify/email";
 import { sendEmail, sendWhatsApp } from "@/server/notify/senders";
 import { sendPush, type PushMessage } from "@/server/notify/push";
 import { storage } from "@/server/media/storage";
@@ -107,8 +107,14 @@ async function supportAlert(job: Job) {
 }
 
 /** Tells someone they were added to a business's team. */
+/** A team invite: on WhatsApp to a mobile number, or an email for someone added without one. */
 async function teamInvite(job: Job) {
-  await sendWhatsApp(String(job.payload.phone), String(job.payload.text));
+  const p = job.payload as Record<string, string>;
+  if (p.email) {
+    await sendEmail(p.email, teamInviteEmail({ name: p.name, by: p.by, shop: p.shop, job: p.job, url: p.url }));
+    return;
+  }
+  await sendWhatsApp(String(p.phone), String(p.text));
 }
 
 export const handlers: Record<string, (job: Job) => Promise<void>> = {

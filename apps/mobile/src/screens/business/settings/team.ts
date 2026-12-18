@@ -1,7 +1,8 @@
 /**
- * B46 Staff and roles, as the website's screens/console/parts/staff-qr.tsx has it: the people, the
- * roles, and (with real data) the team API: GET and POST /api/v2/team, PATCH and DELETE
- * /api/v2/team/<id>. The demo keeps its sample team on the phone.
+ * B46 Staff and roles, as the website's screens/console/parts/staff-qr.tsx has it: the people (each
+ * reached by mobile number, or by email when they have none), the roles, and (with real data) the
+ * team API: GET and POST /api/v2/team, PATCH and DELETE /api/v2/team/<id>. The demo keeps its
+ * sample team on the phone.
  */
 
 export interface Person {
@@ -17,6 +18,8 @@ export interface TeamPerson {
   id: string;
   name: string;
   phone: string | null;
+  /** Set for someone invited by email, with no mobile number. */
+  email?: string | null;
   role: string;
   lastActive: number | null;
   you: boolean;
@@ -56,7 +59,7 @@ export function shown(t: TeamPerson): Person {
   return {
     id: t.id,
     name: t.you ? `${t.name} (you)` : t.name,
-    contact: t.phone ? contactOf(t.phone) : "",
+    contact: t.phone ? contactOf(t.phone) : (t.email ?? ""),
     role: t.role,
     uses: t.role === "Owner" ? "Phone app, console" : USES[t.role] ?? "Phone app",
     last: t.lastActive ? lastFmt.format(t.lastActive).replace("AM", "am").replace("PM", "pm") : "Invited, not joined yet",
