@@ -890,11 +890,11 @@ export async function notifyJob(payload: { shopId: string; title: string; body: 
   if (!owner) return;
   const url = payload.url ?? "/console/settings/plan";
   const { sendPush } = await import("@/server/notify/push");
-  const { sendEmail, sendWhatsApp } = await import("@/server/notify/senders");
+  const { sendEmail, sendWhatsAppTemplate } = await import("@/server/notify/senders");
   const { ownerNoticeEmail } = await import("@/server/notify/email");
   const { appUrl } = await import("@/server/payments/provider");
   await sendPush({ to: { accountId: owner.id }, title: payload.title, body: payload.body, data: { url } });
-  if (owner.phone) await sendWhatsApp(owner.phone, `VyapaarMate: ${payload.title}. ${payload.body}`);
+  if (owner.phone) await sendWhatsAppTemplate(owner.phone, "update", "VyapaarMate", `${payload.title}. ${payload.body}`);
   if (owner.email) await sendEmail(owner.email, ownerNoticeEmail({ name: owner.name, title: payload.title, body: payload.body, url: `${appUrl()}${url}` }));
 }
 

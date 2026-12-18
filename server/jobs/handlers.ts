@@ -1,10 +1,13 @@
 import { query } from "@/server/db";
 import { supportAlertEmail, teamInviteEmail } from "@/server/notify/email";
-import { sendEmail, sendWhatsApp } from "@/server/notify/senders";
+import { sendEmail, sendWhatsAppTemplate } from "@/server/notify/senders";
+import { OFFERS_TURNED_OFF, templateKind, WhatsAppRefused } from "@/server/notify/whatsapp";
+import { nextSendWindow, quietHours } from "@/features/sync/campaigns";
 import { sendPush, type PushMessage } from "@/server/notify/push";
 import { storage } from "@/server/media/storage";
 import { commitSystem } from "@/server/sync/service";
-import type { Job } from "./queue";
+import type { Change } from "@/features/sync/model";
+import { RunLater, type Job } from "./queue";
 
 /** What each kind of job does. A handler throws to be tried again later. */
 
@@ -15,23 +18,43 @@ async function row(table: string, id: string) {
   return found ?? null;
 }
 
-/** A WhatsApp update to a customer; the message's status changes live on the business's screens. */
-async function messageSend(job: Job) {
+/**
+ * A WhatsApp message to a customer (an order update, a reminder, a campaign's offer), in the
+ * business's name; its status changes live on the business's screens. Offers are checked again at
+ * the moment they go: only to a customer who still agrees, and never between 9 pm and 7 am.
+ */
+async function messageSend(job: Job): Promise<void> {
   const message = await row("messages", String(job.payload.messageId));
   if (!message || message.data.status !== "QUEUED") return;
+  const id = String(message.data.id);
+  const kind = templateKind(String(message.data.kind));
+  const mark = async (status: string, summary: string, more: Change[] = []) => {
+    await commitSystem(message.shop_id, "message.status", summary, [{ table: "messages", op: "patch", id, patch: { status } }, ...more], "whatsapp");
+  };
   const customer = await row("customers", String(message.data.customerId));
   const phone = String(customer?.data.phone ?? "");
-  if (!/^[6-9]\d{9}$/.test(phone)) {
-    await commitSystem(message.shop_id, "message.status", "WhatsApp update not sent: no valid number", [{ table: "messages", op: "patch", id: String(message.data.id), patch: { status: "FAILED" } }], "whatsapp");
-    return;
+  if (!/^[6-9]\d{9}$/.test(phone)) return mark("FAILED", "WhatsApp message not sent: no valid number");
+  if (kind === "offer") {
+    // A STOP since it was queued wins.
+    if (!customer?.data.offers) return mark("CANCELLED", "Offer not sent: the customer stopped offers");
+    if (quietHours(Date.now())) throw new RunLater(nextSendWindow(Date.now()));
   }
-  const { sent } = await sendWhatsApp(phone, String(message.data.text));
-  if (!sent) {
-    // WhatsApp isn't set up on this site: the shop sees "Not sent" and a button to send it from its phone.
-    await commitSystem(message.shop_id, "message.status", "WhatsApp update not sent: send it from your phone", [{ table: "messages", op: "patch", id: String(message.data.id), patch: { status: "FAILED" } }], "whatsapp");
-    return;
+  const shop = await row("shops", message.shop_id);
+  let result: { id: string | null; sent: boolean };
+  try {
+    result = await sendWhatsAppTemplate(phone, kind, String(shop?.data.name ?? ""), String(message.data.text));
+  } catch (error) {
+    if (!(error instanceof WhatsAppRefused)) throw error;
+    // Turned off in WhatsApp itself: no more offers from this shop until they agree again.
+    const off: Change[] = error.code === OFFERS_TURNED_OFF && customer ? [{ table: "customers", op: "patch", id: String(customer.data.id), patch: { offers: false } }] : [];
+    return mark("FAILED", error.code === OFFERS_TURNED_OFF ? "Offer not sent: the customer turned off offers in WhatsApp" : "WhatsApp message not sent: WhatsApp refused it", off);
   }
-  await commitSystem(message.shop_id, "message.status", "WhatsApp update sent", [{ table: "messages", op: "patch", id: String(message.data.id), patch: { status: "SENT" } }], "whatsapp");
+  // WhatsApp isn't set up on this site: the shop sees "Not sent" and a button to send it from its phone.
+  if (!result.sent) return mark("FAILED", "WhatsApp message not sent: send it from your phone");
+  if (result.id) await query("INSERT INTO vm.wa_message (wamid, shop_id, message_id, phone) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING", [result.id, message.shop_id, id, phone]);
+  // A receipt that came in first has already moved it on.
+  const latest = await row("messages", id);
+  if (latest?.data.status === "QUEUED") await mark("SENT", kind === "offer" ? "WhatsApp offer sent" : "WhatsApp update sent");
 }
 
 /** After the last try, the message shows as not sent, so the business can call instead. */
@@ -78,6 +101,9 @@ async function retention() {
   await query("DELETE FROM vm.mitra_use WHERE at < now() - interval '62 days'").catch(() => undefined);
   await query("DELETE FROM vm.reset_token WHERE expires_at < now() - interval '1 day'");
   await query("DELETE FROM vm.job WHERE status = 'done' AND done_at < now() - interval '7 days'");
+  // WhatsApp receipts and replies hold customers' numbers: kept only as long as they are needed.
+  await query("DELETE FROM vm.webhook WHERE provider = 'whatsapp' AND handled_at < now() - interval '7 days'").catch(() => undefined);
+  await query("DELETE FROM vm.wa_message WHERE created_at < now() - interval '60 days'").catch(() => undefined);
   // System health: who hit a problem (30 days), per-minute metrics (14 days), instances gone quiet.
   await query("DELETE FROM vm.issue_hit WHERE at < now() - interval '30 days'").catch(() => undefined);
   await query("DELETE FROM vm.metric WHERE bucket < now() - interval '14 days'").catch(() => undefined);
@@ -114,11 +140,13 @@ async function teamInvite(job: Job) {
     await sendEmail(p.email, teamInviteEmail({ name: p.name, by: p.by, shop: p.shop, job: p.job, url: p.url }));
     return;
   }
-  await sendWhatsApp(String(p.phone), String(p.text));
+  await sendWhatsAppTemplate(String(p.phone), "update", p.shop || "VyapaarMate", String(p.text));
 }
 
 export const handlers: Record<string, (job: Job) => Promise<void>> = {
   "message.send": messageSend,
+  "whatsapp.event": async (job) => (await import("@/server/notify/whatsapp-inbox")).whatsappEventJob(job.payload as { webhookId: string }),
+  "whatsapp.answer": async (job) => (await import("@/server/notify/whatsapp-inbox")).answerJob(job.payload as { phone: string; text: string }),
   "team.invite": teamInvite,
   "support.alert": supportAlert,
   "push.send": pushSend,

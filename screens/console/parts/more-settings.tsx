@@ -481,6 +481,9 @@ function WhatsAppInner() {
         <p className="muted" style={{ fontSize: "14px" }}>
           {agreed ? `${agreed} ${agreed === 1 ? "customer has" : "customers have"} agreed to get them` : "Customers choose to get them when they order"}
         </p>
+        <p className="muted" style={{ fontSize: "14px" }}>
+          They go from VyapaarMate&apos;s WhatsApp number in your shop&apos;s name, and replies show on Campaigns
+        </p>
       </div>
       <p style={{ fontWeight: "600", marginTop: "14px" }}>Last 30 days</p>
       <div style={{ marginTop: "6px" }}>

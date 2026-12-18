@@ -8,39 +8,11 @@ import { ownerKey, syncMode } from "@/features/sync/runtime";
 import { waShare } from "@/features/whatsapp";
 import { BUSINESS } from "@/features/sync/business";
 import type { Customer } from "@/features/sync/model";
-import { Act, ConsoleMain, CountUp, Icon, Sheet, toast } from "@/ui/vm";
-import { inr } from "@/screens/join/parts/checks";
-import { ChoiceCards, Field, FormProvider, LeaveGuard, SelectField, useLocalForm } from "@/screens/join/parts/form";
-import { createStore } from "@/screens/join/parts/store";
+import { ConsoleMain, CountUp, Icon, Sheet, toast } from "@/ui/vm";
+import { ChoiceCards, Field, FormProvider, LeaveGuard, useLocalForm } from "@/screens/join/parts/form";
+import { campaignsOf, kolkataTime, latestReplies, OFFER_FOOTER, offerIntro, offersSentThisMonth, quietHours, type CampaignAudience, type CampaignSummary } from "@/features/sync/campaigns";
 
-/** Meta's price for one marketing message in India, in paise (before GST). */
-const PER_MESSAGE = 86;
-
-interface Campaign {
-  id: string;
-  name: string;
-  to: string;
-  count: number;
-  when: string;
-  cost: string;
-  status: "scheduled" | "sent" | "back" | "meta";
-  back?: number;
-  costPaise?: number;
-  at?: number;
-}
-
-const SEED: Campaign[] = [
-  { id: "c1", name: "Saturday breakfast offer", to: "who agreed to offers", count: 142, when: "28 Nov, 7:30 am", cost: "About ₹122 + GST", status: "scheduled" },
-  { id: "c2", name: "We miss you", to: "not seen in 3 weeks", count: 12, when: "20 Nov", cost: "₹10.32 + GST", status: "back", back: 4 },
-  { id: "c3", name: "Diwali sweets", to: "", count: 138, when: "29 Oct", cost: "₹118.68 + GST", status: "sent" },
-  { id: "c4", name: "New evening menu", to: "", count: 0, when: "Draft", cost: "—", status: "meta" }
-];
-/**
- * A real shop has no scheduler on the server yet: a campaign goes now, to the WhatsApp queue, and
- * its list starts empty. The demo keeps its sample campaigns and scheduling.
- */
-const REAL = syncMode() === "remote";
-export const campaignStore = createStore<{ list: Campaign[] }>("vm.campaigns.v1", { list: REAL ? [] : SEED });
+const isDaytime = (at: number) => !quietHours(at);
 
 const DAY = 86_400_000;
 export function audiences(customers: Customer[], now: number) {
@@ -55,24 +27,32 @@ export function audiences(customers: Customer[], now: number) {
   };
 }
 
-const STATUS: Record<Campaign["status"], { chip: string; text: (c: Campaign) => string }> = {
+const STATUS: Record<CampaignSummary["status"], { chip: string; text: (c: CampaignSummary) => string }> = {
   scheduled: { chip: "new", text: () => "Scheduled" },
-  sent: { chip: "ok", text: () => "Sent" },
-  back: { chip: "ok", text: (c) => `Sent, ${c.back} came back` },
-  meta: { chip: "wait", text: () => "Waiting for Meta approval" }
+  sending: { chip: "wait", text: () => "Sending" },
+  sent: { chip: "ok", text: (c) => (c.replies ? `Sent, ${c.replies} replied` : "Sent") },
+  cancelled: { chip: "", text: () => "Cancelled" }
 };
+
+const dayFmt = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short" });
+const timeFmt = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true });
+/** "Sat 19 Dec, 7:30 am", Kolkata time. */
+const when = (at: number) => `${dayFmt.format(new Date(at)).replace(",", "")}, ${timeFmt.format(new Date(at)).toLowerCase()}`;
+/** The words the business wrote, without the "Shop name: " the message starts with. */
+const words = (text: string, shopName: string) => (text.startsWith(`${shopName}: `) ? text.slice(shopName.length + 2) : text);
 
 function CampaignsInner() {
   const world = useWorld();
+  const client = useClient();
   const now = useNow(60_000);
-  const { list } = campaignStore.use();
+  const shopName = world.shops[BUSINESS]?.name ?? "";
+  const list = campaignsOf(world, BUSINESS, now);
+  const replies = latestReplies(world, BUSINESS, 8);
   const a = audiences(Object.values(world.customers), now);
   const [hi, setHi] = useState(-1);
-  const [open, setOpen] = useState<Campaign | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const open = list.find((c) => c.id === openId) ?? null;
   const rows = useRef<(HTMLTableRowElement | null)[]>([]);
-  const monthOf = (t: number) => new Date(t + 330 * 60_000).toISOString().slice(0, 7);
-  const month = monthOf(now || 0);
-  const spent = list.filter((c) => c.at && monthOf(c.at) === month && c.status !== "scheduled").reduce((s, c) => s + (c.costPaise ?? 0), 0) + (REAL ? 0 : 12_868);
   const onKey = (e: KeyboardEvent<HTMLTableSectionElement>) => {
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
     e.preventDefault();
@@ -80,12 +60,20 @@ function CampaignsInner() {
     setHi(next);
     rows.current[next]?.focus();
   };
-  const cancel = (c: Campaign) => {
-    const before = campaignStore.get().list;
-    campaignStore.set({ list: before.filter((x) => x.id !== c.id) });
-    setOpen(null);
-    toast(`${c.name} cancelled. Nothing was sent.`, { tone: "ok", action: { label: "Undo", onClick: () => campaignStore.set({ list: before }) } });
+  const cancel = (c: CampaignSummary) => {
+    const result = client.mutate("campaign.cancel", { shopId: BUSINESS, campaignId: c.id });
+    if (!result.ok) return toast(result.error, { tone: "bad" });
+    setOpenId(null);
+    toast(`${c.name} cancelled, the messages not sent yet won't go`, { tone: "ok" });
   };
+  const numbers = (c: CampaignSummary): [string, number][] => [
+    ["Customers", c.count],
+    ["Reached WhatsApp", c.sent],
+    ["Delivered", c.delivered],
+    ["Read", c.read],
+    ["Replied", c.replies],
+    ["Not sent", c.failed + c.stopped]
+  ];
   return (
     <ConsoleMain style={{ padding: "20px 24px 32px" }}>
       <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", alignItems: "center" }}>
@@ -122,24 +110,24 @@ function CampaignsInner() {
         </div>
         <div className="panel" style={{ flex: "1 1 170px", padding: "14px" }}>
           <p className="muted" style={{ fontSize: "13px" }}>
-            Spent with Meta this month
+            Offers sent this month
           </p>
           <p className="num" style={{ fontSize: "32px", lineHeight: "1.1" }}>
-            <CountUp to={spent / 100} prefix="₹" decimals={2} />
+            <CountUp to={now ? offersSentThisMonth(world, BUSINESS, now) : 0} />
           </p>
           <p className="muted" style={{ fontSize: "13px", marginTop: "2px" }}>
-            {REAL ? "estimated, billed by Meta, not us" : "billed by Meta, not us"}
+            reached WhatsApp
           </p>
         </div>
       </div>
       <div style={{ overflowX: "auto", marginTop: "14px" }}>
-        <table className="tbl" style={{ minWidth: "900px" }}>
+        <table className="tbl" style={{ minWidth: "760px" }}>
           <thead>
             <tr>
               <th>Campaign</th>
               <th>To</th>
               <th>When</th>
-              <th>Cost</th>
+              <th>Reached</th>
               <th>Status</th>
             </tr>
           </thead>
@@ -154,15 +142,15 @@ function CampaignsInner() {
                 className="arrive"
                 style={{ background: i === hi ? "#f2f4f0" : undefined, outline: "none", cursor: "pointer" }}
                 onFocus={() => setHi(i)}
-                onClick={() => setOpen(c)}
-                onKeyDown={(e) => e.key === "Enter" && setOpen(c)}
+                onClick={() => setOpenId(c.id)}
+                onKeyDown={(e) => e.key === "Enter" && setOpenId(c.id)}
               >
                 <td>
                   <b>{c.name}</b>
                 </td>
-                <td>{c.count ? `${c.count}${c.to ? ` ${c.to}` : ""}` : "—"}</td>
-                <td>{c.when}</td>
-                <td>{c.cost}</td>
+                <td>{c.count} customers</td>
+                <td>{when(c.at)}</td>
+                <td>{c.status === "scheduled" || c.status === "cancelled" ? "—" : `${c.delivered} delivered, ${c.read} read`}</td>
                 <td>
                   <span className={`chip ${STATUS[c.status].chip}`}>{STATUS[c.status].text(c)}</span>
                 </td>
@@ -170,11 +158,36 @@ function CampaignsInner() {
             ))}
           </tbody>
         </table>
+        {!list.length && (
+          <p className="muted" style={{ marginTop: "12px" }}>
+            No campaigns yet, send an offer to the customers who agreed to hear from you
+          </p>
+        )}
       </div>
+      <h2 className="d" style={{ fontSize: "20px", marginTop: "24px" }}>
+        Replies on WhatsApp
+      </h2>
+      {replies.length ? (
+        <div className="panel" style={{ padding: "4px 16px", marginTop: "8px" }}>
+          {replies.map((r) => (
+            <p key={r.id} style={{ display: "flex", gap: "12px", padding: "10px 0", borderBottom: "1px solid #e4e7e1", fontSize: "15px" }}>
+              <b style={{ fontWeight: "600", whiteSpace: "nowrap" }}>{r.name}</b>
+              <span style={{ flex: "1", minWidth: "0", overflowWrap: "anywhere" }}>{r.text}</span>
+              <span className="muted" style={{ fontSize: "13px", whiteSpace: "nowrap" }}>
+                {when(r.at)}
+              </span>
+            </p>
+          ))}
+        </div>
+      ) : (
+        <p className="muted" style={{ marginTop: "8px" }}>
+          What customers write back to your offers and updates shows here as it comes in
+        </p>
+      )}
       <div className="panel" style={{ padding: "14px 16px", marginTop: "16px", fontSize: "14px", lineHeight: "1.5" }}>
-        Messages go from your own WhatsApp Business number. Meta charges about ₹0.86 for each offer message plus GST. Order updates cost about ₹0.12.
+        Offers go from VyapaarMate&apos;s WhatsApp number in your shop&apos;s name, only to customers who agreed, never between 9 pm and 7 am, and a STOP reply ends them
       </div>
-      <Sheet open={!!open} onClose={() => setOpen(null)} label={open?.name ?? "Campaign"} dialog>
+      <Sheet open={!!open} onClose={() => setOpenId(null)} label={open?.name ?? "Campaign"} dialog>
         {open && (
           <>
             <p className="d" style={{ fontSize: "24px" }}>
@@ -183,20 +196,25 @@ function CampaignsInner() {
             <p style={{ marginTop: "6px" }}>
               <span className={`chip ${STATUS[open.status].chip}`}>{STATUS[open.status].text(open)}</span>
             </p>
-            <p style={{ marginTop: "10px", fontSize: "15px" }}>
-              {open.status === "meta"
-                ? "Meta is checking the template. You can send it once it's approved, usually within a day."
-                : open.status === "scheduled"
-                  ? `Goes to ${open.count} customers ${open.when === "Now" ? "now" : `on ${open.when}`}. ${open.cost}.`
-                  : `Went to ${open.count} customers on ${open.when}. ${open.cost}.`}
+            <p style={{ marginTop: "10px", fontSize: "15px" }}>{open.status === "scheduled" ? `Goes on ${when(open.at)}` : `${open.status === "cancelled" ? "Was for" : "Went on"} ${when(open.at)}`}</p>
+            <p className="muted" style={{ marginTop: "8px", fontSize: "14px", overflowWrap: "anywhere" }}>
+              {words(open.text, shopName)}
             </p>
+            <div style={{ marginTop: "12px", fontSize: "15px" }}>
+              {numbers(open).map(([k, v]) => (
+                <p key={k} style={{ display: "flex", justifyContent: "space-between", gap: "12px", padding: "4px 0" }}>
+                  <span className="muted">{k}</span>
+                  <span className="num">{v}</span>
+                </p>
+              ))}
+            </div>
             <div style={{ display: "grid", gap: "8px", marginTop: "16px" }}>
-              {open.status === "scheduled" && (
+              {(open.status === "scheduled" || open.status === "sending") && (
                 <button type="button" className="btn out" style={{ color: "#c21f1f", borderColor: "#c21f1f" }} onClick={() => cancel(open)}>
                   Cancel this campaign
                 </button>
               )}
-              <button type="button" className="btn ghost" onClick={() => setOpen(null)}>
+              <button type="button" className="btn ghost" onClick={() => setOpenId(null)}>
                 Close
               </button>
             </div>
@@ -216,10 +234,8 @@ export function CampaignsScreen() {
   );
 }
 
-const TEMPLATES = ["Weekend offer, approved by Meta on 22 Nov", "We miss you, approved by Meta on 3 Nov", "New evening menu, waiting for Meta"];
 const istNow = () => new Date(Date.now() + 330 * 60_000);
-const whenFmt = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short" });
-const dayLabelFmt = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
+const istToday = () => istNow().toISOString().slice(0, 10);
 
 function CampaignEditorInner() {
   const world = useWorld();
@@ -227,19 +243,27 @@ function CampaignEditorInner() {
   const router = useRouter();
   const now = useNow(60_000);
   const a = audiences(Object.values(world.customers), now);
+  const shopName = world.shops[BUSINESS]?.name ?? "Your shop";
   const initial = useMemo(() => {
     const d = istNow();
     d.setUTCDate(d.getUTCDate() + ((6 - d.getUTCDay() + 7) % 7 || 7));
-    if (REAL) return { name: "New offer", template: TEMPLATES[0], words: "", audience: "everyone", day: d.toISOString().slice(0, 10), time: "07:30" };
-    return { name: "Saturday breakfast offer", template: TEMPLATES[0], words: "Dosa Saturday at Sri Sai Tiffins: 15% off orders over ₹200 before 10 am. Use code SAT15.", audience: "everyone", day: d.toISOString().slice(0, 10), time: "07:30" };
+    const sample = syncMode() !== "remote";
+    return {
+      name: sample ? "Saturday breakfast offer" : "New offer",
+      words: sample ? "Dosa Saturday: 15% off orders over ₹200 before 10 am. Use code SAT15." : "",
+      audience: "everyone",
+      day: d.toISOString().slice(0, 10),
+      time: "07:30"
+    };
   }, []);
   const { form, vals } = useLocalForm(initial);
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
-  const group = vals.audience === "regulars" ? a.regulars : vals.audience === "away" ? a.away : a.everyone;
-  const cost = group.length * PER_MESSAGE;
+  const audience = String(vals.audience) as CampaignAudience;
+  const group = audience === "regulars" ? a.regulars : audience === "away" ? a.away : a.everyone;
   const changed = Object.keys(initial).filter((k) => (vals as Record<string, unknown>)[k] !== (initial as Record<string, unknown>)[k]).length;
-  const whenText = vals.day ? `${whenFmt.format(new Date(`${vals.day}T12:00:00+05:30`)).replace(",", "")}, ${String(vals.time)}` : "";
+  const sendAt = vals.day && vals.time ? kolkataTime(String(vals.day), String(vals.time)) : 0;
+  const whenText = sendAt ? when(sendAt) : "";
 
   const ask = () => {
     if (!form.validateAll()) return false;
@@ -248,26 +272,11 @@ function CampaignEditorInner() {
   };
   const finish = (sendNow: boolean) => {
     setBusy(true);
-    let sent = 0;
-    if (sendNow) for (const c of group) if (client.mutate("message.remind", { shopId: BUSINESS, customerId: c.id, text: String(vals.words) }).ok) sent++;
-    const t = String(vals.time).split(":").map(Number);
-    const label = sendNow ? "Now" : `${dayLabelFmt.format(new Date(`${vals.day}T12:00:00+05:30`))}, ${((t[0] + 11) % 12) + 1}:${String(t[1]).padStart(2, "0")} ${t[0] < 12 ? "am" : "pm"}`;
-    const row: Campaign = {
-      id: `c${Date.now()}`,
-      name: String(vals.name).trim(),
-      to: vals.audience === "regulars" ? "regulars, 5+ orders" : vals.audience === "away" ? "not seen in 3 weeks" : "who agreed to offers",
-      count: group.length,
-      when: label,
-      cost: `${sendNow ? "" : "About "}${inr(cost)} + GST`,
-      status: sendNow ? "sent" : "scheduled",
-      costPaise: cost,
-      at: Date.now()
-    };
-    campaignStore.set((cur) => ({ list: [row, ...cur.list] }));
-    setConfirm(false);
+    const result = client.mutate("campaign.send", { shopId: BUSINESS, name: String(vals.name).trim(), audience, text: String(vals.words).trim(), sendAt: sendNow ? null : sendAt });
     setBusy(false);
-    if (REAL) toast(`Queued for ${sent} customers, WhatsApp settings shows any that need sending from your phone`, { tone: "ok", ms: 4500 });
-    else toast(sendNow ? `Sent to ${sent} customers. Demo: nothing left this computer.` : `Scheduled for ${whenText}. You can cancel it until then.`, { tone: "ok", ms: 4500 });
+    if (!result.ok) return toast(result.error, { tone: "bad" });
+    setConfirm(false);
+    toast(sendNow ? `Sending to ${group.length} customers, each one's progress shows on the campaigns page` : `Scheduled for ${whenText}, you can cancel it until then`, { tone: "ok", ms: 4500 });
     router.push("/console/campaigns", { transitionTypes: ["nav-back"] });
   };
 
@@ -282,17 +291,16 @@ function CampaignEditorInner() {
         <div style={{ display: "flex", flexWrap: "wrap", gap: "20px", marginTop: "20px" }}>
           <section style={{ flex: "1 1 400px", minWidth: "0" }} data-form>
             <Field name="name" label="Name (only you see it)" check="name" autoComplete="off" labelStyle={{ marginTop: "6px" }} style={{ height: "48px", gap: "8px" }} />
-            <SelectField name="template" label="Message template" defaultValue={TEMPLATES[0]} options={TEMPLATES} labelStyle={{ marginTop: "14px" }} style={{ height: "48px", gap: "8px" }} hint={String(vals.template).includes("waiting") ? <span style={{ color: "#8a5a00" }}>Meta hasn&apos;t approved this one yet; it can&apos;t be sent</span> : undefined} />
             <Field
               name="words"
-              label="Your words in the template"
+              label="Your offer"
               multiline
               rows={3}
               maxLength={300}
-              check={(v) => (v.trim().length < 10 ? "Write the offer in a sentence or two." : String(form.values.get("template")).includes("waiting") ? "Choose an approved template first." : null)}
+              check={(v) => (v.trim().length < 10 ? "Write the offer in a sentence or two." : null)}
               labelStyle={{ marginTop: "14px" }}
               style={{ height: "96px", alignItems: "flex-start" }}
-              hint={`${String(vals.words).length} of 300 characters`}
+              hint={`${String(vals.words).length} of 300 characters, sent in VyapaarMate's offer template approved by Meta`}
             />
             <p style={{ fontWeight: "600", marginTop: "16px" }}>Who gets it</p>
             <ChoiceCards
@@ -306,9 +314,23 @@ function CampaignEditorInner() {
                 { value: "away", title: "Not seen in 3 weeks", sub: a.away.length ? `${a.away.length} customers` : "No one right now: everyone came in lately" }
               ]}
             />
-            <div style={{ display: REAL ? "none" : "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: "12px", alignItems: "start" }}>
-              <Field name="day" label="Send on" type="date" check={(v) => (!v ? "Choose a day." : v < istNow().toISOString().slice(0, 10) ? "Choose today or a later day." : null)} labelStyle={{ marginTop: "12px" }} style={{ height: "48px", gap: "8px" }} />
-              <Field name="time" label="At" type="time" check={(v) => (!v ? "Choose a time." : Number(v.slice(0, 2)) < 7 || Number(v.slice(0, 2)) >= 21 ? "Send between 7 am and 9 pm, so no one is woken up." : null)} labelStyle={{ marginTop: "12px" }} style={{ height: "48px", gap: "8px" }} />
+            <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: "12px", alignItems: "start" }}>
+              <Field
+                name="day"
+                label="Send on"
+                type="date"
+                check={(v) => (!v ? "Choose a day." : v < istToday() ? "Choose today or a later day." : kolkataTime(v, "00:00") > Date.now() + 30 * DAY ? "Choose a day in the next 30 days." : null)}
+                labelStyle={{ marginTop: "12px" }}
+                style={{ height: "48px", gap: "8px" }}
+              />
+              <Field
+                name="time"
+                label="At"
+                type="time"
+                check={(v) => (!v ? "Choose a time." : Number(v.slice(0, 2)) < 7 || Number(v.slice(0, 2)) >= 21 ? "Send between 7 am and 9 pm, so no one is woken up." : null)}
+                labelStyle={{ marginTop: "12px" }}
+                style={{ height: "48px", gap: "8px" }}
+              />
             </div>
           </section>
           <section style={{ flex: "1 1 400px", minWidth: "0" }}>
@@ -317,16 +339,13 @@ function CampaignEditorInner() {
             </p>
             <div style={{ background: "#ece5dd", borderRadius: "18px", padding: "18px", marginTop: "8px" }} aria-live="polite">
               <div style={{ background: "#fff", borderRadius: "4px 14px 14px 14px", padding: "12px 14px", maxWidth: "320px", fontSize: "15px", lineHeight: "1.45", overflowWrap: "anywhere" }}>
-                <b>{world.shops[BUSINESS]?.name ?? "Your shop"}</b>
+                {offerIntro(shopName)}
                 <br />
-                {String(vals.words).trim() || <span className="muted">Your words appear here</span>}
                 <br />
-                <Act style={{ color: "#0b5cad" }} onClick={() => toast("In WhatsApp this opens your shop page", { tone: "info" })}>
-                  Order now
-                </Act>
-                <p className="muted" style={{ fontSize: "12px", marginTop: "6px" }}>
-                  Reply STOP to stop offers from this shop.
-                </p>
+                {String(vals.words).trim() || <span className="muted">Your offer appears here</span>}
+                <br />
+                <br />
+                {OFFER_FOOTER}
               </div>
             </div>
             <div className="panel" style={{ padding: "14px", marginTop: "12px" }}>
@@ -338,10 +357,6 @@ function CampaignEditorInner() {
                   </span>
                 </p>
                 <p style={{ display: "flex", justifyContent: "space-between", gap: "12px", padding: "4px 0" }}>
-                  <span className="muted">Estimated cost</span>
-                  <span style={{ textAlign: "right" }}>{inr(cost)} + GST, billed by Meta</span>
-                </p>
-                <p style={{ display: "flex", justifyContent: "space-between", gap: "12px", padding: "4px 0" }}>
                   <span className="muted">Stop requests so far</span>
                   <span style={{ textAlign: "right" }}>{a.stopped}, never included</span>
                 </p>
@@ -349,16 +364,15 @@ function CampaignEditorInner() {
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", marginTop: "14px" }}>
               <button type="button" className="btn signal lg" data-submit onClick={ask} disabled={!group.length} title={group.length ? undefined : "No one in this group has agreed to offers"}>
-                {REAL ? "Send campaign" : "Schedule campaign"}
+                Schedule campaign
               </button>
               <button
                 type="button"
                 className="btn out lg"
                 onClick={() => {
-                  if (!REAL) return toast("Test sent to your WhatsApp, +91 98490 12345 (demo)", { tone: "ok" });
-                  const words = String(vals.words).trim();
-                  if (!words) return toast("Write your words first", { tone: "info" });
-                  window.open(waShare(`${world.shops[BUSINESS]?.name ?? ""}\n${words}\nReply STOP to stop offers from this shop.`), "_blank", "noopener");
+                  const text = String(vals.words).trim();
+                  if (!text) return toast("Write your offer first", { tone: "info" });
+                  window.open(waShare(`${offerIntro(shopName)}\n\n${text}\n\n${OFFER_FOOTER}`), "_blank", "noopener");
                 }}
               >
                 Send me a test
@@ -370,24 +384,14 @@ function CampaignEditorInner() {
           <p className="d" style={{ fontSize: "24px" }}>
             Send to {group.length} customers?
           </p>
-          <p style={{ marginTop: "8px", fontSize: "15px" }}>
-            Only people who agreed to offers get it. About {inr(cost)} + GST, billed to you by Meta.{REAL ? "" : <> Scheduled for <b>{whenText}</b>.</>}
-          </p>
+          <p style={{ marginTop: "8px", fontSize: "15px" }}>Only people who agreed to offers get it, and anyone who replies STOP before it goes is left out</p>
           <div style={{ display: "grid", gap: "8px", marginTop: "16px" }}>
-            {REAL ? (
-              <button type="button" className={`btn signal lg${busy ? " busy" : ""}`} data-autofocus onClick={() => finish(true)}>
-                Send now
-              </button>
-            ) : (
-              <>
-                <button type="button" className={`btn signal lg${busy ? " busy" : ""}`} data-autofocus onClick={() => finish(false)}>
-                  Schedule for {whenText}
-                </button>
-                <button type="button" className="btn out" onClick={() => finish(true)}>
-                  Send now instead
-                </button>
-              </>
-            )}
+            <button type="button" className={`btn signal lg${busy ? " busy" : ""}`} data-autofocus onClick={() => finish(false)}>
+              Schedule for {whenText}
+            </button>
+            <button type="button" className="btn out" onClick={() => finish(true)} disabled={!now || !isDaytime(now)} title={now && !isDaytime(now) ? "Offers go between 7 am and 9 pm" : undefined}>
+              {now && !isDaytime(now) ? "Send now works between 7 am and 9 pm" : "Send now instead"}
+            </button>
             <button type="button" className="btn ghost" onClick={() => setConfirm(false)}>
               Keep editing
             </button>

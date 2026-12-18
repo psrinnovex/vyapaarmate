@@ -404,7 +404,7 @@ export function OrderBody() {
                     <Icon name="chat" size={16} />
                     <span style={{ flex: 1 }}>{m.text.replace(`${shop?.name}: `, "")}</span>
                     <FlashOnChange value={m.status} className="muted" style={{ marginLeft: "auto", fontSize: "12px", whiteSpace: "nowrap" }}>
-                      {{ QUEUED: "Sending", SENT: "Sent", DELIVERED: "Delivered", FAILED: "Not sent" }[m.status]}
+                      {{ QUEUED: "Sending", SENT: "Sent", DELIVERED: "Delivered", READ: "Read", FAILED: "Not sent", CANCELLED: "Not sent", RECEIVED: "Reply" }[m.status]}
                     </FlashOnChange>
                   </p>
                   {link && (

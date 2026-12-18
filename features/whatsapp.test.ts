@@ -40,11 +40,20 @@ test("updates that did not go by themselves wait for the shop to send them, newe
   assert.equal(list[0].link, `https://wa.me/91${buyer.phone}?text=${encodeURIComponent("Sri Sai Tiffins: order m_fail is ready.")}`);
   assert.equal(list[0].name, buyer.name);
   assert.deepEqual(toSendByHand(world, "s_glow", NOW), [], "another shop's updates are never listed");
+  // An offer that failed is offered by hand only while the customer still agrees to offers.
+  world.messages.m_offer = { ...world.messages.m_fail, id: "m_offer", kind: "offer", at: NOW - 60_000 };
+  world.customers[buyer.id] = { ...buyer, offers: false };
+  assert.deepEqual(toSendByHand(world, "s_sai", NOW).map((m) => m.message.id), ["m_fail"]);
+  world.customers[buyer.id] = { ...buyer, offers: true };
+  assert.deepEqual(toSendByHand(world, "s_sai", NOW).map((m) => m.message.id), ["m_offer", "m_fail"]);
 });
 
 test("the last 30 days of WhatsApp updates are counted from the shop's own messages", () => {
   const { world } = withMessages();
-  assert.deepEqual(whatsAppCounts(world, "s_sai", NOW), { sent: 2, notSent: 1, sending: 1 });
+  world.messages.m_reply = { ...world.messages.m_sent, id: "m_reply", kind: "reply", status: "RECEIVED" };
+  world.messages.m_stop = { ...world.messages.m_sent, id: "m_stop", kind: "offer", status: "CANCELLED" };
+  world.messages.m_read = { ...world.messages.m_sent, id: "m_read", status: "READ" };
+  assert.deepEqual(whatsAppCounts(world, "s_sai", NOW), { sent: 3, notSent: 1, sending: 1 }, "replies and cancelled offers are not counted");
   assert.deepEqual(whatsAppCounts(world, "s_glow", NOW), { sent: 0, notSent: 0, sending: 0 });
 });
 

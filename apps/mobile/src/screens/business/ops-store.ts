@@ -4,10 +4,11 @@ import { prefs } from "@/sync";
 
 /**
  * Kept on this phone only, as the website keeps them in the browser (screens/console/parts/
- * shop-ops-store.ts, offers.tsx, campaigns.tsx): things the sync model has no field or mutation for
- * yet. Section order and names, an item's local name, GST, HSN and options, payment checks, read
- * alerts, private notes, dismissed tips, support messages, the day's close, rupee-off offers and
- * their dates, and campaigns. One copy per shop. Should move into features/sync when the model grows.
+ * shop-ops-store.ts, offers.tsx): things the sync model has no field or mutation for yet. Section
+ * order and names, an item's local name, GST, HSN and options, payment checks, read alerts, private
+ * notes, dismissed tips, support messages, the day's close, rupee-off offers and their dates. One
+ * copy per shop. Should move into features/sync when the model grows. Campaigns are synced
+ * (features/sync/campaigns.ts).
  */
 
 export interface ItemExtra {
@@ -50,26 +51,6 @@ export interface OfferMeta {
   perCustomer: number;
 }
 
-export interface Campaign {
-  id: string;
-  name: string;
-  to: string;
-  count: number;
-  when: string;
-  cost: string;
-  status: "scheduled" | "sent" | "back" | "meta";
-  back?: number;
-  costPaise?: number;
-  at?: number;
-}
-
-/** The board's examples, for the demo only; a real shop starts with none. */
-export const DEMO_CAMPAIGNS: Campaign[] = [
-  { id: "c1", name: "Saturday breakfast offer", to: "who agreed to offers", count: 142, when: "28 Nov, 7:30 am", cost: "About ₹122 + GST", status: "scheduled" },
-  { id: "c2", name: "We miss you", to: "not seen in 3 weeks", count: 12, when: "20 Nov", cost: "₹10.32 + GST", status: "back", back: 4 },
-  { id: "c3", name: "Diwali sweets", to: "", count: 138, when: "29 Oct", cost: "₹118.68 + GST", status: "sent" },
-  { id: "c4", name: "New evening menu", to: "", count: 0, when: "Draft", cost: "—", status: "meta" },
-];
 export interface OpsState {
   sectionOrder: string[];
   sectionNames: Record<string, string>;
@@ -85,8 +66,6 @@ export interface OpsState {
   closed: { day: string; at: number } | null;
   rupeeOffers: LocalOffer[];
   offerMeta: Record<string, OfferMeta>;
-  /** Null until the first visit: then the demo gets the board's examples and real shops start empty. */
-  campaigns: Campaign[] | null;
 }
 
 export const EMPTY: OpsState = {
@@ -104,7 +83,6 @@ export const EMPTY: OpsState = {
   closed: null,
   rupeeOffers: [],
   offerMeta: {},
-  campaigns: null,
 };
 
 type Change = (s: OpsState) => Partial<OpsState>;

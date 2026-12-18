@@ -101,6 +101,7 @@ function Updates({ shopId }: { shopId: string }) {
       <Card style={{ padding: 16, marginTop: 8 }}>
         <Text weight={600}>Order updates on WhatsApp</Text>
         <Muted size={14}>{agreed ? `${agreed} ${agreed === 1 ? "customer has" : "customers have"} agreed to get them` : "Customers choose to get them when they order"}</Muted>
+        <Muted size={14}>They go from VyapaarMate&apos;s WhatsApp number in your shop&apos;s name, and replies show on Campaigns</Muted>
       </Card>
       <Text weight={600} style={{ marginTop: 16 }}>
         Last 30 days

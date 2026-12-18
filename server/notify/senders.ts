@@ -7,6 +7,7 @@
  */
 
 import type { Email } from "./email";
+import { refusal, templateValues } from "./whatsapp";
 
 const GRAPH = "https://graph.facebook.com/v21.0";
 
@@ -18,7 +19,11 @@ function need(name: string) {
 
 async function post(url: string, body: unknown, headers: Record<string, string>) {
   const response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(10_000) });
-  if (!response.ok) throw new Error(`${new URL(url).host} answered ${response.status}: ${(await response.text()).slice(0, 300)}`);
+  if (!response.ok) {
+    const text = await response.text();
+    // WhatsApp refusals that won't pass on a retry are thrown as WhatsAppRefused (./whatsapp).
+    throw (url.startsWith(GRAPH) ? refusal(response.status, text) : null) ?? new Error(`${new URL(url).host} answered ${response.status}: ${text.slice(0, 300)}`);
+  }
   return response.json().catch(() => ({}));
 }
 
@@ -117,9 +122,20 @@ export async function sendEmail(to: string, email: Email) {
 }
 
 /**
- * A business message to a customer (order updates, reminders). Free-form text works inside WhatsApp's
- * 24-hour window. `sent` is false when it only reached the log on a live site (WhatsApp not set up):
- * the shop then sends it from its own phone. In development the log stands in for WhatsApp.
+ * Whether WhatsApp messages really go from this site: the Cloud API is set up, or (testing only) the
+ * log stands in for it. Campaigns wait until it does, so offers never pile up as "send by hand".
+ */
+export function whatsAppLive() {
+  const driver = process.env.VM_MSG_DRIVER ?? "log";
+  if (driver === "log") return printable();
+  return driver === "whatsapp" && Boolean(process.env.WHATSAPP_PHONE_NUMBER_ID && process.env.WHATSAPP_ACCESS_TOKEN);
+}
+
+/**
+ * Free-form text, which WhatsApp delivers only within 24 hours of the customer writing to us: the
+ * answer to a reply or a STOP. Messages a business starts go in a template (sendWhatsAppTemplate).
+ * `sent` is false when it only reached the log on a live site (WhatsApp not set up). In development
+ * the log stands in for WhatsApp.
  */
 export async function sendWhatsApp(phone: string, text: string): Promise<{ id: string | null; sent: boolean }> {
   const driver = process.env.VM_MSG_DRIVER ?? "log";
@@ -131,6 +147,40 @@ export async function sendWhatsApp(phone: string, text: string): Promise<{ id: s
     const result = (await post(
       `${GRAPH}/${need("WHATSAPP_PHONE_NUMBER_ID")}/messages`,
       { messaging_product: "whatsapp", to: `91${phone}`, type: "text", text: { body: text.slice(0, 4000) } },
+      { Authorization: `Bearer ${need("WHATSAPP_ACCESS_TOKEN")}` }
+    )) as { messages?: { id: string }[] };
+    return { id: result.messages?.[0]?.id ?? null, sent: true };
+  }
+  throw new Error(`Unknown VM_MSG_DRIVER ${driver}.`);
+}
+
+/**
+ * A business-started WhatsApp message, in an approved template (docs/whatsapp.md): "update" for
+ * order updates and team invites, "offer" for campaigns and reminders. Both carry the shop's name,
+ * as the messages go from VyapaarMate's one number. `id` is WhatsApp's message id, for the
+ * delivery and read receipts.
+ */
+export async function sendWhatsAppTemplate(phone: string, kind: "update" | "offer", shopName: string, text: string): Promise<{ id: string | null; sent: boolean }> {
+  const driver = process.env.VM_MSG_DRIVER ?? "log";
+  const { shop, body } = templateValues(shopName, text);
+  if (driver === "log") {
+    console.log(printable() ? `[whatsapp ${kind}] ${phone}: ${shop}: ${body}` : `[whatsapp ${kind}] to ${hidden(phone)}: not printed on a live site`);
+    return { id: null, sent: printable() };
+  }
+  if (driver === "whatsapp") {
+    const name = kind === "offer" ? process.env.VM_WA_OFFER_TEMPLATE || "vyapaarmate_offer" : process.env.VM_WA_UPDATE_TEMPLATE || "vyapaarmate_update";
+    const result = (await post(
+      `${GRAPH}/${need("WHATSAPP_PHONE_NUMBER_ID")}/messages`,
+      {
+        messaging_product: "whatsapp",
+        to: `91${phone}`,
+        type: "template",
+        template: {
+          name,
+          language: { code: process.env.WHATSAPP_TEMPLATE_LANGUAGE || "en" },
+          components: [{ type: "body", parameters: [{ type: "text", text: shop }, { type: "text", text: body }] }]
+        }
+      },
       { Authorization: `Bearer ${need("WHATSAPP_ACCESS_TOKEN")}` }
     )) as { messages?: { id: string }[] };
     return { id: result.messages?.[0]?.id ?? null, sent: true };

@@ -106,6 +106,9 @@ Cashfree Payouts, only if automatic payouts are enabled:
 
 ## WhatsApp Cloud API
 
+The current app (v2) sends from one VyapaarMate number for every business; its settings, templates
+and webhook URL are in [whatsapp.md](whatsapp.md). The list below is the older v1 setup.
+
 Get these from Meta for Developers / WhatsApp Manager.
 
 - `WHATSAPP_LIVE_SENDS_ENABLED=true` only after templates, phone number, webhook, and opt-in handling are ready.

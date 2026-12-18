@@ -1,23 +1,21 @@
 import { useRef, useState } from "react";
 import { Linking, Pressable, View, type TextInput } from "react-native";
-import { inr } from "@shared/sync/format";
+import { kolkataTime, OFFER_FOOTER, offerIntro, quietHours } from "@shared/sync/campaigns";
 import { waShare } from "@shared/whatsapp";
-import { Button, Chip, color, ErrorText, Field, Headline, haptic, Muted, Panel, radius, Screen, Sheet, Skeleton, Text, toast } from "@/ui";
-import { SYNC_MODE, useAccount, useBusinessId, useClient, useClock, useSnapshot } from "@/sync";
+import { Button, color, ErrorText, Field, Headline, haptic, Muted, Panel, radius, Screen, Sheet, Skeleton, Text, toast } from "@/ui";
+import { SYNC_MODE, useBusinessId, useClient, useClock, useSnapshot } from "@/sync";
 import { routes } from "@/routes";
 import { Choices, KeyValue, LeaveSheet, TitleBar, goBack, useLeaveGuard } from "@/screens/business/parts";
-import { addDays, audiences, campaignErrors, clock12, isoLabel, nextSaturday, PER_MESSAGE, shopRows, todayIso } from "@/screens/business/ops";
-import { DEMO_CAMPAIGNS, readOps, setOps, type Campaign } from "@/screens/business/ops-store";
+import { addDays, audiences, campaignErrors, clock12, isoLabel, nextSaturday, shopRows, todayIso } from "@/screens/business/ops";
 
-const TEMPLATES = ["Weekend offer, approved by Meta on 22 Nov", "We miss you, approved by Meta on 3 Nov", "New evening menu, waiting for Meta"];
 const TIMES = Array.from({ length: 28 }, (_, i) => `${String(7 + Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`);
 const demo = SYNC_MODE === "demo";
 type Audience = "everyone" | "regulars" | "away";
 
 /**
- * B35 New campaign (phone layout): name, an approved template with the owner's words, who gets it
- * (only customers who agreed to offers), when, a live WhatsApp preview and Meta's cost. Schedule
- * keeps it on this phone, as on the website; Send now sends each message with message.remind.
+ * B35 New campaign (phone layout), as on the website: name, the owner's offer in VyapaarMate's
+ * approved offer template, who gets it (only customers who agreed to offers), when, and a live
+ * WhatsApp preview. campaign.send queues it on the server, now or at the chosen time.
  */
 export default function CampaignEditor() {
   const shopId = useBusinessId();
@@ -39,30 +37,27 @@ export default function CampaignEditor() {
 function CampaignForm({ shopName }: { shopName: string }) {
   const shopId = useBusinessId();
   const { world } = useSnapshot();
-  const { account } = useAccount();
   const client = useClient();
   const now = useClock(60_000);
   // A real shop writes its own offer; only the demo starts with Sri Sai Tiffins' sample one.
   const [initial] = useState(() => ({
     name: demo ? "Saturday breakfast offer" : "New offer",
-    template: 0,
-    words: demo ? `Dosa Saturday at ${shopName}: 15% off orders over ₹200 before 10 am. Use code SAT15.` : "",
+    words: demo ? "Dosa Saturday: 15% off orders over ₹200 before 10 am. Use code SAT15." : "",
     audience: "everyone" as Audience,
     day: nextSaturday(Date.now()),
     time: "07:30",
   }));
   const [v, setV] = useState(initial);
   const [submitted, setSubmitted] = useState(false);
-  const [picker, setPicker] = useState<"template" | "day" | "time" | null>(null);
+  const [picker, setPicker] = useState<"day" | "time" | null>(null);
   const [confirm, setConfirm] = useState(false);
   const wordsRef = useRef<TextInput>(null);
   const nameRef = useRef<TextInput>(null);
 
   const a = audiences(shopId ? shopRows(world, shopId).customers : [], now);
   const group = v.audience === "regulars" ? a.regulars : v.audience === "away" ? a.away : a.everyone;
-  const cost = group.length * PER_MESSAGE;
-  const template = TEMPLATES[v.template];
-  const errors = campaignErrors({ ...v, template }, todayIso(now));
+  const errors = campaignErrors(v, todayIso(now));
+  const sendAt = kolkataTime(v.day, v.time);
   const whenText = `${isoLabel(v.day, true)}, ${clock12(v.time)}`;
   const changed = (Object.keys(initial) as (keyof typeof initial)[]).filter((k) => v[k] !== initial[k]).length;
   const guard = useLeaveGuard(changed > 0 && !confirm);
@@ -82,34 +77,21 @@ function CampaignForm({ shopName }: { shopName: string }) {
 
   const finish = (sendNow: boolean) => {
     if (!shopId) return;
-    let sent = 0;
-    if (sendNow) for (const c of group) if (client.mutate("message.remind", { shopId, customerId: c.id, text: v.words.trim() }).ok) sent++;
-    const row: Campaign = {
-      id: `c${Date.now()}`,
-      name: v.name.trim(),
-      to: v.audience === "regulars" ? "regulars, 5+ orders" : v.audience === "away" ? "not seen in 3 weeks" : "who agreed to offers",
-      count: group.length,
-      when: sendNow ? "Now" : `${isoLabel(v.day)}, ${clock12(v.time)}`,
-      cost: `${sendNow ? "" : "About "}${inr(cost)} + GST`,
-      status: sendNow ? "sent" : "scheduled",
-      costPaise: cost,
-      at: Date.now(),
-    };
-    const before = readOps(shopId).campaigns ?? (demo ? DEMO_CAMPAIGNS : []);
-    setOps(shopId, () => ({ campaigns: [row, ...before] }));
+    const result = client.mutate("campaign.send", { shopId, name: v.name.trim(), audience: v.audience, text: v.words.trim(), sendAt: sendNow ? null : sendAt });
+    if (!result.ok) {
+      haptic.error();
+      return toast(result.error, { tone: "bad" });
+    }
     setConfirm(false);
     haptic.success();
-    if (!demo) toast(`Queued for ${sent} customers, WhatsApp settings shows any that need sending from your phone`, { tone: "ok", ms: 4500 });
-    else toast(sendNow ? `Sent to ${sent} customers. Demo: nothing left this phone.` : `Scheduled for ${whenText}. You can cancel it until then.`, { tone: "ok", ms: 4500 });
+    toast(sendNow ? `Sending to ${group.length} customers, each one's progress shows on Campaigns` : `Scheduled for ${whenText}, you can cancel it until then`, { tone: "ok", ms: 4500 });
     goBack(routes.business.campaigns as string);
   };
 
   const sendTest = () => {
-    const to = account?.phone ? `+91 ${account.phone.slice(0, 5)} ${account.phone.slice(5)}` : "your WhatsApp";
-    if (demo) return toast(`Test sent to your WhatsApp, ${to} (demo)`, { tone: "ok" });
-    // A real shop sees the message in WhatsApp, written, and sends it to itself
-    if (!v.words.trim()) return toast("Write your words first", { tone: "info" });
-    Linking.openURL(waShare(`${shopName}\n${v.words.trim()}\nReply STOP to stop offers from this shop.`)).catch(() => toast("WhatsApp didn't open on this phone", { tone: "bad" }));
+    // The owner sees the message in WhatsApp, written, and sends it to themselves
+    if (!v.words.trim()) return toast("Write your offer first", { tone: "info" });
+    Linking.openURL(waShare(`${offerIntro(shopName)}\n\n${v.words.trim()}\n\n${OFFER_FOOTER}`)).catch(() => toast("WhatsApp didn't open on this phone", { tone: "bad" }));
   };
 
   const box = (label: string, value: string, onPress: () => void, error?: string) => (
@@ -151,7 +133,7 @@ function CampaignForm({ shopName }: { shopName: string }) {
       dock={
         <>
           <Button size="lg" full haptic="none" disabled={!group.length} onPress={ask}>
-            {demo ? "Schedule campaign" : "Send campaign"}
+            Schedule campaign
           </Button>
           <Button size="md" full tone="out" onPress={sendTest}>
             Send me a test
@@ -170,30 +152,16 @@ function CampaignForm({ shopName }: { shopName: string }) {
         next={wordsRef}
         style={{ marginTop: 8 }}
       />
-      <View style={{ marginTop: 16 }}>
-        {box("Message template", template, () => setPicker("template"))}
-        {template.includes("waiting") ? (
-          <Text size={14} color={color.pending} style={{ marginTop: 8 }}>
-            Meta hasn&apos;t approved this one yet; it can&apos;t be sent
-          </Text>
-        ) : (
-          <View style={{ flexDirection: "row", marginTop: 8 }}>
-            <Chip tone="ok" height={24} size={12}>
-              Approved
-            </Chip>
-          </View>
-        )}
-      </View>
       <Field
         ref={wordsRef}
-        label="Your words in the template"
+        label="Your offer"
         value={v.words}
         onChangeText={(words) => setV({ ...v, words })}
         multiline
         rows={3}
         maxLength={300}
         error={submitted ? errors.words : undefined}
-        hint={`${v.words.length} of 300 characters`}
+        hint={`${v.words.length} of 300 characters, sent in VyapaarMate's offer template approved by Meta`}
         style={{ marginTop: 16 }}
       />
       <Text weight={700} style={{ marginTop: 16 }}>
@@ -224,7 +192,7 @@ function CampaignForm({ shopName }: { shopName: string }) {
           );
         })}
       </View>
-      <View style={{ flexDirection: "row", gap: 12, alignItems: "flex-start", marginTop: 12, display: demo ? "flex" : "none" }}>
+      <View style={{ flexDirection: "row", gap: 12, alignItems: "flex-start", marginTop: 12 }}>
         {box("Send on", isoLabel(v.day, true), () => setPicker("day"), submitted ? errors.day : undefined)}
         {box("At", clock12(v.time), () => setPicker("time"), submitted ? errors.time : undefined)}
       </View>
@@ -245,72 +213,51 @@ function CampaignForm({ shopName }: { shopName: string }) {
             maxWidth: 320,
           }}
         >
-          <Text size={15} weight={700}>
-            {shopName}
+          <Text size={15} lh={1.45}>
+            {offerIntro(shopName)}
           </Text>
           {v.words.trim() ? (
-            <Text size={15} lh={1.45}>
+            <Text size={15} lh={1.45} style={{ marginTop: 12 }}>
               {v.words.trim()}
             </Text>
           ) : (
-            <Muted size={15}>Your words appear here.</Muted>
+            <Muted size={15} style={{ marginTop: 12 }}>
+              Your offer appears here
+            </Muted>
           )}
-          <Text size={15} color={color.info} style={{ textDecorationLine: "underline" }} onPress={() => toast("In WhatsApp this opens your shop page", { tone: "info" })}>
-            Order now
+          <Text size={15} lh={1.45} style={{ marginTop: 12 }}>
+            {OFFER_FOOTER}
           </Text>
-          <Muted size={12} style={{ marginTop: 8 }}>
-            Reply STOP to stop offers from this shop.
-          </Muted>
         </View>
       </View>
       <Panel style={{ padding: 16, marginTop: 12, marginBottom: 8 }}>
         <KeyValue k="Messages">{String(group.length)}</KeyValue>
-        <KeyValue k="Estimated cost">{`${inr(cost)} + GST, billed by Meta`}</KeyValue>
         <KeyValue k="Stop requests so far">{`${a.stopped}, never included`}</KeyValue>
       </Panel>
-      {!group.length && <Muted size={14}>No one in this group has agreed to offers.</Muted>}
+      {!group.length && <Muted size={14}>No one in this group has agreed to offers</Muted>}
 
-      <Sheet open={picker !== null} onClose={() => setPicker(null)} label="Choose" title={picker === "template" ? "Message template" : picker === "day" ? "Send on" : "At"}>
+      <Sheet open={picker !== null} onClose={() => setPicker(null)} label="Choose" title={picker === "day" ? "Send on" : "At"}>
         <Choices
-          items={picker === "template" ? TEMPLATES : picker === "day" ? days.map((d) => isoLabel(d, true)) : TIMES.map(clock12)}
-          index={picker === "template" ? v.template : picker === "day" ? days.indexOf(v.day) : TIMES.indexOf(v.time)}
+          items={picker === "day" ? days.map((d) => isoLabel(d, true)) : TIMES.map(clock12)}
+          index={picker === "day" ? days.indexOf(v.day) : TIMES.indexOf(v.time)}
           onPick={(i) => {
-            if (picker === "template") setV({ ...v, template: i });
-            else if (picker === "day") setV({ ...v, day: days[i] });
+            if (picker === "day") setV({ ...v, day: days[i] });
             else setV({ ...v, time: TIMES[i] });
             setPicker(null);
           }}
         />
       </Sheet>
       <Sheet open={confirm} onClose={() => setConfirm(false)} label="Confirm campaign" title={`Send to ${group.length} customers?`}>
-        {demo ? (
-          <Text size={15} style={{ marginTop: 8 }}>
-            Only people who agreed to offers get it. About {inr(cost)} + GST, billed to you by Meta. Scheduled for{" "}
-            <Text size={15} weight={700}>
-              {whenText}
-            </Text>
-            .
-          </Text>
-        ) : (
-          <Text size={15} style={{ marginTop: 8 }}>
-            Only people who agreed to offers get it, about {inr(cost)} + GST, billed to you by Meta
-          </Text>
-        )}
+        <Text size={15} style={{ marginTop: 8 }}>
+          Only people who agreed to offers get it, and anyone who replies STOP before it goes is left out
+        </Text>
         <View style={{ gap: 8, marginTop: 16 }}>
-          {demo ? (
-            <>
-              <Button size="lg" full haptic="none" onPress={() => finish(false)}>
-                {`Schedule for ${whenText}`}
-              </Button>
-              <Button size="md" full tone="out" haptic="none" onPress={() => finish(true)}>
-                Send now instead
-              </Button>
-            </>
-          ) : (
-            <Button size="lg" full haptic="none" onPress={() => finish(true)}>
-              Send now
-            </Button>
-          )}
+          <Button size="lg" full haptic="none" onPress={() => finish(false)}>
+            {`Schedule for ${whenText}`}
+          </Button>
+          <Button size="md" full tone="out" haptic="none" disabled={quietHours(now)} onPress={() => finish(true)}>
+            {quietHours(now) ? "Send now works between 7 am and 9 pm" : "Send now instead"}
+          </Button>
           <Button size="md" full tone="ghost" onPress={() => setConfirm(false)}>
             Keep editing
           </Button>

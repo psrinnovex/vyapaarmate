@@ -14,6 +14,7 @@ import { fssaiError, gstinError, gstinPlaceError } from "../tax-ids";
 import { limitsWith, type PlanId } from "../billing/plans";
 import { DAY_PATTERN, findOffer, offerDiscount, offerProblem, offerWords, usesBy } from "./offers";
 import { handover, type Reason } from "../support/mitra";
+import { CAMPAIGN_MAX, campaignAudience, quietHours, type CampaignAudience } from "./campaigns";
 
 export type Paise = number;
 export type ShopKind = "tiffin" | "kitchen" | "bakery" | "kirana" | "salon" | "clinic";
@@ -26,7 +27,8 @@ export type OrderType = "PICKUP" | "DELIVERY" | "DINE_IN" | "SERVICE_AT_LOCATION
 /** ONLINE: paid through the shop's own payment gateway (Pro), verified by the gateway. */
 export type PayMethod = "UPI" | "CASH" | "ONLINE";
 export type FoodType = "VEG" | "NON_VEG" | "EGG";
-export type MessageStatus = "QUEUED" | "SENT" | "DELIVERED" | "FAILED";
+/** READ: the customer opened it; CANCELLED: a campaign message stopped before it went; RECEIVED: a customer's reply. */
+export type MessageStatus = "QUEUED" | "SENT" | "DELIVERED" | "READ" | "FAILED" | "CANCELLED" | "RECEIVED";
 export type Role = "owner" | "customer" | "admin" | "system";
 
 export interface Shop {
@@ -266,10 +268,16 @@ export interface Message {
   shopId: string;
   customerId: string;
   orderId: string | null;
-  kind: "update" | "reminder" | "offer";
+  /** reply: a customer's WhatsApp reply to the shop (features/sync/campaigns.ts). */
+  kind: "update" | "reminder" | "offer" | "reply";
   text: string;
   status: MessageStatus;
   at: number;
+  /** A campaign's messages share its id and name (features/sync/campaigns.ts). */
+  campaignId?: string;
+  campaignName?: string;
+  /** A scheduled campaign message waits until then. */
+  sendAt?: number;
 }
 
 export interface Offer {
@@ -634,6 +642,13 @@ export interface MutationArgs {
   "offer.active": { offerId: string; active: boolean };
   "offer.add": { shopId: string; code: string; title: string; percent: number; minOrder: Paise; rupees?: Paise; starts?: string; ends?: string; perCustomer?: number };
   "message.remind": { shopId: string; customerId: string; text: string };
+  /**
+   * A WhatsApp offer to the business's customers who agreed to offers (features/sync/campaigns.ts),
+   * now or at `sendAt`, between 7 am and 9 pm Kolkata time.
+   */
+  "campaign.send": { shopId: string; name: string; audience: CampaignAudience; text: string; sendAt?: number | null };
+  /** Stops a campaign's messages that haven't gone yet. */
+  "campaign.cancel": { shopId: string; campaignId: string };
   /** The owner sent a WhatsApp update that did not go by itself, from their own phone. */
   "message.sent": { messageId: string };
   "ticket.status": { ticketId: string; status: Ticket["status"] };
@@ -1755,6 +1770,42 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
       kind: "message.reminder",
       summary: `Reminder queued for ${customer.name}`,
       changes: [messagePut(ctx, shop.id, customer, null, "reminder", `${shop.name}: ${text}`, "remind")]
+    };
+  },
+
+  "campaign.send"(ctx, args) {
+    const shop = requireShop(ctx, args.shopId);
+    requireOwner(ctx, shop.id);
+    if (!shopLimits(shop).campaigns) fail("WhatsApp campaigns come with Pro.");
+    const name = args.name.trim();
+    const text = args.text.trim();
+    if (name.length < 2) fail("Give the campaign a name with at least 2 letters.");
+    if (text.length < 10) fail("Write the offer in a sentence or two.");
+    const sendAt = args.sendAt && args.sendAt > ctx.now ? args.sendAt : null;
+    if (sendAt && sendAt > ctx.now + 30 * 86_400_000) fail("Schedule it within the next 30 days.");
+    if (sendAt && quietHours(sendAt)) fail("Send between 7 am and 9 pm, so no one is woken up.");
+    const to = campaignAudience(ctx.world, shop.id, args.audience, ctx.now);
+    if (!to.length) fail("No customer in this group has agreed to get offers on WhatsApp yet.");
+    if (to.length > CAMPAIGN_MAX) fail(`A campaign can go to ${CAMPAIGN_MAX} customers at most. Choose a smaller group.`);
+    const campaignId = ctx.newId("cp");
+    const changes: Change[] = to.map((customer) => {
+      const put = messagePut(ctx, shop.id, customer, null, "offer", `${shop.name}: ${text}`, `cp_${customer.id}`) as Change & { row: Message };
+      put.row = { ...put.row, campaignId, campaignName: name, ...(sendAt ? { sendAt } : {}) };
+      return put;
+    });
+    return { shopId: shop.id, kind: "campaign.sent", summary: `${name}: ${sendAt ? "scheduled" : "sending"} to ${to.length} customer${to.length === 1 ? "" : "s"}`, changes };
+  },
+
+  "campaign.cancel"(ctx, args) {
+    const shop = requireShop(ctx, args.shopId);
+    requireOwner(ctx, shop.id);
+    const waiting = Object.values(ctx.world.messages).filter((m) => m.shopId === shop.id && m.campaignId === args.campaignId && m.status === "QUEUED");
+    if (!waiting.length) fail("This campaign has already gone, so there is nothing to stop.");
+    return {
+      shopId: shop.id,
+      kind: "campaign.cancelled",
+      summary: `${waiting[0].campaignName ?? "Campaign"} cancelled, ${waiting.length} not sent`,
+      changes: waiting.map((m) => ({ table: "messages" as const, op: "patch" as const, id: m.id, patch: { status: "CANCELLED" } }))
     };
   },
 

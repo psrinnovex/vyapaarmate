@@ -92,7 +92,7 @@ describe("background work", { skip: !enabled && "set VM_DATABASE_URL to a local 
       console.log = log;
     }
     assert.ok(lines.some((l) => l.includes("[email] to meena@example.com: Venkata Ramana added you to Sri Sai Tiffins on VyapaarMate")));
-    assert.ok(lines.some((l) => l.startsWith("[whatsapp] 9988766554: Venkata Ramana added you")));
+    assert.ok(lines.some((l) => l.startsWith("[whatsapp update] 9988766554: VyapaarMate: Venkata Ramana added you")));
   });
 
   test("a failing job is tried again later, then given up on", async () => {

@@ -278,7 +278,7 @@ python3 scripts/qa/remote_flow.py                              # two people in t
 | `VM_AUTH_SECRET` | Pepper for one-time codes. |
 | `VM_OTP_DRIVER` | `log` (development) or `whatsapp` (authentication template). Without `WHATSAPP_PHONE_NUMBER_ID` and `WHATSAPP_ACCESS_TOKEN`, phone codes are off and sign-in codes go by email. |
 | `VM_EMAIL_DRIVER` | `log` or `resend` (with `RESEND_API_KEY`, `VM_EMAIL_FROM`, optional `VM_EMAIL_REPLY_TO`). Every email uses one layout, `server/notify/email.ts`: sign-in codes, password resets and owner notices (plan, payments, refunds). |
-| `VM_MSG_DRIVER` | `log` or `whatsapp` (with `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`). |
+| `VM_MSG_DRIVER` | `log` or `whatsapp` (with `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`, and for receipts, STOP and replies `WHATSAPP_APP_SECRET` and `WHATSAPP_WEBHOOK_VERIFY_TOKEN`). Templates, campaigns and the Meta setup: [whatsapp.md](whatsapp.md). |
 | `NEXT_PUBLIC_SYNC_MODE` | `remote` for real data; anything else keeps the in-browser demo. Pages under `/demo/` always run the demo. |
 | `VM_PUSH_DRIVER` | `log` or `expo` (optional `EXPO_ACCESS_TOKEN`). |
 | `CRON_SECRET` | Lets the scheduler call `/api/v2/jobs/run`. |

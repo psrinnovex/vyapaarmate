@@ -76,7 +76,7 @@ export async function addPerson(session: Session, input: { name: string; phone?:
   const by = session.account.name || "The owner";
   const where = shop?.name ?? "their shop";
   if (phone) {
-    await enqueue("team.invite", { phone, text: `${by} added you to ${where} on VyapaarMate as ${input.job}. Sign in with this number: ${site()}/console/sign-in` }, { shopId, dedupe: `invite:${shopId}:${phone}:${Date.now()}` });
+    await enqueue("team.invite", { phone, shop: where, text: `${by} added you to ${where} on VyapaarMate as ${input.job}. Sign in with this number: ${site()}/console/sign-in` }, { shopId, dedupe: `invite:${shopId}:${phone}:${Date.now()}` });
   } else {
     // The address rides after # so it fills the form without reaching any server log.
     const url = `${site()}/console/sign-in#email=${encodeURIComponent(email)}`;

@@ -182,6 +182,15 @@ export async function loadFor(db: Db, mutation: Mutation, shopId: string, now: n
       await shop();
       add(await rows(db, `${SELECT} WHERE tbl = 'messages' AND id = $1 AND shop_id = $2`, [String(args.messageId), shopId]));
       break;
+    case "campaign.send":
+      // Only customers who agreed to offers can be in a campaign.
+      await shop();
+      add(await rows(db, `${SELECT} WHERE tbl = 'customers' AND shop_id = $1 AND (data->>'offers')::boolean IS TRUE`, [shopId]));
+      break;
+    case "campaign.cancel":
+      await shop();
+      add(await rows(db, `${SELECT} WHERE tbl = 'messages' AND shop_id = $1 AND data->>'campaignId' = $2 AND data->>'status' = 'QUEUED'`, [shopId, String(args.campaignId)]));
+      break;
     case "ticket.help":
       // The order it is about (any business), and the asker's open chats with support (at most 3).
       if (args.orderId) add(await rows(db, `${SELECT} WHERE tbl = 'orders' AND id = $1`, [String(args.orderId)]));

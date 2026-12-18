@@ -1,4 +1,4 @@
-import { claim, done, failed, type Job } from "./queue";
+import { claim, done, failed, later, RunLater, type Job } from "./queue";
 import { handlers, onGiveUp } from "./handlers";
 import { captureServer } from "@/server/ops/issues";
 import { flushDue, flushMetrics, track } from "@/server/ops/metrics";
@@ -31,6 +31,7 @@ async function runOne(job: Job) {
     await done(job);
     track(`job.${job.kind}`, Date.now() - started);
   } catch (error) {
+    if (error instanceof RunLater) return later(job, error.at);
     track(`job.${job.kind}`, Date.now() - started, true);
     const dead = await failed(job, error);
     console.error(`[jobs] ${job.kind} #${job.id} attempt ${job.attempts}${dead ? " (gave up)" : ""}:`, error instanceof Error ? error.message : error);

@@ -169,9 +169,10 @@ describe("offers", () => {
 
 describe("campaigns", () => {
   it("keeps sending between 7 am and 9 pm", () => {
-    const v = { name: "Saturday", template: "Weekend offer", words: "Dosa Saturday, 15% off", day: "2026-11-28", time: "06:30" };
+    const v = { name: "Saturday", words: "Dosa Saturday, 15% off", day: "2026-11-28", time: "06:30" };
     expect(campaignErrors(v, "2026-11-26").time).toMatch(/7 am and 9 pm/);
     expect(campaignErrors({ ...v, time: "07:30" }, "2026-11-26")).toEqual({});
+    expect(campaignErrors({ ...v, time: "07:30", day: "2027-01-10" }, "2026-11-26").day).toMatch(/30 days/);
     expect(clock12("07:30")).toBe("7:30 am");
     expect(clock12("13:00")).toBe("1:00 pm");
   });

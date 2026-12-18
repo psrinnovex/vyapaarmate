@@ -34,6 +34,8 @@ export function toSendByHand(world: World, shopId: string, now: number): ByHand[
   for (const message of Object.values(world.messages)) {
     if (message.shopId !== shopId || message.status !== "FAILED" || now - message.at > BY_HAND_MS) continue;
     const customer = world.customers[message.customerId];
+    // An offer goes by hand only to a customer who still agrees to offers.
+    if ((message.kind === "offer" || message.kind === "reminder") && !customer?.offers) continue;
     const link = customer ? waLink(customer.phone, message.text) : null;
     if (customer && link) list.push({ message, name: customer.name, link });
   }
@@ -44,7 +46,8 @@ export function toSendByHand(world: World, shopId: string, now: number): ByHand[
 export function whatsAppCounts(world: World, shopId: string, now: number) {
   const counts = { sent: 0, notSent: 0, sending: 0 };
   for (const m of Object.values(world.messages)) {
-    if (m.shopId !== shopId || now - m.at > 30 * DAY_MS) continue;
+    // Replies came in, and cancelled ones were never meant to go.
+    if (m.shopId !== shopId || now - m.at > 30 * DAY_MS || m.kind === "reply" || m.status === "CANCELLED") continue;
     if (m.status === "FAILED") counts.notSent += 1;
     else if (m.status === "QUEUED") counts.sending += 1;
     else counts.sent += 1;

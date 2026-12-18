@@ -472,7 +472,7 @@ const OWNER: Entry[] = [
     title: "WhatsApp messages",
     test: any(/\b(whatsapp|campaign|broadcast|send (an )?offer to)\b/),
     answer:
-      "Order updates go only to customers who asked for them, and offers only to those who said yes to offers. Set them up in Settings, then WhatsApp; automatic updates come with Growth and Pro, and WhatsApp campaigns, reminders to your regulars, with Pro"
+      "Order updates go only to customers who asked for them, and offers only to those who said yes to offers. They go from VyapaarMate's WhatsApp number in your shop's name; offers never go between 9 pm and 7 am, and a customer who replies STOP gets no more of them. Set them up in Settings, then WhatsApp; automatic updates come with Growth and Pro, and WhatsApp campaigns, reminders to your regulars, with Pro; see each campaign's delivered, read and replies on Campaigns"
   },
   {
     id: "o-offers",

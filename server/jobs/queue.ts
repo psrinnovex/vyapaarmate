@@ -41,6 +41,17 @@ export async function claim(limit: number): Promise<Job[]> {
   return rows as Job[];
 }
 
+/** Thrown by a handler whose job must wait (an offer held until 7 am): not a failure, not a try. */
+export class RunLater extends Error {
+  constructor(readonly at: number) {
+    super("Runs later.");
+  }
+}
+
+export async function later(job: Job, at: number) {
+  await query("UPDATE vm.job SET status = 'queued', locked_at = NULL, attempts = GREATEST(attempts - 1, 0), run_after = to_timestamp($2 / 1000.0) WHERE id = $1", [job.id, at]);
+}
+
 export async function done(job: Job) {
   await query("UPDATE vm.job SET status = 'done', done_at = now(), locked_at = NULL, last_error = NULL WHERE id = $1", [job.id]);
 }

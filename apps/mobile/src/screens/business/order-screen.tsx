@@ -259,7 +259,7 @@ function Messages({ order, world }: { order: Order; world: World }) {
                 {m.text.replace(`${shop?.name}: `, "")}
               </Text>
               <FlashOnChange value={m.status}>
-                <Muted size={12}>{{ QUEUED: "Sending", SENT: "Sent", DELIVERED: "Delivered", FAILED: "Not sent" }[m.status]}</Muted>
+                <Muted size={12}>{{ QUEUED: "Sending", SENT: "Sent", DELIVERED: "Delivered", READ: "Read", FAILED: "Not sent", CANCELLED: "Not sent", RECEIVED: "Reply" }[m.status]}</Muted>
               </FlashOnChange>
             </View>
             {link ? (

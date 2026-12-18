@@ -433,9 +433,6 @@ export function offerPreview(form: OfferForm, today: string) {
 
 // ---------- Campaigns (B34, B35) ----------
 
-/** Meta's price for one marketing message in India, in paise (before GST). */
-export const PER_MESSAGE = 86;
-
 export function audiences(customers: Customer[], now: number) {
   const ok = customers.filter((c) => c.offers);
   return {
@@ -447,13 +444,13 @@ export function audiences(customers: Customer[], now: number) {
   };
 }
 
-export function campaignErrors(v: { name: string; template: string; words: string; day: string; time: string }, today: string) {
+export function campaignErrors(v: { name: string; words: string; day: string; time: string }, today: string) {
   const errors: Partial<Record<"name" | "words" | "day" | "time", string>> = {};
   if (v.name.trim().length < 2) errors.name = "Enter a name with at least 2 letters";
   if (v.words.trim().length < 10) errors.words = "Write the offer in a sentence or two";
-  else if (v.template.includes("waiting")) errors.words = "Choose an approved template first";
   if (!v.day) errors.day = "Choose a day";
   else if (v.day < today) errors.day = "Choose today or a later day";
+  else if (v.day > addDays(today, 29)) errors.day = "Choose a day in the next 30 days";
   const hour = Number(v.time.slice(0, 2));
   if (!/^\d{2}:\d{2}$/.test(v.time)) errors.time = "Choose a time";
   else if (hour < 7 || hour >= 21) errors.time = "Send between 7 am and 9 pm, so no one is woken up";

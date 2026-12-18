@@ -172,7 +172,10 @@ export class DemoHub {
       const now = Date.now();
       const byShop = new Map<string, Change[]>();
       for (const message of Object.values(this.world.messages)) {
-        const next = message.status === "QUEUED" && now - message.at > 900 ? "SENT" : message.status === "SENT" && now - message.at > 3_200 ? "DELIVERED" : null;
+        // A scheduled campaign waits for its time.
+        if (message.sendAt && message.sendAt > now) continue;
+        const from = Math.max(message.at, message.sendAt ?? 0);
+        const next = message.status === "QUEUED" && now - from > 900 ? "SENT" : message.status === "SENT" && now - from > 3_200 ? "DELIVERED" : null;
         if (!next) continue;
         const list = byShop.get(message.shopId) ?? [];
         list.push({ table: "messages", op: "patch", id: message.id, patch: { status: next } });

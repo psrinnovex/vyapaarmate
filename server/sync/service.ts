@@ -12,6 +12,7 @@ import { loadFor, PLATFORM, targetShop, writeRows } from "./store";
 import { TITLE as REASON_TITLE } from "@/features/support/mitra";
 import { moreBusinessesNote } from "@/server/businesses";
 import { kickJobs } from "@/server/jobs/kick";
+import { whatsAppLive } from "@/server/notify/senders";
 
 /**
  * VyapaarSync on the server. Devices send changes (push), load what they may see (snapshot) and
@@ -121,6 +122,9 @@ export async function pushOne(grant: Grant, mutation: Mutation): Promise<PushRes
           const actor = actorFor(grant);
           // Staff work for one business; their own needs a number that is not on a team.
           if (mutation.name === "shop.register" && grant.role === "staff") throw new MutationError("This number is on a business's team. Register your own business with another number, or ask the owner to remove you first.");
+          // Offers cost the business money and speak in its name, so only the owner sends them.
+          if (mutation.name.startsWith("campaign.") && grant.role === "staff") throw new MutationError("Only the owner can send or stop WhatsApp offers.");
+          if (mutation.name === "campaign.send" && !whatsAppLive()) throw new MutationError("WhatsApp offers start once VyapaarMate's WhatsApp number is connected. Our team is setting it up.");
           // How many businesses an owner may run follows their best plan (features/sync/businesses).
           if (mutation.name === "shop.register" && grant.accountId) {
             const note = await moreBusinessesNote(db, grant.accountId);
@@ -211,10 +215,22 @@ async function queueFollowUps(db: PoolClient, draft: { kind: string; summary: st
     kickJobs();
     return db.query("INSERT INTO vm.job (kind, shop_id, payload, dedupe) VALUES ($1, $2, $3, $4) ON CONFLICT (dedupe) DO NOTHING", [kind, shopId, JSON.stringify(payload), dedupe]);
   };
-  for (const change of draft.changes) {
-    if (change.table === "messages" && change.op === "put" && after.messages[change.id]?.status === "QUEUED") {
-      await job("message.send", { messageId: change.id }, `message.send:${change.id}`);
-    }
+  // WhatsApp messages in one insert, so a campaign to a thousand customers is one query; a
+  // scheduled one waits for its time.
+  const sends = draft.changes.flatMap((change) => {
+    const message = change.table === "messages" && change.op === "put" ? after.messages[change.id] : undefined;
+    return message?.status === "QUEUED" ? [message] : [];
+  });
+  if (sends.length) {
+    queued += sends.length;
+    await db.query(
+      `INSERT INTO vm.job (kind, shop_id, payload, dedupe, run_after)
+       SELECT 'message.send', $1, jsonb_build_object('messageId', id), 'message.send:' || id, GREATEST(now(), to_timestamp(at / 1000.0))
+         FROM unnest($2::text[], $3::bigint[]) AS s(id, at)
+       ON CONFLICT (dedupe) DO NOTHING`,
+      [shopId, sends.map((m) => m.id), sends.map((m) => m.sendAt ?? 0)]
+    );
+    if (sends.some((m) => !m.sendAt || m.sendAt <= Date.now())) kickJobs();
   }
   // Plans: a business gets its Founding 100 place, while places last, the day it registers (server/billing).
   if (draft.kind === "shop.registered") await job("billing.registered", { shopId }, `billing.registered:${shopId}`);
