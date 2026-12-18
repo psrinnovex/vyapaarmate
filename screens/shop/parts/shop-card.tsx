@@ -103,7 +103,7 @@ export function PhotoStrip({
 }
 
 /**
- * A shop in Find a shop, two to a row: its photos to swipe through with the logo on them, then its name
+ * A shop in Find a shop, as many to a row as the width allows: its photos to swipe through with the logo on them, then its name
  * in English and in its own script, what it is, how far, whether it is open and how to order. On a
  * computer, arrows step through the photos. A shop without photos yet shows its logo, or its first letter.
  */
@@ -115,7 +115,7 @@ export function ShopPhotoCard({ shop, km, line, href, first = false }: { shop: S
   return (
     <article className="card shop-card" style={{ overflow: "hidden" }}>
       {photos.length ? (
-        <PhotoStrip photos={photos} ratio="4 / 3" sizes="(max-width: 640px) 50vw, 320px" name={shop.name} href={href} priority={first}>
+        <PhotoStrip photos={photos} ratio="4 / 3" sizes="(max-width: 359px) 100vw, (max-width: 560px) 50vw, 180px" name={shop.name} href={href} priority={first}>
           {shop.logo ? (
             <span aria-hidden style={{ position: "absolute", left: 8, bottom: 8, padding: 2, borderRadius: 8, background: "#fff", pointerEvents: "none" }}>
               <Photo value={shop.logo} alt="" ratio="1 / 1" sizes="28px" style={{ width: 28, borderRadius: 6 }} />

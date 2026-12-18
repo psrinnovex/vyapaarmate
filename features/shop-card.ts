@@ -45,3 +45,18 @@ export function awayText(km: number | null) {
 export function placeLine(shop: Shop, km: number | null, kind: string) {
   return `${kind}, ${km === null ? shop.area : awayText(km)}`;
 }
+
+/** A shop card's narrowest width (px) at normal text size, and the gap between cards. */
+export const CARD_MIN = 148;
+export const CARD_GAP = 12;
+
+/**
+ * How many shop cards fit side by side in `width` px: one on small phones or with large text, two
+ * on phones, three on tablets and computers (whose column is 560 px at most). Two before the width
+ * is known. `textScale` is the person's text size (1 is normal); larger text needs wider cards.
+ */
+export function cardColumns(width: number, textScale = 1) {
+  if (width <= 0) return 2;
+  const min = CARD_MIN * Math.min(2, Math.max(1, textScale));
+  return Math.max(1, Math.min(3, Math.floor((width + CARD_GAP) / (min + CARD_GAP))));
+}

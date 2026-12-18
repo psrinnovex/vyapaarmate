@@ -245,8 +245,10 @@ html[data-kb="open"] .sheet-panel:not(.as-dialog) { bottom: var(--kb); max-heigh
 .mark-name .en { font-family: var(--font-anek), Anek, Arial, sans-serif; font-weight: 600; font-stretch: 110%; line-height: 1.15; overflow-wrap: anywhere; }
 .mark-name .en.one { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
 .mark-name .mark-sub { color: #5b6259; font-weight: 400; line-height: 1.3; }
-/* Shop card in Find a shop (screens/shop/parts/shop-card.tsx), two to a row: photos to swipe, details below. */
-.shop-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+/* Shop card in Find a shop (screens/shop/parts/shop-card.tsx): photos to swipe, details below. As many
+   cards to a row as fit at 148 px or wider (9.25rem, so larger text means wider cards): one on small
+   phones, two on phones, three in the 560 px column on tablets and computers (features/shop-card.ts). */
+.shop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.25rem), 1fr)); gap: 12px; }
 .shop-grid > :not(.shop-card-cell) { grid-column: 1 / -1; }
 .shop-card { display: flex; flex-direction: column; height: 100%; }
 .shop-card-strip { display: flex; height: 100%; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }

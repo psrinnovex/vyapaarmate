@@ -90,7 +90,7 @@ export function cardStatus(world: World, shop: Shop, now: number) {
 }
 
 /**
- * A shop in the customer's list (Home), two to a row: its photos to swipe through with the logo on
+ * A shop in the customer's list (Home), as many to a row as the width and text size allow: its photos to swipe through with the logo on
  * them, then its name in English and in its own script, what it is, how far, whether it is open and how
  * to order. A shop without photos yet shows its logo, or a picture of its kind, on the same panel.
  */
