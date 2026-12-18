@@ -32,8 +32,9 @@ export default function Campaigns() {
   const [open, setOpen] = useState<Campaign | null>(null);
   const list = ops.campaigns ?? (demo ? DEMO_CAMPAIGNS : []);
   const a = audiences(shopId ? shopRows(world, shopId).customers : [], now);
-  const month = new Date(now).getMonth();
-  const spent = list.filter((c) => c.at && new Date(c.at).getMonth() === month && c.status !== "scheduled").reduce((s, c) => s + (c.costPaise ?? 0), 0) + (demo ? 12_868 : 0);
+  const monthOf = (t: number) => new Date(t + 330 * 60_000).toISOString().slice(0, 7);
+  const month = monthOf(now);
+  const spent = list.filter((c) => c.at && monthOf(c.at) === month && c.status !== "scheduled").reduce((s, c) => s + (c.costPaise ?? 0), 0) + (demo ? 12_868 : 0);
 
   const cancel = (c: Campaign) => {
     if (!shopId) return;

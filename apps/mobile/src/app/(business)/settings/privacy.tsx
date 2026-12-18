@@ -8,6 +8,7 @@ import { csv } from "@/screens/business/files/csv";
 import { saveFile } from "@/screens/business/files/save";
 import { Note, SettingRow, TitleHead } from "@/screens/business/forms";
 import { useShop } from "@/screens/business/settings/board";
+import { istDay, istStamp } from "@shared/sync/model";
 
 const demo = SYNC_MODE === "demo";
 
@@ -29,10 +30,10 @@ export default function PrivacySettings() {
     const orders = Object.values(world.orders).filter((o) => o.shopId === shop?.id);
     const rows: (string | number)[][] =
       kind === "all"
-        ? [["Order", "Customer", "Phone", "Status", "Paid", "Method", "Total (₹)", "Placed"], ...orders.map((o) => [o.token, o.customer, o.phone, o.status, o.pay, o.method, o.total / 100, new Date(o.createdAt).toISOString()])]
+        ? [["Order", "Customer", "Phone", "Status", "Paid", "Method", "Total (₹)", "Placed"], ...orders.map((o) => [o.token, o.customer, o.phone, o.status, o.pay, o.method, o.total / 100, istStamp(o.createdAt)])]
         : [
             ["Bill", "Date", "Taxable (₹)", "CGST (₹)", "SGST (₹)", "Total (₹)"],
-            ...orders.filter((o) => o.status !== "CANCELLED").map((o) => [o.token, new Date(o.createdAt).toISOString().slice(0, 10), (o.subtotal - o.discount) / 100, o.gst / 200, o.gst / 200, o.total / 100]),
+            ...orders.filter((o) => o.status !== "CANCELLED").map((o) => [o.token, istDay(o.createdAt), (o.subtotal - o.discount) / 100, o.gst / 200, o.gst / 200, o.total / 100]),
           ];
     try {
       await saveFile(kind === "all" ? `${slug}-orders.csv` : `${slug}-gst-summary.csv`, csv(rows), "csv", label);

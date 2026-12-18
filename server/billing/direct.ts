@@ -10,6 +10,7 @@ import { MIN_TOPUP } from "@/features/billing/fees";
 import { addToBalance } from "./fees";
 import { financialYear, splitGst, stateCode } from "./gst";
 import { billingDetails, cleanAddons, longDate, notifyOwner, onPayment, periodBase, requireBilling, subscriptionOf, syncShop, type Sub } from "./service";
+import { istDay } from "@/features/sync/model";
 
 /**
  * Plans paid straight to VyapaarMate, without a payment gateway (docs/billing.md, "Paid directly"):
@@ -178,7 +179,7 @@ export async function recordPlanPayment(grant: Grant, input: RecordInput, now = 
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,0,$10,$11,'once','manual',$12,to_timestamp($13/1000.0),to_timestamp($14/1000.0), now() + interval '1 day', $15, $16, $17, to_timestamp($18/1000.0))`,
     [id, input.shopId, grant.accountId, window.kind, input.plan, input.cycle, JSON.stringify(cleanAddons(sub.plan === "free" ? {} : sub.addons)), JSON.stringify(lines), taxable, gst, total, JSON.stringify(billing), window.from, window.to, input.via, grant.accountId, (input.note ?? "").trim().slice(0, 200) || null, receivedAt]
   );
-  await onPayment(id, "paid", ref || `${VIA_NAMES[input.via]} ${new Date(receivedAt).toISOString().slice(0, 10)}`, total);
+  await onPayment(id, "paid", ref || `${VIA_NAMES[input.via]} ${istDay(receivedAt)}`, total);
   const [order] = await query<{ status: string }>("SELECT status FROM vm.billing_order WHERE id = $1", [id]);
   if (order?.status !== "paid") throw new HttpError(500, "The payment could not be applied. Nothing was changed for the shop.");
   if (input.claimId) {

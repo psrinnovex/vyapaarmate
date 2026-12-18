@@ -70,8 +70,9 @@ function CampaignsInner() {
   const [hi, setHi] = useState(-1);
   const [open, setOpen] = useState<Campaign | null>(null);
   const rows = useRef<(HTMLTableRowElement | null)[]>([]);
-  const month = new Date(now || 0).getMonth();
-  const spent = list.filter((c) => c.at && new Date(c.at).getMonth() === month && c.status !== "scheduled").reduce((s, c) => s + (c.costPaise ?? 0), 0) + (REAL ? 0 : 12_868);
+  const monthOf = (t: number) => new Date(t + 330 * 60_000).toISOString().slice(0, 7);
+  const month = monthOf(now || 0);
+  const spent = list.filter((c) => c.at && monthOf(c.at) === month && c.status !== "scheduled").reduce((s, c) => s + (c.costPaise ?? 0), 0) + (REAL ? 0 : 12_868);
   const onKey = (e: KeyboardEvent<HTMLTableSectionElement>) => {
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
     e.preventDefault();
@@ -217,7 +218,8 @@ export function CampaignsScreen() {
 
 const TEMPLATES = ["Weekend offer, approved by Meta on 22 Nov", "We miss you, approved by Meta on 3 Nov", "New evening menu, waiting for Meta"];
 const istNow = () => new Date(Date.now() + 330 * 60_000);
-const whenFmt = new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", month: "short" });
+const whenFmt = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short" });
+const dayLabelFmt = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
 
 function CampaignEditorInner() {
   const world = useWorld();
@@ -237,7 +239,7 @@ function CampaignEditorInner() {
   const group = vals.audience === "regulars" ? a.regulars : vals.audience === "away" ? a.away : a.everyone;
   const cost = group.length * PER_MESSAGE;
   const changed = Object.keys(initial).filter((k) => (vals as Record<string, unknown>)[k] !== (initial as Record<string, unknown>)[k]).length;
-  const whenText = vals.day ? `${whenFmt.format(new Date(`${vals.day}T12:00:00`)).replace(",", "")}, ${String(vals.time)}` : "";
+  const whenText = vals.day ? `${whenFmt.format(new Date(`${vals.day}T12:00:00+05:30`)).replace(",", "")}, ${String(vals.time)}` : "";
 
   const ask = () => {
     if (!form.validateAll()) return false;
@@ -249,7 +251,7 @@ function CampaignEditorInner() {
     let sent = 0;
     if (sendNow) for (const c of group) if (client.mutate("message.remind", { shopId: BUSINESS, customerId: c.id, text: String(vals.words) }).ok) sent++;
     const t = String(vals.time).split(":").map(Number);
-    const label = sendNow ? "Now" : `${new Date(`${vals.day}T12:00:00`).getDate()} ${new Date(`${vals.day}T12:00:00`).toLocaleString("en-IN", { month: "short" })}, ${((t[0] + 11) % 12) + 1}:${String(t[1]).padStart(2, "0")} ${t[0] < 12 ? "am" : "pm"}`;
+    const label = sendNow ? "Now" : `${dayLabelFmt.format(new Date(`${vals.day}T12:00:00+05:30`))}, ${((t[0] + 11) % 12) + 1}:${String(t[1]).padStart(2, "0")} ${t[0] < 12 ? "am" : "pm"}`;
     const row: Campaign = {
       id: `c${Date.now()}`,
       name: String(vals.name).trim(),

@@ -32,7 +32,7 @@ export function PlanStep() {
       live = false;
     };
   }, [remote]);
-  // Founding 100: approved shops in the launch regions, while places last (decided on approval).
+  // Founding 100: businesses in the launch regions, while places last, from the day they register.
   const region = launchRegion({ address: data.address, pincode: data.pincode, state: stateOf({ gstin: data.gstin, pincode: data.pincode }) });
   const places = remote ? (region && left ? (left[region] ?? 0) : 0) : 1;
   const founding = places > 0;
@@ -73,7 +73,7 @@ export function PlanStep() {
             <span style={{ fontSize: "14px", lineHeight: "1.4" }}>
               {remote ? (
                 <>
-                  <b>Founding 100: {places} places left here.</b> Approved shops get Pro free for three months, no card. Then Free, unless you choose to stay.
+                  <b>Founding 100: {places} places left here.</b> Register now and Pro is free for three months from today, with a ₹0 invoice and no card. Then Free, unless you choose to stay.
                 </>
               ) : (
                 <>

@@ -232,6 +232,67 @@ describe("plans and payments", { skip: !enabled && "set VM_DATABASE_URL to a loc
     assert.equal((await subscriptionOf(other.shopId!)).plan, "free", "do nothing and the shop moves to Free");
   });
 
+  test("Founding 100 starts the day a business registers: the free months and the ₹0 invoice come before approval", async () => {
+    const accountId = "a_9876511030";
+    const phone = "9876511030";
+    await query("INSERT INTO vm.account (id, phone, name, role) VALUES ($1, $2, 'Ongole Tiffins', 'customer') ON CONFLICT DO NOTHING", [accountId, phone]);
+    const customer: Grant = { accountId, role: "customer", shopId: null, phone, device: `${phone}-phone` };
+    const register = m("shop.register", { name: "Ongole Tiffins", local: "", script: "te", kind: "tiffin", area: "Main Road", city: "Ongole", state: "Andhra Pradesh", phone, owner: "Ongole Tiffins", legalName: "Ongole Tiffins", address: "1 Main Road", gstin: "", fssai: "12345678901234", upi: `${phone}@okaxis`, plan: "PRO", geo: { lat: 15.5, lng: 80.05 } });
+    const [made] = await push(customer, [register]);
+    assert.equal(made.ok, true, made.error);
+    const shopId = `s_${register.id}`;
+    await settle();
+    const registeredAt = Number((await shopRow(shopId)).createdAt);
+    const sub = await subscriptionOf(shopId);
+    assert.equal((await shopRow(shopId)).status, "PENDING", "still waiting for the team");
+    assert.equal(sub.founding, true, "the place is given on registering");
+    assert.equal(sub.status, "trialing");
+    assert.equal(new Date(sub.period_start!).getTime(), registeredAt, "the free months start the day the business registered");
+    assert.equal(new Date(sub.period_end!).getTime(), monthsLater(registeredAt, 3));
+    const free = await query<Invoice>("SELECT * FROM vm.invoice WHERE shop_id = $1", [shopId]);
+    assert.equal(free.length, 1, "the ₹0 invoice is made on registering");
+    assert.deepEqual(free[0].lines.map((l) => l.amount), [149_700, -149_700]);
+    assert.equal(free[0].total_paise, 0);
+    const [approved] = await push(admin, [m("shop.review", { shopId, decision: "APPROVED" })]);
+    assert.equal(approved.ok, true, approved.error);
+    await settle();
+    const later = await subscriptionOf(shopId);
+    assert.equal(new Date(later.period_start!).getTime(), registeredAt, "approval does not restart the free months");
+    assert.equal((await query("SELECT 1 FROM vm.invoice WHERE shop_id = $1", [shopId])).length, 1, "and makes no second invoice");
+  });
+
+  test("Founding 100 is one place per owner's number: their next business in a launch region doesn't take another", async () => {
+    const owner = await newShop("Kakinada Kitchen", "Kakinada", "Andhra Pradesh", "9876511032");
+    assert.equal((await subscriptionOf(owner.shopId!)).founding, true);
+    const left = (await foundingLeft())["andhra-pradesh"];
+    const second = m("shop.register", { name: "Kakinada Sweets", local: "", script: "te", kind: "bakery", area: "Main Road", city: "Kakinada", state: "Andhra Pradesh", phone: owner.phone, owner: "Kakinada Kitchen", legalName: "Kakinada Sweets", address: "2 Main Road", gstin: "", fssai: "12345678901234", upi: `${owner.phone}@okaxis`, plan: "FREE", geo: { lat: 16.98, lng: 82.24 } });
+    const [made] = await push(owner, [second]);
+    assert.equal(made.ok, true, made.error);
+    await settle();
+    const sub = await subscriptionOf(`s_${second.id}`);
+    assert.equal(sub.founding, false);
+    assert.equal(sub.plan, "free");
+    assert.equal((await foundingLeft())["andhra-pradesh"], left, "the place stays for another number");
+  });
+
+  test("a paid month waiting after the free months starts when they end, even if they end sooner than when it was paid", async () => {
+    const owner = await newShop("Tenali Bhojanam", "Tenali", "Andhra Pradesh", "9876511031");
+    const sub = await subscriptionOf(owner.shopId!);
+    assert.equal(sub.status, "trialing");
+    await pay(owner, { shopId: owner.shopId!, plan: "pro", cycle: "month", method: "once" });
+    // The free months are cut short after the month ahead was paid for.
+    await query("UPDATE vm.subscription SET period_end = period_end - interval '20 days' WHERE shop_id = $1", [owner.shopId]);
+    const end = new Date((await subscriptionOf(owner.shopId!)).period_end!).getTime();
+    await advance(owner.shopId!, end + 1000);
+    const after = await subscriptionOf(owner.shopId!);
+    assert.equal(after.plan, "pro", "the paid month is not lost");
+    assert.equal(after.status, "active");
+    assert.equal(new Date(after.period_start!).getTime(), end, "it starts where the free months ended");
+    assert.equal(new Date(after.period_end!).getTime(), monthsLater(end, 1));
+    const [order] = await query<{ period_start: Date }>("SELECT period_start FROM vm.billing_order WHERE shop_id = $1 AND status = 'paid'", [owner.shopId]);
+    assert.equal(new Date(order.period_start).getTime(), end, "the order's own dates follow");
+  });
+
   test("UPI AutoPay: notice a day ahead, then the charge renews the plan; a declined charge leaves it past due", async () => {
     const owner = await newShop("Tirupati Sweets", "Chennai", "Tamil Nadu", "9876511008");
     await pay(owner, { shopId: owner.shopId!, plan: "growth", cycle: "month", method: "autopay" });

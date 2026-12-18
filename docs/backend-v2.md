@@ -216,7 +216,7 @@ doubling to an hour, 8 tries) and record what failed.
 | `push.send` | Phone notifications through Expo's push service: new orders and customer cancellations to the business's phones, order progress and payments to the customer's. Dead tokens are removed. |
 | `payments.event` | One checked gateway webhook (stored once in `vm.webhook`): plan payments, AutoPay, refunds, a shop's own account. Plans change only for the full amount ([billing.md](billing.md)). |
 | `billing.tick` | Hourly: renewals, reminders, AutoPay notices and charges, grace, the move to Free. |
-| `billing.approved`, `billing.notify`, `billing.sync` | Founding 100 places on approval; billing messages to the owner; the plan onto the shop. |
+| `billing.registered`, `billing.approved`, `billing.notify`, `billing.sync` | Founding 100 places on registering (and on approval for businesses that registered earlier); billing messages to the owner; the plan onto the shop. |
 | `payments.refundOrder`, `payments.refund` | Refunds a paid online order that was cancelled or paid twice. |
 | `retention` | Daily: prunes log entries older than 30 days (devices further behind reload), old change ids, sessions, codes, and failed uploads. |
 

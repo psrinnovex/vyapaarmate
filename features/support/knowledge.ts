@@ -357,7 +357,14 @@ const OWNER: Entry[] = [
     for: ["owner"],
     title: "Founding 100 offer",
     test: any(/\b(founding|free (for )?(3|three) months|free pro|trial)\b/),
-    answer: `The first ${FOUNDING.seats} approved shops get Pro free for ${FOUNDING.months} months, with no card. Staying on Pro after that costs ${rupees(FOUNDING_PRO_MONTHLY)} a month, locked for ${FOUNDING.lockMonths} months; or move to Free and keep all your data`
+    answer: `The first ${FOUNDING.seats} businesses to register get Pro free for ${FOUNDING.months} months from the day they register, with a ₹0 invoice and no card. Staying on Pro after that costs ${rupees(FOUNDING_PRO_MONTHLY)} a month, locked for ${FOUNDING.lockMonths} months; or move to Free and keep all your data`
+  },
+  {
+    id: "o-businesses",
+    for: ["owner"],
+    title: "Running more than one business",
+    test: any(/\b(another|second|more|other|new|many) (business|businesses|shop|shops|branch)\b|\bhow many (business|businesses|shops)\b/),
+    answer: `Open More, then Your businesses, and tap Add another business; each one is checked by our team and keeps its own orders, money and customers. Free covers ${LIMITS.free.businesses} business, Growth up to ${LIMITS.growth.businesses} and Pro up to ${LIMITS.pro.businesses}, going by the best plan among your businesses`
   },
   {
     id: "o-categories",

@@ -492,6 +492,11 @@ export function istDay(at: number) {
   return new Date(at + IST_OFFSET_MS).toISOString().slice(0, 10);
 }
 
+/** "2026-12-18 13:45", in India's time, for exports and references. */
+export function istStamp(at: number) {
+  return new Date(at + IST_OFFSET_MS).toISOString().slice(0, 16).replace("T", " ");
+}
+
 export function istHour(at: number) {
   return new Date(at + IST_OFFSET_MS).getUTCHours();
 }

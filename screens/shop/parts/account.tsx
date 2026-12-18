@@ -18,6 +18,7 @@ import { deviceClient, syncMode } from "@/features/sync/runtime";
 import { MitraChat, type Handoff } from "@/ui/mitra-chat";
 import { SIGN_OUT_NOTE } from "@/features/sync/demo-scope";
 import { LangPicker } from "@/features/i18n/picker";
+import { istDay } from "@/features/sync/model";
 
 const rowStyle = { display: "flex", gap: 12, alignItems: "center", padding: "12px 0", borderBottom: "1px solid #dfe3dc", textDecoration: "none", color: "inherit" } as const;
 
@@ -557,7 +558,7 @@ export function MyData() {
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = `vyapaarmate-my-data-${new Date(at).toISOString().slice(0, 10)}.json`;
+    a.download = `vyapaarmate-my-data-${istDay(at)}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
     setProfile((p) => ({ requests: [{ at }, ...p.requests].slice(0, 10) }));

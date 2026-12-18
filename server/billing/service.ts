@@ -654,26 +654,37 @@ export async function foundingLeft(): Promise<Record<string, number>> {
 }
 
 /**
- * On approval: the first 100 shops (50 per launch region) get Pro free for three months, with an
- * invoice that shows the full price and the same amount off, so the shop pays ₹0 and has it on paper.
+ * On registering: the first 100 businesses (50 per launch region) get Pro free for three months from
+ * the day they registered, with an invoice that shows the full price and the same amount off, so the
+ * business pays ₹0 and has it on paper. After the 100 places, businesses pay for a plan.
  */
 export async function grantFounding(shopId: string, now = Date.now()) {
   const shop = await shopData(shopId);
   const region = regionOf(shop);
+  const registered = Number(shop.createdAt);
+  const start = registered > 0 && registered <= now ? registered : now;
+  const end = monthsLater(start, FOUNDING.months);
+  if (end <= now) return false;
   const buyer = region ? await billingDetails(shopId, null) : null;
-  const end = monthsLater(now, FOUNDING.months);
   const granted = await tx(async (db) => {
     await db.query("SELECT pg_advisory_xact_lock(hashtext('vm.founding'))");
     const sub = await subscriptionOf(shopId, db);
     const paid = await db.query("SELECT 1 FROM vm.billing_order WHERE shop_id = $1 AND status = 'paid' LIMIT 1", [shopId]);
     if (sub.founding || sub.plan !== "free" || paid.rows.length || !region) return false;
+    // One place per owner's number: their other businesses don't take more of the 100.
+    const mine = await db.query(
+      `SELECT 1 FROM vm.owner_shop o JOIN vm.owner_shop o2 ON o2.account_id = o.account_id AND o2.shop_id <> o.shop_id
+         JOIN vm.subscription s ON s.shop_id = o2.shop_id AND s.founding WHERE o.shop_id = $1 LIMIT 1`,
+      [shopId]
+    );
+    if (mine.rows.length) return false;
     const { rows } = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM vm.subscription WHERE founding AND founding_region = $1", [region]);
     if (rows[0].n >= (FOUNDING.regions[region] ?? 0)) return false;
     await db.query(
       `UPDATE vm.subscription SET plan = 'pro', cycle = 'month', status = 'trialing', founding = true, founding_region = $2,
          period_start = to_timestamp($3/1000.0), period_end = to_timestamp($4/1000.0), price_lock_until = to_timestamp($5/1000.0),
          next_plan = NULL, cancel_at_end = false, reminded = '[]', updated_at = now() WHERE shop_id = $1`,
-      [shopId, region, now, end, end + 365 * DAY]
+      [shopId, region, start, end, end + 365 * DAY]
     );
     const price = MONTHLY_PRICE.pro * FOUNDING.months;
     await writeInvoice(db, {
@@ -682,7 +693,7 @@ export async function grantFounding(shopId: string, now = Date.now()) {
       test: false,
       buyer: buyer as Billing,
       lines: [
-        { text: `Pro plan, ${FOUNDING.months} months, ${longDate(now)} to ${longDate(end)} (SAC ${SAC})`, amount: price },
+        { text: `Pro plan, ${FOUNDING.months} months, ${longDate(start)} to ${longDate(end)} (SAC ${SAC})`, amount: price },
         { text: `Founding 100 offer, Pro free for ${FOUNDING.months} months (100% off)`, amount: -price }
       ],
       taxable: 0,
@@ -692,7 +703,10 @@ export async function grantFounding(shopId: string, now = Date.now()) {
     return true;
   });
   await syncShop(shopId);
-  if (granted) await notifyOwner(shopId, "You're in the Founding 100", `Pro is free until ${longDate(end)}. Your ₹0 invoice is in Plan and billing. No card, no automatic charge. After that you move to Free unless you choose to stay.`);
+  if (granted) {
+    const where = shop.status === "APPROVED" ? "is in Plan and billing" : "will be in Plan and billing once your business is approved";
+    await notifyOwner(shopId, "You're in the Founding 100", `Pro is free from the day you registered until ${longDate(end)}. Your ₹0 invoice ${where}. No card, no automatic charge. After that you move to Free unless you choose to stay.`);
+  }
   return granted;
 }
 
@@ -716,6 +730,21 @@ export async function advance(shopId: string, now = Date.now()) {
       );
       if (rows[0] && ms(rows[0].period_end)! > end) {
         await applyPeriod(db, rows[0]);
+        out.sync = true;
+        return out;
+      }
+      // A period paid for ahead that starts later (the free months were cut short after it was paid):
+      // it starts now, where the last one ended, for the same length, so nothing paid for is lost.
+      const waiting = await db.query<BillingOrder>(
+        "SELECT * FROM vm.billing_order WHERE shop_id = $1 AND status = 'paid' AND kind <> 'addons' AND period_start > to_timestamp($2/1000.0) ORDER BY period_start LIMIT 1",
+        [shopId, end]
+      );
+      if (waiting.rows[0]) {
+        const moved = await db.query<BillingOrder>(
+          "UPDATE vm.billing_order SET period_start = to_timestamp($2/1000.0), period_end = to_timestamp($3/1000.0) WHERE id = $1 RETURNING *",
+          [waiting.rows[0].id, end, periodEnd(end, waiting.rows[0].cycle)]
+        );
+        await applyPeriod(db, moved.rows[0]);
         out.sync = true;
         return out;
       }

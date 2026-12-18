@@ -160,7 +160,7 @@ export function HoursRow({ name, label, sample, editable = true, sunday = false 
   );
 }
 
-const shortDate = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short" });
+const shortDate = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
 
 /** Holidays: add a closed day; remove one by tapping it. */
 export function HolidaysRow() {
@@ -187,8 +187,8 @@ export function HolidaysRow() {
               {list.map((d, i) => (
                 <span key={d}>
                   {i > 0 && ", "}
-                  <Act style={{ color: "inherit" }} title="Remove this day" aria-label={`Remove ${shortDate.format(new Date(`${d}T12:00:00`))}`} onClick={() => board.set("holidays", list.filter((x) => x !== d))}>
-                    {shortDate.format(new Date(`${d}T12:00:00`))}
+                  <Act style={{ color: "inherit" }} title="Remove this day" aria-label={`Remove ${shortDate.format(new Date(`${d}T12:00:00+05:30`))}`} onClick={() => board.set("holidays", list.filter((x) => x !== d))}>
+                    {shortDate.format(new Date(`${d}T12:00:00+05:30`))}
                   </Act>
                 </span>
               ))}

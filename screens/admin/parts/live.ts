@@ -45,7 +45,7 @@ export function directory(world: World, admin: AdminState): ShopRow[] {
   return Object.values(world.shops).map((shop) => ({
     shop,
     state: shopState(shop, admin),
-    billing: billingOf(shop, !!admin.suspended[shop.id], admin.approved[shop.id]),
+    billing: billingOf(shop, !!admin.suspended[shop.id]),
     lastOrderAt: last[shop.id] ?? null,
     suspended: admin.suspended[shop.id] ?? null
   }));

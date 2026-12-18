@@ -92,6 +92,25 @@ describe("an owner with more than one business", { skip: !enabled && "set VM_DAT
     await assert.rejects(switchBusiness(await staffPhone.session(), "s_sai"), /not one of your businesses/);
   });
 
+  test("how many businesses an owner may add follows their best plan: Free 1, Growth 3, Pro 10", async () => {
+    await query("INSERT INTO vm.account (id, phone, name, role) VALUES ('a_limit_owner', '9000044455', 'Suresh', 'customer')");
+    const customer: Grant = { accountId: "a_limit_owner", role: "customer", shopId: null, phone: "9000044455", device: "suresh-phone" };
+    const first = register("Suresh Bakes", "9000044455");
+    assert.equal((await push(customer, [first]))[0].ok, true);
+    const owner: Grant = { ...customer, role: "owner", shopId: `s_${first.id}` };
+    const [refused] = await push(owner, [register("Suresh Snacks", "9000044455")]);
+    assert.equal(refused.ok, false, "Free covers one business");
+    assert.match(refused.error ?? "", /^Free covers 1 business/);
+    await query("INSERT INTO vm.subscription (shop_id, plan, cycle, status, period_start, period_end) VALUES ($1, 'growth', 'month', 'active', now(), now() + interval '1 month') ON CONFLICT (shop_id) DO UPDATE SET plan = 'growth', status = 'active'", [`s_${first.id}`]);
+    assert.equal((await push(owner, [register("Suresh Snacks", "9000044455")]))[0].ok, true);
+    assert.equal((await push(owner, [register("Suresh Sweets", "9000044455")]))[0].ok, true);
+    const [fourth] = await push(owner, [register("Suresh Cakes", "9000044455")]);
+    assert.equal(fourth.ok, false, "Growth covers three");
+    assert.match(fourth.error ?? "", /^Growth covers up to 3 businesses/);
+    const phone = await browserOf("a_limit_owner");
+    assert.deepEqual((await listBusinesses(await phone.session())).map((b) => b.plan), ["growth", "free", "free"], "each business carries its own plan");
+  });
+
   test("a customer who registers becomes its owner, with the business listed", async () => {
     await query("INSERT INTO vm.account (id, phone, name, role) VALUES ('a_new_owner', '9000033344', 'Lakshmi', 'customer')");
     const customer: Grant = { accountId: "a_new_owner", role: "customer", shopId: null, phone: "9000033344", device: "lakshmi-phone" };

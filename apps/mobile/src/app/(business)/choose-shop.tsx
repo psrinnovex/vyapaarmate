@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { View } from "react-native";
-import { Redirect, useFocusEffect } from "expo-router";
-import { placeLine, reviewWords, type MyBusiness } from "@shared/sync/businesses";
+import { Redirect, router, useFocusEffect } from "expo-router";
+import { businessLimit, limitLine, placeLine, planOf, reviewWords, type MyBusiness } from "@shared/sync/businesses";
 import { isService } from "@shared/sync/model";
 import { Button, Card, Chip, Headline, Muted, Screen, ShopBoard, Skeleton, Slip, Text, toast } from "@/ui";
 import { isBusiness, useAccount, useClock, useSnapshot } from "@/sync";
@@ -33,7 +33,7 @@ export default function ChooseShop() {
   const shown: MyBusiness[] | null =
     list ??
     (failed && here
-      ? [{ id: here.id, name: here.name, local: here.local, script: here.script, kind: here.kind, area: here.area, city: here.city, status: here.status, reviewNote: here.reviewNote, role: owner ? "owner" : "staff", current: true }]
+      ? [{ id: here.id, name: here.name, local: here.local, script: here.script, kind: here.kind, area: here.area, city: here.city, status: here.status, reviewNote: here.reviewNote, role: owner ? "owner" : "staff", current: true, plan: planOf(here.plan) }]
       : null);
 
   const liveLine = (id: string) => {
@@ -62,6 +62,8 @@ export default function ChooseShop() {
   };
   const current = shown?.find((b) => b.current) ?? shown?.[0];
   const count = shown?.length ?? 0;
+  // How many businesses this owner may run, from the full list (not known offline).
+  const limit = owner && list ? businessLimit(list.map((b) => b.plan)) : null;
 
   return (
     <Screen
@@ -72,11 +74,16 @@ export default function ChooseShop() {
               {count > 1 ? `Open ${current.name}` : "Continue"}
             </Button>
           )}
-          {owner && (
-            <Button tone="out" full busy={adding} onPress={() => void add()} testID="add-business">
-              Add another business
-            </Button>
-          )}
+          {owner &&
+            (limit?.note ? (
+              <Button tone="out" full onPress={() => router.push(routes.business.settings.plan)} testID="see-plans">
+                See plans
+              </Button>
+            ) : (
+              <Button tone="out" full busy={adding} onPress={() => void add()} testID="add-business">
+                Add another business
+              </Button>
+            ))}
         </>
       }
     >
@@ -145,7 +152,13 @@ export default function ChooseShop() {
           Your other businesses show when you are online
         </Muted>
       )}
-      <Muted size={14} style={{ marginTop: 16 }}>
+      {limit && (
+        <View style={{ marginTop: 16, gap: 4 }} testID="business-limit">
+          <Text weight={600}>{limitLine(limit)}</Text>
+          {limit.note ? <Muted size={14}>{limit.note}</Muted> : null}
+        </View>
+      )}
+      <Muted size={14} style={{ marginTop: limit ? 8 : 16 }}>
         {owner ? "Each business keeps its own orders, money and customers, and a new one takes orders once our team approves it" : "Each shop's orders, money and customers stay separate"}
       </Muted>
     </Screen>

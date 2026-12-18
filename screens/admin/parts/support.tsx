@@ -264,7 +264,7 @@ function Preview({ t }: { t: TicketRow }) {
   const [assigning, setAssigning] = useState(false);
   const { order } = useThread(t);
   const shop = t.shopId ? world.shops[t.shopId] : null;
-  const plan = shop ? PLAN_LABEL[billingOf(shop, !!admin.suspended[shop.id], admin.approved[shop.id]).plan] : null;
+  const plan = shop ? PLAN_LABEL[billingOf(shop, !!admin.suspended[shop.id]).plan] : null;
   const mine = t.assignee === "Admin";
   return (
     <>

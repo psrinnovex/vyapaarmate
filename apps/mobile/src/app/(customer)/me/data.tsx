@@ -9,6 +9,7 @@ import { Bullets, PageHead, Section } from "@/screens/customer/account-kit";
 import { useMyOrders } from "@/screens/customer/hooks";
 import { getProfile, setProfile, useProfile } from "@/screens/customer/profile";
 import { saveJson } from "@/screens/customer/save-file";
+import { istDay } from "@shared/sync/model";
 
 /** C27 Download my data: a file with the profile, orders, consent choices and tickets, made on the phone and shared. */
 export default function MyData() {
@@ -23,7 +24,7 @@ export default function MyData() {
     const p = getProfile();
     const data = dataExport(world, { name: p.name || account?.name || "", phone: account?.phone ?? null, email: account?.email ?? null }, orders, p, at);
     try {
-      await saveJson(`vyapaarmate-my-data-${new Date(at).toISOString().slice(0, 10)}.json`, JSON.stringify(data, null, 2), "Your VyapaarMate data");
+      await saveJson(`vyapaarmate-my-data-${istDay(at)}.json`, JSON.stringify(data, null, 2), "Your VyapaarMate data");
       setProfile((prev) => ({ requests: [{ at }, ...prev.requests].slice(0, 10) }));
       haptic.success();
       toast("Your data file is ready", { tone: "ok" });

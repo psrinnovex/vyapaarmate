@@ -241,7 +241,7 @@ function ReviewFor({ shop }: { shop: Shop }) {
     }
   };
   const noteRef = useRef<HTMLTextAreaElement>(null);
-  // On approval the server gives Founding 100 places to shops in the launch regions while seats last.
+  // The server gives Founding 100 places on registering, to shops in the launch regions while seats last.
   const founding = shop.planStatus === "trialing" || (shop.status === "PENDING" && (/bengaluru|bangalore/i.test(shop.city) || /andhra/i.test(shop.state)));
   const decided = shop.status === "APPROVED";
 
@@ -261,7 +261,7 @@ function ReviewFor({ shop }: { shop: Shop }) {
     if (decision === "APPROVED") {
       update((s) => ({ ...s, approved: { ...s.approved, [shop.id]: Date.now() } }));
       audit("Approved shop", shop.name, "approval");
-      toast(`${shop.name} approved and listed.${founding ? " Founding 100 period started." : ""}`, { tone: "ok" });
+      toast(`${shop.name} approved and listed.`, { tone: "ok" });
     } else {
       audit("Sent back shop", `${shop.name}: ${note.trim()}`, "approval");
       toast(`${shop.name} sent back. The owner sees your note on their joining screen.`, { tone: "info" });
@@ -434,7 +434,7 @@ function ReviewFor({ shop }: { shop: Shop }) {
             {decided ? (
               <>Approved and listed. To stop orders, suspend it from <Link href={`/admin/shops/${shop.slug}`} transitionTypes={["nav-forward"]}>the shop&apos;s page</Link>.</>
             ) : founding ? (
-              "Approving lists the shop and starts its Founding 100 period."
+              "Approving lists the shop, whose Founding 100 free months began the day it registered"
             ) : (
               "Approving lists the shop on the directory at once."
             )}

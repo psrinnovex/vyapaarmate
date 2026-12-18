@@ -25,6 +25,11 @@ describe("the v2 database", { skip: !enabled && "set VM_DATABASE_URL to a local 
     assert.deepEqual(open.map((t) => t.name), [], "a new table needs ALTER TABLE ... ENABLE ROW LEVEL SECURITY in its migration");
   });
 
+  test("the database reads and shows times in India's time", async () => {
+    const [row] = await query<{ zone: string; offset: string }>("SELECT current_setting('TimeZone') AS zone, to_char(now(), 'TZH:TZM') AS offset");
+    assert.deepEqual([row.zone, row.offset], ["Asia/Kolkata", "+05:30"]);
+  });
+
   test("Supabase's API roles, where they exist, can't use the schema", async () => {
     const roles = await query<{ rolname: string; usage: boolean }>(
       "SELECT rolname, has_schema_privilege(rolname, 'vm', 'USAGE') AS usage FROM pg_roles WHERE rolname IN ('anon', 'authenticated')"

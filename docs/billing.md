@@ -33,7 +33,11 @@ The plan is enforced on the server (`shopLimits` in `features/sync/model.ts`, st
 
 ### Founding 100
 
-100 places: 50 in Bengaluru, 50 in Andhra Pradesh, decided by the shop's address, PIN and GSTIN. A place is granted when the admin approves a shop in a launch region that has not paid for a plan (job `billing.approved`, under a lock so two approvals can't take the last place). It gives Pro free for three calendar months, with no card, and issues a ₹0 invoice for them (the Pro price for three months, then the same amount off as the Founding 100 offer). The one shop granted 180 days before this change was cut back to three months by a one-off data fix (`server/dev/founding-three-months.sql`). Reminders go 30, 15 and 3 days before it ends. Afterwards the shop moves to Free unless it pays; Pro then costs ₹299 a month instead of ₹499 for the 12 months after the free period. The website's sign-up and home pages show the places left (`/api/v2/billing/founding`).
+100 places: 50 in Bengaluru, 50 in Andhra Pradesh, decided by the shop's address, PIN and GSTIN. A place is given the day a business registers in a launch region, if it has not paid for a plan and its owner's number holds no other place (job `billing.registered`, under a lock so two registrations can't take the last place; `billing.approved` still gives one to a business that registered before this). It gives Pro free for three calendar months from the day it registered, counted on India's calendar, with no card, and issues a ₹0 invoice for them (the Pro price for three months, then the same amount off as the Founding 100 offer). The one shop granted 180 days before this change was cut back to three months by a one-off data fix (`server/dev/founding-three-months.sql`). Reminders go 30, 15 and 3 days before it ends. A month paid for ahead that would start later (the free months were cut short after it was paid) starts when they end. A business sent back keeps its place while it fixes things. Afterwards the shop moves to Free unless it pays; Pro then costs ₹299 a month instead of ₹499 for the 12 months after the free period. The website's sign-up and home pages show the places left (`/api/v2/billing/founding`).
+
+### How many businesses an owner may run
+
+Each business has its own plan. One owner may run 1 business on Free, up to 3 on Growth and up to 10 on Pro, going by the best plan among their businesses (a Founding business counts as Pro); businesses waiting for approval or sent back count too. `LIMITS[plan].businesses` and `businessLimit` (features/sync/businesses.ts) hold the rule; the server checks it when a business is registered, under a lock on the account. When a plan ends, every business stays and no more can be added.
 
 ## The life of a subscription
 
@@ -133,7 +137,7 @@ On a local server with real data (`docs/backend-v2.md`, Run it locally):
 
 1. Sign up a business on the website or in the business app and choose Growth. After sending it for approval, the pay step opens: pay on the test page. Plan and billing shows Growth, the renewal date and invoice `VMT/…/000001`.
 2. In Plan and billing, cancel, then keep the plan. Change to Pro: the price takes off the days already paid.
-3. In the admin, approve a new shop in Bengaluru or Andhra Pradesh that has not paid: it gets the Founding free period on Pro.
+3. Register a new shop in Bengaluru or Andhra Pradesh with a number that has no other business: it gets the Founding free period on Pro and its ₹0 invoice at once, before approval.
 4. On any plan, Settings, Getting paid: add the test keys `TEST1234567890` and any secret of 8 or more characters. As a customer, order from that shop and pay online: the order shows Paid. Cancel it from the business side: the money goes back by itself and the payment shows Refunded.
 5. In the admin's Billing tab: the payments, a refund with its credit note, and granting a plan by hand.
 

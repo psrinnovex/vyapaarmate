@@ -15,7 +15,7 @@ const remote = SYNC_MODE === "remote";
 /**
  * B07 Choose a plan: Founding 100 Pro, Free or Growth, and the billing address. In the demo Growth
  * goes on to payment; on real data a paid plan is paid once the business is sent (B09, then B08),
- * and Founding 100 places are counted per launch region and granted on approval.
+ * and Founding 100 places are counted per launch region and given on registering, from that day.
  */
 export default function RegisterPlan() {
   const loaded = useJoinLoaded();
@@ -72,7 +72,7 @@ export default function RegisterPlan() {
           <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: color.signal }} />
           {remote ? (
             <Text size={14} lh={1.4} style={{ flex: 1 }}>
-              <Text weight={600}>{`Founding 100: ${places} places left here.`}</Text> Approved shops get Pro free for three months, no card. Then Free, unless you choose to stay.
+              <Text weight={600}>{`Founding 100: ${places} places left here.`}</Text> Register now and Pro is free for three months from today, with a ₹0 invoice and no card. Then Free, unless you choose to stay.
             </Text>
           ) : (
             <Text size={14} lh={1.4} style={{ flex: 1 }}>

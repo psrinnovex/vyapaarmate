@@ -293,9 +293,9 @@ export function LiveChangePlan() {
   return (
     <>
       <Seg label="Billing period" index={cycle} onChange={setCycle} style={SEG_STYLE.wrap} onStyle={SEG_STYLE.on} offStyle={SEG_STYLE.off} items={[<Fragment key={0}>Monthly</Fragment>, <Fragment key={1}>Yearly, 2 months free</Fragment>]} />
-      {card("pro", `Unlimited orders, 10 staff phones, payments checked automatically${s.foundingPrice ? ". Founding price, locked for 12 months" : ""}`)}
-      {card("growth", "1,500 orders a month, 3 staff phones, offer codes, GST invoices, the Mitra daily plan")}
-      {card("free", "100 orders a month, owner plus 1 counter screen, Mitra weekly. Staff phones stop working")}
+      {card("pro", `Unlimited orders, 10 staff phones, up to 10 businesses, payments checked automatically${s.foundingPrice ? ". Founding price, locked for 12 months" : ""}`)}
+      {card("growth", "1,500 orders a month, 3 staff phones, up to 3 businesses, offer codes, GST invoices, the Mitra daily plan")}
+      {card("free", "100 orders a month, 1 business, owner plus 1 counter screen, Mitra weekly. Staff phones stop working")}
     </>
   );
 }

@@ -1,4 +1,5 @@
 import type { Shop, ShopKind } from "@/features/sync/model";
+import { FOUNDING, monthsLater } from "@/features/billing/plans";
 
 /**
  * Team-console sample data for things the demo sync world does not hold yet (billing, the team,
@@ -43,25 +44,23 @@ const BILLING: Record<string, Billing> = {
   s_anna: { plan: "growth", label: "Growth monthly", next: "24 Nov", amount: "₹234.82", monthly: 0, state: { text: "Payment failed, retry 27 Nov", tone: "bad" } },
   s_bakes: { plan: "pro", label: "Pro yearly", next: "2 Oct 2027", amount: "₹5,888.20 paid", monthly: 41583, state: { text: "Active", tone: "ok" } },
   s_care: { plan: "free", label: "Free", next: "—", amount: "₹0", monthly: 0, state: { text: "Active", tone: "ok" } },
-  s_lakshmi: { plan: "founding", label: "Pro, Founding", next: "Starts on approval", amount: "₹0 for 3 months", monthly: 0, state: { text: "Waiting approval", tone: "wait" } }
+  s_lakshmi: { plan: "founding", label: "Pro, Founding", next: "18 Mar 2027", amount: "₹0 till then", monthly: 0, state: { text: "Waiting approval", tone: "wait" } }
 };
 
 const shortDate = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" });
 
-/** What a shop pays us. Suspension pauses billing; approval starts a Founding 100 free period. */
-export function billingOf(shop: Shop, suspended: boolean, approvedAt?: number): Billing {
+/** What a shop pays us. Suspension pauses billing; Founding 100 free months run from the day a shop registered. */
+export function billingOf(shop: Shop, suspended: boolean): Billing {
+  const freeTill = shop.planEnds ?? (shop.createdAt ? monthsLater(shop.createdAt, FOUNDING.months) : null);
   const base: Billing = BILLING[shop.id] ?? {
     plan: shop.plan === "PRO" ? "founding" : "free",
     label: shop.plan === "PRO" ? "Pro, Founding" : "Free",
-    next: shop.plan === "PRO" ? "Starts on approval" : "—",
-    amount: shop.plan === "PRO" ? "₹0 for 3 months" : "₹0",
+    next: shop.plan === "PRO" && freeTill ? shortDate.format(freeTill) : "—",
+    amount: shop.plan === "PRO" ? "₹0 till then" : "₹0",
     monthly: 0,
-    state: { text: shop.status === "APPROVED" ? "Active" : "Waiting approval", tone: shop.status === "APPROVED" ? "ok" : "wait" }
+    state: { text: shop.status === "APPROVED" ? (shop.plan === "PRO" ? "Free period" : "Active") : "Waiting approval", tone: shop.status === "APPROVED" ? (shop.plan === "PRO" ? "new" : "ok") : "wait" }
   };
   if (shop.status !== "APPROVED") return { ...base, state: { text: shop.status === "REJECTED" ? "Sent back" : "Waiting approval", tone: "wait" } };
-  if (base.plan === "founding" && approvedAt) {
-    return { ...base, next: shortDate.format(approvedAt + 91 * DAY), amount: "₹0 till then", state: { text: "Free period", tone: "new" } };
-  }
   if (suspended && base.monthly) return { ...base, monthly: 0, state: { text: "Paused, shop suspended", tone: "wait" } };
   return base;
 }

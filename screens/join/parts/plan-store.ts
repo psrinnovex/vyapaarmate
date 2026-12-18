@@ -1,6 +1,7 @@
 "use client";
 
 import { createStore } from "./store";
+import { periodEnd } from "@/features/billing/plans";
 
 /** The demo shop's plan, shared by Plan and billing, Change plan, Cancel and the payment screens. */
 export interface PlanState {
@@ -37,9 +38,5 @@ export function priceFor(plan: "growth" | "pro", cycle: number) {
 const longDate = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "long" });
 export const dayMonth = (at: number) => longDate.format(at);
 
-export function addPeriod(at: number, cycle: "month" | "year") {
-  const d = new Date(at);
-  if (cycle === "year") d.setFullYear(d.getFullYear() + 1);
-  else d.setMonth(d.getMonth() + 1);
-  return d.getTime();
-}
+/** The end of a paid period that starts at `at`, on India's calendar. */
+export const addPeriod = (at: number, cycle: "month" | "year") => periodEnd(at, cycle);

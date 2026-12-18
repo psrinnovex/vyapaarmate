@@ -62,7 +62,8 @@ export const CHECKS = {
     const month = Number(m[1]);
     const year = Number(m[2]);
     if (month < 1 || month > 12) return "The month must be 1 to 12.";
-    if (year < now.getFullYear() || (year === now.getFullYear() && month < now.getMonth() + 1)) return "This licence has expired. Renew it, then add the new date.";
+    const india = new Date(now.getTime() + 330 * 60_000);
+    if (year < india.getUTCFullYear() || (year === india.getUTCFullYear() && month < india.getUTCMonth() + 1)) return "This licence has expired. Renew it, then add the new date.";
     return null;
   },
   pincode: (v: string) => {

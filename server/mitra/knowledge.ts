@@ -22,7 +22,7 @@ function plans() {
   return [
     ...ids.map(line),
     `Extras on Growth and Pro, a month: ${(Object.keys(ADDON_PRICE) as (keyof typeof ADDON_PRICE)[]).map((k) => `${ADDON_NAMES[k]} ${rupees(ADDON_PRICE[k])}`).join(", ")}.`,
-    `Founding 100: the first ${FOUNDING.seats} approved shops get Pro free for ${FOUNDING.months} months, no card; staying on Pro after that costs ${rupees(FOUNDING_PRO_MONTHLY)} a month, locked for ${FOUNDING.lockMonths} months.`,
+    `Founding 100: the first ${FOUNDING.seats} businesses to register get Pro free for ${FOUNDING.months} months from the day they register, with a ₹0 invoice and no card; after those places, businesses pay; an owner may run 1 business on Free, up to 3 on Growth and up to 10 on Pro, by the best plan among them; staying on Pro after that costs ${rupees(FOUNDING_PRO_MONTHLY)} a month, locked for ${FOUNDING.lockMonths} months.`,
     "Payments confirmed automatically: on every plan, once the owner adds their own Cashfree App ID and secret key in Settings, Getting paid. Cashfree charges its own fee on each payment; VyapaarMate takes nothing from it.",
   ].join("\n");
 }

@@ -128,7 +128,9 @@ export const handlers: Record<string, (job: Job) => Promise<void>> = {
   "sandbox.settle": async (job) => (await import("@/server/payments/sandbox")).settleJob(job.payload as { kind: "charge" | "refund"; id: string }),
   "billing.notify": async (job) => (await import("@/server/billing/service")).notifyJob(job.payload as { shopId: string; title: string; body: string; url?: string }),
   "billing.tick": async () => void (await (await import("@/server/billing/service")).tick()),
+  "billing.registered": async (job) => void (await (await import("@/server/billing/service")).grantFounding(String(job.payload.shopId))),
   "billing.approved": async (job) => {
+    // Businesses that registered before places were given on registering get theirs here.
     await (await import("@/server/billing/service")).grantFounding(String(job.payload.shopId));
     // Opens the order fees balance with its welcome credit, shown to the owner at once.
     await (await import("@/server/billing/fees")).syncOrderFees(String(job.payload.shopId), null);

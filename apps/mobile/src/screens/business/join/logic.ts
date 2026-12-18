@@ -2,6 +2,7 @@ import type { RegisterShopArgs, ShopKind } from "@shared/sync/model";
 import type { MenuDraft } from "@shared/menu-draft";
 import { stateOf } from "@shared/billing/place";
 import { cleanMobile } from "../checks";
+import { periodEnd } from "@shared/billing/plans";
 
 /**
  * Registering a shop (B01 to B13): the answers and the rules, as the website's screens/join/parts
@@ -434,12 +435,8 @@ export function priceFor(plan: "growth" | "pro", cycle: number) {
 const longDate = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "long" });
 export const dayMonth = (at: number) => longDate.format(at);
 
-export function addPeriod(at: number, cycle: "month" | "year") {
-  const d = new Date(at);
-  if (cycle === "year") d.setFullYear(d.getFullYear() + 1);
-  else d.setMonth(d.getMonth() + 1);
-  return d.getTime();
-}
+/** The end of a paid period that starts at `at`, on India's calendar. */
+export const addPeriod = (at: number, cycle: "month" | "year") => periodEnd(at, cycle);
 
 /** The demo payment result (plan payment is not live on the server yet). */
 export function demoPayment(plan: "growth" | "pro", cycle: number, method: "autopay" | "once", at: number): PlanPayment {

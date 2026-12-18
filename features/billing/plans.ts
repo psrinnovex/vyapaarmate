@@ -29,7 +29,7 @@ export const ADDON_NAMES: Record<Addon, string> = { seat: "Extra staff phone", s
 export const FOUNDING = {
   seats: 100,
   regions: { bengaluru: 50, "andhra-pradesh": 50 } as Record<string, number>,
-  /** Pro is free for this many calendar months from approval (shops granted earlier keep their own end date). */
+  /** Pro is free for this many calendar months from the day a business registers (server/billing grantFounding). */
   months: 3,
   /** About as long as `months`, for apps that read days. */
   days: 90,
@@ -61,14 +61,16 @@ export interface Limits {
   campaigns: boolean;
   removeBadge: boolean;
   mitraQuestions: number;
+  /** Businesses one owner may run, counted across all of them; the best plan among them decides (features/sync/businesses). */
+  businesses: number;
 }
 
 const UNLIMITED = Number.POSITIVE_INFINITY;
 
 export const LIMITS: Record<PlanId, Limits> = {
-  free: { ordersPerMonth: 100, items: 50, staffSeats: 0, counterScreens: 1, kitchenTablets: 0, doctors: 1, customers: 200, offers: false, autoWhatsApp: false, gstInvoices: true, autoConfirm: true, campaigns: false, removeBadge: false, mitraQuestions: 10 },
-  growth: { ordersPerMonth: 1_500, items: UNLIMITED, staffSeats: 3, counterScreens: 1, kitchenTablets: 1, doctors: 2, customers: UNLIMITED, offers: true, autoWhatsApp: true, gstInvoices: true, autoConfirm: true, campaigns: false, removeBadge: true, mitraQuestions: 100 },
-  pro: { ordersPerMonth: UNLIMITED, items: UNLIMITED, staffSeats: 10, counterScreens: 3, kitchenTablets: 2, doctors: 5, customers: UNLIMITED, offers: true, autoWhatsApp: true, gstInvoices: true, autoConfirm: true, campaigns: true, removeBadge: true, mitraQuestions: UNLIMITED }
+  free: { ordersPerMonth: 100, items: 50, staffSeats: 0, counterScreens: 1, kitchenTablets: 0, doctors: 1, customers: 200, offers: false, autoWhatsApp: false, gstInvoices: true, autoConfirm: true, campaigns: false, removeBadge: false, mitraQuestions: 10, businesses: 1 },
+  growth: { ordersPerMonth: 1_500, items: UNLIMITED, staffSeats: 3, counterScreens: 1, kitchenTablets: 1, doctors: 2, customers: UNLIMITED, offers: true, autoWhatsApp: true, gstInvoices: true, autoConfirm: true, campaigns: false, removeBadge: true, mitraQuestions: 100, businesses: 3 },
+  pro: { ordersPerMonth: UNLIMITED, items: UNLIMITED, staffSeats: 10, counterScreens: 3, kitchenTablets: 2, doctors: 5, customers: UNLIMITED, offers: true, autoWhatsApp: true, gstInvoices: true, autoConfirm: true, campaigns: true, removeBadge: true, mitraQuestions: UNLIMITED, businesses: 10 }
 };
 
 /** Limits with paid extras added (extras only apply on Growth and Pro). */
@@ -116,26 +118,22 @@ export function rupees(paise: number): string {
   return `${sign}₹${whole}${part ? `.${String(part).padStart(2, "0")}` : ""}`;
 }
 
+/** India's time is UTC+05:30 all year (no daylight saving), so calendar maths shifts by this. */
+const IST_MS = 330 * 60 * 1000;
+
 /** The end of a period that starts at `from` (same day next month or year, in India's time). */
 export function periodEnd(from: number, cycle: Cycle): number {
-  const d = new Date(from);
-  if (cycle === "year") d.setUTCFullYear(d.getUTCFullYear() + 1);
-  else {
-    const day = d.getUTCDate();
-    d.setUTCMonth(d.getUTCMonth() + 1);
-    // 31 Jan + 1 month is the last day of February, not 3 March.
-    if (d.getUTCDate() !== day) d.setUTCDate(0);
-  }
-  return d.getTime();
+  return cycle === "year" ? monthsLater(from, 12) : monthsLater(from, 1);
 }
 
 export const DAY = 24 * 60 * 60 * 1000;
 
-/** The same day of the month `months` calendar months later (31 Jan + 3 months is 30 April). */
+/** The same day of the month `months` calendar months later in India (31 Jan + 3 months is 30 April). */
 export function monthsLater(from: number, months: number): number {
-  const d = new Date(from);
+  const d = new Date(from + IST_MS);
   const day = d.getUTCDate();
   d.setUTCMonth(d.getUTCMonth() + months);
+  // 31 Jan + 1 month is the last day of February, not 3 March.
   if (d.getUTCDate() !== day) d.setUTCDate(0);
-  return d.getTime();
+  return d.getTime() - IST_MS;
 }

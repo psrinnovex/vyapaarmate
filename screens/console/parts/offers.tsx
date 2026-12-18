@@ -32,8 +32,8 @@ interface OfferMeta {
 }
 export const offerStore = createStore<{ rupeeOffers: LocalOffer[]; meta: Record<string, OfferMeta> }>("vm.offers.v1", { rupeeOffers: [], meta: {} });
 
-const dayFmt = new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", month: "short" });
-const dateLabel = (iso: string) => (iso ? dayFmt.format(new Date(`${iso}T12:00:00`)).replace(",", "") : "");
+const dayFmt = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short" });
+const dateLabel = (iso: string) => (iso ? dayFmt.format(new Date(`${iso}T12:00:00+05:30`)).replace(",", "") : "");
 const todayIso = () => istDay(Date.now());
 
 function OffersList() {

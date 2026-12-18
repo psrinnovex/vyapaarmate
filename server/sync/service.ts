@@ -10,6 +10,7 @@ import { checkRefs } from "@/server/media/service";
 import { audienceOf, BUSINESS, isStaffOf, orderAudience, PUBLIC, shapeChange, shapeRow, ticketAudience, type Grant } from "./visibility";
 import { loadFor, PLATFORM, targetShop, writeRows } from "./store";
 import { TITLE as REASON_TITLE } from "@/features/support/mitra";
+import { moreBusinessesNote } from "@/server/businesses";
 
 /**
  * VyapaarSync on the server. Devices send changes (push), load what they may see (snapshot) and
@@ -119,6 +120,11 @@ export async function pushOne(grant: Grant, mutation: Mutation): Promise<PushRes
           const actor = actorFor(grant);
           // Staff work for one business; their own needs a number that is not on a team.
           if (mutation.name === "shop.register" && grant.role === "staff") throw new MutationError("This number is on a business's team. Register your own business with another number, or ask the owner to remove you first.");
+          // How many businesses an owner may run follows their best plan (features/sync/businesses).
+          if (mutation.name === "shop.register" && grant.accountId) {
+            const note = await moreBusinessesNote(db, grant.accountId);
+            if (note) throw new MutationError(note);
+          }
           // Paying at the counter depends on the customer's record at every shop (server/trust).
           if (mutation.name === "order.place" && (mutation.args as { method?: string }).method === "CASH" && (grant.role === "customer" || grant.shopId !== shopId)) {
             actor.payAtCounter = grant.phone ? (await trustOf(grant.phone, db)).payAtCounter : false;
@@ -208,7 +214,8 @@ async function queueFollowUps(db: PoolClient, draft: { kind: string; summary: st
       await job("message.send", { messageId: change.id }, `message.send:${change.id}`);
     }
   }
-  // Plans: an approved shop may get a Founding 100 place (server/billing).
+  // Plans: a business gets its Founding 100 place, while places last, the day it registers (server/billing).
+  if (draft.kind === "shop.registered") await job("billing.registered", { shopId }, `billing.registered:${shopId}`);
   if (draft.kind === "shop.approved") await job("billing.approved", { shopId }, `billing.approved:${shopId}`);
   // Support: the asker hears about the team's reply on their phone.
   if (draft.kind === "ticket.replied" && draft.summary.startsWith("Support replied")) {

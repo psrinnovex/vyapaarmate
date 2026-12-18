@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "@/ui/link";
+import Link, { useRouter } from "@/ui/link";
 import { ShopMark, toast } from "@/ui/vm";
 import { listBusinesses, switchBusiness, useAccount } from "@/features/sync/account";
 import { adoptBusiness, BUSINESS } from "@/features/sync/business";
-import { demoBusinesses, placeLine, reviewWords, type MyBusiness } from "@/features/sync/businesses";
+import { businessLimit, demoBusinesses, limitLine, placeLine, reviewWords, type MyBusiness } from "@/features/sync/businesses";
 import { useSnapshot } from "@/features/sync/react";
 import { routeFor } from "@/features/sync/demo-scope";
 import { syncMode } from "@/features/sync/runtime";
@@ -56,6 +56,8 @@ function Businesses() {
   const shown = remote ? list : demoBusinesses(world.shops, [BUSINESS, ...(join.shopId ? [join.shopId] : [])], BUSINESS);
   const owner = remote ? account?.role === "owner" : true;
   const count = shown?.length ?? 0;
+  // How many businesses this owner may run, by the best plan among them (the server checks the same).
+  const limit = owner && shown ? businessLimit(shown.map((b) => b.plan)) : null;
 
   const open = async (business: MyBusiness) => {
     if (opening) return;
@@ -135,11 +137,22 @@ function Businesses() {
           })}
         </ul>
       )}
-      {owner && (
-        <button type="button" className="btn out" style={{ width: "100%", marginTop: "16px" }} onClick={add} data-testid="add-business">
-          Add another business
-        </button>
+      {limit && (
+        <div style={{ marginTop: "16px", display: "grid", gap: "4px" }} data-testid="business-limit">
+          <p style={{ fontWeight: 600 }}>{limitLine(limit)}</p>
+          {limit.note && <p className="muted" style={{ fontSize: "14px" }}>{limit.note}</p>}
+        </div>
       )}
+      {owner &&
+        (limit?.note ? (
+          <Link className="btn out" style={{ width: "100%", marginTop: "12px" }} href="/console/settings/plan" transitionTypes={["nav-forward"]} data-testid="see-plans">
+            See plans
+          </Link>
+        ) : (
+          <button type="button" className="btn out" style={{ width: "100%", marginTop: limit ? "12px" : "16px" }} onClick={add} data-testid="add-business">
+            Add another business
+          </button>
+        ))}
       <p className="muted" style={{ fontSize: "14px", marginTop: "14px" }}>
         {owner ? "Each business keeps its own orders, money and customers, and a new one takes orders once our team approves it" : "Each shop's orders, money and customers stay separate"}
       </p>

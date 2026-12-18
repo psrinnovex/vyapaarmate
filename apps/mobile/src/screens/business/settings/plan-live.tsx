@@ -306,9 +306,9 @@ export function LiveChangePlan() {
   return (
     <>
       <Seg items={["Monthly", "Yearly, 2 months free"]} index={cycle} onChange={setCycle} label="Billing period" style={{ marginTop: 8 }} />
-      {card("pro", `Unlimited orders, 10 staff phones, payments checked automatically${s.foundingPrice ? ". Founding price, locked for 12 months" : ""}`)}
-      {card("growth", "1,500 orders a month, 3 staff phones, offer codes, GST invoices, the Mitra daily plan")}
-      {card("free", "100 orders a month, owner plus 1 counter screen, Mitra weekly. Staff phones stop working")}
+      {card("pro", `Unlimited orders, 10 staff phones, up to 10 businesses, payments checked automatically${s.foundingPrice ? ". Founding price, locked for 12 months" : ""}`)}
+      {card("growth", "1,500 orders a month, 3 staff phones, up to 3 businesses, offer codes, GST invoices, the Mitra daily plan")}
+      {card("free", "100 orders a month, 1 business, owner plus 1 counter screen, Mitra weekly. Staff phones stop working")}
       <LiveCancelSheet s={s} open={cancel} onClose={() => setCancel(false)} onDone={reload} />
     </>
   );

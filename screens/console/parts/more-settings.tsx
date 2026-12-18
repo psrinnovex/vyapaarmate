@@ -13,6 +13,7 @@ import { Field, FieldError, FormProvider, SelectField, useLocalForm } from "@/sc
 import { csv, download } from "@/screens/join/parts/pdf";
 import { istDate, istTime } from "@/screens/join/parts/checks";
 import { settingsStore, useBoard } from "./settings-form";
+import { istDay, istStamp } from "@/features/sync/model";
 
 const rowStyle: CSSProperties = { display: "flex", gap: "12px", alignItems: "center", padding: "12px 0", borderBottom: "1px solid #dfe3dc" };
 
@@ -534,8 +535,8 @@ function ExportInner({ kind, label }: { kind: "all" | "accountant"; label: strin
     const orders = Object.values(world.orders).filter((o) => o.shopId === BUSINESS);
     const rows: (string | number)[][] =
       kind === "all"
-        ? [["Order", "Customer", "Phone", "Status", "Paid", "Method", "Total (₹)", "Placed"], ...orders.map((o) => [o.token, o.customer, o.phone, o.status, o.pay, o.method, o.total / 100, new Date(o.createdAt).toISOString()])]
-        : [["Bill", "Date", "Taxable (₹)", "CGST (₹)", "SGST (₹)", "Total (₹)"], ...orders.filter((o) => o.status !== "CANCELLED").map((o) => [o.token, new Date(o.createdAt).toISOString().slice(0, 10), (o.subtotal - o.discount) / 100, o.gst / 200, o.gst / 200, o.total / 100])];
+        ? [["Order", "Customer", "Phone", "Status", "Paid", "Method", "Total (₹)", "Placed"], ...orders.map((o) => [o.token, o.customer, o.phone, o.status, o.pay, o.method, o.total / 100, istStamp(o.createdAt)])]
+        : [["Bill", "Date", "Taxable (₹)", "CGST (₹)", "SGST (₹)", "Total (₹)"], ...orders.filter((o) => o.status !== "CANCELLED").map((o) => [o.token, istDay(o.createdAt), (o.subtotal - o.discount) / 100, o.gst / 200, o.gst / 200, o.total / 100])];
     const name = world.shops[BUSINESS]?.slug || "shop";
     download(csv(rows), kind === "all" ? `${name}-orders.csv` : `${name}-gst-summary.csv`);
     toast(`${label}: ${orders.length} orders exported`, { tone: "ok" });

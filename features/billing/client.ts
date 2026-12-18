@@ -133,5 +133,6 @@ const yearFmt = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day
 /** "26 May", or "26 May 2028" when it isn't this year. */
 export function when(at: number | null | undefined) {
   if (!at) return "";
-  return new Date(at).getFullYear() === new Date().getFullYear() ? dateFmt.format(at) : yearFmt.format(at);
+  const year = (t: number) => new Date(t + 330 * 60_000).getUTCFullYear();
+  return year(at) === year(Date.now()) ? dateFmt.format(at) : yearFmt.format(at);
 }
