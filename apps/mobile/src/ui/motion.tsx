@@ -7,6 +7,7 @@ import Animated, {
   FadeInDown,
   FadeInLeft,
   FadeOut,
+  interpolateColor,
   LinearTransition,
   useAnimatedStyle,
   useReducedMotion,
@@ -125,7 +126,16 @@ function useWash(trigger: unknown, enabled: boolean) {
     if (!enabled || reduce) return;
     wash.value = withSequence(withTiming(1, { duration: 0 }), withTiming(0, { duration: 900, easing: Easing.out(Easing.quad) }));
   }, [trigger, enabled, reduce, wash]);
-  return useAnimatedStyle(() => ({ backgroundColor: `rgba(30,201,38,${0.28 * wash.value})` }));
+  return useAnimatedStyle(() => ({ backgroundColor: washColor(wash.value) }));
+}
+
+/**
+ * The wash colour at strength k (1 full, 0 clear). interpolateColor rounds the alpha: near the end of
+ * the fade a plain template prints it as 1.58e-7, which Reanimated cannot read and Android crashes on.
+ */
+export function washColor(k: number) {
+  "worklet";
+  return interpolateColor(k, [0, 1], ["rgba(30,201,38,0)", "rgba(30,201,38,0.28)"]);
 }
 
 /**
