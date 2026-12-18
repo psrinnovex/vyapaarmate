@@ -8,7 +8,7 @@ import { API_URL, SYNC_MODE, VARIANT } from "./config";
 import { queueStore } from "./queue";
 import { deviceId, prepareStorage, session } from "./storage";
 import { kickStreams, openXhrStream } from "./stream";
-import { appReporter, startReporter } from "./report";
+import { appReporter, reportError, startReporter } from "./report";
 import { loadHere, onHere } from "./here";
 
 /**
@@ -69,7 +69,7 @@ async function start(): Promise<Runtime> {
       device,
       token: () => session.token,
       fetch: appFetch,
-      openStream: (url, handlers) => openXhrStream(url, handlers, { headers: authHeaders, poll: () => link.schedulePull(0) }),
+      openStream: (url, handlers) => openXhrStream(url, handlers, { headers: authHeaders, poll: () => link.schedulePull(0), onHandlerError: (error) => reportError(error, "live updates") }),
       onIssue: (issue) => appReporter()?.capture(issue),
       visible: () => AppState.currentState === "active",
       onAccount: (account) => {
@@ -102,13 +102,19 @@ async function start(): Promise<Runtime> {
   return { client, link, device };
 }
 
-/** Starts the device once (storage, device id, session); resolves with the started client. */
+/** Starts the device once (storage, device id, session); resolves with the started client. A start that failed can be tried again. */
 export function startRuntime(): Promise<Runtime> {
-  starting ??= start().then((r) => {
-    runtime = r;
-    r.client.start();
-    return r;
-  });
+  starting ??= start().then(
+    (r) => {
+      runtime = r;
+      r.client.start();
+      return r;
+    },
+    (error: unknown) => {
+      starting = null;
+      throw error;
+    }
+  );
   return starting;
 }
 

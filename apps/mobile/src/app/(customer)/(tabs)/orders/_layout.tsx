@@ -1,5 +1,6 @@
 import { Stack } from "expo-router";
 import { color } from "@/ui";
+import { guardScreen } from "@/screens/crash";
 
 export const unstable_settings = { initialRouteName: "index" };
 
@@ -7,6 +8,7 @@ export const unstable_settings = { initialRouteName: "index" };
 export default function OrdersStack() {
   return (
     <Stack
+      screenLayout={guardScreen}
       screenOptions={{
         headerShown: false,
         contentStyle: { backgroundColor: color.paper },

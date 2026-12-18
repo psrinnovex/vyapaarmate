@@ -42,3 +42,23 @@ test("a real error is still reported", async (t) => {
   assert.equal(sent.length, 1);
   assert.match(sent[0], /TypeError: items is undefined/);
 });
+
+test("flush says whether the problems reached the team", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let status = 503;
+  const r = createReporter({
+    base: "",
+    app: "app",
+    device: () => "test-device",
+    version: "test",
+    area: () => "business",
+    place: () => "/counter",
+    fetch: (async () => new Response(null, { status })) as unknown as typeof fetch
+  });
+  assert.equal(await r.flush(), true, "nothing to send counts as sent");
+  r.capture({ kind: "error", message: "Android crash: boom" });
+  assert.equal(await r.flush(), false, "the server was away");
+  status = 204;
+  r.capture({ kind: "error", message: "Android crash: bang" });
+  assert.equal(await r.flush(), true);
+});

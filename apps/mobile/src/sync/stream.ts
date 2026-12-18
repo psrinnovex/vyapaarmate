@@ -61,6 +61,11 @@ export interface StreamOptions {
   readyMs?: number;
   /** For tests. */
   xhr?: () => XMLHttpRequest;
+  /**
+   * A screen that fails on one update must not stop the stream or close the app (an error in a
+   * network callback is fatal in React Native): it is skipped and passed here to be reported.
+   */
+  onHandlerError?: (error: unknown) => void;
 }
 
 const live = new Set<{ kick(): void }>();
@@ -130,28 +135,36 @@ export function openXhrStream(url: string, handlers: StreamHandlers, options: St
       const chunk = text.slice(seen);
       seen = text.length;
       for (const message of parse(chunk)) {
-        if (message.event === "ready") {
-          open = true;
-          failures = 0;
-          if (stall) clearTimeout(stall);
-          stall = null;
-          stopPolling();
-          handlers.onOpen(parsed<{ heads?: Record<string, number> }>(message.data)?.heads);
-        } else if (message.event === "ev") {
-          const d = parsed<{ s: string; q: number; e: SyncEvent | null }>(message.data);
-          if (d) handlers.onEvent?.(d.s, d.q, d.e);
-        } else if (message.event === "head") {
-          const d = parsed<{ shopId: string; seq: number }>(message.data);
-          if (d) handlers.onHead(d.shopId, d.seq);
-        } else if (message.event === "dir") {
-          const d = parsed<{ s: string; c: Change[] }>(message.data);
-          if (d) handlers.onDirectory?.(d.s, d.c);
-        } else if (message.event === "resync") {
-          handlers.onResync?.();
-        } else if (message.event === "unavailable") {
+        if (message.event === "unavailable") {
           fail();
           return;
         }
+        try {
+          handle(message);
+        } catch (error) {
+          options.onHandlerError?.(error);
+        }
+      }
+    };
+    const handle = (message: SseMessage) => {
+      if (message.event === "ready") {
+        open = true;
+        failures = 0;
+        if (stall) clearTimeout(stall);
+        stall = null;
+        stopPolling();
+        handlers.onOpen(parsed<{ heads?: Record<string, number> }>(message.data)?.heads);
+      } else if (message.event === "ev") {
+        const d = parsed<{ s: string; q: number; e: SyncEvent | null }>(message.data);
+        if (d) handlers.onEvent?.(d.s, d.q, d.e);
+      } else if (message.event === "head") {
+        const d = parsed<{ shopId: string; seq: number }>(message.data);
+        if (d) handlers.onHead(d.shopId, d.seq);
+      } else if (message.event === "dir") {
+        const d = parsed<{ s: string; c: Change[] }>(message.data);
+        if (d) handlers.onDirectory?.(d.s, d.c);
+      } else if (message.event === "resync") {
+        handlers.onResync?.();
       }
     };
     xhr.open("GET", url);

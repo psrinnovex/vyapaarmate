@@ -119,19 +119,22 @@ export function createReporter(options: ReporterOptions) {
     return { app: options.app, version: options.version, agent: options.agent ?? "", device: options.device(), items, metrics };
   }
 
-  async function flush(leaving = false) {
+  /** Sends what is queued; true when it reached the server (or there was nothing to send). */
+  async function flush(leaving = false): Promise<boolean> {
     const body = payload();
-    if (!body.items.length && !Object.values(body.metrics).some((list) => list.length)) return;
+    if (!body.items.length && !Object.values(body.metrics).some((list) => list.length)) return true;
     const url = `${options.base}/api/v2/ops/report`;
     const text = JSON.stringify(body);
     try {
-      if (leaving && options.beacon?.(url, text)) return;
+      if (leaving && options.beacon?.(url, text)) return true;
       const headers: Record<string, string> = { "Content-Type": "application/json", "x-vm-device": options.device() };
       const token = options.token?.();
       if (token) headers.Authorization = `Bearer ${token}`;
-      await (options.fetch ?? fetch)(url, { method: "POST", headers, body: text, credentials: "include", keepalive: true });
+      const response = await (options.fetch ?? fetch)(url, { method: "POST", headers, body: text, credentials: "include", keepalive: true });
+      return response.ok;
     } catch {
       // Reporting never makes things worse: if it can't send, it lets go.
+      return false;
     }
   }
 

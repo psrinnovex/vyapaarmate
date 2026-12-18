@@ -99,6 +99,20 @@ describe("openXhrStream", () => {
     expect(xhr.aborted).toBe(true);
   });
 
+  it("skips an update that a screen fails on, reports it and keeps reading", () => {
+    const failures: unknown[] = [];
+    const h = { ...handlers(), onHead: jest.fn(() => {
+      throw new TypeError("Cannot read property 'seq' of undefined");
+    }) };
+    const stream = openXhrStream("https://api/x/stream?shops=s_a", h, { xhr: () => new FakeXhr() as unknown as XMLHttpRequest, onHandlerError: (error) => void failures.push(error) });
+    opened.push(stream);
+    const xhr = FakeXhr.all[0];
+    expect(() => xhr.push('event: ready\ndata: {}\n\nevent: head\ndata: {"shopId":"s_a","seq":1}\n\nevent: head\ndata: {"shopId":"s_a","seq":2}\n\n')).not.toThrow();
+    expect(h.onOpen).toHaveBeenCalledTimes(1);
+    expect(h.onHead).toHaveBeenCalledTimes(2);
+    expect(failures).toHaveLength(2);
+  });
+
   it("reconnects straight away when the server ends the stream", () => {
     const h = handlers();
     open(h);

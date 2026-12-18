@@ -4,6 +4,10 @@ import { color } from "@/ui";
 import { useUpdateRequired } from "@/sync";
 import { routes } from "@/routes";
 import { BusinessLive } from "@/screens/business/live-alerts";
+import { CrashScreen, guardScreen } from "@/screens/crash";
+
+/** Each screen has its own boundary (guardScreen); this one catches a failure in the layout itself. */
+export const ErrorBoundary = CrashScreen;
 
 /**
  * The business app (VyapaarMate Business): sign-in, then the tabs and every screen pushed over them.
@@ -17,7 +21,7 @@ export default function BusinessLayout() {
   }, [updateRequired]);
   return (
     <>
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.paper } }}>
+      <Stack screenLayout={guardScreen} screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.paper } }}>
         <Stack.Screen name="order/[id]/cancel" options={{ presentation: "transparentModal", animation: "none", contentStyle: { backgroundColor: "transparent" } }} />
       </Stack>
       <BusinessLive />

@@ -132,6 +132,9 @@ export function MapPickModal({
             )}
             onError={() => setFailed(true)}
             onHttpError={(e) => e.nativeEvent.statusCode >= 500 && setFailed(true)}
+            // Android ends a map page that runs out of memory; without these the whole app closes with it.
+            onRenderProcessGone={() => setFailed(true)}
+            onContentProcessDidTerminate={() => setFailed(true)}
             style={{ flex: 1, backgroundColor: color.paper }}
           />
         )}

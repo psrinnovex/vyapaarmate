@@ -8,9 +8,13 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { FONTS, Toaster, color } from "@/ui";
 import { SyncRoot, VARIANT, registerPushToken, useAccount, useNotificationTaps } from "@/sync";
 import { Splash } from "@/screens/splash";
-import { setScreen } from "@/sync/report";
+import { markAppStarted, setScreen } from "@/sync/report";
+import { CrashScreen } from "@/screens/crash";
 
 void SplashScreen.preventAutoHideAsync();
+
+/** A failure anywhere below (fonts, the sync device, either app) shows CrashScreen instead of closing the app. */
+export const ErrorBoundary = CrashScreen;
 SplashScreen.setOptions({ duration: 200, fade: true });
 
 /**
@@ -44,6 +48,8 @@ function Navigation() {
   useNotificationTaps(loaded);
   // Problems the app reports say which screen they happened on.
   useEffect(() => setScreen(path), [path]);
+  // A screen is up: a failed tap or timer from now on keeps the app open (sync/crash-guard.ts).
+  useEffect(markAppStarted, []);
   useEffect(() => {
     if (account) void registerPushToken();
   }, [account]);

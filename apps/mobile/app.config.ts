@@ -209,6 +209,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       },
     ],
     ["./plugins/with-strict-mobile-callback", { scheme: identity }],
+    // Android crashes, freezes and memory closes reach System health on the next start.
+    "./plugins/with-crash-capture",
   ],
   experiments: { typedRoutes: true, reactCompiler: true },
   extra: {

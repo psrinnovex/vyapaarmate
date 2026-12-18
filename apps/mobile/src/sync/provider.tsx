@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { SyncProvider, useClient, useSnapshot } from "@shared/sync/react";
 import { toast } from "@/ui/toast";
 import { runtimeReady, startRuntime } from "./runtime";
+import { reportError } from "./report";
 import { startAccount } from "./account";
 
 /**
@@ -12,11 +13,24 @@ export function SyncRoot({ children, fallback = null }: { children: ReactNode; f
   const [ready, setReady] = useState(runtimeReady());
   useEffect(() => {
     let live = true;
-    void startRuntime()
-      .then(() => startAccount())
-      .then(() => live && setReady(true));
+    let retry: ReturnType<typeof setTimeout> | null = null;
+    // A start that fails (storage busy, the keystore slow after a restore) is reported and tried
+    // again, instead of leaving the splash up for good.
+    const begin = () => {
+      void startRuntime()
+        .then(() => startAccount())
+        .then(
+          () => live && setReady(true),
+          (error: unknown) => {
+            reportError(error, "app start");
+            if (live) retry = setTimeout(begin, 2_000);
+          }
+        );
+    };
+    begin();
     return () => {
       live = false;
+      if (retry) clearTimeout(retry);
     };
   }, []);
   if (!ready) return <>{fallback}</>;

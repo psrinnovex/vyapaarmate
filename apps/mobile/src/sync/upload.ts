@@ -88,6 +88,11 @@ export async function shrinkPhoto(file: Picked, maxEdge = MAX_EDGE): Promise<Pic
   if (!/^image\//.test(file.type)) throw new UploadError("Choose a JPG, PNG or WebP photo.", false);
   try {
     const context = ImageManipulator.manipulate(file.uri);
+    // A 50 to 200 megapixel camera photo held at full size can run the phone out of memory: when
+    // the picker said how big it is, shrink in the first pass.
+    if (file.width && file.height && Math.max(file.width, file.height) > maxEdge) {
+      context.resize(file.width >= file.height ? { width: maxEdge, height: null } : { width: null, height: maxEdge });
+    }
     let image = await context.renderAsync();
     const long = Math.max(image.width, image.height);
     if (long > maxEdge) {
