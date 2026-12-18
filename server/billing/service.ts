@@ -521,6 +521,7 @@ export async function creditNote(grant: Grant, invoiceId: string, reason: string
 /** Copies the effective plan to the shop row (limits in the sync model read it). */
 export async function syncShop(shopId: string) {
   const sub = await subscriptionOf(shopId);
+  await foundingInvoiceOwed(shopId, sub);
   const [row] = await query<{ data: Record<string, unknown> }>("SELECT data FROM vm.row WHERE tbl = 'shops' AND id = $1", [shopId]);
   if (!row) return;
   const { autoConfirmOn } = await import("@/server/payments/orders");
@@ -686,20 +687,7 @@ export async function grantFounding(shopId: string, now = Date.now()) {
          next_plan = NULL, cancel_at_end = false, reminded = '[]', updated_at = now() WHERE shop_id = $1`,
       [shopId, region, start, end, end + 365 * DAY]
     );
-    const price = MONTHLY_PRICE.pro * FOUNDING.months;
-    await writeInvoice(db, {
-      shopId,
-      orderId: null,
-      test: false,
-      buyer: buyer as Billing,
-      lines: [
-        { text: `Pro plan, ${FOUNDING.months} months, ${longDate(start)} to ${longDate(end)} (SAC ${SAC})`, amount: price },
-        { text: `Founding 100 offer, Pro free for ${FOUNDING.months} months (100% off)`, amount: -price }
-      ],
-      taxable: 0,
-      gst: 0,
-      total: 0
-    });
+    await writeFoundingInvoice(db, shopId, buyer as Billing, start, end);
     return true;
   });
   await syncShop(shopId);
@@ -708,6 +696,39 @@ export async function grantFounding(shopId: string, now = Date.now()) {
     await notifyOwner(shopId, "You're in the Founding 100", `Pro is free from the day you registered until ${longDate(end)}. Your ₹0 invoice ${where}. No card, no automatic charge. After that you move to Free unless you choose to stay.`);
   }
   return granted;
+}
+
+const FOUNDING_LINE = "Founding 100 offer";
+
+/** The ₹0 invoice for the free months: the Pro price for them, then the same amount off. */
+async function writeFoundingInvoice(db: PoolClient, shopId: string, buyer: Billing, start: number, end: number) {
+  const price = MONTHLY_PRICE.pro * FOUNDING.months;
+  await writeInvoice(db, {
+    shopId,
+    orderId: null,
+    test: false,
+    buyer,
+    lines: [
+      { text: `Pro plan, ${FOUNDING.months} months, ${longDate(start)} to ${longDate(end)} (SAC ${SAC})`, amount: price },
+      { text: `${FOUNDING_LINE}, Pro free for ${FOUNDING.months} months (100% off)`, amount: -price }
+    ],
+    taxable: 0,
+    gst: 0,
+    total: 0
+  });
+}
+
+/** A Founding business in its free months that has no ₹0 invoice (granted before invoices were made) gets it, once. */
+async function foundingInvoiceOwed(shopId: string, sub: Sub) {
+  if (!sub.founding || sub.status !== "trialing" || !sub.period_start || !sub.period_end) return;
+  const has = await query("SELECT 1 FROM vm.invoice WHERE shop_id = $1 AND billing_order_id IS NULL AND total_paise = 0 AND lines::text LIKE $2 LIMIT 1", [shopId, `%${FOUNDING_LINE}%`]);
+  if (has.length) return;
+  const buyer = await billingDetails(shopId, null);
+  await tx(async (db) => {
+    await db.query("SELECT pg_advisory_xact_lock(hashtext('vm.founding.invoice:' || $1))", [shopId]);
+    const again = await db.query("SELECT 1 FROM vm.invoice WHERE shop_id = $1 AND billing_order_id IS NULL AND total_paise = 0 AND lines::text LIKE $2 LIMIT 1", [shopId, `%${FOUNDING_LINE}%`]);
+    if (!again.rows.length) await writeFoundingInvoice(db, shopId, buyer, ms(sub.period_start)!, ms(sub.period_end)!);
+  });
 }
 
 // ---------------------------------------------------------------- time passing

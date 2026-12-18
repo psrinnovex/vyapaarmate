@@ -17,7 +17,7 @@ import { addPerson } from "../team";
 import { push } from "../sync/service";
 import type { Grant } from "../sync/visibility";
 import type { Session } from "../auth/session";
-import { advance, billingDetails, cancel, foundingLeft, grantFounding, invoice, quoteFor, scheduleChange, startCheckout, subscriptionOf, summary, type Invoice } from "./service";
+import { advance, billingDetails, cancel, foundingLeft, grantFounding, invoice, longDate, quoteFor, scheduleChange, startCheckout, subscriptionOf, summary, syncShop, type Invoice } from "./service";
 import { splitGst, stateCode, validGstin } from "./gst";
 
 process.env.VM_SANDBOX_DELIVERY = "inline";
@@ -273,6 +273,20 @@ describe("plans and payments", { skip: !enabled && "set VM_DATABASE_URL to a loc
     assert.equal(sub.founding, false);
     assert.equal(sub.plan, "free");
     assert.equal((await foundingLeft())["andhra-pradesh"], left, "the place stays for another number");
+  });
+
+  test("a Founding business in its free months that has no ₹0 invoice gets it once, the next time its plan is synced", async () => {
+    const owner = await newShop("Eluru Idli", "Eluru", "Andhra Pradesh", "9876511033");
+    const sub = await subscriptionOf(owner.shopId!);
+    assert.equal(sub.status, "trialing");
+    await query("DELETE FROM vm.invoice WHERE shop_id = $1", [owner.shopId]);
+    await syncShop(owner.shopId!);
+    await syncShop(owner.shopId!);
+    const free = await query<Invoice>("SELECT * FROM vm.invoice WHERE shop_id = $1", [owner.shopId]);
+    assert.equal(free.length, 1, "made once");
+    assert.deepEqual(free[0].lines.map((l) => l.amount), [149_700, -149_700]);
+    assert.equal(free[0].total_paise, 0);
+    assert.ok(free[0].lines[0].text.includes(longDate(new Date(sub.period_start!).getTime())), "dated from the start of the free months");
   });
 
   test("a paid month waiting after the free months starts when they end, even if they end sooner than when it was paid", async () => {
