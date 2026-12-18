@@ -4,7 +4,8 @@ import { router, useLocalSearchParams } from "expo-router";
 import { inr } from "@shared/sync/format";
 import { gstRateOf, isFood, type FoodType, type Item, type Shop } from "@shared/sync/model";
 import { categoryIdeas } from "@shared/menu-categories";
-import { Act, Button, Card, ChipFilter, color, ErrorText, Field, haptic, Icon, Muted, Panel, Photo, Rule, Screen, Sheet, Skeleton, Text, toast, UploadVeil } from "@/ui";
+import { fixedByHand, transliterate } from "@shared/i18n/translit";
+import { Act, Button, Card, ChipFilter, color, ErrorText, Field, font, haptic, Icon, Muted, Panel, Photo, Rule, Screen, Sheet, Skeleton, Text, toast, UploadVeil } from "@/ui";
 import { pickPhoto, SYNC_MODE, useBusinessId, useClient, usePhotoUpload, useSnapshot } from "@/sync";
 import { routes } from "@/routes";
 import { foodOf, FoodPick, Missing, TitleBar } from "@/screens/business/parts";
@@ -76,9 +77,11 @@ function Editor({ item, extra, shop }: { item: Item | null; extra: ItemExtra; sh
   const sections = sectionsOf(world, shop.id, ops).filter((s) => !s.local);
   const upload = usePhotoUpload("item", shop.id);
 
+  // The name in the shop's script is written from the English name, unless the owner fixed its spelling.
+  const [byHand, setByHand] = useState(() => fixedByHand(extra.local ?? "", item?.name ?? "", shop.script));
   const [form, setForm] = useState<ItemForm>({
     name: item?.name ?? "",
-    local: extra.local ?? "",
+    local: byHand ? (extra.local ?? "") : transliterate(item?.name ?? "", shop.script),
     price: item ? rupeesText(item.price) : "",
     stock: item && item.stock !== null ? String(item.stock) : "",
     hsn: extra.hsn ?? (food ? "996331" : ""),
@@ -102,7 +105,8 @@ function Editor({ item, extra, shop }: { item: Item | null; extra: ItemExtra; sh
   const priceRef = useRef<TextInput>(null);
   const stockRef = useRef<TextInput>(null);
   const hsnRef = useRef<TextInput>(null);
-  const errors = itemErrors(form, items, item?.id ?? null);
+  // A name written for the owner is never theirs to shorten, so only one they typed is checked.
+  const errors = itemErrors(byHand ? form : { ...form, local: "" }, items, item?.id ?? null);
   const show = (f: ItemField) => (submitted || touched[f] ? errors[f] : undefined);
   const set = (f: ItemField) => (text: string) => setForm((v) => ({ ...v, [f]: text }));
   const blur = (f: ItemField) => () => setTouched((t) => ({ ...t, [f]: true }));
@@ -281,26 +285,37 @@ function Editor({ item, extra, shop }: { item: Item | null; extra: ItemExtra; sh
             ref={nameRef}
             label="Name"
             value={form.name}
-            onChangeText={set("name")}
+            onChangeText={(name) => setForm((v) => ({ ...v, name, ...(byHand ? {} : { local: transliterate(name, shop.script) }) }))}
             onBlur={blur("name")}
             error={show("name")}
             autoComplete="off"
             autoCapitalize="sentences"
             height={40}
-            next={localRef}
+            next={byHand ? localRef : priceRef}
             testID="item-name"
           />
           <Field
             ref={localRef}
             label={`Name in ${scriptLanguage(shop.script)}`}
             value={form.local}
+            editable={byHand}
             onChangeText={set("local")}
             onBlur={blur("local")}
             error={show("local")}
+            hint={byHand ? "Type it the way your customers read it" : "Written for you from the name above"}
             autoComplete="off"
             height={40}
+            fontFamily={font[shop.script]}
             next={priceRef}
+            testID="item-local"
           />
+          {!byHand && (
+            <Pressable accessibilityRole="button" onPress={() => setByHand(true)} hitSlop={8} style={{ alignSelf: "flex-start" }}>
+              <Text size={15} weight={600} style={{ textDecorationLine: "underline" }}>
+                Fix the spelling
+              </Text>
+            </Pressable>
+          )}
         </View>
       </View>
       {sections.length > 0 ? (

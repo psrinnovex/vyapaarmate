@@ -26,9 +26,24 @@ const WORDS: Record<string, string> = {
   idli: "iDlii", chai: "chaay", tiffinz: "Tiphins", lakshmi: "lakShmii", laxmi: "lakShmii", mahalakshmi: "mahaalakShmii", shanti: "shaanti", santosh: "santoSh", ganesh: "gaNesh", ganesha: "gaNesha",
   venkateswara: "vEnkaTeshvara", venkata: "vEnkaTa", venkat: "vEnkaT", venkatesh: "vEnkaTeSh", durga: "durgaa", krishna: "kRShNa", balaji: "baalaajii", annapurna: "annapuurNa",
   rama: "raama", ram: "raam", raju: "raaju", reddy: "rEDDi", rao: "raav", glow: "glo", srinivasa: "shriinivaasa", padma: "padma",
-  hair: "her", studio: "sTuDiyo", dental: "DEnTal", care: "ker", health: "hElt", and: "anD", sons: "sans", brothers: "braadars",
+  hair: "hEyir", studio: "sTuDiyo", dental: "DEnTal", care: "ker", health: "hElt", and: "anD", sons: "sans", brothers: "braadars",
   enterprises: "EnTarpraijas", traders: "TreDars", bhavan: "bhavan", bhavani: "bhavaanii", vilas: "vilaas", nilayam: "nilayam",
-  dr: "Daa", pvt: "praiveT", ltd: "limiTED"
+  dr: "Daa", pvt: "praiveT", ltd: "limiTED",
+  // Menu and service words, so an item's name comes out the way the counter says it
+  masala: "masaalaa", filter: "philTar", biryani: "biryaanii", pulao: "pulaav", butter: "baTar", roti: "roTii", chapati: "chapaatii", chapathi: "chapaatii",
+  parotta: "paroTaa", parota: "paroTaa", paratha: "paraaTaa", poori: "puurii", puri: "puurii", upma: "upmaa", pongal: "pOngal", vada: "vaDa", wada: "vaDa",
+  sambar: "saambaar", sambhar: "saambaar", curd: "karD", rice: "rais", curry: "karrii", fried: "phraiD", fry: "phrai", noodles: "nuuDuls",
+  manchurian: "manchuuriyan", gobi: "gobii", veg: "vEj", egg: "Eg", eggs: "Egs", meals: "miils", meal: "miil", thali: "thaalii", lassi: "lassii",
+  shake: "Shek", cream: "kriim", ice: "ais", chocolate: "chaaklET", vanilla: "vEnillaa", bread: "brED", bun: "ban", puff: "paph", biscuit: "biskET",
+  biscuits: "biskETs", samosa: "samosaa", pakoda: "pakoDaa", pakora: "pakoDaa", bajji: "bajjii", halwa: "halvaa", gulab: "gulaab", jamun: "jaamuun",
+  laddu: "laDDu", ladoo: "laDDu", mysore: "maisuur", pak: "paak", roast: "rosT", onion: "aaniyan", plain: "plEyin", special: "spEshal", combo: "kaambo",
+  mini: "minii", full: "phul", half: "haaph", plate: "pleT", water: "vaaTar", bottle: "baaTil", soda: "soDaa", lemon: "lEman", lime: "laim",
+  mango: "myaango", orange: "aarEnj", apple: "yaapil", banana: "banaanaa", tomato: "TOmaaTo", soup: "suup", sandwich: "saanDvich", burger: "bargar",
+  pizza: "pijjaa", fries: "phrais", french: "phrEnch", chilli: "chillii", chili: "chillii", garlic: "gaarlik", ginger: "jinjar", pepper: "pEpar",
+  kulcha: "kulchaa", dal: "daal", dhal: "daal", tadka: "taDkaa", jeera: "jiiraa", kaju: "kaaju", tikka: "Tikkaa", kebab: "kabaab", kabab: "kabaab",
+  tandoori: "tanduurii", shawarma: "shavarmaa", badam: "baadaam", idly: "iDlii", drink: "Drink", drinks: "Drinks", snack: "snaak", snacks: "snaaks",
+  starter: "sTaarTar", starters: "sTaarTars", haircut: "hEyirkaT", cut: "kaT", shave: "Shev", facial: "pheShiyal", pack: "pyaak", uttapam: "uttappam", massage: "masaaj", spa: "spaa",
+  colour: "kalar", color: "kalar", wash: "vaaSh", consultation: "kansalTeshan", checkup: "chEkap", test: "TEsT"
 };
 
 /**
@@ -77,7 +92,7 @@ const VOWELS: Record<string, [string, string]> = {
   E: ["ऎ", "ॆ"], O: ["ऒ", "ॊ"]
 };
 /** Words Hindi spells its own way. */
-const WORDS_HI: Record<string, string> = { sai: "saaii", general: "janaral" };
+const WORDS_HI: Record<string, string> = { sai: "saaii", general: "janaral", dosa: "Dosaa", vada: "vaDaa", wada: "vaDaa", shake: "shek", facial: "pheshiyal", pack: "paik", hair: "heyar", haircut: "heyarkaT" };
 const TOKENS = [...Object.keys(CONS), ...Object.keys(VOWELS)].sort((a, b) => b.length - a.length);
 const VIRAMA = "्";
 /** Consonants a nasal before them is written as the nasal dot (ం, ಂ, ं): "venkat", "centre". */
@@ -178,3 +193,6 @@ export function transliterate(name: string, script: SignScript): string {
     .join("")
     .trim();
 }
+
+/** Whether a saved name in the signboard script was fixed by hand, rather than written from the English name. */
+export const fixedByHand = (saved: string, name: string, script: SignScript) => saved.trim() !== "" && saved.trim() !== transliterate(name, script);

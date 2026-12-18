@@ -10,6 +10,9 @@ import { useClient } from "@/features/sync/react";
 import { inr } from "@/features/sync/format";
 import { gstRateOf, isFood, type FoodType, type Item } from "@/features/sync/model";
 import { categoryIdeas } from "@/features/menu-categories";
+import { fixedByHand, transliterate } from "@/features/i18n/translit";
+
+const SCRIPT_NAME = { te: "Telugu", kn: "Kannada", hi: "Hindi" } as const;
 import { readLocal, setLocal, useLocal, type ItemExtra } from "./shop-ops-store";
 import { OwnerSync, SHOP_ID, itemBySlug, rupeesText, toPaise, useShopData, type ShopData } from "./shop-ops";
 
@@ -90,7 +93,10 @@ function Editor({ item, extra, data }: { item: Item | null; extra: ItemExtra; da
   const food = isFood(data.shop.kind);
   const syncedSections = data.sections.filter((s) => !s.local);
   const [name, setName] = useState(item?.name ?? "");
-  const [localName, setLocalName] = useState(extra.local ?? "");
+  // The name in the shop's script is written from the English name, unless the owner fixed its spelling.
+  const script = data.shop.script;
+  const [byHand, setByHand] = useState(() => fixedByHand(extra.local ?? "", item?.name ?? "", script));
+  const [localName, setLocalName] = useState(() => (byHand ? (extra.local ?? "") : transliterate(item?.name ?? "", script)));
   // The owner's own mark; until they pick one it follows the item's name (see FoodField).
   const [picked, setPicked] = useState<FoodType | null>(extra.food ?? item?.food ?? null);
   const mark = foodOf(picked, name).food;
@@ -118,7 +124,7 @@ function Editor({ item, extra, data }: { item: Item | null; extra: ItemExtra; da
   if (cleanName.length < 2) errors.name = "Give the item a name customers will recognise.";
   else if (cleanName.length > 60) errors.name = "Keep the name under 60 letters.";
   else if (data.items.some((i) => i.id !== item?.id && i.name.toLowerCase() === cleanName.toLowerCase())) errors.name = `${cleanName} is already on your menu.`;
-  if (localName.trim().length > 60) errors.local = "Keep the name under 60 letters.";
+  if (byHand && localName.trim().length > 60) errors.local = "Keep the name under 60 letters.";
   const paise = toPaise(price);
   if (!price.trim()) errors.price = "Enter a price in rupees, like 80 or 131.25.";
   else if (paise === null) errors.price = "Use numbers only, with up to 2 digits after the point.";
@@ -264,14 +270,45 @@ function Editor({ item, extra, data }: { item: Item | null; extra: ItemExtra; da
         <div style={{ flex: "1", minWidth: 0 }}>
           <label className="lbl" style={{ marginTop: "0px" }}>
             Name
-            <Inp value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" style={{ height: "40px", gap: "8px" }} {...aria("name")} />
+            <Inp
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                if (!byHand) setLocalName(transliterate(e.target.value, script));
+              }}
+              autoComplete="off"
+              style={{ height: "40px", gap: "8px" }}
+              {...aria("name")}
+            />
             {err("name")}
           </label>
           <label className="lbl" style={{ marginTop: "8px" }}>
-            Name in Telugu
-            <Inp value={localName} onChange={(e) => setLocalName(e.target.value)} autoComplete="off" lang="te" style={{ height: "40px", gap: "8px" }} {...aria("local")} />
+            Name in {SCRIPT_NAME[script]}
+            <Inp
+              value={localName}
+              onChange={(e) => setLocalName(e.target.value)}
+              readOnly={!byHand}
+              post={byHand ? undefined : <Icon name="lock" size={16} />}
+              autoComplete="off"
+              lang={script}
+              className="sign"
+              style={{ height: "40px", gap: "8px", fontWeight: 600 }}
+              {...aria("local")}
+            />
             {err("local")}
           </label>
+          <p className="muted" style={{ fontSize: "14px", marginTop: "4px" }}>
+            {byHand ? (
+              "Type it the way your customers read it"
+            ) : (
+              <>
+                Written for you from the name above.{" "}
+                <Act onClick={() => setByHand(true)} style={{ fontWeight: 600 }}>
+                  Fix the spelling
+                </Act>
+              </>
+            )}
+          </p>
         </div>
       </div>
       {syncedSections.length > 0 ? (

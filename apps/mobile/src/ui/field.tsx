@@ -19,6 +19,8 @@ export interface FieldProps extends Omit<TextInputProps, "style"> {
   rows?: number;
   /** Box height (default 48). */
   height?: number;
+  /** The text's font: a signboard font for a name in Telugu, Kannada or Hindi. */
+  fontFamily?: string;
   /** The field to focus when the keyboard's Next is pressed. The last field submits instead. */
   next?: RefObject<TextInput | null>;
   /** Around the whole field (label, box, messages). */
@@ -33,18 +35,20 @@ export interface FieldProps extends Omit<TextInputProps, "style"> {
  * field's `onSubmitEditing` submits.
  */
 export const Field = forwardRef<TextInput, FieldProps>(function Field(
-  { label, hint, error, invalid, pre, post, multiline, rows = 3, height = 48, next, style, boxStyle, onFocus, onBlur, onSubmitEditing, returnKeyType, editable = true, ...input },
+  { label, hint, error, invalid, pre, post, multiline, rows = 3, height = 48, next, style, boxStyle, onFocus, onBlur, onSubmitEditing, returnKeyType, editable = true, fontFamily, ...input },
   ref
 ) {
   const theme = useTheme();
   const [focused, setFocused] = useState(false);
   const bad = Boolean(invalid || error);
-  const edge = bad ? color.alert : focused ? color.leaf : theme.night ? theme.rule : color.rule;
+  // A locked field never looks like it is being typed in, even when tapped.
+  const lit = focused && editable;
+  const edge = bad ? color.alert : lit ? color.leaf : theme.night ? theme.rule : color.rule;
   const ring = bad ? "rgba(194,31,31,0.14)" : "rgba(6,112,42,0.18)";
-  const thick = focused || bad ? 2 : 1;
+  const thick = lit || bad ? 2 : 1;
   const box = (
     <View style={{ position: "relative" }}>
-      {(focused || bad) && (
+      {(lit || bad) && (
         <View pointerEvents="none" style={{ position: "absolute", top: -3, left: -3, right: -3, bottom: -3, borderRadius: radius.control + 3, borderWidth: 3, borderColor: ring }} />
       )}
       <View
@@ -98,7 +102,7 @@ export const Field = forwardRef<TextInput, FieldProps>(function Field(
               minWidth: 0,
               alignSelf: "stretch",
               paddingVertical: multiline ? 12 : 0,
-              fontFamily: font.body,
+              fontFamily: fontFamily ?? font.body,
               fontSize: 16,
               lineHeight: multiline ? 24 : undefined,
               color: theme.text,

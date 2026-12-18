@@ -118,6 +118,8 @@ a.card:active, button.card:active, a.slip:active, button.slip:active { transform
 
 /* Text fields: real inputs inside the designed .inp box. */
 .inp { position: relative; transition: border-color var(--t2) var(--ease), box-shadow var(--t2) var(--ease); }
+/* A field for a name in Telugu, Kannada or Hindi: the signboard fonts, which join each script's letters properly */
+.inp.sign { font-family: var(--font-anek), var(--font-anek-telugu), var(--font-anek-kannada), var(--font-anek-devanagari), sans-serif; }
 .inp:focus-within { border-color: #06702a; box-shadow: 0 0 0 1px #06702a, 0 0 0 4px rgba(6,112,42,.18); }
 /* One ring per field: the box shows focus, so the input, select or text area inside never draws its
    own. A button inside the box (show password, send) keeps its own ring and the box stays quiet. */

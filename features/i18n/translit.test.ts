@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { transliterate } from "./translit";
+import { fixedByHand, transliterate } from "./translit";
 
 test("shop names come out in their signboard script", () => {
   assert.equal(transliterate("Sri Sai Tiffins", "te"), "శ్రీ సాయి టిఫిన్స్");
@@ -28,4 +28,23 @@ test("initials are read out letter by letter, the way signboards write them", ()
   assert.equal(transliterate("SRI SAI TIFFINS", "te"), "శ్రీ సాయి టిఫిన్స్", "a name typed in capitals still reads as words");
   assert.equal(transliterate("Dr. Reddy Clinic", "te"), "డా. రెడ్డి క్లినిక్");
   assert.equal(transliterate("Sampath Tiffins", "te"), "సంపత్ టిఫిన్స్", "th is the soft t");
+});
+
+test("menu items come out the way they are said", () => {
+  assert.equal(transliterate("Masala Dosa", "te"), "మసాలా దోస");
+  assert.equal(transliterate("Filter Coffee", "te"), "ఫిల్టర్ కాఫీ");
+  assert.equal(transliterate("Chicken Biryani", "te"), "చికన్ బిర్యానీ");
+  assert.equal(transliterate("Gulab Jamun", "te"), "గులాబ్ జామూన్");
+  assert.equal(transliterate("Veg Fried Rice", "te"), "వెజ్ ఫ్రైడ్ రైస్");
+  assert.equal(transliterate("Plain Dosa", "kn"), "ಪ್ಲೆಯಿನ್ ದೋಸ");
+  assert.equal(transliterate("Masala Dosa", "hi"), "मसाला डोसा");
+  assert.equal(transliterate("Tomato Soup", "te"), "టొమాటో సూప్");
+  assert.equal(transliterate("Ice Cream", "te"), "ఐస్ క్రీమ్");
+  assert.equal(transliterate("Haircut", "te"), "హెయిర్కట్");
+});
+
+test("a name written from the English one follows it, and one fixed by hand stays", () => {
+  assert.equal(fixedByHand("", "Masala Dosa", "te"), false, "nothing saved yet");
+  assert.equal(fixedByHand("మసాలా దోస", "Masala Dosa", "te"), false, "written from the English name");
+  assert.equal(fixedByHand("మసాలా దోసె", "Masala Dosa", "te"), true, "the owner's own spelling");
 });
