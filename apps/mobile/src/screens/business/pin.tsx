@@ -2,15 +2,16 @@ import { useState } from "react";
 import { Linking, View } from "react-native";
 import * as Location from "expo-location";
 import { DEFAULT_REACH_KM, MAX_REACH_KM, mapLinkOf, mapsLink, parsePin, pinFromLink, REACH_CHOICES, reachOf, type LatLng } from "@shared/geo";
+import type { MapPlace } from "@shared/map-bridge";
 import { API_URL } from "@/sync";
 import { Act, Button, color, Field, haptic, Icon, Panel, Seg, Text, toast } from "@/ui";
-import { MapPickModal, mapOnPhone } from "./map-pick";
+import { MapPickModal, mapOnPhone } from "@/screens/map-pick";
 
 /**
  * Where the shop is and how far its customers come from (docs/reach.md). Customers discover a shop
  * only within its reach, at most 15 km; the shop's own QR and link open from anywhere.
  */
-export function PinCard({ pin, reach, onPin, onReach, address = "" }: { pin: LatLng | null | undefined; reach: number | undefined; onPin: (pin: LatLng) => void; onReach: (km: number) => void; address?: string }) {
+export function PinCard({ pin, reach, onPin, onReach, address = "" }: { pin: LatLng | null | undefined; reach: number | undefined; onPin: (pin: LatLng, place?: MapPlace) => void; onReach: (km: number) => void; address?: string }) {
   const [busy, setBusy] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
   const [pasting, setPasting] = useState(false);
@@ -127,7 +128,7 @@ export function PinCard({ pin, reach, onPin, onReach, address = "" }: { pin: Lat
       <Text size={13} muted lh={1.5}>
         Customers within {km} km see your shop. {MAX_REACH_KM} km is the most on VyapaarMate, so pickups stay close. Your QR works from anywhere
       </Text>
-      {mapOnPhone && <MapPickModal open={mapOpen} onClose={() => setMapOpen(false)} start={pin} address={address} onPick={onPin} />}
+      {mapOnPhone && <MapPickModal open={mapOpen} onClose={() => setMapOpen(false)} start={pin} address={address} purpose="shop" onPick={onPin} />}
     </View>
   );
 }

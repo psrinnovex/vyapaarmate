@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import type { LatLng } from "@/features/geo";
-import { pickMessage, type MapMessage } from "@/features/map-bridge";
+import { pickMessage, type MapMessage, type MapPurpose } from "@/features/map-bridge";
 
 const PinPicker = dynamic(() => import("@/ui/map/pin-map"), { ssr: false, loading: () => <div className="pinmap-wait">Opening the map</div> });
 
@@ -35,18 +35,30 @@ function locateByApp(): Promise<LatLng> {
   });
 }
 
+const TITLE: Record<MapPurpose, string> = { shop: "Put the pin on your shop", here: "Put the pin on your location" };
+
 /**
- * The shop pin map, full screen, for the phone apps: they open this page in a web view and get the
- * pin back as a message. The same map as the website, so both apps and the site behave alike.
+ * The pin map, full screen, for the phone apps: they open this page in a web view and get the pin
+ * and the place under it back as a message. The same map as the website, so both apps and the site
+ * behave alike. The Business app sets its shop's pin; the customer app (for=here) sets where the
+ * customer wants shops near, and the map goes to where the phone is when no place is set yet.
  */
-export default function MapPick({ start, hint }: { start: LatLng | null; hint: string }) {
+export default function MapPick({ start, hint, purpose }: { start: LatLng | null; hint: string; purpose: MapPurpose }) {
   return (
     <main className="vm" style={{ height: "100dvh", padding: "16px 16px calc(16px + env(safe-area-inset-bottom))", display: "flex", flexDirection: "column", gap: 12 }}>
       <h1 className="d" style={{ fontSize: 25 }}>
-        Put the pin on your shop
+        {TITLE[purpose]}
       </h1>
       <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
-        <PinPicker start={start} hint={hint} locate={locateByApp} onPick={(pin) => send(pickMessage(pin))} onCancel={() => send({ type: "vm-map", event: "cancel" })} />
+        <PinPicker
+          start={start}
+          hint={hint}
+          purpose={purpose}
+          locateFirst={purpose === "here"}
+          locate={locateByApp}
+          onPick={(pin, place) => send(pickMessage(pin, place))}
+          onCancel={() => send({ type: "vm-map", event: "cancel" })}
+        />
       </div>
     </main>
   );

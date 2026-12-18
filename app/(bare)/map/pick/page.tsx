@@ -4,16 +4,16 @@ import { createMetadata } from "@/lib/seo";
 import MapPick from "@/screens/bare/map-pick";
 
 export const metadata: Metadata = createMetadata({
-  title: "Shop pin",
-  description: "Put the pin on your shop on the map.",
+  title: "Pin on the map",
+  description: "Put the pin on the exact place on the map.",
   path: "/map/pick",
   noIndex: true
 });
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
 
-/** The shop pin map the phone apps open inside the app (apps/mobile src/screens/business/pin.tsx). */
-export default async function Page({ searchParams }: { searchParams: Promise<{ at?: string | string[]; q?: string | string[] }> }) {
-  const { at, q } = await searchParams;
-  return <MapPick start={parsePin(one(at))} hint={one(q).slice(0, 200)} />;
+/** The pin map the phone apps open inside the app (apps/mobile src/screens/map-pick.tsx): the shop's pin, or with for=here a customer's place. */
+export default async function Page({ searchParams }: { searchParams: Promise<{ at?: string | string[]; q?: string | string[]; for?: string | string[] }> }) {
+  const { at, q, for: purpose } = await searchParams;
+  return <MapPick start={parsePin(one(at))} hint={one(q).slice(0, 200)} purpose={one(purpose) === "here" ? "here" : "shop"} />;
 }

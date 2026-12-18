@@ -21,13 +21,16 @@ function photon(body: unknown, status = 200) {
 
 test("a place reads as a name and where it is, with the pincode last", () => {
   const [p] = placesFrom(answer([benz]));
-  assert.deepEqual(p, { lat: 16.4995, lng: 80.6564, name: "Benz Circle", detail: "Patamata, Vijayawada, Andhra Pradesh 520010" });
+  assert.deepEqual(p, { lat: 16.4995, lng: 80.6564, name: "Benz Circle", detail: "Patamata, Vijayawada, Andhra Pradesh 520010", area: "Patamata", city: "Vijayawada", pincode: "520010" });
 });
 
 test("a house without a name is named by its number and street", () => {
   const [p] = placesFrom(answer([{ at: [77.68988, 12.97043], props: { housenumber: "14", street: "Varthur Road", locality: "Marathahalli", city: "Bengaluru", state: "Karnataka", countrycode: "IN" } }]));
   assert.equal(p.name, "14 Varthur Road");
   assert.equal(p.detail, "Marathahalli, Bengaluru, Karnataka");
+  assert.equal(p.area, "Marathahalli");
+  assert.equal(p.city, "Bengaluru");
+  assert.equal(p.pincode, undefined);
 });
 
 test("places outside India, and repeats, are left out", () => {

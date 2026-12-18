@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { locatedScript, mapPageUrl, pickMessage, readMapMessage } from "./map-bridge";
+import { addressOf, areaName, locatedScript, mapPageUrl, pickMessage, readMapMessage } from "./map-bridge";
 
 const benz = { lat: 16.4995, lng: 80.6564 };
 
@@ -32,4 +32,40 @@ test("the map opens at the pin, or at the address when there is no pin", () => {
 test("the place the app sends back is plain data in the page", () => {
   assert.equal(locatedScript(benz), 'window.vmMapLocated && window.vmMapLocated({"lat":16.4995,"lng":80.6564}); true;');
   assert.equal(locatedScript(null, 'Location is "off"'), 'window.vmMapLocated && window.vmMapLocated(null, "Location is \\"off\\""); true;');
+});
+
+const spot = { name: "MG Road", detail: "Benz Circle, Vijayawada, Andhra Pradesh 520010", area: "Benz Circle", city: "Vijayawada", pincode: "520010" };
+
+test("the customer's map says what it is for, the shop's map keeps its address", () => {
+  assert.equal(mapPageUrl("https://vyapaarmate.com", null, "", "here"), "https://vyapaarmate.com/map/pick?for=here");
+  assert.equal(mapPageUrl("https://vyapaarmate.com", benz, "", "here"), "https://vyapaarmate.com/map/pick?at=16.4995%2C80.6564&for=here");
+  assert.equal(mapPageUrl("https://vyapaarmate.com", benz, "", "shop"), "https://vyapaarmate.com/map/pick?at=16.4995%2C80.6564");
+});
+
+test("the place under the pin comes back with the pin", () => {
+  assert.deepEqual(readMapMessage(JSON.stringify(pickMessage(benz, spot))), { type: "vm-map", event: "pick", pin: benz, place: spot });
+});
+
+test("a place is kept to short text, and a pincode only when it is six digits", () => {
+  const m = readMapMessage(JSON.stringify({ type: "vm-map", event: "pick", pin: benz, place: { name: ` ${"x".repeat(300)} `, detail: 5, area: "Benz Circle", pincode: "52001" } }));
+  assert.ok(m && m.event === "pick");
+  assert.equal(m.place?.name.length, 200);
+  assert.equal(m.place?.detail, "");
+  assert.equal(m.place?.area, "Benz Circle");
+  assert.equal(m.place?.pincode, undefined);
+  const none = readMapMessage(JSON.stringify({ type: "vm-map", event: "pick", pin: benz, place: { name: "" } }));
+  assert.ok(none && none.event === "pick" && none.place === undefined);
+});
+
+test("the area a customer sees is the area and town under the pin", () => {
+  assert.equal(areaName(spot), "Benz Circle, Vijayawada");
+  assert.equal(areaName({ name: "Gandhi Nagar", detail: "", city: "Gandhi Nagar" }), "Gandhi Nagar");
+  assert.equal(areaName({ name: "Kanuru Road", detail: "" }), "Kanuru Road");
+  assert.equal(areaName(undefined), "");
+});
+
+test("the shop's address from the map is the street, area and town", () => {
+  assert.equal(addressOf(spot), "MG Road, Benz Circle, Vijayawada");
+  assert.equal(addressOf({ name: "Vijayawada", detail: "", city: "Vijayawada" }), "Vijayawada");
+  assert.equal(addressOf(undefined), "");
 });

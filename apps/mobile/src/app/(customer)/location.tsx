@@ -2,29 +2,49 @@ import { useEffect, useRef, useState } from "react";
 import { View, type TextInput } from "react-native";
 import * as Location from "expo-location";
 import { router, useLocalSearchParams } from "expo-router";
-import { Button, Chip, Clay, color, Field, haptic, Headline, Icon, Panel, Screen, Text, toast } from "@/ui";
-import { API_URL, prefs, saveHere } from "@/sync";
+import { Act, Button, Chip, Clay, color, Field, haptic, Headline, Icon, Panel, Screen, Text, toast } from "@/ui";
+import { API_URL, prefs, saveHere, useHere } from "@/sync";
 import { inIndia, MAX_REACH_KM, type LatLng } from "@shared/geo";
+import { areaName, type MapPlace } from "@shared/map-bridge";
 import { routes } from "@/routes";
 import { goBack } from "@/screens/customer/kit";
+import { MapPickModal, mapOnPhone } from "@/screens/map-pick";
 
 /**
- * CA04 See shops near you: asks for location while the app is open, or lets the customer type the
- * area (turned into a place by the phone's own geocoder, else by the areas shops are in). The place
- * stays on the phone; Home and Search show the shops whose reach covers it (docs/reach.md). First
- * run goes on to CA05.
+ * CA04 See shops near you: a full-screen map where the customer drags the pin onto their place or
+ * searches an address (the website's map page, src/screens/map-pick.tsx). On the first run it opens
+ * from here, at where the phone is; changing the area later opens the map straight away, at the
+ * place set before. The phone's location alone, or a typed area, still work without the map. The
+ * place stays on the phone; Home and Search show the shops whose reach covers it (docs/reach.md).
+ * First run goes on to CA05.
  */
 export default function LocationScreen() {
   const { first } = useLocalSearchParams<{ first?: string }>();
+  const here = useHere();
   const [busy, setBusy] = useState(false);
   const [area, setArea] = useState("");
-  const [typing, setTyping] = useState(!first);
+  const [typing, setTyping] = useState(!first && !mapOnPhone);
+  const [mapOpen, setMapOpen] = useState(false);
+  const opened = useRef(false);
   const field = useRef<TextInput>(null);
   useEffect(() => {
     void prefs.get("area").then((saved) => saved && setArea(saved));
   }, []);
+  // Changing the area opens the map at once, at the place set before (read from the phone first).
+  useEffect(() => {
+    if (first || !mapOnPhone || here === undefined || opened.current) return;
+    opened.current = true;
+    setMapOpen(true);
+  }, [first, here]);
 
   const next = () => (first ? router.replace(routes.customer.allowUpdates(true)) : goBack(routes.customer.home));
+
+  const pinned = async (pin: LatLng, place?: MapPlace) => {
+    const name = areaName(place) || (await nameNear(pin)) || "The pinned place";
+    await saveHere({ ...pin, label: name, at: Date.now(), how: "map" });
+    toast(`Showing shops near ${name}`, { tone: "ok" });
+    next();
+  };
 
   const allow = async () => {
     setBusy(true);
@@ -45,8 +65,7 @@ export default function LocationScreen() {
         setTyping(true);
         return;
       }
-      const [place] = await Location.reverseGeocodeAsync(at.coords).catch(() => []);
-      const name = [place?.district || place?.subregion || place?.name, place?.city].filter(Boolean).join(", ") || "Your location";
+      const name = (await nameNear(spot)) || "Your location";
       await saveHere({ ...spot, label: name, at: Date.now(), how: "gps" });
       haptic.success();
       toast(`Showing shops near ${name}`, { tone: "ok" });
@@ -88,14 +107,30 @@ export default function LocationScreen() {
     <Screen
       back={!first}
       dock={
-        <>
-          <Button size="lg" full busy={busy} onPress={() => void allow()} haptic="none">
-            Allow location
-          </Button>
-          <Button tone="ghost" size="lg" full onPress={next}>
-            Not now
-          </Button>
-        </>
+        mapOnPhone ? (
+          <>
+            <Button size="lg" full onPress={() => setMapOpen(true)} testID="choose-on-map">
+              Choose on the map
+            </Button>
+            <Button tone="out" size="lg" full busy={busy} onPress={() => void allow()} haptic="none">
+              Use my location
+            </Button>
+            {first && (
+              <Button tone="ghost" size="lg" full onPress={next}>
+                Not now
+              </Button>
+            )}
+          </>
+        ) : (
+          <>
+            <Button size="lg" full busy={busy} onPress={() => void allow()} haptic="none">
+              Allow location
+            </Button>
+            <Button tone="ghost" size="lg" full onPress={next}>
+              Not now
+            </Button>
+          </>
+        )
       }
     >
       <View style={{ height: 248, marginTop: 8, borderRadius: 16, backgroundColor: color.counter, overflow: "hidden", alignItems: "center", justifyContent: "center" }} accessible={false}>
@@ -109,11 +144,32 @@ export default function LocationScreen() {
       <Headline size={32} style={{ marginTop: 24 }}>
         See shops near you
       </Headline>
-      <Text style={{ marginTop: 8 }}>Each shop serves customers within {MAX_REACH_KM} km or less, so we show the ones that reach you. Your location is used only while the app is open and stays on this phone.</Text>
+      <Text style={{ marginTop: 8 }}>
+        {mapOnPhone
+          ? `Put the pin on your street, or search your address on the map. Each shop serves customers within ${MAX_REACH_KM} km or less, so we show the ones that reach you. Your place stays on this phone.`
+          : `Each shop serves customers within ${MAX_REACH_KM} km or less, so we show the ones that reach you. Your location is used only while the app is open and stays on this phone.`}
+      </Text>
       <Panel style={{ paddingVertical: 12, paddingHorizontal: 16, marginTop: 16, flexDirection: "row", gap: 12 }}>
         <Icon name="info" size={18} style={{ marginTop: 2 }} />
         <Text size={14} lh={1.5} style={{ flex: 1 }}>
-          You can skip this and type your area instead, or scan the QR at any counter
+          {mapOnPhone && !typing ? (
+            <>
+              You can also{" "}
+              <Act
+                weight={600}
+                color={color.leaf}
+                onPress={() => {
+                  setTyping(true);
+                  setTimeout(() => field.current?.focus(), 120);
+                }}
+              >
+                type your area
+              </Act>
+              , or scan the QR at any counter
+            </>
+          ) : (
+            "You can skip this and type your area instead, or scan the QR at any counter"
+          )}
         </Text>
       </Panel>
       {typing && (
@@ -137,8 +193,28 @@ export default function LocationScreen() {
           style={{ marginTop: 16 }}
         />
       )}
+      {mapOnPhone && (
+        <MapPickModal
+          open={mapOpen}
+          purpose="here"
+          start={here}
+          onPick={(pin, place) => void pinned(pin, place)}
+          onClose={() => setMapOpen(false)}
+          // Backing out of a change of area goes back to where it was asked; the first run stays here.
+          onCancel={() => {
+            setMapOpen(false);
+            if (!first) goBack(routes.customer.home);
+          }}
+        />
+      )}
     </Screen>
   );
+}
+
+/** A short name for a place from the phone's own geocoder: its area and town. */
+async function nameNear(p: LatLng): Promise<string> {
+  const [place] = await Location.reverseGeocodeAsync({ latitude: p.lat, longitude: p.lng }).catch(() => []);
+  return [place?.district || place?.subregion || place?.name, place?.city].filter(Boolean).join(", ");
 }
 
 /** A typed area as a place: the phone's geocoder first, then the areas shops on VyapaarMate are in. */

@@ -4,35 +4,63 @@ import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import * as Location from "expo-location";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { inIndia, type LatLng } from "@shared/geo";
-import { locatedScript, mapPageUrl, readMapMessage } from "@shared/map-bridge";
+import { locatedScript, mapPageUrl, readMapMessage, type MapPlace, type MapPurpose } from "@shared/map-bridge";
 import { API_URL } from "@/sync";
 import { Button, color, haptic, Text } from "@/ui";
 
 /** The phone apps show the map through the website's map page, so web, iOS and Android share one map. */
 export const mapOnPhone = Platform.OS !== "web";
 
+/** What the app says when it can't hand the map the phone's place, by what the pin is for. */
+const LOCATE_WORDS: Record<MapPurpose, { off: string; abroad: string }> = {
+  shop: { off: "Location is off for VyapaarMate. Allow it in Settings, or move the map to the shop", abroad: "That place isn't in India. Move the map to the shop instead" },
+  here: { off: "Location is off for VyapaarMate. Allow it in Settings, or search your area above", abroad: "That place isn't in India. Search your area above instead" },
+};
+
 /**
- * Set the pin on a real map: the website's /map/pick page full screen, answering with the pin as a
- * message (features/map-bridge.ts). The page asks the app for the phone's place, which the app reads
+ * Set the pin on a real map, full screen: the website's /map/pick page, answering with the pin and
+ * the place under it as a message (features/map-bridge.ts). Search, drag and the button for where
+ * the phone is all live on the page. The page asks the app for the phone's place, which the app reads
  * with the phone's own location, so the page never asks for location itself.
+ *
+ * `purpose` is what the pin is for: the shop's door (Business app) or where a customer wants shops
+ * near (customer app). `onCancel` runs when the person backs out (Cancel, or the back button);
+ * `onClose` when the map closes any other way, such as after it failed to open.
  */
-export function MapPickModal({ open, onClose, start, address, onPick }: { open: boolean; onClose: () => void; start: LatLng | null | undefined; address?: string; onPick: (pin: LatLng) => void }) {
+export function MapPickModal({
+  open,
+  onClose,
+  onCancel = onClose,
+  start,
+  address,
+  purpose = "shop",
+  onPick,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onCancel?: () => void;
+  start: LatLng | null | undefined;
+  address?: string;
+  purpose?: MapPurpose;
+  onPick: (pin: LatLng, place?: MapPlace) => void;
+}) {
   const web = useRef<WebView>(null);
   const insets = useSafeAreaInsets();
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const url = mapPageUrl(API_URL, start, address);
+  const url = mapPageUrl(API_URL, start, address, purpose);
   const origin = new URL(url).origin;
+  const words = LOCATE_WORDS[purpose];
 
   const locate = async () => {
     let script: string;
     try {
       const permission = await Location.requestForegroundPermissionsAsync();
-      if (!permission.granted) script = locatedScript(null, "Location is off for VyapaarMate. Allow it in Settings, or move the map to the shop");
+      if (!permission.granted) script = locatedScript(null, words.off);
       else {
         const at = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
         const p = { lat: at.coords.latitude, lng: at.coords.longitude };
-        script = inIndia(p) ? locatedScript(p) : locatedScript(null, "That place isn't in India. Move the map to the shop instead");
+        script = inIndia(p) ? locatedScript(p) : locatedScript(null, words.abroad);
       }
     } catch {
       script = locatedScript(null, "We couldn't read the location. Turn on location and try again");
@@ -44,16 +72,16 @@ export function MapPickModal({ open, onClose, start, address, onPick }: { open: 
     const message = readMapMessage(event.nativeEvent.data);
     if (!message) return;
     if (message.event === "locate") void locate();
-    else if (message.event === "cancel") onClose();
+    else if (message.event === "cancel") onCancel();
     else {
       haptic.success();
-      onPick(message.pin);
+      onPick(message.pin, message.place);
       onClose();
     }
   };
 
   return (
-    <Modal visible={open} animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={open} animationType="slide" presentationStyle="fullScreen" onRequestClose={failed ? onClose : onCancel} statusBarTranslucent>
       <View style={{ flex: 1, backgroundColor: color.paper, paddingTop: insets.top, paddingBottom: insets.bottom }}>
         {failed ? (
           <View style={{ flex: 1, justifyContent: "center", padding: 24, gap: 12 }}>
@@ -61,7 +89,7 @@ export function MapPickModal({ open, onClose, start, address, onPick }: { open: 
               The map didn&apos;t open
             </Text>
             <Text muted lh={1.5}>
-              Check the internet and try again, or close it and use the other ways to set the pin
+              {purpose === "shop" ? "Check the internet and try again, or close it and use the other ways to set the pin" : "Check the internet and try again, or close it and use your location instead"}
             </Text>
             <Button
               full

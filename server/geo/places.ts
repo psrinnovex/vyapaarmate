@@ -2,7 +2,7 @@ import { HttpError } from "@/server/http";
 import { inIndia, type LatLng, type Place } from "@/features/geo";
 
 /**
- * Place search for the shop pin map: typed addresses and the place under the pin. Answers come from
+ * Place search for the pin map: typed addresses and the place under the pin. Answers come from
  * Photon (photon.komoot.io, OpenStreetMap data, no key and no cost) through this server, so the map
  * page talks to one address, every answer is kept for a day, and the provider can change here alone.
  */
@@ -37,9 +37,9 @@ async function ask(path: string, params: Record<string, string>, get: Get) {
       headers: { accept: "application/json", "user-agent": "VyapaarMate/1.0 (shop pin map)" }
     });
   } catch {
-    throw new HttpError(502, "Search isn't working right now. Move the map to the shop instead");
+    throw new HttpError(502, "Search isn't working right now, move the map by hand instead");
   }
-  if (!response.ok) throw new HttpError(502, "Search isn't working right now. Move the map to the shop instead");
+  if (!response.ok) throw new HttpError(502, "Search isn't working right now, move the map by hand instead");
   return placesFrom(await response.json().catch(() => null));
 }
 
@@ -69,7 +69,10 @@ export function placesFrom(data: unknown): Place[] {
     const key = `${name}|${at.lat}|${at.lng}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    places.push({ ...at, name, detail });
+    const area = text(p.locality) || text(p.district);
+    const city = text(p.city);
+    const pincode = /^[1-9]\d{5}$/.test(postcode) ? postcode : "";
+    places.push({ ...at, name, detail, ...(area ? { area } : {}), ...(city ? { city } : {}), ...(pincode ? { pincode } : {}) });
   }
   return places;
 }

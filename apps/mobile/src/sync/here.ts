@@ -9,7 +9,8 @@ import { prefs } from "./storage";
 export interface Here extends LatLng {
   label: string;
   at: number;
-  how: "gps" | "area";
+  /** The phone's location, a typed area, or a pin set on the map. */
+  how: "gps" | "area" | "map";
 }
 
 let current: Here | null | undefined;
@@ -19,7 +20,7 @@ function parse(raw: string | null): Here | null {
   if (!raw) return null;
   try {
     const v = JSON.parse(raw) as Partial<Here>;
-    const here = { lat: Number(v.lat), lng: Number(v.lng), label: String(v.label ?? "").slice(0, 80), at: Number(v.at) || 0, how: v.how === "area" ? "area" : "gps" } as Here;
+    const here = { lat: Number(v.lat), lng: Number(v.lng), label: String(v.label ?? "").slice(0, 80), at: Number(v.at) || 0, how: v.how === "area" || v.how === "map" ? v.how : "gps" } as Here;
     return inIndia(here) ? here : null;
   } catch {
     return null;

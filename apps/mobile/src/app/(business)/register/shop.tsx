@@ -9,6 +9,7 @@ import { KINDS } from "@/screens/business/join/logic";
 import { JoinLoading, useJoinLoaded } from "@/screens/business/join/parts";
 import { goStep, joinStore, useJoin } from "@/screens/business/join/store";
 import { transliterate, type SignScript } from "@shared/i18n/translit";
+import { addressOf } from "@shared/map-bridge";
 
 const SIGN_SCRIPTS: { id: SignScript; label: string }[] = [
   { id: "te", label: "Telugu" },
@@ -179,7 +180,19 @@ export default function RegisterShop() {
         <Text weight={600} style={{ marginTop: 4 }}>
           Shop pin
         </Text>
-        <PinCard pin={d.geo} reach={d.reachKm} address={[d.address, d.pincode].filter((v) => v.trim()).join(", ")} onPin={(geo) => joinStore.set({ geo })} onReach={(reachKm) => joinStore.set({ reachKm })} />
+        <PinCard
+          pin={d.geo}
+          reach={d.reachKm}
+          address={[d.address, d.pincode].filter((v) => v.trim()).join(", ")}
+          onPin={(geo, place) => {
+            // The map's address fills the address and pincode only where nothing is typed yet.
+            const fill = { ...(!d.address.trim() && addressOf(place) ? { address: addressOf(place) } : {}), ...(!d.pincode.trim() && place?.pincode ? { pincode: place.pincode } : {}) };
+            joinStore.set({ geo, ...fill });
+            if (fill.address || fill.pincode) toast("Address filled from the map, check it and add the shop number", { tone: "ok", ms: 4500 });
+            else if (place) toast(`Pin set near ${place.name}`, { tone: "ok" });
+          }}
+          onReach={(reachKm) => joinStore.set({ reachKm })}
+        />
       </View>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginTop: 16 }} accessibilityLabel="Your signboard preview">
         <ShopBoard local={d.shopLocal.trim()} name={d.shopName.trim() || "Your shop"} script={scriptOf(d.shopLocal)} size={15} localSize={16} style={{ maxWidth: "70%" }} />

@@ -5,6 +5,7 @@ import "./map.css";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import type { Map as MapLibre } from "maplibre-gl";
 import { findPlaces, inIndia, mapsLink, placeNear, type LatLng, type Place } from "@/features/geo";
+import type { MapPurpose } from "@/features/map-bridge";
 import { readPosition } from "@/features/sync/here";
 import { Icon, toast } from "@/ui/vm";
 import { borderLayers, INDIA_VIEW } from "./borders";
@@ -145,22 +146,34 @@ function guesses(hint: string) {
   return [...new Set(tries)].slice(0, 3);
 }
 
+/** What the map says, by what the pin is for: the shop's door, or where a customer wants shops near. */
+const WORDS: Record<MapPurpose, { tip: string; zoomTip: string; zoomButton: string }> = {
+  shop: { tip: "Drag the map until the pin is on the shop's door", zoomTip: "Zoom in until you can see the shop's street", zoomButton: "Zoom in to the shop" },
+  here: { tip: "Drag the map until the pin is on your street, or search above", zoomTip: "Zoom in until you can see your street", zoomButton: "Zoom in to your street" }
+};
+
 export interface PinPickerProps {
   /** The pin as it is now; the map opens there. */
   start: LatLng | null | undefined;
   /** The address typed so far: with no pin yet, the map opens at it. */
   hint?: string;
-  onPick: (pin: LatLng) => void;
+  /** The pin, with the place under it when the map knows it. */
+  onPick: (pin: LatLng, place: Place | null) => void;
   onCancel: () => void;
   /** Reads where the device is. The phone app passes its own, so the phone's location is used. */
   locate?: () => Promise<LatLng>;
+  /** What the pin is for; the words follow it. */
+  purpose?: MapPurpose;
+  /** With no pin and no address yet, go to where the device is as the map opens. */
+  locateFirst?: boolean;
 }
 
 /**
  * Set the pin on a real map: the map moves under a fixed pin (drag it, tap a spot, or search), and the
  * street under the pin shows below so it can be compared with the address.
  */
-export default function PinPicker({ start, hint = "", onPick, onCancel, locate = readPosition }: PinPickerProps) {
+export default function PinPicker({ start, hint = "", onPick, onCancel, locate = readPosition, purpose = "shop", locateFirst = false }: PinPickerProps) {
+  const words = WORDS[purpose];
   const box = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -175,6 +188,7 @@ export default function PinPicker({ start, hint = "", onPick, onCancel, locate =
   const [answer, setAnswer] = useState<{ words: string; places: Place[]; note?: string } | null>(null);
   const [active, setActive] = useState(-1);
   const [locating, setLocating] = useState(false);
+  const [picking, setPicking] = useState(false);
   const landed = useRef(0);
 
   const { state, mapRef } = useMapIn(box, has ? exact(start) : INDIA, has ? CLOSE : 4, (map) => {
@@ -199,12 +213,27 @@ export default function PinPicker({ start, hint = "", onPick, onCancel, locate =
   });
   const map = () => mapRef.current;
 
-  // With no pin yet, open at the address typed so far.
+  const findMe = (failed?: () => void) => {
+    setLocating(true);
+    locate()
+      .then((p) => {
+        setTouched(true);
+        map()?.flyTo({ center: [p.lng, p.lat], zoom: CLOSE, duration: 900, essential: true });
+      })
+      .catch((error: Error) => {
+        toast(error.message, { tone: "bad", ms: 5000 });
+        failed?.();
+      })
+      .finally(() => setLocating(false));
+  };
+
+  // With no pin yet, open at the address typed so far (or, if asked, at where the device is).
   useEffect(() => {
     if (has || state !== "ready") return;
     const tries = guesses(hint);
     if (!tries.length) {
-      input.current?.focus();
+      if (locateFirst) findMe(() => input.current?.focus());
+      else input.current?.focus();
       return;
     }
     let live = true;
@@ -247,18 +276,18 @@ export default function PinPicker({ start, hint = "", onPick, onCancel, locate =
   const looking = lookable && under?.spot !== spot;
 
   // Places for what is typed, a moment after typing stops.
-  const words = q.trim();
-  const asking = typed && words.length >= 3;
+  const typedWords = q.trim();
+  const asking = typed && typedWords.length >= 3;
   useEffect(() => {
     if (!asking) return;
     const stop = new AbortController();
     const t = window.setTimeout(() => {
-      findPlaces(words, zoom >= 9 ? center : null, stop.signal)
+      findPlaces(typedWords, zoom >= 9 ? center : null, stop.signal)
         .then((places) => {
-          setAnswer({ words, places });
+          setAnswer({ words: typedWords, places });
           setActive(places.length ? 0 : -1);
         })
-        .catch((error: Error) => !stop.signal.aborted && setAnswer({ words, places: [], note: error.message }));
+        .catch((error: Error) => !stop.signal.aborted && setAnswer({ words: typedWords, places: [], note: error.message }));
     }, 320);
     return () => {
       window.clearTimeout(t);
@@ -266,9 +295,9 @@ export default function PinPicker({ start, hint = "", onPick, onCancel, locate =
     };
     // The map's place only biases the search; moving the map doesn't search again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [words, asking]);
-  const found = asking && answer?.words === words ? answer.places : null;
-  const searching = asking && answer?.words !== words;
+  }, [typedWords, asking]);
+  const found = asking && answer?.words === typedWords ? answer.places : null;
+  const searching = asking && answer?.words !== typedWords;
 
   const go = (p: Place) => {
     setQ(p.name);
@@ -292,26 +321,27 @@ export default function PinPicker({ start, hint = "", onPick, onCancel, locate =
     }
   };
 
-  const findMe = () => {
-    setLocating(true);
-    locate()
-      .then((p) => {
-        setTouched(true);
-        map()?.flyTo({ center: [p.lng, p.lat], zoom: CLOSE, duration: 900, essential: true });
-      })
-      .catch((error: Error) => toast(error.message, { tone: "bad", ms: 5000 }))
-      .finally(() => setLocating(false));
-  };
-
   const inside = inIndia(center);
   const near = zoom >= EXACT;
   const use = () => {
-    if (!inside) return;
+    if (!inside || picking) return;
     if (!near) {
       map()?.easeTo({ zoom: CLOSE, duration: 600 });
       return;
     }
-    onPick(exact(center));
+    const pin = exact(center);
+    if (under?.spot === spot) return onPick(pin, under.place);
+    // The street under the pin isn't read yet: wait for it a short while, then go with or without it.
+    setPicking(true);
+    const stop = new AbortController();
+    const t = window.setTimeout(() => stop.abort(), 4000);
+    placeNear(pin, stop.signal)
+      .then((p) => onPick(pin, p))
+      .catch(() => onPick(pin, null))
+      .finally(() => {
+        window.clearTimeout(t);
+        setPicking(false);
+      });
   };
 
   return (
@@ -384,14 +414,14 @@ export default function PinPicker({ start, hint = "", onPick, onCancel, locate =
         </div>
         {state === "ready" && (
           <p className="pinmap-tip" data-gone={touched} aria-hidden={touched}>
-            Drag the map until the pin is on the shop&apos;s door
+            {words.tip}
           </p>
         )}
         <ZoomTools
           map={map}
           extra={
             <div className="group">
-              <button type="button" aria-label="Go to where I am" title="Go to where I am" aria-busy={locating} onClick={findMe}>
+              <button type="button" aria-label="Go to where I am" title="Go to where I am" aria-busy={locating} onClick={() => findMe()}>
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
                   <circle cx="12" cy="12" r="4" />
                   <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
@@ -408,7 +438,7 @@ export default function PinPicker({ start, hint = "", onPick, onCancel, locate =
           {!inside ? (
             <b>Move the pin to a place in India</b>
           ) : !near ? (
-            <b>Zoom in until you can see the shop&apos;s street</b>
+            <b>{words.zoomTip}</b>
           ) : looking && !place ? (
             <span className="muted">Finding the street</span>
           ) : place ? (
@@ -436,8 +466,8 @@ export default function PinPicker({ start, hint = "", onPick, onCancel, locate =
         <button type="button" className="btn out" onClick={onCancel}>
           Cancel
         </button>
-        <button type="button" className="btn signal" disabled={!inside || state !== "ready"} onClick={use}>
-          {near ? "Use this spot" : "Zoom in to the shop"}
+        <button type="button" className="btn signal" disabled={!inside || state !== "ready" || picking} aria-busy={picking} onClick={use}>
+          {near ? "Use this spot" : words.zoomButton}
         </button>
       </div>
     </div>

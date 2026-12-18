@@ -343,5 +343,5 @@ function ShopPin() {
       toast(r.error, { tone: "bad", ms: 5000 });
     }
   };
-  return <PinCard pin={shop.geo} reach={shop.reachKm} address={addressLine(shop.address, shop.city)} onPin={(geo) => save({ geo }, "Pin saved")} onReach={(reachKm) => save({ reachKm }, `Reach ${reachKm} km`)} />;
+  return <PinCard pin={shop.geo} reach={shop.reachKm} address={addressLine(shop.address, shop.city)} onPin={(geo, place) => save({ geo }, place ? `Pin saved near ${place.name}` : "Pin saved")} onReach={(reachKm) => save({ reachKm }, `Reach ${reachKm} km`)} />;
 }

@@ -146,11 +146,15 @@ export function addressLine(address: string, city = "") {
   return c && !a.toLowerCase().includes(c.toLowerCase()) ? [a, c].filter(Boolean).join(", ") : a;
 }
 
-/** A place on the shop pin map: a search answer or the street under the pin. */
+/** A place on the pin map: a search answer or the street under the pin. */
 export interface Place extends LatLng {
   name: string;
   /** Where it is: area, city and state, with the pincode last. */
   detail: string;
+  /** The neighbourhood or locality, the town and the pincode, where the map knows them. */
+  area?: string;
+  city?: string;
+  pincode?: string;
 }
 
 async function placesApi<T>(path: string, signal?: AbortSignal): Promise<T> {
@@ -159,10 +163,10 @@ async function placesApi<T>(path: string, signal?: AbortSignal): Promise<T> {
     response = await fetch(path, { signal });
   } catch (error) {
     if ((error as Error).name === "AbortError") throw error;
-    throw new Error("Search needs the internet. Move the map to the shop instead");
+    throw new Error("Search needs the internet, move the map by hand instead");
   }
   const data = (await response.json().catch(() => ({}))) as T & { error?: string };
-  if (!response.ok) throw new Error(data.error || "Search isn't working right now. Move the map to the shop instead");
+  if (!response.ok) throw new Error(data.error || "Search isn't working right now, move the map by hand instead");
   return data;
 }
 
