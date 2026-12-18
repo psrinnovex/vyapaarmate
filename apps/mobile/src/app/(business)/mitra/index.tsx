@@ -45,13 +45,13 @@ export default function MitraToday() {
   if (shop?.kind === "salon") return <Redirect href={routes.business.mitra.salon} />;
 
   const dock = (
-    <View style={{ flexDirection: "row", gap: 8 }}>
-      <View style={{ flex: 1.3 }}>
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+      <View style={{ flexGrow: 1.3 }}>
         <Button size="lg" full onPress={() => router.push(routes.business.menu)}>
           Set today&apos;s stock
         </Button>
       </View>
-      <View style={{ flex: 1 }}>
+      <View style={{ flexGrow: 1 }}>
         <Button size="lg" full tone="ink" icon="mic" onPress={() => router.push(routes.business.mitra.ask)} testID="ask">
           Ask
         </Button>

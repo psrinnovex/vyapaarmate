@@ -348,7 +348,7 @@ function Editor({ item, extra, data }: { item: Item | null; extra: ItemExtra; da
         <label className="lbl" style={{ marginTop: "6px" }}>
           HSN or SAC
           <Inp value={hsn} onChange={(e) => setHsn(e.target.value)} inputMode="numeric" style={{ height: "44px", gap: "8px" }} {...aria("hsn")} />
-          {err("hsn")}
+          {err("hsn") ?? <span className="hint">Optional GST code for bills: HSN for goods, SAC for services</span>}
         </label>
       </div>
       <p style={{ fontWeight: "600", marginTop: "14px" }}>Options</p>

@@ -1,25 +1,31 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { AppState, Linking, Platform, View } from "react-native";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useCameraPermissions } from "expo-camera";
 import { Button, Card, Chip, color, Headline, haptic, Icon, Muted, Screen, Text, toast, type IconName } from "@/ui";
 import { askForNotifications, notificationsAllowed } from "@/sync";
 import { routes } from "@/routes";
 import { onboardingStore } from "@/screens/business/stores";
+import { askBatteryFree, batteryState, type BatteryState } from "@/screens/business/battery";
+import { goBack } from "@/screens/business/parts";
 
 /**
  * BA04 So you never miss an order: each permission asked on its own, with why. Notifications
  * (the ring, and the lock screen) through src/sync/push, the camera for scanning and item photos,
- * and on Android the battery setting that keeps the app awake in work hours.
+ * and on Android the battery setting that keeps the app awake in work hours. Each row shows what
+ * the phone says now, read again whenever the app comes back from Settings. Opened from More
+ * (?from=more), Continue goes back there.
  */
 export default function Permissions() {
   const [notes, setNotes] = useState<boolean | null>(null);
   const [camera, askCamera] = useCameraPermissions();
-  const [battery, setBattery] = useState(false);
+  const [battery, setBattery] = useState<BatteryState | null>(null);
+  const fromMore = useLocalSearchParams<{ from?: string }>().from === "more";
   const phone = Platform.OS !== "web";
 
   const check = useCallback(() => {
     void notificationsAllowed().then(setNotes);
+    void batteryState().then(setBattery);
   }, []);
   useEffect(() => {
     check();
@@ -44,9 +50,18 @@ export default function Permissions() {
     else if (!result.canAskAgain) toast("The camera is off for VyapaarMate. Turn it on in Settings.", { tone: "info", action: { label: "Settings", onPress: () => void Linking.openSettings() } });
   };
 
+  const allowBattery = async () => {
+    const result = await askBatteryFree();
+    setBattery(result.state);
+    if (result.state === "free") haptic.success();
+    else if (result.settings) toast("Open Battery and choose Unrestricted, then come back", { tone: "info", ms: 6000 });
+    else toast("The phone can still put VyapaarMate Business to sleep, so orders may ring late", { tone: "info", action: { label: "Settings", onPress: () => void Linking.openSettings() } });
+  };
+
   const finish = () => {
     onboardingStore.set({ permissionsAsked: true });
-    router.replace(routes.business.counter);
+    if (fromMore) goBack(routes.business.more as string);
+    else router.replace(routes.business.counter);
   };
 
   return (
@@ -70,14 +85,11 @@ export default function Permissions() {
         <Ask icon="bluetooth" title="Bluetooth printer" text="Only if you print kitchen tickets or bills. You can add it later." right={<Text size={15} weight={600}>Not now</Text>} />
         {Platform.OS === "android" && (
           <Ask
-            icon="speaker"
+            icon="battery"
             title="Battery: keep running"
-            text="Stops the phone from putting VyapaarMate to sleep during work hours"
-            on={battery}
-            onAllow={() => {
-              setBattery(true);
-              void Linking.sendIntent("android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS").catch(() => Linking.openSettings());
-            }}
+            text="Stops the phone from putting VyapaarMate Business to sleep, so orders ring on time"
+            on={battery === "free"}
+            onAllow={() => void allowBattery()}
           />
         )}
       </View>

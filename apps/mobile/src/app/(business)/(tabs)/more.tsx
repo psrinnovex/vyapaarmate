@@ -34,6 +34,7 @@ export default function MoreTab() {
     { title: "Ordering rules", icon: "sliders", to: routes.business.settings.ordering },
     { title: "Getting paid", icon: "bank", to: routes.business.settings.bank },
     { title: "Staff and roles", icon: "badge", to: routes.business.settings.staff },
+    { title: "Phone permissions", icon: "settings", sub: "Order ring, camera and battery", to: routes.business.phonePermissions },
     { title: "Plan and billing", icon: "rupee", sub: plan, to: routes.business.settings.plan },
     { title: "Help", icon: "help", to: routes.business.help },
   ];
@@ -52,7 +53,7 @@ export default function MoreTab() {
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
         {shop ? <ShopBoard shop={shop} size={13} localSize={14} /> : <Skeleton w={120} h={48} r={8} />}
         <View style={{ flex: 1 }} />
-        <Button size="sm" tone="out" onPress={() => router.push(routes.business.chooseShop)}>
+        <Button size="sm" tone="out" onPress={() => router.push(routes.business.chooseShop)} style={{ flexShrink: 0 }}>
           Switch shop
         </Button>
       </View>

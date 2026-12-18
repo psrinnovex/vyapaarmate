@@ -84,7 +84,7 @@ export default function Booking() {
       <TitleBar title="Booking" back={routes.customer.bookings} label="Back to your bookings" right={<LiveBadge />} />
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 8, gap: 12 }}>
         <ShopBoard shop={shop} size={14} localSize={15} />
-        <Flash id={order.id} style={{ borderRadius: 999 }}>
+        <Flash id={order.id} style={{ borderRadius: 999, flexShrink: 0 }}>
           <Chip tone={chip.tone}>{chip.text}</Chip>
         </Flash>
       </View>

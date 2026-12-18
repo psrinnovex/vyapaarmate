@@ -220,7 +220,7 @@ function ShopCard({ shop, line }: { shop: Shop; line: { ok: boolean; text: strin
       onPress={() => router.push(routes.customer.shop(shop.slug))}
       style={({ pressed }) => ({ flexDirection: "row", gap: 12, alignItems: "center", padding: 12, borderRadius: 14, borderWidth: 1, borderColor: pressed ? color.ink : color.rule })}
     >
-      <ShopBoard shop={shop} size={14} />
+      <ShopBoard shop={shop} size={14} style={{ maxWidth: "50%" }} />
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text size={14} weight={700}>
           {kindWord[shop.kind]}

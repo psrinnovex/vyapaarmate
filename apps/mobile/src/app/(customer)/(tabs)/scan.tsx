@@ -100,7 +100,7 @@ export default function Scan() {
             <Text size={15} center>
               {blocked ? "The camera is off for VyapaarMate. Turn it on in your phone's settings." : "Allow the camera to scan the shop's QR."}
             </Text>
-            <Button tone="ink" size="sm" onPress={() => void (blocked ? Linking.openSettings() : ask())}>
+            <Button tone="ink" size="sm" onPress={() => void (blocked ? Linking.openSettings() : ask())} style={{ alignSelf: "center" }}>
               {blocked ? "Open settings" : "Allow camera"}
             </Button>
           </View>

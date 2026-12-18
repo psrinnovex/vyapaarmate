@@ -375,6 +375,7 @@ function Editor({ item, extra, shop }: { item: Item | null; extra: ItemExtra; sh
           onChangeText={set("hsn")}
           onBlur={blur("hsn")}
           error={show("hsn")}
+          hint="Optional GST code for bills: HSN for goods, SAC for services"
           keyboardType="number-pad"
           height={44}
           returnKeyType="done"

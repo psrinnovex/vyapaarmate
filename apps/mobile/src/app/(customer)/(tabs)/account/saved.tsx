@@ -44,7 +44,7 @@ export default function SavedShops() {
                   alignItems: "center",
                 }}
               >
-                <ShopBoard shop={shop} size={12} localSize={13} />
+                <ShopBoard shop={shop} size={12} localSize={13} style={{ maxWidth: "50%" }} />
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text size={14} weight={700} lh={1.35}>
                     {kindShort[shop.kind]}

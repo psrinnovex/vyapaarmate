@@ -63,7 +63,7 @@ export default function ChooseShop() {
         <Skeleton h={78} r={14} style={{ marginTop: 16 }} />
       ) : (
         <Slip onPress={go} accessibilityLabel={`${shop.name}, ${shop.area}, ${status}`} style={{ padding: 12, marginTop: 16, flexDirection: "row", alignItems: "center", gap: 12 }}>
-          <ShopBoard shop={shop} size={13} />
+          <ShopBoard shop={shop} size={13} style={{ maxWidth: "50%" }} />
           <View style={{ flex: 1 }}>
             <Text weight={600} numberOfLines={1}>
               {shop.area || shop.name}

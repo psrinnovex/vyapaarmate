@@ -61,6 +61,7 @@ export const ICONS = {
   "badge": [["rect",{"x":3,"y":5,"width":18,"height":14,"rx":2}],["circle",{"cx":9,"cy":11,"r":2}],["path",{"d":"M6 16a3 3 0 0 1 6 0M15 10h3M15 14h3"}]],
   "rupee": [["path",{"d":"M6 4h12M6 8.5h12M10 4a4.5 4.5 0 0 1 0 9H6l8.5 7"}]],
   "help": [["circle",{"cx":12,"cy":12,"r":9}],["path",{"d":"M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.5v.4M12 17h.01"}]],
+  "battery": [["rect",{"x":2,"y":7,"width":17,"height":10,"rx":2}],["path",{"d":"M22 11v2M6 10.5v3M9.5 10.5v3"}]],
 } as unknown as Record<IconName, Shape[]>;
 
-export type IconName = "home" | "orders" | "menu" | "money" | "more" | "search" | "back" | "close" | "phone" | "check" | "qr" | "bell" | "user" | "calendar" | "store" | "share" | "send" | "plus" | "clock" | "users" | "chart" | "upload" | "shield" | "speaker" | "print" | "chat" | "pin" | "settings" | "refresh" | "doc" | "star" | "heart" | "mail" | "globe" | "lock" | "wifioff" | "trash" | "download" | "alert" | "info" | "edit" | "eye" | "key" | "torch" | "pulse" | "tag" | "map" | "flag" | "logout" | "image" | "mic" | "bluetooth" | "fingerprint" | "sliders" | "bank" | "badge" | "rupee" | "help";
+export type IconName = "home" | "orders" | "menu" | "money" | "more" | "search" | "back" | "close" | "phone" | "check" | "qr" | "bell" | "user" | "calendar" | "store" | "share" | "send" | "plus" | "clock" | "users" | "chart" | "upload" | "shield" | "speaker" | "print" | "chat" | "pin" | "settings" | "refresh" | "doc" | "star" | "heart" | "mail" | "globe" | "lock" | "wifioff" | "trash" | "download" | "alert" | "info" | "edit" | "eye" | "key" | "torch" | "pulse" | "tag" | "map" | "flag" | "logout" | "image" | "mic" | "bluetooth" | "fingerprint" | "sliders" | "bank" | "badge" | "rupee" | "help" | "battery";

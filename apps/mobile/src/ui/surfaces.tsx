@@ -168,7 +168,8 @@ const SCRIPT_FONT = { te: font.te, kn: font.kn, hi: font.hi } as const;
 
 /**
  * The black bilingual shop signboard (.board): the local-script name in green above the English
- * name in white. Pass the shop row, or `local`, `name` and `script`.
+ * name in white. Pass the shop row, or `local`, `name` and `script`. In a row it gives up width to
+ * the controls beside it, and a long name wraps to a second line before it is cut.
  */
 export function ShopBoard({
   shop,
@@ -195,14 +196,14 @@ export function ShopBoard({
     <View
       accessible
       accessibilityLabel={n}
-      style={[{ alignSelf: "flex-start", gap: 2, paddingVertical: 10, paddingHorizontal: 14, borderRadius: 10, backgroundColor: color.ink }, style]}
+      style={[{ alignSelf: "flex-start", flexShrink: 1, gap: 2, paddingVertical: 10, paddingHorizontal: 14, borderRadius: 10, backgroundColor: color.ink }, style]}
     >
       {l ? (
-        <Text color={color.signal} size={localSize ?? size} lh={1.15} style={{ fontFamily: SCRIPT_FONT[s] }} numberOfLines={1}>
+        <Text color={color.signal} size={localSize ?? size} lh={1.15} style={{ fontFamily: SCRIPT_FONT[s] }} numberOfLines={2}>
           {l}
         </Text>
       ) : null}
-      <Text color={color.paper} size={size} lh={1} style={{ fontFamily: font.sign }} numberOfLines={1}>
+      <Text color={color.paper} size={size} lh={1} style={{ fontFamily: font.sign }} numberOfLines={2}>
         {n}
       </Text>
     </View>

@@ -30,11 +30,9 @@ export default function OrdersTab() {
 
   return (
     <Screen pad={[48, 16, 0]} onRefresh={refresh}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-        <Headline size={32} style={{ flex: 1 }}>
-          Orders
-        </Headline>
-        <Seg items={["Today", "Past orders"]} index={0} onChange={(i) => i === 1 && router.push(routes.business.pastOrders)} label="Day" style={{ width: 232 }} />
+      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
+        <Headline size={32}>Orders</Headline>
+        <Seg items={["Today", "Past orders"]} index={0} onChange={(i) => i === 1 && router.push(routes.business.pastOrders)} label="Day" style={{ flexGrow: 1, flexBasis: 232 }} />
       </View>
       <Field
         value={q}
@@ -109,7 +107,7 @@ function OrderCard({ order, visits, onStep }: { order: Order; visits: number; on
       <Text size={14} numberOfLines={2} style={{ marginTop: 4, marginLeft: 64 }}>
         {itemsText(order)}
       </Text>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 8, marginLeft: 64 }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4, rowGap: 8, marginTop: 8, marginLeft: 64 }}>
         <Flash id={order.id} style={{ borderRadius: 999 }}>
           <FlashOnChange value={pc.text} style={{ borderRadius: 999 }}>
             <Chip tone={pc.tone} height={26}>
@@ -122,9 +120,8 @@ function OrderCard({ order, visits, onStep }: { order: Order; visits: number; on
             {sc.text}
           </Chip>
         </FlashOnChange>
-        <View style={{ flex: 1 }} />
         {st && (
-          <Button size="sm" tone={st.tone} haptic="none" onPress={onStep} accessibilityLabel={`${st.label}, order ${order.token}`}>
+          <Button size="sm" tone={st.tone} haptic="none" onPress={onStep} accessibilityLabel={`${st.label}, order ${order.token}`} style={{ marginLeft: "auto" }}>
             {shortStep(order)}
           </Button>
         )}

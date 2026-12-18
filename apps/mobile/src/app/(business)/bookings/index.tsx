@@ -37,9 +37,9 @@ export default function Bookings() {
 
   return (
     <Screen pad={[48, 16, 0]} back onRefresh={refresh}>
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
         {shop ? <ShopBoard shop={shop} size={14} /> : <Skeleton w={120} h={44} />}
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 0 }}>
           <LiveDot />
           <Text size={14} weight={600}>
             Live

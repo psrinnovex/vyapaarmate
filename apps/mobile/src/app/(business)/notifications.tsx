@@ -107,7 +107,7 @@ export default function Notifications() {
 
   return (
     <Screen pad={[48, 16, 0]} onRefresh={refresh}>
-      <TitleBar title="Notifications" action={{ label: "Mark all read", onPress: readAll, disabled: !unread.length }} />
+      <TitleBar title="Alerts" action={{ label: "Mark all read", onPress: readAll, disabled: !unread.length }} />
       <Seg items={["All", "Orders", "Money", "Account"]} index={tab} onChange={setTab} label="Show" style={{ marginTop: 8 }} />
       {!ready ? (
         <>

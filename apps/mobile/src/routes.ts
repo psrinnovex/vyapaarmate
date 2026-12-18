@@ -96,6 +96,8 @@ export const routes = {
     resetPassword: (email?: string, token?: string) => href(`/(business)/forgot-password${email || token ? `?${[email && `email=${seg(email)}`, token && `token=${seg(token)}`].filter(Boolean).join("&")}` : ""}`),
     chooseShop: href("/(business)/choose-shop"),
     permissions: href("/(business)/permissions"),
+    /** The same BA04 page opened from More: Continue goes back there. */
+    phonePermissions: href("/(business)/permissions?from=more"),
     soundbox: href("/(business)/soundbox"),
     changesWaiting: href("/(business)/changes-waiting"),
     update: href("/(business)/update"),

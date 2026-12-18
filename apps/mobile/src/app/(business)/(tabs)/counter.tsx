@@ -74,9 +74,9 @@ export default function Counter() {
   const banner = data.banner && data.banner.id !== seen ? data.banner : null;
   return (
     <Screen pad={[48, 16, 0]} onRefresh={refresh}>
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
         <ShopBoard shop={shop} size={15} />
-        <View style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
+        <View style={{ flexDirection: "row", gap: 10, alignItems: "center", flexShrink: 0 }}>
           <Text size={14} weight={600}>
             {shop.open ? "Open" : "Paused"}
           </Text>
@@ -219,7 +219,7 @@ function WaitingSlip({ order, visits, now, onAccept }: { order: Order; visits: n
         {itemsText(order)}
       </Muted>
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 8, gap: 8 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1 }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, flexShrink: 1 }}>
           <Num size={20}>{inr(order.total)}</Num>
           <Flash id={order.id} style={{ borderRadius: 999 }}>
             <Chip tone={pay.tone} height={24}>
@@ -228,7 +228,7 @@ function WaitingSlip({ order, visits, now, onAccept }: { order: Order; visits: n
           </Flash>
         </View>
         {step && (
-          <Button size="sm" tone={step.tone} haptic="none" onPress={onAccept} testID={`accept-${order.token}`}>
+          <Button size="sm" tone={step.tone} haptic="none" onPress={onAccept} testID={`accept-${order.token}`} style={{ alignSelf: "center", flexShrink: 0 }}>
             {step.label}
           </Button>
         )}

@@ -132,6 +132,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       foregroundImage: foreground,
       monochromeImage: "./assets/brand/adaptive-monochrome.png",
     },
+    // The Business app asks Android, for itself alone, to stay awake for new orders (the battery row
+    // on src/app/(business)/permissions.tsx). Play asks owners of this permission to declare why.
+    ...(variant === "business" ? { permissions: ["android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"] } : {}),
     // CAMERA (QR scanning, photos) and VIBRATE (haptics) are used now; everything else stays blocked.
     // Photos come through the system photo picker, which needs no storage permission.
     blockedPermissions: [
