@@ -4,8 +4,9 @@ import { captureServer } from "@/server/ops/issues";
 import { flushDue, flushMetrics, track } from "@/server/ops/metrics";
 
 /**
- * Runs due jobs until none are left or time is up. Called right after a change that queued work
- * (so a WhatsApp update goes out in seconds), every minute by the scheduler, and in a loop by
+ * Runs due jobs until none are left or time is up. Started once a request that queued work has
+ * answered (kick.ts, so an invite email or a WhatsApp update goes out in seconds), by the apps'
+ * regular loads at most once a minute for jobs that waited, by the daily run, and in a loop by
  * scripts/jobs/worker.ts when self-hosting.
  */
 export async function runJobs({ limit = 20, deadlineMs = 25_000 } = {}) {

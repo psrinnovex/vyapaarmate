@@ -1,6 +1,4 @@
-import { after } from "next/server";
 import { json, route } from "@/server/http";
-import { runJobs } from "@/server/jobs/run";
 import { receiveWebhook } from "@/server/payments/events";
 
 /**
@@ -12,6 +10,5 @@ import { receiveWebhook } from "@/server/payments/events";
 export const POST = route(async (request: Request) => {
   const raw = await request.text();
   const count = await receiveWebhook("cashfree", raw, request.headers);
-  after(() => runJobs({ deadlineMs: 20_000 }).catch(() => undefined));
   return json({ ok: true, events: count });
 });

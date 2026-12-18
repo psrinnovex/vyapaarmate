@@ -3,6 +3,7 @@ import { grantFor, publicAccount, readSession, sessionActive } from "@/server/au
 import { body, HttpError, json, route } from "@/server/http";
 import { limit } from "@/server/ops/limit";
 import { snapshot } from "@/server/sync/service";
+import { sweepDueJobs } from "@/server/jobs/kick";
 
 const scope = z.object({
   shops: z.array(z.string().max(80)).max(50).default([]),
@@ -20,5 +21,6 @@ export const POST = route(async (request: Request) => {
   const grant = await grantFor(request);
   if (input.shops.includes("*") && grant.role !== "admin") throw new HttpError(403, "Only admins can load every business.");
   const session = await readSession(request);
+  sweepDueJobs();
   return json({ ...(await snapshot(grant, input)), account: sessionActive(session) ? publicAccount(session.account) : null });
 });

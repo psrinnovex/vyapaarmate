@@ -1,6 +1,4 @@
-import { after } from "next/server";
 import { HttpError, json, route } from "@/server/http";
-import { runJobs } from "@/server/jobs/run";
 import { receiveWebhook } from "@/server/payments/events";
 import { shopProviderName } from "@/server/payments/provider";
 
@@ -13,6 +11,5 @@ export const POST = route(async (request: Request, ctx: { params: Promise<{ shop
   if (!/^[\w-]{1,64}$/.test(shopId) || shopProviderName() !== "cashfree") throw new HttpError(404, "Not found.");
   const raw = await request.text();
   const count = await receiveWebhook("cashfree", raw, request.headers, shopId);
-  after(() => runJobs({ deadlineMs: 20_000 }).catch(() => undefined));
   return json({ ok: true, events: count });
 });

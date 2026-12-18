@@ -11,6 +11,7 @@ import { audienceOf, BUSINESS, isStaffOf, orderAudience, PUBLIC, shapeChange, sh
 import { loadFor, PLATFORM, targetShop, writeRows } from "./store";
 import { TITLE as REASON_TITLE } from "@/features/support/mitra";
 import { moreBusinessesNote } from "@/server/businesses";
+import { kickJobs } from "@/server/jobs/kick";
 
 /**
  * VyapaarSync on the server. Devices send changes (push), load what they may see (snapshot) and
@@ -207,6 +208,7 @@ async function queueFollowUps(db: PoolClient, draft: { kind: string; summary: st
   let queued = 0;
   const job = (kind: string, payload: unknown, dedupe: string) => {
     queued += 1;
+    kickJobs();
     return db.query("INSERT INTO vm.job (kind, shop_id, payload, dedupe) VALUES ($1, $2, $3, $4) ON CONFLICT (dedupe) DO NOTHING", [kind, shopId, JSON.stringify(payload), dedupe]);
   };
   for (const change of draft.changes) {

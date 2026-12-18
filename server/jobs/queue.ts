@@ -1,4 +1,5 @@
 import { pool, query } from "@/server/db";
+import { kickJobs } from "./kick";
 
 /**
  * The job queue in Postgres (vm.job). Jobs are added in the same transaction as the change that
@@ -24,6 +25,8 @@ export async function enqueue(kind: string, payload: unknown, options: { shopId?
     options.dedupe ?? null,
     options.delaySeconds ?? 0
   ]);
+  // Due now: run it once this request has answered (later ones are swept, see kick.ts).
+  if (!options.delaySeconds) kickJobs();
 }
 
 export async function claim(limit: number): Promise<Job[]> {
