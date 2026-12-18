@@ -6,14 +6,15 @@ import { useEffect, useMemo, useState } from "react";
 import { Flash, useNow, useSnapshot } from "@/features/sync/react";
 import { inr, plural, time } from "@/features/sync/format";
 import { isService, type Shop, type ShopKind } from "@/features/sync/model";
-import { ChipFilter, Icon, Inp, Photo, Sheet, Switch, toast } from "@/ui/vm";
+import { ChipFilter, Icon, Inp, Sheet, Switch, toast } from "@/ui/vm";
 import { aheadOf, clock, isActive, itemByKey, itemsOf, kindWord, openLine, orderKey, parseHours, queueOf, stepWord } from "./data";
 import { cancelByCustomer, useCatalog, useMine, useShop } from "./hooks";
 import { Arrive, Choices, Skeleton } from "./kit";
 import { DockPortal } from "./checkout";
 import { useOrderToasts } from "./order";
 import { ShopBoard } from "./shop-page";
-import { awayText, PlaceBar, useNearShops } from "./near";
+import { PlaceBar, useNearShops } from "./near";
+import { ShopPhotoCard } from "./shop-card";
 import { MAX_REACH_KM } from "@/features/geo";
 import { LangMenu } from "@/features/i18n/picker";
 import { setProfile, startCart, ticketId, useShopState } from "./store";
@@ -31,21 +32,6 @@ const filters: { label: string; kinds: ShopKind[] }[] = [
   { label: "Bakeries", kinds: ["bakery"] }
 ];
 
-/**
- * A shop's picture in the list: its front photo, else its logo, else another photo; a shop with none
- * yet shows its first letter on a soft green tile.
- */
-function ShopThumb({ shop }: { shop: Shop }) {
-  const box = { width: 76, height: 76, borderRadius: 14, flexShrink: 0 } as const;
-  const pic = shop.cover || shop.logo || shop.photos?.[0];
-  if (pic) return <Photo value={pic} alt="" ratio="1 / 1" sizes="76px" style={box} />;
-  return (
-    <span aria-hidden style={{ ...box, display: "grid", placeItems: "center", background: "#e7f8e5", color: "#06702a", fontFamily: "var(--font-anek)", fontSize: 32, fontWeight: 600, lineHeight: 1 }}>
-      {shop.name.trim().charAt(0).toUpperCase()}
-    </span>
-  );
-}
-
 export function shopHref(shop: Shop) {
   return shop.kind === "clinic" ? `/s/${shop.slug}/consult` : `/s/${shop.slug}`;
 }
@@ -54,8 +40,8 @@ function statusLine(shop: Shop, now: number, waiting: number) {
   const open = openLine(shop, now);
   if (!open.open) return { ok: false, text: open.text };
   if (shop.kind === "clinic") return { ok: true, text: `Queue open, ${waiting} waiting` };
-  if (shop.kind === "salon") return { ok: true, text: "Open, taking bookings" };
-  return { ok: true, text: `Open, ${shop.kind === "kirana" ? "packs" : "ready"} in ${shop.prepMinutes} min` };
+  if (shop.kind === "salon") return { ok: true, text: `${open.text}, taking bookings` };
+  return { ok: true, text: `${open.text}, ${shop.kind === "kirana" ? "packs" : "ready"} in ${shop.prepMinutes} min` };
 }
 
 export function FindShops() {
@@ -116,8 +102,13 @@ export function FindShops() {
         <Switch on={openOnly} onChange={setOpenOnly} label="Open now" />
         Open now
       </p>
-      <div style={{ display: "grid", gap: 12, marginTop: 12 }} aria-live="polite">
-        {!ready && [0, 1, 2].map((i) => <Skeleton key={i} h={92} />)}
+      <div className="shop-grid" style={{ marginTop: 12 }} aria-live="polite">
+        {!ready &&
+          [0, 1, 2, 3].map((i) => (
+            <div key={i} className="shop-card-cell">
+              <Skeleton h={232} style={{ borderRadius: 14 }} />
+            </div>
+          ))}
         {ready && placeKnown && !near.shops.length && (
           <p className="panel" style={{ padding: "14px 16px", fontSize: 15, lineHeight: 1.5 }}>
             No shops on VyapaarMate reach {near.here?.label === "Your location" ? "your location" : near.here?.label} yet. Each shop serves customers within {MAX_REACH_KM} km or less. A shop&apos;s own link or QR opens from anywhere.
@@ -129,31 +120,11 @@ export function FindShops() {
           </p>
         )}
         <AnimatePresence initial={false}>
-          {shops.map(({ shop, km }) => {
-            const line = statusLine(shop, now, ready ? queueOf(world, shop.id, now).waiting.length : 0);
-            return (
-              <Arrive key={shop.id} id={shop.id}>
-                <Link className="card" style={{ padding: 12, display: "flex", gap: 14, alignItems: "center", textDecoration: "none" }} href={shopHref(shop)} transitionTypes={["nav-forward"]}>
-                  <ShopThumb shop={shop} />
-                  <span style={{ flex: 1, minWidth: 0, display: "grid", gap: 2, fontSize: 14, lineHeight: 1.4 }}>
-                    <b style={{ fontSize: 17, fontWeight: 600, color: "#000", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{shop.name}</b>
-                    <span className="leaf" style={{ fontWeight: 600 }}>
-                      {kindWord[shop.kind]}
-                    </span>
-                    <span className="muted">
-                      {shop.area}, {shop.city}
-                      {km !== null && placeKnown ? `, ${awayText(km)}` : ""}
-                    </span>
-                    <Flash id={shop.id}>
-                      <span className={line.ok ? "leaf" : undefined} style={{ fontWeight: 600, color: line.ok ? undefined : "#c21f1f" }}>
-                        {line.text}
-                      </span>
-                    </Flash>
-                  </span>
-                </Link>
-              </Arrive>
-            );
-          })}
+          {shops.map(({ shop, km }, i) => (
+            <Arrive key={shop.id} id={shop.id} className="shop-card-cell">
+              <ShopPhotoCard shop={shop} km={placeKnown ? km : null} line={statusLine(shop, now, ready ? queueOf(world, shop.id, now).waiting.length : 0)} href={shopHref(shop)} first={i === 0} />
+            </Arrive>
+          ))}
         </AnimatePresence>
       </div>
     </>

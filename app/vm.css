@@ -245,6 +245,21 @@ html[data-kb="open"] .sheet-panel:not(.as-dialog) { bottom: var(--kb); max-heigh
 .mark-name .en { font-family: var(--font-anek), Anek, Arial, sans-serif; font-weight: 600; font-stretch: 110%; line-height: 1.15; overflow-wrap: anywhere; }
 .mark-name .en.one { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
 .mark-name .mark-sub { color: #5b6259; font-weight: 400; line-height: 1.3; }
+/* Shop card in Find a shop (screens/shop/parts/shop-card.tsx), two to a row: photos to swipe, details below. */
+.shop-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.shop-grid > :not(.shop-card-cell) { grid-column: 1 / -1; }
+.shop-card { display: flex; flex-direction: column; height: 100%; }
+.shop-card-strip { display: flex; height: 100%; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
+.shop-card-strip::-webkit-scrollbar { display: none; }
+.shop-card-step { position: absolute; top: 50%; width: 28px; height: 28px; margin-top: -14px; border: 0; border-radius: 999px; background: #fff; color: #000; display: grid; place-items: center; cursor: pointer; box-shadow: 0 1px 0 rgb(0 0 0 / .05), 0 18px 40px -22px rgb(0 0 0 / .35); opacity: 0; transition: opacity var(--t1) var(--ease); }
+.shop-card:hover .shop-card-step, .shop-card-photos:hover .shop-card-step, .shop-card-step:focus-visible { opacity: 1; }
+@media (hover: none) { .shop-card-step { display: none; } }
+.shop-card-body { flex: 1; display: flex; flex-direction: column; gap: 2px; padding: 8px 12px 12px; font-size: 13px; line-height: 1.4; text-decoration: none; color: inherit; transition: background-color var(--t1) var(--ease); }
+.shop-card-body > .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shop-card-status { font-weight: 600; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.shop-card-ways { margin-top: auto; padding-top: 4px; font-size: 12px; }
+.shop-card-body:hover { background: #f2f4f0; }
+.shop-card-local { font-family: var(--font-anek), var(--font-anek-telugu), var(--font-anek-kannada), var(--font-anek-devanagari), sans-serif; font-weight: 500; font-size: 13px; line-height: 1.4; color: #5b6259; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .night .mark-name, .night .mark-name .mark-sub { color: #fff; }
 :where(.vm) a.console-who:hover { color: inherit; }
 @media (max-width: 899px) {

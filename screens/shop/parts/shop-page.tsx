@@ -9,7 +9,10 @@ import { istDay, type Item, type Shop } from "@/features/sync/model";
 import { offerWords, shownOffer } from "@/features/sync/offers";
 import { Act, Icon, Inp, Photo, Sheet, ShopMark, toast, useShortcuts } from "@/ui/vm";
 import { ReadIn } from "@/features/i18n/picker";
-import { cartType, categoriesOf, itemSlug, itemsOf, itemByKey, openLine, quote, typesChip } from "./data";
+import { cardPhotos } from "@/features/shop-card";
+import { sectionAt } from "@/features/menu-scroll";
+import { cartType, categoriesOf, itemSlug, itemsOf, itemByKey, kindWord, openLine, quote, typesChip } from "./data";
+import { PhotoStrip, ShopFace } from "./shop-card";
 import { useCatalog, useFound, useShop } from "./hooks";
 import { Skeleton, Stepper } from "./kit";
 import { getShopState, setCart, setProfile, setQty, startCart, useShopState } from "./store";
@@ -85,7 +88,23 @@ function useAdder(shop: Shop | null) {
   return { add, sheet };
 }
 
-/** C01: the shop's page with its menu, sections and sold-out state. */
+/** The shop page's top bar height (px): the category tabs stick right under it. */
+const BAR = 52;
+
+/** The element that scrolls the page around `node`: a scrolling ancestor, or the document. */
+function scrollerOf(node: Element | null): Element | null {
+  for (let el = node?.parentElement; el; el = el.parentElement) {
+    const o = getComputedStyle(el).overflowY;
+    if ((o === "auto" || o === "scroll") && el.scrollHeight > el.clientHeight) return el;
+  }
+  return document.scrollingElement;
+}
+
+/**
+ * C01: the shop's page. A top bar that names the shop once its name scrolls away, photos to swipe,
+ * the small logo with the name, then the menu under a heading for each category, with sticky
+ * category tabs that jump to a section and follow the scroll; sold-out state and seller details.
+ */
 export function ShopMenu({ slug }: { slug: string }) {
   const { ready, world, shop } = useShop(slug);
   const { cart, profile, loaded } = useShopState();
@@ -94,7 +113,12 @@ export function ShopMenu({ slug }: { slug: string }) {
   const [searching, setSearching] = useState(false);
   const [details, setDetails] = useState(false);
   const [active, setActive] = useState<string | null>(null);
+  const [named, setNamed] = useState(false);
+  const [stuck, setStuck] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
+  const nameRef = useRef<HTMLDivElement>(null);
+  const menuTop = useRef<HTMLSpanElement>(null);
+  const tabsNav = useRef<HTMLElement>(null);
   const reduce = useReducedMotion();
   const { add, sheet } = useAdder(shop);
   // The input is always there (only folded), so focusing it in the tap keeps the phone keyboard up.
@@ -121,27 +145,87 @@ export function ShopMenu({ slug }: { slug: string }) {
       .filter((s) => s.items.length);
   }, [world, shop, query]);
 
-  // Scroll-spy: the tab of the section under the tabs is underlined.
+  // Where a section heading sits once the page has scrolled it up to the tabs (viewport px).
+  const lineOf = (el: Element) => (el === document.scrollingElement ? 0 : el.getBoundingClientRect().top) + BAR + (tabsNav.current?.offsetHeight ?? 0);
+  // After a tab is tapped, the page scrolls to this position before the scroll marks tabs again.
+  const hold = useRef<number | null>(null);
+
+  // Scroll-spy: the tab of the section whose heading has reached the tabs is underlined.
   useEffect(() => {
-    const els = sections.map((s) => document.getElementById(`sec-${s.c.id}`)).filter((e): e is HTMLElement => !!e);
-    if (!els.length) return;
+    if (!sections.length) return;
+    const onScroll = (e: Event) => {
+      const el = e.target instanceof Element ? e.target : document.scrollingElement;
+      if (!el || (el !== document.scrollingElement && !el.contains(menuTop.current))) return;
+      const y = el.scrollTop;
+      const end = y + el.clientHeight >= el.scrollHeight - 8;
+      if (hold.current !== null) {
+        if (Math.abs(y - hold.current) <= 2 || end) hold.current = null;
+        return;
+      }
+      const line = lineOf(el);
+      const tops = sections.map((s) => {
+        const h = document.getElementById(`sec-${s.c.id}`);
+        return { id: s.c.id, at: h ? y + h.getBoundingClientRect().top - line : Infinity };
+      });
+      setActive((old) => sectionAt({ y, tops, end, current: old }) ?? old);
+    };
+    const stop = () => {
+      hold.current = null;
+    };
+    document.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    window.addEventListener("wheel", stop, { passive: true });
+    window.addEventListener("touchstart", stop, { passive: true });
+    window.addEventListener("keydown", stop);
+    return () => {
+      document.removeEventListener("scroll", onScroll, { capture: true });
+      window.removeEventListener("wheel", stop);
+      window.removeEventListener("touchstart", stop);
+      window.removeEventListener("keydown", stop);
+    };
+  }, [sections]);
+
+  // The bar names the shop once its name passes under it, and draws its line until the tabs meet it.
+  const hasShop = !!shop;
+  useEffect(() => {
+    const name = nameRef.current;
+    const mark = menuTop.current;
+    if (!name || !mark) return;
     const io = new IntersectionObserver(
       (entries) => {
-        const top = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
-        if (top) setActive(top.target.id.slice(4));
+        for (const e of entries) {
+          const gone = !e.isIntersecting && e.boundingClientRect.top < BAR;
+          if (e.target === name) setNamed(gone);
+          else setStuck(gone);
+        }
       },
-      { rootMargin: "-60px 0px -60% 0px" }
+      { rootMargin: `-${BAR}px 0px 0px 0px` }
     );
-    els.forEach((e) => io.observe(e));
+    io.observe(name);
+    io.observe(mark);
     return () => io.disconnect();
-  }, [sections]);
+  }, [hasShop]);
+
+  // The marked tab stays in view in the tab strip.
+  const shownTab = active && sections.some((s) => s.c.id === active) ? active : sections[0]?.c.id;
+  useEffect(() => {
+    const nav = tabsNav.current;
+    const tab = nav?.querySelector<HTMLElement>('[aria-current="true"]');
+    if (!nav || !tab) return;
+    nav.scrollTo({ left: Math.max(0, tab.offsetLeft - (nav.clientWidth - tab.offsetWidth) / 2), behavior: reduce ? "auto" : "smooth" });
+  }, [shownTab, reduce]);
 
   if (!shop) {
     return (
       <div style={{ padding: "20px", display: "grid", gap: 12 }}>
         <Skeleton h={44} w={120} />
-        <Skeleton h={64} w={240} />
-        <Skeleton h={18} />
+        <Skeleton h={180} style={{ borderRadius: 14 }} />
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <Skeleton h={56} w={56} style={{ borderRadius: 14, flexShrink: 0 }} />
+          <div style={{ flex: 1, display: "grid", gap: 8 }}>
+            <Skeleton h={22} w="70%" />
+            <Skeleton h={16} w="40%" />
+          </div>
+        </div>
         <Skeleton h={300} />
       </div>
     );
@@ -151,7 +235,7 @@ export function ShopMenu({ slug }: { slug: string }) {
   const offer = shownOffer(world.offers, shop.id, istDay(now));
   const inCart = (id: string) => (cart.shopId === shop.id ? cart.lines.find((l) => l.itemId === id)?.qty ?? 0 : 0);
   const saved = profile.saved.includes(shop.id);
-  const shownTab = active ?? sections[0]?.c.id;
+  const gallery = cardPhotos(shop, 12);
 
   const share = async () => {
     const url = window.location.href;
@@ -168,10 +252,14 @@ export function ShopMenu({ slug }: { slug: string }) {
 
   return (
     <>
-      <div className={`shop-bar${searching ? " searching" : ""}`}>
+      <div className={`shop-bar${searching ? " searching" : ""}${named ? " named" : ""}${named && !stuck ? " lifted" : ""}`}>
         <Link aria-label="Back to shops" style={{ ...iconLink, marginLeft: -10, flexShrink: 0 }} href="/shops" transitionTypes={["nav-back"]}>
           <Icon name="back" />
         </Link>
+        <span className="shop-bar-title" aria-hidden>
+          <ShopFace shop={shop} size={24} />
+          <span>{shop.name}</span>
+        </span>
         {/* One search pill grows out of the search icon while save and share fold away (shop.css). */}
         <div className="shop-actions">
           <span className="shop-extras" aria-hidden={searching} inert={searching}>
@@ -225,21 +313,35 @@ export function ShopMenu({ slug }: { slug: string }) {
         </div>
       </div>
       <div style={{ padding: "0 20px" }}>
-        {shop.cover && <Photo value={shop.cover} alt={`${shop.name}, from outside`} ratio="16 / 9" sizes="(max-width: 480px) 100vw, 440px" priority style={{ borderRadius: 16, marginTop: 6 }} />}
-        {!!shop.photos?.length && (
-          <div aria-label={`More photos of ${shop.name}`} role="list" style={{ display: "flex", gap: 8, marginTop: 8, overflowX: "auto" }}>
-            {shop.photos.map((p, i) => (
-              <div role="listitem" key={p} style={{ flex: "0 0 auto", width: 112 }}>
-                <Photo value={p} alt={`${shop.name}, photo ${i + 2}`} ratio="1 / 1" sizes="112px" style={{ borderRadius: 12 }} />
-              </div>
-            ))}
+        {gallery.length ? (
+          <PhotoStrip
+            photos={gallery}
+            ratio="16 / 9"
+            sizes="(max-width: 480px) 100vw, 440px"
+            name={shop.name}
+            alt={(i) => (i === 0 && shop.cover ? `${shop.name}, from outside` : `${shop.name}, photo ${i + 1} of ${gallery.length}`)}
+            priority
+            inset={12}
+            style={{ borderRadius: 14, marginTop: 6 }}
+          />
+        ) : null}
+        <div ref={nameRef} style={{ display: "flex", alignItems: "center", gap: 12, marginTop: gallery.length ? 16 : 6 }}>
+          <ShopFace shop={shop} size={56} />
+          <div style={{ minWidth: 0 }}>
+            <h1 className="d" style={{ fontSize: 24, lineHeight: 1.2, overflowWrap: "anywhere" }}>
+              {shop.name}
+            </h1>
+            {shop.local ? (
+              <p className="shop-card-local" lang={shop.script} translate="no" style={{ fontSize: 15 }}>
+                {shop.local}
+              </p>
+            ) : null}
           </div>
-        )}
-        <ShopBoard shop={shop} style={{ marginTop: shop.cover || shop.photos?.length ? 12 : 6 }} />
-        <p style={{ fontSize: 15, marginTop: 12 }}>
-          {shop.tagline ? `${shop.tagline}. ` : ""}
-          {shop.area}, {shop.city}.
+        </div>
+        <p className="muted" style={{ fontSize: 14, marginTop: 8 }}>
+          {kindWord[shop.kind]} in {shop.area}, {shop.city}
         </p>
+        {shop.tagline ? <p style={{ fontSize: 15, marginTop: 4 }}>{shop.tagline}</p> : null}
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
           <Flash id={shop.id}>
             <span className={`chip ${open.open ? "ok" : "bad"}`}>
@@ -284,9 +386,10 @@ export function ShopMenu({ slug }: { slug: string }) {
           </div>
         )}
       </div>
-      <span id="shop-menu-top" aria-hidden style={{ display: "block", scrollMarginTop: 52 }} />
-      <nav className="shop-tabs" aria-label="Menu sections" style={{ display: "flex", gap: 6, padding: "14px 20px 0", borderBottom: "1px solid #dfe3dc", top: searching ? 52 : 0 }}>
-        {sections.map((s, i) => (
+      <span ref={menuTop} id="shop-menu-top" aria-hidden style={{ display: "block", height: 1, marginBottom: -1, marginTop: 12, scrollMarginTop: BAR }} />
+      {sections.length > 1 && (
+      <nav ref={tabsNav} className="shop-tabs" aria-label="Menu sections" style={{ display: "flex", gap: 4, padding: "0 12px", borderBottom: "1px solid #dfe3dc", top: BAR }}>
+        {sections.map((s) => (
           <a
             key={s.c.id}
             href={`#sec-${s.c.id}`}
@@ -294,12 +397,18 @@ export function ShopMenu({ slug }: { slug: string }) {
             onClick={(e) => {
               e.preventDefault();
               setActive(s.c.id);
-              document.getElementById(`sec-${s.c.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+              const h = document.getElementById(`sec-${s.c.id}`);
+              const el = scrollerOf(h);
+              if (!h || !el) return;
+              const top = Math.min(el.scrollHeight - el.clientHeight, Math.max(0, el.scrollTop + h.getBoundingClientRect().top - lineOf(el)));
+              hold.current = Math.abs(el.scrollTop - top) > 2 ? top : null;
+              el.scrollTo({ top, behavior: reduce ? "auto" : "smooth" });
             }}
             style={{
-              padding: i === 0 && shownTab === s.c.id ? "8px 4px 10px" : "8px 10px 10px",
+              padding: "10px 8px 9px",
               borderBottom: shownTab === s.c.id ? "3px solid #000" : "3px solid transparent",
-              fontWeight: shownTab === s.c.id ? 700 : 400,
+              fontSize: 15,
+              fontWeight: 600,
               color: shownTab === s.c.id ? "#000" : "#5b6259",
               textDecoration: "none"
             }}
@@ -308,14 +417,21 @@ export function ShopMenu({ slug }: { slug: string }) {
           </a>
         ))}
       </nav>
+      )}
       <div style={{ padding: "0 20px" }}>
         {!sections.length && (
           <p className="muted" style={{ padding: "18px 0" }}>
             Nothing on the menu matches “{query}”.
           </p>
         )}
-        {sections.map((s) => (
-          <section key={s.c.id} id={`sec-${s.c.id}`} aria-label={s.c.name} style={{ scrollMarginTop: 56 }}>
+        {sections.map((s, i) => (
+          <section key={s.c.id} id={`sec-${s.c.id}`} aria-labelledby={`sec-${s.c.id}-h`} style={{ scrollMarginTop: sections.length > 1 ? BAR + 45 : BAR }}>
+            <h2 id={`sec-${s.c.id}-h`} style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, padding: i === 0 ? "16px 0 4px" : "28px 0 4px", fontSize: 18, fontWeight: 600, lineHeight: 1.35 }}>
+              {s.c.name}
+              <span className="muted" style={{ fontSize: 13, fontWeight: 400, flexShrink: 0 }}>
+                {plural(s.items.length, "item")}
+              </span>
+            </h2>
             {s.items.map((item) => {
               const qty = inCart(item.id);
               const out = !item.available || item.stock === 0;

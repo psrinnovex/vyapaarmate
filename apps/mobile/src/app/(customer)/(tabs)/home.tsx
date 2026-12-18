@@ -1,13 +1,14 @@
 import { useCallback, useMemo, useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { inr } from "@shared/sync/format";
 import type { Order, Shop, World } from "@shared/sync/model";
-import { Arrive, Button, Card, Clay, color, Flash, Headline, Icon, LiveDot, Night, Num, Panel, Screen, ShopBoard, Skeleton, Text, type ClayName } from "@/ui";
-import { prefs, refresh, SYNC_MODE, useAccount, useFollow, useHere, useSnapshot } from "@/sync";
+import { Arrive, Button, Card, Clay, color, Flash, Headline, Icon, LiveDot, Night, Num, Panel, Screen, Skeleton, Text, type ClayName } from "@/ui";
+import { prefs, refresh, SYNC_MODE, useAccount, useClock, useFollow, useHere, useSnapshot } from "@/sync";
 import { distanceKm, MAX_REACH_KM, withinReach, type LatLng } from "@shared/geo";
 import { routes } from "@/routes";
 import { isActive, linesText, liveWords, ordersOf } from "@/screens/customer/words";
+import { cardStatus, ShopPhotoCard } from "@/screens/customer/shop-card";
 
 const NEEDS: { label: string; clay: ClayName; kind: string }[] = [
   { label: "Tiffins", clay: "steaming_bowl", kind: "tiffin" },
@@ -18,9 +19,16 @@ const NEEDS: { label: string; clay: ClayName; kind: string }[] = [
   { label: "Tea", clay: "hot_beverage", kind: "tea" },
 ];
 
+/** Shops two to a row; an odd last shop keeps half the width. */
+function pairs<T>(list: T[]) {
+  const rows: T[][] = [];
+  for (let i = 0; i < list.length; i += 2) rows.push(list.slice(i, i + 2));
+  return rows;
+}
+
 /**
  * CA06 Home (customer): the area as the title, search, the live order card, what you need, your
- * regular shops (signboards) and order again. Real data: the shops directory and this customer's
+ * regular shops (photo cards to swipe through, two to a row) and order again. Real data: the shops directory and this customer's
  * orders, live.
  */
 export default function Home() {
@@ -37,6 +45,7 @@ export default function Home() {
   );
 
   const here = useHere();
+  const now = useClock(60_000);
   const data = useMemo(() => homeData(snap.world, account?.phone ?? null, account?.id ?? null, here ?? null), [snap.world, account?.phone, account?.id, here]);
   const place = area ?? (data.latestShop ? `${data.latestShop.area}, ${data.latestShop.city}` : null);
 
@@ -106,17 +115,22 @@ export default function Home() {
         </Panel>
       )}
       {ready ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginTop: 10, marginHorizontal: -18 }} contentContainerStyle={{ gap: 10, paddingHorizontal: 18 }}>
-          {data.regular.map((shop) => (
-            <Pressable key={shop.id} onPress={() => router.push(routes.customer.shop(shop.slug))} accessibilityRole="button" accessibilityLabel={shop.name} style={({ pressed }) => ({ transform: [{ scale: pressed ? 0.97 : 1 }] })}>
-              <ShopBoard shop={shop} size={14} localSize={15} />
-            </Pressable>
+        <View style={{ gap: 12, marginTop: 10 }}>
+          {pairs(data.regular).map((row, r) => (
+            <View key={row[0].id} style={{ flexDirection: "row", gap: 12 }}>
+              {row.map((shop, i) => (
+                <ShopPhotoCard key={shop.id} shop={shop} km={here && shop.geo ? distanceKm(shop.geo, here) : null} status={cardStatus(snap.world, shop, now)} first={r === 0 && i === 0} />
+              ))}
+              {row.length === 1 && <View style={{ flex: 1 }} />}
+            </View>
           ))}
-        </ScrollView>
+        </View>
       ) : (
-        <View style={{ flexDirection: "row", gap: 10, marginTop: 10 }}>
-          {[0, 1, 2].map((i) => (
-            <Skeleton key={i} w={110} h={52} r={10} />
+        <View style={{ flexDirection: "row", gap: 12, marginTop: 10 }}>
+          {[0, 1].map((i) => (
+            <View key={i} style={{ flex: 1 }}>
+              <Skeleton h={232} r={14} />
+            </View>
           ))}
         </View>
       )}

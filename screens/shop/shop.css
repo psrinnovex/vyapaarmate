@@ -13,7 +13,13 @@
  * search icon's pill grows to fill the bar while save and share fold away, in one 280 ms motion,
  * and the bar stays on screen while it is open so results show under it.
  */
-.shop-bar { display: flex; align-items: center; gap: 4px; min-height: 52px; padding: 0 20px; background: #fff; }
+.shop-bar { position: sticky; top: 0; z-index: 12; display: flex; align-items: center; gap: 4px; min-height: 52px; padding: 0 20px; background: #fff; transition: box-shadow var(--t2) var(--ease); }
+.shop-bar.lifted { box-shadow: 0 1px 0 #dfe3dc; }
+/* The shop's logo and name in the bar once its own name has scrolled away (shop-page.tsx). */
+.shop-bar-title { position: absolute; left: 58px; right: 168px; top: 0; bottom: 0; display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity var(--t2) var(--ease); }
+.shop-bar-title > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shop-bar.named .shop-bar-title { opacity: 1; }
+.shop-bar.searching .shop-bar-title { opacity: 0; }
 .shop-bar.searching { position: sticky; top: 0; z-index: 12; }
 .shop-actions { flex: 1; min-width: 0; display: flex; justify-content: flex-end; align-items: center; }
 .shop-extras { display: flex; gap: 4px; flex: none; max-width: 96px; margin-right: 4px; overflow: hidden; transition: max-width 280ms var(--ease), margin-right 280ms var(--ease), opacity 160ms linear; }

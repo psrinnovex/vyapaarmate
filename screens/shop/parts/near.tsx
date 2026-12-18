@@ -188,10 +188,7 @@ function PlacePicker({ world, onDone }: { world: World; onDone: () => void }) {
   );
 }
 
-/** "2.4 km away" for a shop card; nothing when the shop has no pin or the place is unknown. */
-export function awayText(km: number | null) {
-  if (km === null) return "";
-  return km < 1 ? `${Math.max(100, Math.round(km * 10) * 100)} m away` : `${km < 10 ? km.toFixed(1) : Math.round(km)} km away`;
-}
+/** "2.4 km away" for a shop card (features/shop-card). */
+export { awayText } from "@/features/shop-card";
 
 export type NearShop = { shop: Shop; km: number | null };
