@@ -20,6 +20,8 @@ export interface MyBusiness {
   current: boolean;
   /** The business's own plan: each business has one, and the best among an owner's sets how many they may run. */
   plan: PlanId;
+  /** The shop's mobile: another business starts from it when the owner's account has none (codes by email). */
+  phone?: string;
 }
 
 /**
@@ -60,11 +62,11 @@ export function placeLine(b: Pick<MyBusiness, "area" | "city">) {
 }
 
 /** The list for the demo, from the shops this device knows: the demo shop and any it registered. */
-export function demoBusinesses(shops: Record<string, { id: string; name: string; local: string; script: string; kind: string; area: string; city: string; status: ShopStatus; reviewNote: string; plan?: string }>, ids: string[], current: string | null): MyBusiness[] {
+export function demoBusinesses(shops: Record<string, { id: string; name: string; local: string; script: string; kind: string; area: string; city: string; status: ShopStatus; reviewNote: string; plan?: string; phone?: string }>, ids: string[], current: string | null): MyBusiness[] {
   return [...new Set(ids)]
     .map((id) => shops[id])
     .filter(Boolean)
-    .map((s) => ({ id: s.id, name: s.name, local: s.local, script: s.script, kind: s.kind, area: s.area, city: s.city, status: s.status, reviewNote: s.reviewNote, role: "owner", current: s.id === current, plan: planOf(s.plan) }));
+    .map((s) => ({ id: s.id, name: s.name, local: s.local, script: s.script, kind: s.kind, area: s.area, city: s.city, status: s.status, reviewNote: s.reviewNote, role: "owner", current: s.id === current, plan: planOf(s.plan), phone: s.phone }));
 }
 
 /** A shop row's plan ("PRO") as a plan id, Free when unknown. */

@@ -85,7 +85,9 @@ function Businesses() {
   };
   const add = () => {
     // On the site's demo pages registration only shows a note, so the demo's own form is left as it is.
-    if (!routeFor("/join/shop").note) startAnotherBusiness(remote && account ? account : DEMO_OWNER);
+    // The open business's mobile, for an account without one (codes by email).
+    const shopPhone = (shown?.find((b) => b.current) ?? shown?.[0])?.phone || (account?.shopId ? world.shops[account.shopId]?.phone : null);
+    if (!routeFor("/join/shop").note) startAnotherBusiness(remote && account ? account : DEMO_OWNER, shopPhone);
     router.push("/join/shop", { transitionTypes: ["nav-forward"] });
   };
 

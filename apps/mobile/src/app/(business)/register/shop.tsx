@@ -1,11 +1,12 @@
 import { useRef, useState } from "react";
 import { Pressable, View, type TextInput } from "react-native";
-import { Chip, Field, Headline, haptic, Icon, Muted, Screen, ShopBoard, Text, toast } from "@/ui";
+import { Chip, Field, FieldPrefix, Headline, haptic, Icon, Muted, Screen, ShopBoard, Text, toast } from "@/ui";
 import { PinCard } from "@/screens/business/pin";
 import { routes } from "@/routes";
 import { CHECKS } from "@/screens/business/checks";
 import { DockButton, InlineHead } from "@/screens/business/forms";
-import { KINDS } from "@/screens/business/join/logic";
+import { asksShopPhone, KINDS } from "@/screens/business/join/logic";
+import { formatPhoneInput } from "@/screens/business/sign-in-flow";
 import { JoinLoading, useJoinLoaded } from "@/screens/business/join/parts";
 import { goStep, joinStore, useJoin } from "@/screens/business/join/store";
 import { transliterate, type SignScript } from "@shared/i18n/translit";
@@ -17,7 +18,10 @@ const SIGN_SCRIPTS: { id: SignScript; label: string }[] = [
   { id: "hi", label: "Hindi" },
 ];
 
-/** B03 Your shop: names, kind, address, pincode and hours, with the signboard drawn as it is typed. */
+/**
+ * B03 Your shop: names, kind, address, pincode and hours, with the signboard drawn as it is typed.
+ * Another business for a signed-in owner starts here, and also asks for the shop's mobile.
+ */
 export default function RegisterShop() {
   const loaded = useJoinLoaded();
   const d = useJoin();
@@ -25,18 +29,21 @@ export default function RegisterShop() {
   const localRef = useRef<TextInput>(null);
   const addressRef = useRef<TextInput>(null);
   const pinRef = useRef<TextInput>(null);
+  const phoneRef = useRef<TextInput>(null);
   const hoursRef = useRef<TextInput>(null);
   if (!loaded) return <JoinLoading />;
   const script: SignScript = d.signScript ?? (/[\u0C80-\u0CFF]/.test(d.shopLocal) ? "kn" : /[\u0900-\u097F]/.test(d.shopLocal) ? "hi" : "te");
+  const askPhone = asksShopPhone(d);
 
   const errors = {
     shopName: d.shopName.trim().length < 2 ? "Add your shop's name." : null,
     address: CHECKS.address(d.address),
     pincode: CHECKS.pincode(d.pincode),
+    phone: askPhone ? CHECKS.mobile(d.phone) : null,
     hours: CHECKS.required(d.hours),
   };
   const show = (key: keyof typeof errors) => (tried ? errors[key] : null);
-  const refs = { shopName: null, address: addressRef, pincode: pinRef, hours: hoursRef };
+  const refs = { shopName: null, address: addressRef, pincode: pinRef, phone: phoneRef, hours: hoursRef };
 
   const submit = () => {
     setTried(true);
@@ -56,7 +63,7 @@ export default function RegisterShop() {
 
   return (
     <Screen dock={<DockButton onPress={submit}>Continue</DockButton>}>
-      <InlineHead back={routes.business.join.verify} step={3} />
+      <InlineHead back={d.another ? routes.business.chooseShop : routes.business.join.verify} step={3} />
       <Headline size={30} style={{ marginTop: 8 }}>
         Your shop
       </Headline>
@@ -163,11 +170,30 @@ export default function RegisterShop() {
           autoComplete="postal-code"
           textContentType="postalCode"
           maxLength={6}
-          next={hoursRef}
+          next={askPhone ? phoneRef : hoursRef}
           returnKeyType="next"
           style={{ maxWidth: 200 }}
           error={show("pincode")}
         />
+        {askPhone && (
+          <Field
+            ref={phoneRef}
+            label="Shop's mobile number" placeholder="98765 43210"
+            value={d.phone}
+            // Typing here keeps the field on screen once the number is good.
+            onChangeText={(text) => joinStore.set({ phone: formatPhoneInput(text), another: true })}
+            pre={<FieldPrefix>+91</FieldPrefix>}
+            keyboardType="phone-pad"
+            textContentType="telephoneNumber"
+            autoComplete="tel-national"
+            maxLength={11}
+            next={hoursRef}
+            returnKeyType="next"
+            hint="Customers call this number, and our team checks it before your shop goes live"
+            error={show("phone")}
+            testID="shop-phone"
+          />
+        )}
         <Field
           ref={hoursRef}
           label="Opening hours" placeholder="6:30 am to 10:30 pm, every day"

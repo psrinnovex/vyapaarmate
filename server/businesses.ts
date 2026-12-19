@@ -24,6 +24,7 @@ export interface BusinessEntry {
   role: "owner" | "staff";
   current: boolean;
   plan: PlanId;
+  phone: string;
 }
 
 type ShopRow = { id: string; data: Record<string, unknown> | null; plan?: string | null };
@@ -57,7 +58,8 @@ export async function listBusinesses(session: Session): Promise<BusinessEntry[]>
       reviewNote: text(data.reviewNote),
       role: account.role === "owner" ? "owner" : "staff",
       current: id === account.shop_id,
-      plan: planOf(plan ?? data.plan)
+      plan: planOf(plan ?? data.plan),
+      phone: text(data.phone)
     }));
 }
 

@@ -5,6 +5,7 @@ import { Act, Button, Card, ErrorText, haptic, Muted, Screen, Text, Tick, toast 
 import { becomeOwnerOf, currentAccount, SYNC_MODE, useClient } from "@/sync";
 import { routes } from "@/routes";
 import { TitleHead } from "@/screens/business/forms";
+import { CHECKS } from "@/screens/business/checks";
 import { registerArgs } from "@/screens/business/join/logic";
 import { JoinLoading, openSite, useJoinLoaded } from "@/screens/business/join/parts";
 import { joinStore, useJoin } from "@/screens/business/join/store";
@@ -30,7 +31,7 @@ export default function RegisterAgreements() {
   if (!loaded) return <JoinLoading />;
 
   const missing = (key: AgreeKey | "agreeTrue") => tried && !d[key];
-  const submit = () => {
+  const submit = async () => {
     setTried(true);
     if (busy) return;
     if (!d.agreeSeller || !d.agreeData || !d.agreePrivacy || !d.agreeTrue) {
@@ -42,6 +43,13 @@ export default function RegisterAgreements() {
       router.push(routes.business.join.verify);
       return;
     }
+    // Answers saved by an older version could lack the shop's mobile: step 3 asks for it.
+    if (!d.shopId && CHECKS.mobile(d.phone)) {
+      haptic.error();
+      toast("Add your shop's mobile number first", { tone: "bad" });
+      router.push(routes.business.join.shop);
+      return;
+    }
     setBusy(true);
     let shopId = d.shopId;
     if (!shopId) {
@@ -49,6 +57,16 @@ export default function RegisterAgreements() {
       if (!result.ok) {
         setBusy(false);
         return; // The engine shows why.
+      }
+      // Real data: the server can still refuse (more businesses than the plan covers, registrations
+      // paused) and the engine shows why, so the owner stays here. No answer yet (offline): it is sent later.
+      if (SYNC_MODE === "remote") {
+        const answer = await Promise.race([client.answered(result.id), new Promise<null>((done) => setTimeout(() => done(null), 20_000))]);
+        if (answer && !answer.ok) {
+          haptic.error();
+          setBusy(false);
+          return;
+        }
       }
       shopId = `s_${result.id}`;
     }
@@ -75,7 +93,7 @@ export default function RegisterAgreements() {
       pad={[48, 18, 0]}
       dock={
         <>
-          <Button size="lg" full busy={busy} onPress={submit} haptic="none" testID="send-for-approval">
+          <Button size="lg" full busy={busy} onPress={() => void submit()} haptic="none" testID="send-for-approval">
             Send for approval
           </Button>
           <Muted size={13} center>

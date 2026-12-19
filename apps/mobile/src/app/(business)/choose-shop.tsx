@@ -58,7 +58,8 @@ export default function ChooseShop() {
   const add = async () => {
     if (!account || adding) return;
     setAdding(true);
-    await startAnotherBusiness(account).finally(() => setAdding(false));
+    // The open business's mobile, for an account without one (codes by email).
+    await startAnotherBusiness(account, current?.phone || here?.phone).finally(() => setAdding(false));
   };
   const current = shown?.find((b) => b.current) ?? shown?.[0];
   const count = shown?.length ?? 0;

@@ -4,7 +4,7 @@ import Link, { useRouter } from "@/ui/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { SyncProvider, useNow, useWorld } from "@/features/sync/react";
 import { Act, Icon, PhoneScreen, toast } from "@/ui/vm";
-import { istDate, istTime } from "./checks";
+import { CHECKS, istDate, istTime } from "./checks";
 import { FieldError, FormProvider, TickField } from "./form";
 import { isFoodKind, joinStore, legalNameOf, registerShop, slugOf, teamReview, TitleHead, upiNameOf, useJoinForm, useStepNav, withShop, type JoinData } from "./join";
 import { syncMode } from "@/features/sync/runtime";
@@ -17,9 +17,15 @@ export function AgreementsStep() {
   const { form } = useJoinForm();
   const go = useStepNav();
   const [busy, setBusy] = useState(false);
-  const submit = () => {
+  const submit = async () => {
     if (busy || !form.validateAll()) return;
     const d = joinStore.get();
+    // Answers saved by an older version could lack the shop's mobile: B03 asks for it.
+    if (!d.shopId && CHECKS.mobile(d.phone)) {
+      toast("Add your shop's mobile number first", { tone: "bad" });
+      go("/join/shop", true);
+      return;
+    }
     setBusy(true);
     let shopId = d.shopId;
     if (!shopId) {
@@ -28,6 +34,16 @@ export function AgreementsStep() {
         setBusy(false);
         toast(result.error, { tone: "bad", ms: 6000 });
         return;
+      }
+      // Real data: the server can still refuse (more businesses than the plan covers, registrations
+      // paused), so the owner stays here and sees why. No answer yet (offline): it is sent later.
+      if (syncMode() === "remote") {
+        const answer = await Promise.race([result.saved, new Promise<null>((done) => window.setTimeout(() => done(null), 20_000))]);
+        if (answer && !answer.ok) {
+          setBusy(false);
+          toast(answer.error, { tone: "bad", ms: 8000 });
+          return;
+        }
       }
       shopId = result.shopId;
     }
@@ -63,7 +79,7 @@ export function AgreementsStep() {
         pad="48px 18px 0"
         bottom={
           <div style={{ display: "grid", gap: "8px" }}>
-            <button type="button" className={`btn signal lg${busy ? " busy" : ""}`} style={{ width: "100%" }} data-submit onClick={submit}>
+            <button type="button" className={`btn signal lg${busy ? " busy" : ""}`} style={{ width: "100%" }} data-submit onClick={() => void submit()}>
               Send for approval
             </button>
             <p className="muted" style={{ fontSize: "13px", textAlign: "center" }}>

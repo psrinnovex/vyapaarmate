@@ -128,6 +128,28 @@ test("when two devices disagree, the log decides and the loser is told", async (
   assert.match(phone.getSnapshot().notices.at(-1)?.text ?? "", /cancelled/i);
 });
 
+test("a device can wait for the server's answer to one change: saved, or refused with why", async () => {
+  const hub = new DemoHub(seedWorld(NOW));
+  const phone = device(hub, owner);
+  const pc = device(hub, counter);
+  await settle();
+  const order = newOrder(hub.world);
+  const dosa = Object.values(hub.world.items).find((i) => i.name === "Masala dosa")!;
+  const saved = phone.mutate("item.available", { itemId: dosa.id, available: false });
+  assert.ok(saved.ok);
+  assert.deepEqual(await phone.answered(saved.id), { ok: true });
+  phone.setOnline(false);
+  const lost = phone.mutate("order.status", { orderId: order.id, status: "ACCEPTED" });
+  assert.ok(lost.ok);
+  const answer = phone.answered(lost.id);
+  pc.mutate("order.status", { orderId: order.id, status: "CANCELLED", reason: "Out of batter" });
+  await settle();
+  phone.setOnline(true);
+  const refused = await answer;
+  assert.equal(refused.ok, false);
+  assert.match(refused.ok ? "" : refused.error, /cancelled/i);
+});
+
 test("prices come from the shop's list, not from the device", () => {
   const world = seedWorld(NOW);
   const idli = Object.values(world.items).find((i) => i.name === "Idli (2)")!;

@@ -5,7 +5,7 @@ import { DEMO_OWNER_SHOP } from "@shared/sync/seed";
 import { listBusinesses, switchBusiness, SYNC_MODE, useAccount, useSnapshot, type Account } from "@/sync";
 import { routes } from "@/routes";
 import { openCounter } from "./after-sign-in";
-import { REAL_JOIN } from "./join/logic";
+import { anotherBusinessAnswers, REAL_JOIN } from "./join/logic";
 import { joinStore, useJoin } from "./join/store";
 
 /**
@@ -43,15 +43,13 @@ export function useMyBusinesses() {
   return { list, failed, reload };
 }
 
-/** The answers a signed-in owner starts another registration with: who they are is already known. */
-function freshFor(account: Account) {
-  return { ...REAL_JOIN, owner: account.name, phone: account.phone ?? "", email: account.email ?? "", adult: true, agree: true, phoneOk: true, emailOk: true };
-}
-
-/** Starts registering another business for this owner, at the shop details (steps 1 and 2 are done). */
-export async function startAnotherBusiness(account: Account) {
+/**
+ * Starts registering another business for this owner, at the shop details (steps 1 and 2 are done).
+ * `shopPhone` is the number of the business open now, for an account without one (codes by email).
+ */
+export async function startAnotherBusiness(account: Account, shopPhone?: string | null) {
   await joinStore.load();
-  joinStore.set(freshFor(account));
+  joinStore.set(anotherBusinessAnswers(account, shopPhone));
   router.push(routes.business.join.shop);
 }
 
@@ -66,7 +64,7 @@ export async function openBusiness(business: MyBusiness, account: Account) {
     await joinStore.load();
     if (joinStore.get().shopId !== business.id) {
       joinStore.set({
-        ...freshFor(account),
+        ...anotherBusinessAnswers(account, business.phone),
         shopName: business.name,
         shopLocal: business.local,
         kind: (business.kind || REAL_JOIN.kind) as typeof REAL_JOIN.kind,
