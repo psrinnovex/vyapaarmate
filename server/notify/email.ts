@@ -178,6 +178,22 @@ export function teamInviteEmail(input: { name: string; by: string; shop: string;
   });
 }
 
+/** An invite to the VyapaarMate team console: choose a password, then set up the authenticator app. */
+export function consoleInviteEmail(input: { name: string; by: string; role: string; url: string; days: number }): Email {
+  return renderEmail({
+    subject: `${input.by} invited you to the VyapaarMate team`,
+    preview: `Join the team console as ${input.role}`,
+    heading: "Join the VyapaarMate team",
+    body: [
+      `Hello ${input.name},`,
+      `${input.by} added you to the team console as ${input.role}. Choose a password, then set up an authenticator app on your phone for the second step.`,
+      `The link works for ${input.days} days and only once.`
+    ],
+    action: { label: "Choose a password", url: input.url },
+    note: "You get this email because someone on the VyapaarMate team added this address. If you don't expect it, ignore it: nobody can sign in without the link."
+  });
+}
+
 /** A notice to a shop owner (plan, payments, refunds), with a button to the right screen. */
 export function ownerNoticeEmail(input: { name?: string | null; title: string; body: string; url: string }): Email {
   return renderEmail({

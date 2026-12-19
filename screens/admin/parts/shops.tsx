@@ -7,13 +7,14 @@ import { Icon, Inp, Pager, toast, usePaged } from "@/ui/vm";
 import { useClient, useNow, useSnapshot } from "@/features/sync/react";
 import { ago, date, phone as fmtPhone } from "@/features/sync/format";
 import { isFood, type ShopKind } from "@/features/sync/model";
-import { COMPLAINTS, KIND_LABEL, PLAN_LABEL, REPORTS, seedHistory, type PlanKey } from "./data";
+import { KIND_LABEL, PLAN_LABEL, type PlanKey } from "./data";
+import { useAct, useCan } from "./can";
 import { Arrive, Chip, ChoiceSheet, Confirm, dm, downloadCsv, enterSends, KV, Num, Row, Rows, useRowNav } from "./kit";
 import { pinCheck, SHOP_STATE, useDirectory, useReady, type ShopRow, type ShopState } from "./live";
 import { PinEditor } from "@/screens/console/parts/shop-pin";
 import { addressLine } from "@/features/geo";
 import { fssaiError, gstinError, gstinPlaceError } from "@/features/tax-ids";
-import { audit, newId, update, useAdmin } from "./store";
+import { auditExport, useAuditLog } from "./team-live";
 
 type SortKey = "name" | "kind" | "city" | "plan" | "status" | "last";
 const STATUS_CHIPS: { key: ShopState | "all"; label: string }[] = [
@@ -74,8 +75,8 @@ export function ShopsBoard() {
 
   const exportCsv = () => {
     downloadCsv("vyapaarmate-shops.csv", [["Shop", "Owner", "Kind", "City", "Plan", "Status", "Last order"], ...rows.map((r) => [r.shop.name, r.shop.owner, KIND_LABEL[r.shop.kind], r.shop.city, PLAN_LABEL[r.billing.plan], SHOP_STATE[r.state].text, r.lastOrderAt ? new Date(r.lastOrderAt).toISOString() : ""])]);
-    audit("Exported shop list", `${rows.length} shops`, "export");
-    toast(`Exported ${rows.length} shops. The export is in the audit log.`, { tone: "ok" });
+    auditExport(`the shop list, ${rows.length} shops`);
+    toast(`Exported ${rows.length} shops, the export is in the audit log`, { tone: "ok" });
   };
 
   return (
@@ -127,67 +128,60 @@ export function ShopsBoard() {
 
 function ShopFor({ row }: { row: ShopRow }) {
   const client = useClient();
+  const act = useAct();
+  const can = useCan();
   const world = useSnapshot().world;
-  const admin = useAdmin();
   const now = useNow(60_000);
   const { shop, billing, suspended } = row;
   const [confirm, setConfirm] = useState<"suspend" | "lift" | null>(null);
   const [note, setNote] = useState("");
-
-  const history = [...seedHistory(shop, admin.base), ...(admin.notes[shop.id] ?? [])].sort((a, b) => b.at - a.at);
+  // What the team did about this business (the audit log) and its notes, newest first.
+  const { entries } = useAuditLog(366, shop.id);
+  const history = useMemo(() => {
+    const notes = Object.values(world.notes)
+      .filter((n) => n.on === "shop" && n.ref === shop.id)
+      .map((n) => ({ id: n.id, text: n.text, by: `Note, ${n.by}`, at: n.at }));
+    const done = (entries ?? []).filter((e) => e.kind !== "shop" || !e.did.includes("added a note")).map((e) => ({ id: `a${e.id}`, text: e.did, by: e.who, at: e.at }));
+    return [...notes, ...done, { id: "joined", text: "Asked to join VyapaarMate", by: shop.owner, at: shop.createdAt }].sort((a, b) => b.at - a.at);
+  }, [world.notes, entries, shop.id, shop.owner, shop.createdAt]);
   const orders30 =
     world.history.filter((h) => h.shopId === shop.id).reduce((s, h) => s + h.orders, 0) + Object.values(world.orders).filter((o) => o.shopId === shop.id && (!now || now - o.createdAt < 30 * 86_400_000)).length;
-  const complaints = COMPLAINTS.filter((c) => c.type === "complaint" && c.shop === shop.name);
-  const openComplaints = complaints.filter((c) => !c.acked && !admin.complaints[c.id]?.ackAt).length;
-  const reports = REPORTS.filter((r) => r.shop === shop.name).length;
-
-  const addNote = (text: string, by = "Admin") => update((s) => ({ ...s, notes: { ...s.notes, [shop.id]: [...(s.notes[shop.id] ?? []), { id: newId(), text, by, at: Date.now() }] } }));
+  // Complaints and listing reports from the public forms that name this business.
+  const about = Object.values(world.tickets).filter((t) => t.aboutShop === shop.id);
+  const complaints = about.filter((t) => t.type === "complaint");
+  const openComplaints = complaints.filter((t) => t.status !== "RESOLVED" && !world.cases[t.id]?.ackAt).length;
+  const reports = about.filter((t) => t.type === "listing").length;
 
   const suspend = (reason: string) => {
-    const res = client.mutate("shop.open", { shopId: shop.id, open: false });
-    if (!res.ok) return void toast(res.error, { tone: "bad" });
-    update((s) => ({ ...s, suspended: { ...s.suspended, [shop.id]: { at: Date.now(), reason } } }));
-    addNote(`Suspended: ${reason}`);
-    audit("Suspended shop", `Shop: ${shop.name}`, "shop");
-    toast(`${shop.name} suspended. Customers see "ordering paused".`, { tone: "info" });
+    if (!act("shop.suspend", { shopId: shop.id, reason })) return;
+    toast(`${shop.name} suspended, the owner is told why`, { tone: "info" });
   };
   const lift = () => {
-    const res = client.mutate("shop.open", { shopId: shop.id, open: true });
-    if (!res.ok) return void toast(res.error, { tone: "bad" });
-    update((s) => {
-      const next = { ...s.suspended };
-      delete next[shop.id];
-      return { ...s, suspended: next };
-    });
-    addNote("Suspension lifted");
-    audit("Lifted suspension", `Shop: ${shop.name}`, "shop");
-    toast(`${shop.name} can take orders again`, { tone: "ok" });
+    if (!act("shop.unsuspend", { shopId: shop.id })) return;
+    toast(`${shop.name}'s suspension lifted, the owner opens the shop when ready`, { tone: "ok" });
   };
   const saveNote = () => {
     const text = note.trim();
     if (!text) return;
-    addNote(text);
-    audit("Added a note", `Shop: ${shop.name}`, "shop");
-    setNote("");
+    if (act("note.add", { on: "shop", ref: shop.id, text })) setNote("");
   };
 
   const pin = pinCheck(shop);
   const planWord = billing.plan === "founding" ? "Pro" : PLAN_LABEL[billing.plan];
-  const planSub = billing.plan === "founding" ? `Founding, free till ${billing.next}` : billing.plan === "free" ? "No charge" : billing.state.text === "Active" ? `renews ${billing.next}${billing.amount.includes("AutoPay") ? ", AutoPay" : ""}` : billing.state.text;
+  const planSub = billing.plan === "founding" ? `Free months till ${billing.next}` : billing.plan === "free" ? "No charge" : billing.state.text === "Active" ? (shop.planEnds ? `Paid till ${billing.next}` : "Active") : billing.state.text;
 
   return (
     <>
       <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", alignItems: "center" }}>
         <h1 className="d" style={{ fontSize: "32px", flex: "1" }}>{shop.name}</h1>
         {suspended ? (
-          <button type="button" className="btn signal sm" onClick={() => setConfirm("lift")}>Lift suspension</button>
+          can("shop.unsuspend") && <button type="button" className="btn signal sm" onClick={() => setConfirm("lift")}>Lift suspension</button>
         ) : shop.status === "APPROVED" ? (
-          <button type="button" className="btn danger sm" onClick={() => setConfirm("suspend")}>Suspend shop</button>
+          can("shop.suspend") && <button type="button" className="btn danger sm" onClick={() => setConfirm("suspend")}>Suspend shop</button>
         ) : (
           <Link className="btn signal sm" href={`/admin/approvals/${shop.id}`} transitionTypes={["nav-forward"]}>Review application</Link>
         )}
         <Link className="btn out sm" href={`/admin/health?shop=${encodeURIComponent(shop.id)}`} transitionTypes={["nav-forward"]}>Problems at this shop</Link>
-        <Link className="btn out sm" href="/console" transitionTypes={["nav-forward"]}>Open as shop (read only)</Link>
       </div>
       <p className="muted" style={{ fontSize: "15px", marginTop: "4px" }}>
         {KIND_LABEL[shop.kind]}, {shop.area}, {shop.city}. Owner {shop.owner}, {fmtPhone(shop.phone)}. Joined {date(shop.createdAt)}.
@@ -196,7 +190,7 @@ function ShopFor({ row }: { row: ShopRow }) {
       <AnimatePresence initial={false}>
         {suspended && (
           <Arrive key="banner" className="panel" style={{ padding: "14px 16px", marginTop: "14px", background: "#fde7e7", color: "#7a1212" }}>
-            <b>Suspended {dm(suspended.at)}</b> by Admin: {suspended.reason}. Customers see &quot;ordering paused&quot;.
+            <b>Suspended {dm(suspended.at)}</b>: {suspended.reason}. Customers can&apos;t order and the owner sees this reason on their counter.
           </Arrive>
         )}
       </AnimatePresence>
@@ -249,8 +243,8 @@ function ShopFor({ row }: { row: ShopRow }) {
               )}
             </KV>
             )}
-            <KV k="UPI ID">{shop.upi}, name matched</KV>
-            <KV k="Cashfree">Not connected</KV>
+            <KV k="UPI ID">{shop.upi}</KV>
+            <KV k="Own Cashfree">{shop.autoConfirm ? "Connected, customers can pay online" : "Not connected"}</KV>
             <KV k="Shop pin">
               {pin.gave}. <span className={`chip ${pin.result.tone}`}>{pin.result.text}</span>
             </KV>
@@ -265,8 +259,6 @@ function ShopFor({ row }: { row: ShopRow }) {
               onPin={(geo) => {
                 const r = client.mutate("shop.update", { shopId: shop.id, patch: { geo } });
                 if (!r.ok) return toast(r.error, { tone: "bad" });
-                addNote(`Pin set to ${geo.lat}, ${geo.lng}`);
-                audit("Set shop pin", `${shop.name}: ${geo.lat}, ${geo.lng}`, "shop");
                 toast("Pin saved and marked as checked", { tone: "ok" });
               }}
               onReach={(reachKm) => {
@@ -283,8 +275,7 @@ function ShopFor({ row }: { row: ShopRow }) {
                   const geo = shop.geo!;
                   const r = client.mutate("shop.update", { shopId: shop.id, patch: { geo } });
                   if (!r.ok) return toast(r.error, { tone: "bad" });
-                  addNote("Pin move checked");
-                  audit("Checked pin move", shop.name, "shop");
+                  toast("Pin move checked", { tone: "ok" });
                 }}
               >
                 The new pin is right
@@ -307,31 +298,35 @@ function ShopFor({ row }: { row: ShopRow }) {
               ))}
             </AnimatePresence>
           </div>
-          <label className="lbl" style={{ marginTop: "14px" }}>
-            Add a note
-            <Inp value={note} onChange={(e) => setNote(e.target.value)} onKeyDown={enterSends(saveNote)} placeholder="Visible to the team only" multiline style={{ height: "64px", alignItems: "flex-start" }} />
-          </label>
-          <p className="hint" style={{ marginTop: 6, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-            Enter saves, Shift+Enter starts a new line.
-            <button type="button" className="btn out sm" disabled={!note.trim()} onClick={saveNote}>Save note</button>
-          </p>
+          {can("note.add") && (
+            <>
+              <label className="lbl" style={{ marginTop: "14px" }}>
+                Add a note
+                <Inp value={note} onChange={(e) => setNote(e.target.value)} onKeyDown={enterSends(saveNote)} placeholder="Visible to the team only" multiline style={{ height: "64px", alignItems: "flex-start" }} />
+              </label>
+              <p className="hint" style={{ marginTop: 6, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                Enter saves, Shift+Enter starts a new line
+                <button type="button" className="btn out sm" disabled={!note.trim()} onClick={saveNote}>Save note</button>
+              </p>
+            </>
+          )}
         </section>
       </div>
       <Confirm
         open={confirm === "suspend"}
         onClose={() => setConfirm(null)}
         title={`Suspend ${shop.name}?`}
-        body={<>New orders stop at once and customers see &quot;ordering paused&quot;. Their plan billing pauses. The owner gets a WhatsApp message with your reason.</>}
+        body={<>New orders stop at once and customers can&apos;t order. The owner sees your reason on their counter and gets it by push, WhatsApp and email.</>}
         confirm="Suspend shop"
         reason={{ label: "Reason", placeholder: "For example: FSSAI registration expired" }}
         onConfirm={suspend}
       />
-      <Confirm open={confirm === "lift"} onClose={() => setConfirm(null)} title={`Lift the suspension on ${shop.name}?`} body="The shop can take orders again straight away and its plan billing restarts." confirm="Lift suspension" tone="signal" onConfirm={lift} />
+      <Confirm open={confirm === "lift"} onClose={() => setConfirm(null)} title={`Lift the suspension on ${shop.name}?`} body="The owner is told and can open the shop again from their counter." confirm="Lift suspension" tone="signal" onConfirm={lift} />
     </>
   );
 }
 
-/** A06: finds the shop by its link name; the design's sample address opens Sri Sai Tiffins. */
+/** A06: finds the shop by its link name or id. */
 export function ShopDetail({ slug }: { slug: string }) {
   const rows = useDirectory();
   const ready = useReady();
@@ -369,7 +364,6 @@ function ChangeWaiting({ shopId }: { shopId: string }) {
     const fixed = decision === "APPROVED" && asked !== null && spelt && spelt !== asked ? { local: spelt } : {};
     const res = client.mutate("shop.change", { shopId, decision, at: change.at, ...(decision === "REJECTED" ? { note: note.trim() } : {}), ...fixed });
     if (!res.ok) return void toast(res.error, { tone: "bad" });
-    audit(decision === "APPROVED" ? "Approved shop details" : "Declined shop details", `Shop: ${shop.name}`, "shop");
     toast(decision === "APPROVED" ? `${shop.name}'s new details are live` : `${shop.name} was told why`, { tone: "ok" });
     setNote("");
     setSpelling(null);

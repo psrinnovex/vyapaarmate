@@ -140,3 +140,9 @@ const dateFmt = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day
 const timeFmt = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true });
 export const istDate = (at: number) => dateFmt.format(at);
 export const istTime = (at: number) => timeFmt.format(at).replace("AM", "am").replace("PM", "pm");
+
+/**
+ * Until the business is sent, B03 asks for the shop's mobile for another business, and whenever no
+ * good number is known yet. Fixing a business already sent doesn't send the number again.
+ */
+export const asksShopPhone = (d: { another?: boolean; phone: string; shopId?: string | null }) => !d.shopId && (Boolean(d.another) || CHECKS.mobile(d.phone) !== null);

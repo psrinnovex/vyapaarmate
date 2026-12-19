@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { View, type TextInput } from "react-native";
-import { Chip, ErrorText, Field, Headline, haptic, Muted, Screen, Text } from "@/ui";
+import { Chip, ErrorText, Field, Headline, haptic, MonthField, Muted, Screen, Text } from "@/ui";
 import { routes } from "@/routes";
 import { CHECKS } from "@/screens/business/checks";
 import { DockButton, InlineHead, RadioRows } from "@/screens/business/forms";
@@ -18,7 +18,6 @@ export default function RegisterLegal() {
   const panRef = useRef<TextInput>(null);
   const gstinRef = useRef<TextInput>(null);
   const fssaiRef = useRef<TextInput>(null);
-  const toRef = useRef<TextInput>(null);
   const legalRef = useRef<TextInput>(null);
   if (!loaded) return <JoinLoading />;
 
@@ -32,17 +31,18 @@ export default function RegisterLegal() {
     pan: CHECKS.pan(d.pan),
     gstin: gstinProblem,
     fssai: !asksFssai ? null : food ? CHECKS.fssai(d.fssai) : CHECKS.fssaiOptional(d.fssai),
-    fssaiTo: asksFssai && d.fssai.replace(/\D/g, "") ? CHECKS.validTo(d.fssaiTo) : null,
+    fssaiTo: asksFssai && d.fssai.replace(/\D/g, "") ? (d.fssaiTo.trim() ? CHECKS.validTo(d.fssaiTo) : "Choose the month and year your licence is valid to") : null,
   };
   const show = (key: keyof typeof errors) => (tried ? errors[key] : null);
-  const refs = { legal: legalRef, pan: panRef, gstin: gstinRef, fssai: fssaiRef, fssaiTo: toRef };
+  // The expiry is chosen in a sheet, so there is no box to put the cursor in.
+  const refs = { legal: legalRef, pan: panRef, gstin: gstinRef, fssai: fssaiRef, fssaiTo: null };
 
   const submit = () => {
     setTried(true);
     const first = (Object.keys(errors) as (keyof typeof errors)[]).find((k) => errors[k]);
     if (first) {
       haptic.error();
-      refs[first].current?.focus();
+      refs[first]?.current?.focus();
       return;
     }
     goStep(routes.business.join.bank);
@@ -115,32 +115,18 @@ export default function RegisterLegal() {
             <Text size={15} weight={600} lh={1.4}>
               {food ? "FSSAI licence or registration" : "FSSAI registration, if you sell food items"}
             </Text>
-            <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-start" }}>
-              <Field
-                ref={fssaiRef}
-                accessibilityLabel="FSSAI number"
-                value={d.fssai}
-                onChangeText={(text) => joinStore.set({ fssai: text.replace(/\D/g, "").slice(0, 14) })}
-                keyboardType="number-pad"
-                maxLength={14}
-                next={toRef}
-                returnKeyType="next"
-                invalid={Boolean(show("fssai"))}
-                style={{ flex: 1 }}
-              />
-              <Field
-                ref={toRef}
-                accessibilityLabel="Valid to (month/year)"
-                value={d.fssaiTo}
-                onChangeText={(fssaiTo) => joinStore.set({ fssaiTo })}
-                placeholder="03/2028"
-                keyboardType="numbers-and-punctuation"
-                returnKeyType="next"
-                onSubmitEditing={submit}
-                invalid={Boolean(show("fssaiTo"))}
-                style={{ flex: 1 }}
-              />
-            </View>
+            <Field
+              ref={fssaiRef}
+              accessibilityLabel="FSSAI number"
+              placeholder="14 digits"
+              value={d.fssai}
+              onChangeText={(text) => joinStore.set({ fssai: text.replace(/\D/g, "").slice(0, 14) })}
+              keyboardType="number-pad"
+              maxLength={14}
+              returnKeyType="done"
+              invalid={Boolean(show("fssai"))}
+            />
+            <MonthField label="Valid to" name="FSSAI licence valid to" value={d.fssaiTo} onChange={(fssaiTo) => joinStore.set({ fssaiTo })} invalid={Boolean(show("fssaiTo"))} testID="fssai-valid-to" />
             {show("fssai") || show("fssaiTo") ? (
               <ErrorText>{show("fssai") ?? show("fssaiTo")}</ErrorText>
             ) : (

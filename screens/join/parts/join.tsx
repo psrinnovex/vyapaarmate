@@ -7,8 +7,9 @@ import { becomeOwnerOf } from "@/features/sync/account";
 import type { MyBusiness } from "@/features/sync/businesses";
 import type { Account } from "@/features/sync/remote";
 import type { RegisterShopArgs, ShopKind } from "@/features/sync/model";
+import type { Answered } from "@/features/sync/client";
 import { Icon } from "@/ui/vm";
-import { cleanMobile } from "./checks";
+import { cleanMobile, typedMobile } from "./checks";
 import { useFormController, type FormValues } from "./form";
 import { createStore } from "./store";
 import { stateOf } from "@/features/billing/place";
@@ -366,14 +367,18 @@ function scriptOf(text: string): RegisterShopArgs["script"] {
   return "te";
 }
 
-/** The answers a signed-in owner starts another registration with (B03 onwards). */
-function freshFor(account: Pick<Account, "name" | "phone" | "email">): JoinData {
-  return { ...JOIN_DEFAULTS, owner: account.name, phone: account.phone ?? "", email: account.email ?? "", adult: true, agree: true, phoneOk: true, emailOk: true, another: true };
+/**
+ * The answers a signed-in owner starts another registration with (B03 onwards). While codes go by
+ * email an account can have no mobile, so the number of the business open now is the starting
+ * point; B03 shows it to keep or change.
+ */
+function freshFor(account: Pick<Account, "name" | "phone" | "email">, shopPhone?: string | null): JoinData {
+  return { ...JOIN_DEFAULTS, owner: account.name, phone: typedMobile(account.phone || shopPhone || ""), email: account.email ?? "", adult: true, agree: true, phoneOk: true, emailOk: true, another: true };
 }
 
 /** Starts registering another business for this owner; the caller opens /join/shop. */
-export function startAnotherBusiness(account: Pick<Account, "name" | "phone" | "email">) {
-  joinStore.set(freshFor(account));
+export function startAnotherBusiness(account: Pick<Account, "name" | "phone" | "email">, shopPhone?: string | null) {
+  joinStore.set(freshFor(account, shopPhone));
 }
 
 /**
@@ -384,7 +389,7 @@ export function followBusiness(business: MyBusiness, account: Pick<Account, "nam
   if (joinStore.get().shopId === business.id) return;
   const kind = (Object.keys(KIND_MAP) as Kind[]).find((k) => KIND_MAP[k] === business.kind) ?? "other";
   joinStore.set({
-    ...freshFor(account),
+    ...freshFor(account, business.phone),
     shopName: business.name,
     shopLocal: business.local,
     kind,
@@ -395,8 +400,11 @@ export function followBusiness(business: MyBusiness, account: Pick<Account, "nam
   });
 }
 
-/** Sends the answers to the demo server, where the team console sees them in Approvals. */
-export function registerShop(d: JoinData): { ok: true; shopId: string } | { ok: false; error: string } {
+/**
+ * Sends the answers to the server, where the team console sees them in Approvals. `saved` resolves
+ * with the server's answer: it can still refuse (more businesses than the plan covers, registrations paused).
+ */
+export function registerShop(d: JoinData): { ok: true; shopId: string; saved: Promise<Answered> } | { ok: false; error: string } {
   const client = deviceClient("join:web");
   client.start();
   const parts = d.address.split(",").map((p) => p.trim()).filter(Boolean);
@@ -419,7 +427,7 @@ export function registerShop(d: JoinData): { ok: true; shopId: string } | { ok: 
     geo: d.geo,
     reachKm: d.reachKm
   });
-  return result.ok ? { ok: true, shopId: `s_${result.id}` } : { ok: false, error: result.error };
+  return result.ok ? { ok: true, shopId: `s_${result.id}`, saved: client.answered(result.id) } : { ok: false, error: result.error };
 }
 
 /** Runs `act` with a device's sync client once that device can see the shop (or gives up after 4 s). */

@@ -7,7 +7,7 @@ export default function ScreenA17Audit() {
     <ConsoleMain admin style={{ padding: "20px 24px 32px" }}>
       <AuditBoard />
       <p className="muted" style={{ fontSize: "13px", marginTop: "10px" }}>
-        Read only. Nobody, including admins, can edit or delete entries. Kept 180 days in India, then archived.
+        Read only: nobody on the team can change or remove an entry, and each is kept for a year
       </p>
     </ConsoleMain>
   );

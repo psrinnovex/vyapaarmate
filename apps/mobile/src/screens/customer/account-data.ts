@@ -1,5 +1,5 @@
 import { date, time } from "@shared/sync/format";
-import { cleanPhone, isService, istDay, phonePattern, type Order, type Shop, type ShopKind, type Ticket, type World } from "@shared/sync/model";
+import { cleanPhone, isService, istDay, phonePattern, type Order, type Shop, type Ticket, type World } from "@shared/sync/model";
 import type { ChipTone } from "@/ui";
 import { isActive, linesText, stepWord } from "./words";
 
@@ -41,8 +41,6 @@ export function passwordStrength(p: string): { score: number; word: string } {
   if (/[A-Z]/.test(p) && /[a-z]/.test(p) && /[\d\W]/.test(p)) score++;
   return { score, word: score >= 4 ? "Strong." : score === 3 ? "Good." : "Fair." };
 }
-
-export const kindShort: Record<ShopKind, string> = { tiffin: "Tiffins", kitchen: "Kitchen", bakery: "Bakery", kirana: "Kirana", salon: "Salon", clinic: "Clinic" };
 
 const dayMonthFormat = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
 const shortDayFormat = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short" });
@@ -150,18 +148,6 @@ export function openLine(shop: Shop, now: number) {
   const current = ranges.find((r) => nowMin >= r.from && nowMin < r.to) ?? ranges[ranges.length - 1];
   return { open: true, text: current ? `Open till ${clock(current.to)}` : "Open now" };
 }
-
-/** The saved shop card's line: open state, queue or prep time. */
-export function shopLine(world: World, shop: Shop, now: number) {
-  const open = openLine(shop, now);
-  if (!open.open) return open.text;
-  if (shop.kind === "clinic") return `Queue open, ${queueOf(world, shop.id, now).waiting.length} waiting`;
-  if (shop.kind === "salon") return "Taking bookings";
-  return `Open, ${shop.kind === "kirana" ? "packs" : "ready"} in ${shop.prepMinutes} min`;
-}
-
-/** The saved shop card's button. */
-export const shopAction = (shop: Shop) => (shop.kind === "salon" ? "Book" : shop.kind === "clinic" ? "Join" : "Order");
 
 // ---------- C26 privacy ----------
 

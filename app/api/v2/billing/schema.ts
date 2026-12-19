@@ -8,3 +8,5 @@ export const addonsInput = z
   .partial()
   .optional();
 export const shopIdInput = z.string().regex(/^[\w-]{2,64}$/).optional();
+/** A plan coupon as the owner typed it (server/billing/coupons checks it). */
+export const couponInput = z.string().trim().max(20).optional();

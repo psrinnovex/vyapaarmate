@@ -3,6 +3,7 @@
 import Link from "@/ui/link";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { cleanPhone, phonePattern } from "@/features/sync/model";
+import { COMPLAINT_ABOUT, type ComplaintAbout } from "@/features/support/intake";
 import { Icon, Inp, Otp, Tick } from "@/ui/vm";
 import { typedMobile } from "@/screens/join/parts/checks";
 
@@ -68,7 +69,30 @@ const pretty = (v: string) => {
   const d = cleanPhone(v).replace(/^0/, "");
   return `+91 ${d.slice(0, 5)} ${d.slice(5)}`;
 };
-const ref = (prefix: string) => `${prefix}-${String(Date.now()).slice(-6)}`;
+/** Sends a form to the team: busy while it goes, and the server's refusal shown under the button. */
+function useSend() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const send = async (path: string, payload: unknown): Promise<string | null> => {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      const data = (await res.json().catch(() => ({}))) as { ticket?: string; error?: string };
+      if (!res.ok || !data.ticket) {
+        setError(data.error ?? "That didn't send. Try again in a moment.");
+        return null;
+      }
+      return data.ticket;
+    } catch {
+      setError("That didn't send. Check your internet and try again.");
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { busy, error, send };
+}
 
 function useBusy() {
   const [busy, setBusy] = useState(false);
@@ -92,9 +116,6 @@ function Done({ title, children, again }: { title: string; children: ReactNode; 
         {title}
       </p>
       <div style={{ fontSize: 17, marginTop: 10, display: "grid", gap: 8 }}>{children}</div>
-      <p className="hint" style={{ marginTop: 12 }}>
-        This website runs in demo mode, so nothing was sent yet.
-      </p>
       <button type="button" className="btn out" style={{ marginTop: 16 }} onClick={again}>
         Start again
       </button>
@@ -117,8 +138,8 @@ export function ContactForm() {
   const [agree, setAgree] = useState(false);
   const [agreeError, setAgreeError] = useState(false);
   const [sent, setSent] = useState<string | null>(null);
-  const { busy, run } = useBusy();
-  const submit = () => {
+  const { busy, error, send } = useSend();
+  const submit = async () => {
     const ok = f.check();
     setAgreeError(!agree);
     if (!ok) return;
@@ -126,7 +147,9 @@ export function ContactForm() {
       document.getElementById("contact-agree")?.focus();
       return;
     }
-    run(() => setSent(ref("C")));
+    if (busy) return;
+    const ticket = await send("/api/v2/intake/contact", { ...f.values, phone: cleanPhone(f.values.phone).replace(/^0/, "") });
+    if (ticket) setSent(ticket);
   };
   if (sent)
     return (
@@ -139,8 +162,8 @@ export function ContactForm() {
         }}
       >
         <p>
-          Thanks, {f.values.name.trim().split(" ")[0]}. We reply within one working day, on {pretty(f.values.phone)}
-          {f.values.email.trim() ? ` or ${f.values.email.trim()}` : ""}.
+          Thanks, {f.values.name.trim().split(" ")[0]}. We reply within one working day, on WhatsApp to {pretty(f.values.phone)}
+          {f.values.email.trim() ? ` or by email to ${f.values.email.trim()}` : ""}.
         </p>
         <p>
           Reference <b className="num">{sent}</b>
@@ -198,6 +221,11 @@ export function ContactForm() {
           Tick this so we can reply to you.
         </p>
       )}
+      {error && (
+        <p className="field-error" role="alert" style={{ marginTop: 14 }}>
+          {error}
+        </p>
+      )}
       <button className={`btn signal lg${busy ? " busy" : ""}`} style={{ marginTop: 18 }} type="button" data-submit onClick={submit} aria-busy={busy}>
         Send message
       </button>
@@ -206,11 +234,10 @@ export function ContactForm() {
 }
 
 /* ---------------------------------------------------------------- W18 complaint */
-const ABOUT = ["An order", "A booking", "A shop", "A payment", "Your data", "Something else"];
 
 export function ComplaintForm() {
   const f = useFields(
-    { about: ABOUT[0], order: "", phone: "", what: "" },
+    { about: COMPLAINT_ABOUT[0] as string, order: "", phone: "", what: "" },
     {
       about: () => null,
       order: () => null,
@@ -219,9 +246,11 @@ export function ComplaintForm() {
     }
   );
   const [ticket, setTicket] = useState<string | null>(null);
-  const { busy, run } = useBusy();
-  const submit = () => {
-    if (f.check()) run(() => setTicket(ref("VM-26")));
+  const { busy, error, send } = useSend();
+  const submit = async () => {
+    if (!f.check() || busy) return;
+    const sent = await send("/api/v2/intake/complaint", { about: f.values.about as ComplaintAbout, order: f.values.order, phone: cleanPhone(f.values.phone).replace(/^0/, ""), what: f.values.what });
+    if (sent) setTicket(sent);
   };
   if (ticket)
     return (
@@ -235,7 +264,7 @@ export function ComplaintForm() {
         <p>
           {f.values.about} complaint{f.values.order.trim() ? ` about ${f.values.order.trim()}` : ""}. We reply within 24 hours and resolve within 15 days at most.
         </p>
-        <p>Updates go to {pretty(f.values.phone)} by SMS. Keep the ticket number to ask about it.</p>
+        <p>Our reply goes to {pretty(f.values.phone)} on WhatsApp. Keep the ticket number to ask about it.</p>
       </Done>
     );
   const order = f.field("order");
@@ -247,7 +276,7 @@ export function ComplaintForm() {
         About
         <span className="inp" style={{ height: 48, gap: 8 }}>
           <select className="s-select" value={f.values.about} onChange={(e) => f.set("about", e.target.value)}>
-            {ABOUT.map((a) => (
+            {COMPLAINT_ABOUT.map((a) => (
               <option key={a}>{a}</option>
             ))}
           </select>
@@ -279,6 +308,11 @@ export function ComplaintForm() {
         <Inp {...what.props} multiline required style={{ height: 120, alignItems: "flex-start" }} />
         <FieldError id="what" error={what.error} />
       </label>
+      {error && (
+        <p className="field-error" role="alert" style={{ marginTop: 14 }}>
+          {error}
+        </p>
+      )}
       <button className={`btn signal lg${busy ? " busy" : ""}`} style={{ marginTop: 18 }} type="button" data-submit onClick={submit} aria-busy={busy}>
         Send complaint
       </button>

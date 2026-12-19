@@ -5,11 +5,14 @@ import { Fragment, useMemo, useState } from "react";
 import { Icon, Inp, Seg, toast } from "@/ui/vm";
 import { Flash, useNow, useSnapshot } from "@/features/sync/react";
 import { inr, phone as fmtPhone, time } from "@/features/sync/format";
-import { cleanPhone, istDay, statusWord, type Order, type Payment, type Shop, type World } from "@/features/sync/model";
-import { MIN, PAY_EVENTS } from "./data";
+import { PLAN_NAMES, type PlanId } from "@/features/billing/plans";
+import { cleanPhone, istDay, statusWord, type Order, type Payment, type Shop, type Ticket, type World } from "@/features/sync/model";
+import type { GatewayEvent, RefundOpen } from "@/server/admin/payments";
+import { MIN } from "./data";
+import { useAct, useCan } from "./can";
 import { dm, KV, Num, Row, Rows, useRowNav } from "./kit";
-import { useReady, useTickets } from "./live";
-import { audit, update, useAdmin } from "./store";
+import { useReady } from "./live";
+import { useAdminLive } from "./team-live";
 
 function find(world: World, raw: string): Order[] {
   const q = raw.trim();
@@ -47,31 +50,37 @@ function timeline(world: World, shop: Shop, order: Order, payment: Payment | und
   return lines.sort((a, b) => a.at - b.at);
 }
 
+/** Open tickets this order could belong to: about the order, its shop, or from its customer. Newest first. */
+function ticketsFor(world: World, order: Order): Ticket[] {
+  return Object.values(world.tickets)
+    .filter((t) => t.status !== "RESOLVED" && (t.orderId === order.id || t.shopId === order.shopId || t.aboutShop === order.shopId || (!!t.phone && t.phone === order.phone) || (!!t.contact && t.contact === order.phone)))
+    .sort((a, b) => b.at - a.at);
+}
+
+const refOf = (t: Ticket) => t.id.toUpperCase();
+
 export function OrdersLookup({ initial = "" }: { initial?: string }) {
   const router = useRouter();
   const world = useSnapshot().world;
   const ready = useReady();
-  const tickets = useTickets();
-  const [typed, setTyped] = useState<string | null>(initial || null);
-  const [searched, setSearched] = useState<string | null>(initial || null);
+  const act = useAct();
+  const can = useCan();
+  const [value, setValue] = useState(initial);
+  const [query, setQuery] = useState(initial);
   const [pickIndex, setPickIndex] = useState(0);
+  const [pickTicket, setPickTicket] = useState("");
 
-  const sample = useMemo(() => {
-    const paid = Object.values(world.payments).filter((p) => p.shopId === "s_sai" && p.method === "UPI" && p.status === "COMPLETED").sort((a, b) => b.at - a.at)[0];
-    return paid?.ref ?? "";
-  }, [world.payments]);
-  const value = typed ?? sample;
-  const query = searched ?? sample;
   const matches = useMemo(() => (ready ? find(world, query) : []), [world, query, ready]);
   const [active, setActive] = useRowNav(matches.length > 1 ? matches.length : 0, (i) => setPickIndex(i));
   const order = matches[Math.min(pickIndex, matches.length - 1)] ?? null;
   const shop = order ? world.shops[order.shopId] : null;
   const payment = order ? Object.values(world.payments).find((p) => p.orderId === order.id) : undefined;
-  const linked = tickets.find((t) => t.id === "T-2291");
-  const shopTicket = order ? tickets.find((t) => t.shopId === order.shopId && t.status !== "RESOLVED") : null;
+  const candidates = order ? ticketsFor(world, order) : [];
+  const linkedTo = order ? Object.values(world.cases).filter((c) => c.orderId === order.id && world.tickets[c.id]).map((c) => world.tickets[c.id]) : [];
+  const target = candidates.find((t) => t.id === pickTicket) ?? candidates.find((t) => !linkedTo.includes(t)) ?? null;
 
   const submit = () => {
-    setSearched(value.trim());
+    setQuery(value.trim());
     setPickIndex(0);
     setActive(-1);
   };
@@ -88,7 +97,7 @@ export function OrdersLookup({ initial = "" }: { initial?: string }) {
         style={{ display: "flex", gap: "10px", marginTop: "14px", flexWrap: "wrap" }}
       >
         <label className="lbl" style={{ marginTop: "0px", flex: "1 1 420px" }}>
-          <Inp value={value} onChange={(e) => setTyped(e.target.value)} type="search" aria-label="Token with shop, customer phone, or UPI reference" title="Search (/)" style={{ height: "48px", gap: "8px" }} pre={<Icon name="search" size={18} />} />
+          <Inp value={value} onChange={(e) => setValue(e.target.value)} type="search" aria-label="Token with shop, customer phone, or UPI reference" title="Search (/)" style={{ height: "48px", gap: "8px" }} pre={<Icon name="search" size={18} />} />
         </label>
         <button className="btn ink lg" type="submit">Find</button>
       </form>
@@ -158,20 +167,44 @@ export function OrdersLookup({ initial = "" }: { initial?: string }) {
               </section>
             </div>
           </div>
-          <div style={{ display: "flex", gap: "10px", marginTop: "14px", flexWrap: "wrap" }}>
-            <button
-              type="button"
-              className="btn out sm"
-              onClick={() => {
-                update((s) => ({ ...s, tickets: { ...s.tickets, "T-2291": { ...s.tickets["T-2291"], linkedOrder: order.id } } }));
-                audit("Linked order to ticket", `#${order.token} at ${shop.name}, ${linked?.meta.ref ?? "T-20481"}`, "ticket");
-                toast(`Order #${order.token} linked to ${linked?.meta.ref ?? "T-20481"}.`, { tone: "ok" });
-                router.push("/admin/support/T-2291", { transitionTypes: ["nav-forward"] });
-              }}
-            >
-              Link to ticket {linked?.meta.ref ?? "T-20481"}
-            </button>
-            <Link className="btn out sm" href={`/admin/support/${shopTicket?.id ?? "T-2291"}`} transitionTypes={["nav-forward"]}>Message the shop</Link>
+          <div style={{ display: "flex", gap: "10px", marginTop: "14px", flexWrap: "wrap", alignItems: "center" }}>
+            {linkedTo.length > 0 && (
+              <span className="muted" style={{ fontSize: 14 }}>
+                Linked to{" "}
+                {linkedTo.map((t, i) => (
+                  <Fragment key={t.id}>
+                    {i > 0 && ", "}
+                    <Link href={`/admin/support/${t.id}`} transitionTypes={["nav-forward"]}>{refOf(t)}</Link>
+                  </Fragment>
+                ))}
+              </span>
+            )}
+            {target && can("case.link") && (
+              <>
+                {candidates.length > 1 && (
+                  <span className="inp" style={{ height: 36, fontSize: 14, maxWidth: 320 }}>
+                    <select aria-label="Ticket to link" value={target.id} onChange={(e) => setPickTicket(e.target.value)}>
+                      {candidates.map((t) => (
+                        <option key={t.id} value={t.id}>{refOf(t)}: {t.subject.slice(0, 48)}</option>
+                      ))}
+                    </select>
+                  </span>
+                )}
+                <button
+                  type="button"
+                  className="btn out sm"
+                  onClick={() => {
+                    if (!act("case.link", { ticketId: target.id, orderId: order.id })) return;
+                    toast(`Order #${order.token} linked to ${refOf(target)}`, { tone: "ok" });
+                    router.push(`/admin/support/${target.id}`, { transitionTypes: ["nav-forward"] });
+                  }}
+                >
+                  Link to {refOf(target)}
+                </button>
+              </>
+            )}
+            {!candidates.length && !linkedTo.length && <span className="muted" style={{ fontSize: 14 }}>No open ticket about this order, its shop or its customer</span>}
+            <Link className="btn out sm" href={`/admin/shops/${shop.slug}`} transitionTypes={["nav-forward"]}>Open the shop</Link>
           </div>
         </>
       )}
@@ -185,18 +218,51 @@ interface PayRow {
   at: number;
   shop: string;
   event: string;
-  amount: number;
+  amount: number | null;
   state: { text: string; tone: string };
-  open: string | null;
+  /** Orders lookup query, or a shop page. */
+  open: { order: string } | { shop: string } | null;
+}
+
+const cycleWord = (c: string | null) => (c === "year" ? "yearly" : "monthly");
+
+/** One gateway webhook, in words. */
+function gatewayRow(world: World, e: GatewayEvent): PayRow {
+  const shop = e.shopId ? world.shops[e.shopId] : null;
+  const order = e.orderId ? world.orders[e.orderId] : null;
+  const plan = e.plan ? `${PLAN_NAMES[e.plan as PlanId] ?? e.plan} ${cycleWord(e.cycle)}` : null;
+  const status = e.status.toLowerCase();
+  const own = e.gateway.includes(":") ? "shop's Cashfree" : e.gateway === "sandbox" ? "test gateway" : "Cashfree";
+  const event =
+    e.kind === "mandate"
+      ? `AutoPay mandate ${status}, ${own}`
+      : e.kind === "refund"
+        ? `Refund ${status}${order ? `, order #${order.token}` : ""}, ${own}`
+        : e.kind === "charge"
+          ? `AutoPay charge ${status}${plan ? `, ${plan}` : ""}, ${own}`
+          : order
+            ? `Online payment ${status}, order #${order.token}, ${own}`
+            : `Plan payment ${status}${plan ? `, ${plan}` : ""}, ${own}`;
+  const state =
+    e.state === "failed" ? { text: "Webhook not handled", tone: "bad" } : e.state === "waiting" ? { text: "Processing", tone: "wait" } : /fail|cancel|expire/.test(status) ? { text: "Handled, payment failed", tone: "bad" } : { text: "Handled", tone: "ok" };
+  return {
+    id: `wh-${e.id}`,
+    at: e.at,
+    shop: shop?.name ?? (e.shopId ? e.shopId : "VyapaarMate"),
+    event,
+    amount: e.amount,
+    state,
+    open: order ? { order: order.id } : shop ? { shop: shop.slug } : null
+  };
 }
 
 export function PaymentsBoard() {
   const router = useRouter();
   const world = useSnapshot().world;
-  const admin = useAdmin();
   const ready = useReady();
   const now = useNow(30_000);
   const [view, setView] = useState(1);
+  const gateway = useAdminLive<{ events: GatewayEvent[]; refunds: RefundOpen[] }>("/api/v2/admin/payments", 15_000);
 
   const { rows, kpi } = useMemo(() => {
     const out: PayRow[] = [];
@@ -210,25 +276,31 @@ export function PaymentsBoard() {
         event: p.status === "REFUNDED" ? `Refund, order #${p.token}` : p.method === "UPI" ? `Received tap, order #${p.token}` : p.method === "ONLINE" ? `Paid online, order #${p.token}` : `Cash marked received, order #${p.token}`,
         amount: p.amount,
         state: p.status === "REFUNDED" ? { text: "Refunded", tone: "new" } : { text: "Matched", tone: "ok" },
-        open: p.ref
+        open: { order: p.orderId }
       });
     }
     const late = Object.values(world.orders).filter((o) => o.pay === "PENDING" && o.status !== "CANCELLED" && now && now - o.createdAt > 15 * MIN);
-    for (const o of late) out.push({ id: `late-${o.id}`, at: o.createdAt, shop: world.shops[o.shopId]?.name ?? o.shopId, event: `Waiting for a Received tap, order #${o.token}`, amount: o.total, state: { text: "Shop to confirm", tone: "wait" }, open: o.id });
-    if (admin.base) for (const e of PAY_EVENTS) out.push({ id: e.id, at: admin.base - e.ago * MIN, shop: e.shop, event: e.event, amount: e.amount, state: e.state, open: null });
+    for (const o of late) out.push({ id: `late-${o.id}`, at: o.createdAt, shop: world.shops[o.shopId]?.name ?? o.shopId, event: `Waiting for a Received tap, order #${o.token}`, amount: o.total, state: { text: "Shop to confirm", tone: "wait" }, open: { order: o.id } });
+    const events = gateway.data?.events ?? [];
+    // A handled online payment for an order is already a row above (the shop's matched payment).
+    for (const e of events) if (!(e.state === "handled" && e.kind === "payment" && e.orderId && world.orders[e.orderId]?.pay === "COMPLETED")) out.push(gatewayRow(world, e));
+    const refunds = gateway.data?.refunds ?? [];
+    for (const r of refunds) {
+      const order = world.orders[r.orderId];
+      out.push({ id: `rf-${r.id}`, at: r.at, shop: world.shops[r.shopId]?.name ?? r.shopId, event: `Refund in progress${order ? `, order #${order.token}` : ""}`, amount: r.amount, state: { text: "Refund pending", tone: "wait" }, open: { order: r.orderId } });
+    }
     out.sort((a, b) => b.at - a.at);
     const confirmed = Object.values(world.payments).filter((p) => p.status === "COMPLETED" && day && istDay(p.at) === day).length;
-    const refunds = Object.values(world.payments).filter((p) => p.status === "REFUNDED" && day && istDay(p.at) === day).length + PAY_EVENTS.filter((e) => e.event.startsWith("Refund pending")).length;
-    return { rows: out, kpi: { confirmed, late: late.length, webhooks: 3, refunds } };
-  }, [world, admin.base, now]);
+    const failed = events.filter((e) => e.state === "failed" && day && istDay(e.at) === day).length;
+    return { rows: out, kpi: { confirmed, late: late.length, webhooks: gateway.data ? failed : null, refunds: gateway.data ? refunds.length : null } };
+  }, [world, now, gateway.data]);
 
   const shown = (view === 1 ? rows.filter((r) => r.state.tone !== "ok") : rows).slice(0, 60);
   const open = (i: number) => {
     const r = shown[i];
-    if (!r) return;
-    if (r.open) router.push(`/admin/orders?q=${encodeURIComponent(r.open)}`, { transitionTypes: ["nav-forward"] });
-    else if (r.state.text === "Ticket open") router.push("/admin/support", { transitionTypes: ["nav-forward"] });
-    else toast(`${r.shop}: ${r.event}. Cashfree sends the details; the shop matches it in their app.`, { tone: "info" });
+    if (!r?.open) return;
+    if ("order" in r.open) router.push(`/admin/orders?q=${encodeURIComponent(r.open.order)}`, { transitionTypes: ["nav-forward"] });
+    else router.push(`/admin/shops/${r.open.shop}`, { transitionTypes: ["nav-forward"] });
   };
   const [active, setActive] = useRowNav(shown.length, open);
 
@@ -249,7 +321,8 @@ export function PaymentsBoard() {
           items={[<Fragment key={0}>All</Fragment>, <Fragment key={1}>Needs a look</Fragment>]}
         />
       </div>
-      <p className="muted" style={{ fontSize: "15px", marginTop: "4px" }}>Shop payments go from customers straight to each shop. We only see confirmations and Cashfree events, to help with tickets.</p>
+      <p className="muted" style={{ fontSize: "15px", marginTop: "4px" }}>Shop payments go from customers straight to each shop. We only see confirmations and gateway events, to help with tickets.</p>
+      {gateway.error && <p className="muted" style={{ fontSize: 14, marginTop: 4 }}>Gateway events didn&apos;t load: {gateway.error}</p>}
       <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", marginTop: "16px" }}>
         {[
           ["Confirmed today", kpi.confirmed],
@@ -259,7 +332,7 @@ export function PaymentsBoard() {
         ].map(([label, n]) => (
           <div key={label} className="panel" style={{ flex: "1 1 170px", padding: "14px" }}>
             <p className="muted" style={{ fontSize: "13px" }}>{label}</p>
-            <p style={{ fontSize: "32px", lineHeight: "1.1" }}><Num value={ready && now ? (n as number) : null} /></p>
+            <p style={{ fontSize: "32px", lineHeight: "1.1" }}><Num value={ready && now ? (n as number | null) : null} /></p>
           </div>
         ))}
       </div>
@@ -273,7 +346,7 @@ export function PaymentsBoard() {
                   <td>{time(r.at)}</td>
                   <td>{r.shop}</td>
                   <td>{r.event}</td>
-                  <td style={{ textAlign: "right" }}><b className="num" style={{ fontSize: "16px" }}>{inr(r.amount)}</b></td>
+                  <td style={{ textAlign: "right" }}>{r.amount !== null && <b className="num" style={{ fontSize: "16px" }}>{inr(r.amount)}</b>}</td>
                   <td><span className={`chip ${r.state.tone}`}>{r.state.text}</span></td>
                 </Row>
               ))}
@@ -282,7 +355,7 @@ export function PaymentsBoard() {
           </tbody>
         </table>
       </div>
-      <p className="hint" style={{ marginTop: 10 }}>Enter on a row opens the order in Orders lookup</p>
+      <p className="hint" style={{ marginTop: 10 }}>Enter on a row opens the order in Orders lookup, or the shop for a plan payment</p>
     </>
   );
 }

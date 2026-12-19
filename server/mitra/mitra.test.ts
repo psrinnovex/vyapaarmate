@@ -97,6 +97,17 @@ describe("Mitra on real data", { skip: !enabled }, () => {
     assert.equal(used.n, 1);
   });
 
+  test("when the team pauses Mitra, nothing goes to the model and nothing is counted", async () => {
+    await query("INSERT INTO vm.row (tbl, id, shop_id, data) VALUES ('settings', 'switches', 'platform', $1)", [JSON.stringify({ id: "switches", registrations: true, offers: true, mitra: false, at: Date.now(), by: "Priya" })]);
+    sent = null;
+    gateway("Make 60 dosa");
+    await assert.rejects(askMitra(owner, { shopId: "s_sai", question: "Best item?" }, "token"), /paused/);
+    assert.equal(sent, null);
+    await query("DELETE FROM vm.row WHERE tbl = 'settings' AND id = 'switches'");
+    const [used] = await query<{ n: number }>("SELECT count(*)::int AS n FROM vm.mitra_use WHERE shop_id = 's_sai'");
+    assert.equal(used.n, 1);
+  });
+
   test("small talk is answered without the model and isn't counted, even before the gateway is set up", async () => {
     sent = null;
     const r = await askMitra(owner, { shopId: "s_sai", question: "hi, how r u?" }, null);

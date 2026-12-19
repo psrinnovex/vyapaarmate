@@ -1,4 +1,5 @@
 import { istDay, type Order, type World } from "@shared/sync/model";
+import { spoken, timeOf } from "@shared/hours";
 import { DAYS, staffFor, toMin, type Day, type DayHours, type Person, type Salon, type TimeOff } from "@shared/mitra/salon";
 import type { ChipTone } from "@/ui/controls";
 
@@ -117,6 +118,7 @@ export interface Doctor {
   hours: string;
   perPatient: number;
   queue: string;
+  /** The last day of leave ("YYYY-MM-DD"); empty while seeing patients. Older phones kept words ("1 Dec"). */
   leaveUntil: string;
 }
 
@@ -127,6 +129,45 @@ export const CLINIC_DOCTORS: Doctor[] = [
 ];
 
 export const newDoctor = (id: string): Doctor => ({ id, name: "New doctor", registered: "", qualifications: "MBBS", council: "Andhra Pradesh Medical Council", reg: "", fee: 30000, followUp: 15000, days: "Mon to Sat", hours: "10 am to 1 pm", perPatient: 15, queue: "Opens 9:30 am, closes when 30 tokens are given", leaveUntil: "" });
+
+const WEEK = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+/** "Mon to Sat", "Tue, Thu, Sat" or "Every day" as the seven days from Monday, for day chips. */
+export function daysOf(text: string): boolean[] {
+  if (/every\s*day|daily/i.test(text)) return WEEK.map(() => true);
+  const on = WEEK.map(() => false);
+  for (const part of text.split(",")) {
+    const [a, b] = part.split(/\s+to\s+/i).map((w) => WEEK.findIndex((d) => w.trim().toLowerCase().startsWith(d.toLowerCase())));
+    if (a < 0) continue;
+    for (let i = a; i <= (b !== undefined && b >= a ? b : a); i++) on[i] = true;
+  }
+  return on;
+}
+
+/** The days chosen on chips as the doctor's card reads them: three or more in a row become "Mon to Wed". */
+export function daysText(on: boolean[]): string {
+  if (on.length === 7 && on.every(Boolean)) return "Every day";
+  const parts: string[] = [];
+  for (let i = 0; i < 7; i++) {
+    if (!on[i]) continue;
+    let j = i;
+    while (j + 1 < 7 && on[j + 1]) j++;
+    if (j - i >= 2) parts.push(`${WEEK[i]} to ${WEEK[j]}`);
+    else for (let k = i; k <= j; k++) parts.push(WEEK[k]);
+    i = j;
+  }
+  return parts.join(", ");
+}
+
+/** "Opens 9:30 am, closes when 30 tokens are given" as the picker's time and the token count. */
+export function queueTimesOf(text: string) {
+  const opens = text.match(/opens\s+([\d:.]+\s*(?:am|pm|noon)?)/i);
+  const tokens = text.match(/(\d+)\s+tokens?/i);
+  return { opens: opens ? timeOf(opens[1]) : "", tokens: tokens ? Number(tokens[1]) : 0 };
+}
+
+/** The queue as patients read it, from the picked time and the token count. */
+export const queueTimesText = (opens: string, tokens: number) => `Opens ${spoken(opens)}, closes when ${tokens} tokens are given`;
 
 export interface Clinic {
   doctors: Doctor[];

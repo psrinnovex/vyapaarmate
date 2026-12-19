@@ -45,6 +45,8 @@ export interface Snapshot {
 }
 
 export type MutateResult = { ok: true; id: string } | { ok: false; error: string };
+/** What the server said about one change: saved, or refused with why. */
+export type Answered = { ok: true } | { ok: false; error: string };
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -113,6 +115,8 @@ export class SyncClient {
   /** After a request the server could not read, changes go one at a time to find the bad one. */
   private oneByOne = false;
   private signInTold = false;
+  /** Screens waiting for the server's answer to one change (answered). */
+  private waiting = new Map<string, (answer: Answered) => void>();
 
   constructor(options: { link: HubLink; actor: Actor; latency?: () => number; store?: QueueStore; onSample?: (name: string, ms: number) => void }) {
     this.link = options.link;
@@ -203,6 +207,19 @@ export class SyncClient {
     return { ok: true, id: mutation.id };
   }
 
+  /**
+   * Resolves once the server has answered the change `mutate` just queued (ask straight away): for a
+   * screen that should only move on once the change is saved, such as registering a business.
+   */
+  answered(id: string): Promise<Answered> {
+    return new Promise((resolve) => this.waiting.set(id, resolve));
+  }
+
+  private answer(id: string, answer: Answered) {
+    this.waiting.get(id)?.(answer);
+    this.waiting.delete(id);
+  }
+
   setOnline(online: boolean) {
     if (this.online === online) return;
     this.online = online;
@@ -241,10 +258,13 @@ export class SyncClient {
       const results = await this.link.push(this.actor, batch);
       await sleep(this.latency());
       for (const result of results) {
-        if (result.ok && result.seq !== undefined) this.sent.set(result.mutationId, result.seq);
-        else {
+        if (result.ok && result.seq !== undefined) {
+          this.sent.set(result.mutationId, result.seq);
+          this.answer(result.mutationId, { ok: true });
+        } else {
           this.pending = this.pending.filter((m) => m.id !== result.mutationId);
           this.notify("error", result.error ?? "That change was not saved.");
+          this.answer(result.mutationId, { ok: false, error: result.error ?? "That change was not saved." });
         }
       }
       this.pushFails = 0;
@@ -265,6 +285,7 @@ export class SyncClient {
         else {
           this.pending = this.pending.filter((m) => m.id !== batch[0].id);
           this.notify("error", "One change could not be sent and was dropped. Make it again.");
+          this.answer(batch[0].id, { ok: false, error: "One change could not be sent and was dropped. Make it again." });
           this.publish({});
         }
       } else {

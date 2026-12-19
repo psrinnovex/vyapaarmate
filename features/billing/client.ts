@@ -68,7 +68,13 @@ export interface Quote {
   periodStart: number;
   periodEnd: number;
   founding: boolean;
+  /** Taken off by a plan coupon, before GST. */
+  discount?: number;
+  coupon?: string | null;
 }
+
+/** What a typed plan coupon does: free days start now; a percentage applies on the payment step. */
+export type Redeemed = { kind: "percent"; code: string; plan: PaidPlan; value: number } | { kind: "days"; code: string; plan: PaidPlan; value: number; until: number };
 
 async function call<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
   const res = await fetch(path, {
@@ -85,9 +91,10 @@ async function call<T>(path: string, init: { method?: string; body?: unknown } =
 
 export const billing = {
   summary: () => call<BillingSummary>("/api/v2/billing"),
-  quote: (plan: PaidPlan, cycle: Cycle, addons?: Addons) => call<Quote>("/api/v2/billing/quote", { body: { plan, cycle, addons } }),
-  checkout: (input: { plan: PaidPlan; cycle: Cycle; method: Renewal; addons?: Addons; returnTo?: string; billing?: { address?: string; gstin?: string | null } }) =>
+  quote: (plan: PaidPlan, cycle: Cycle, addons?: Addons, coupon?: string) => call<Quote>("/api/v2/billing/quote", { body: { plan, cycle, addons, coupon } }),
+  checkout: (input: { plan: PaidPlan; cycle: Cycle; method: Renewal; addons?: Addons; returnTo?: string; coupon?: string; billing?: { address?: string; gstin?: string | null } }) =>
     call<{ id: string; url: string; total: number }>("/api/v2/billing/checkout", { body: input }),
+  redeem: (code: string) => call<Redeemed>("/api/v2/billing/coupon", { body: { code } }),
   change: (plan: PlanId, cycle?: Cycle) => call<BillingSummary>("/api/v2/billing/change", { body: { plan, cycle } }),
   cancel: () => call<BillingSummary>("/api/v2/billing/cancel", { body: {} }),
   resume: () => call<BillingSummary>("/api/v2/billing/cancel", { method: "DELETE" }),

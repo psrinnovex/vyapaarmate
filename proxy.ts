@@ -147,11 +147,11 @@ export async function proxy(request: NextRequest) {
   // apply only to the older app's pages.
   const demoPages = process.env.NEXT_PUBLIC_DEMO_MODE !== "false";
   const v2 = process.env.NEXT_PUBLIC_SYNC_MODE === "remote";
-  const isProtectedPage = !demoPages && (isDashboardPath || (isAdminPath && !v2) || isSupportPath || isUserPath);
+  const isProtectedPage = !demoPages && (isDashboardPath || isSupportPath || isUserPath);
 
-  // The team console is for the team only. On the public site (Vercel production) it opens only
-  // with real data and a team sign-in (NEXT_PUBLIC_SYNC_MODE=remote); its sample stays on previews.
-  if (isAdminPath && !v2 && process.env.VERCEL_ENV === "production") return redirectToPath(request, "/");
+  // The team console is for the team only and shows real data only: it opens with the server's data
+  // and a team sign-in (NEXT_PUBLIC_SYNC_MODE=remote), never with the demo's sample businesses.
+  if (isAdminPath && !v2) return redirectToPath(request, "/");
 
   const cors = corsHeaders(request);
   if (cors && request.method === "OPTIONS") return new NextResponse(null, { status: 204, headers: cors });

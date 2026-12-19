@@ -3,7 +3,7 @@
 import { useRef, type KeyboardEvent } from "react";
 import { Act, Icon, PhoneScreen, Seg, toast } from "@/ui/vm";
 import { transliterate, type SignScript } from "@/features/i18n/translit";
-import { CHECKS } from "./checks";
+import { asksShopPhone, CHECKS } from "./checks";
 import { gstinPlaceError, panLegalError, panOfGstin } from "@/features/tax-ids";
 import { Field, FormProvider, HoursField, MonthField, RadioRows, SwitchField } from "./form";
 import { PinEditor } from "@/screens/console/parts/shop-pin";
@@ -69,10 +69,11 @@ function defaultScript(local: string): SignScript {
   return lang === "kn" ? "kn" : lang === "hi" || lang === "mr" ? "hi" : "te";
 }
 
-/** B03: the shop, with a live signboard preview. */
+/** B03: the shop, with a live signboard preview. Another business for a signed-in owner starts here, and also asks for the shop's mobile. */
 export function ShopStep() {
   const { data, form } = useJoinForm();
   const script: SignScript = data.signScript ?? defaultScript(data.shopLocal);
+  const askPhone = asksShopPhone(data);
   const go = useStepNav();
   const submit = () => {
     if (!form.validateAll()) return;
@@ -151,6 +152,26 @@ export function ShopStep() {
             hint="Customers see this address"
           />
           <Field name="pincode" placeholder="520010" label="Pincode" check="pincode" type="text" inputMode="numeric" autoComplete="postal-code" maxLength={6} transform="digits" style={{ maxWidth: "200px" }} />
+          {askPhone && (
+            <Field
+              name="phone"
+              placeholder="98765 43210"
+              label="Shop's mobile number"
+              check="mobile"
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel-national"
+              transform="mobile"
+              pre={
+                <span className="muted" style={{ marginRight: "8px" }}>
+                  +91
+                </span>
+              }
+              hint="Customers call this number, and our team checks it before your shop goes live"
+              // Typing here keeps the field on screen once the number is good.
+              onValue={() => joinStore.set({ another: true })}
+            />
+          )}
           <div id="shop-pin" style={{ marginTop: "6px", display: "grid", gap: "8px", scrollMarginTop: "80px" }}>
             <p style={{ fontWeight: 600 }}>Shop pin</p>
             <PinEditor who="join" pin={data.geo} reach={data.reachKm} address={[data.address, data.pincode].filter((v) => v.trim()).join(", ")} onPin={(geo) => joinStore.set({ geo })} onReach={(reachKm) => joinStore.set({ reachKm })} />

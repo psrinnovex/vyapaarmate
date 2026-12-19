@@ -278,7 +278,8 @@ html[data-kb="open"] .sheet-panel:not(.as-dialog) { bottom: var(--kb); max-heigh
    page has moved. Phones keep the console's own top bar pinned instead, so a page keeps its room. */
 @media (min-width: 900px) {
   :is(.console-main, .console-col .phone-body, .console-main > .ops, .console-col .phone-body > .ops) > :is([data-head], :first-child:has(> h1, > a[aria-label^="Back"]), h1:first-child) {
-    position: sticky; top: 0; z-index: 25; background: var(--head-bg, #fff); padding-block: 12px; margin-block: -12px;
+    /* Below the head only 4px: what follows starts at least 4px down, so the head never covers its top */
+    position: sticky; top: 0; z-index: 25; background: var(--head-bg, #fff); padding-block: 12px 4px; margin-block: -12px -4px;
   }
   .phone-screen.night { --head-bg: #000; }
   @supports (animation-timeline: scroll()) {

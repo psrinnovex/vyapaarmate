@@ -1,15 +1,14 @@
 import { useCallback, useMemo, useState } from "react";
-import { Pressable, useWindowDimensions, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { inr } from "@shared/sync/format";
 import type { Order, Shop, World } from "@shared/sync/model";
-import { Arrive, Button, Card, Clay, color, Flash, Headline, Icon, LiveDot, Night, Num, Panel, Screen, Skeleton, Text, type ClayName } from "@/ui";
+import { Arrive, Button, Card, Clay, color, Flash, Headline, Icon, LiveDot, Night, Num, Panel, Screen, Text, type ClayName } from "@/ui";
 import { prefs, refresh, SYNC_MODE, useAccount, useClock, useFollow, useHere, useSnapshot } from "@/sync";
 import { distanceKm, MAX_REACH_KM, withinReach, type LatLng } from "@shared/geo";
 import { routes } from "@/routes";
 import { isActive, linesText, liveWords, ordersOf } from "@/screens/customer/words";
-import { cardColumns, CARD_GAP } from "@shared/shop-card";
-import { cardStatus, ShopPhotoCard } from "@/screens/customer/shop-card";
+import { CardGrid, cardStatus, ShopPhotoCard } from "@/screens/customer/shop-card";
 
 const NEEDS: { label: string; clay: ClayName; kind: string }[] = [
   { label: "Tiffins", clay: "steaming_bowl", kind: "tiffin" },
@@ -19,13 +18,6 @@ const NEEDS: { label: string; clay: ClayName; kind: string }[] = [
   { label: "Clinics", clay: "stethoscope", kind: "clinic" },
   { label: "Tea", clay: "hot_beverage", kind: "tea" },
 ];
-
-/** Shops in rows of `n`; a short last row keeps each card's width. */
-function rowsOf<T>(list: T[], n: number) {
-  const rows: T[][] = [];
-  for (let i = 0; i < list.length; i += n) rows.push(list.slice(i, i + n));
-  return rows;
-}
 
 /**
  * CA06 Home (customer): the area as the title, search, the live order card, what you need, your
@@ -47,10 +39,6 @@ export default function Home() {
 
   const here = useHere();
   const now = useClock(60_000);
-  // Cards per row follow the list's width and the person's text size (one, two or three).
-  const { fontScale } = useWindowDimensions();
-  const [listWidth, setListWidth] = useState(0);
-  const cols = cardColumns(listWidth, fontScale);
   const data = useMemo(() => homeData(snap.world, account?.phone ?? null, account?.id ?? null, here ?? null), [snap.world, account?.phone, account?.id, here]);
   const place = area ?? (data.latestShop ? `${data.latestShop.area}, ${data.latestShop.city}` : null);
 
@@ -119,28 +107,12 @@ export default function Home() {
           </Text>
         </Panel>
       )}
-      <View onLayout={(e) => setListWidth(Math.round(e.nativeEvent.layout.width))} style={{ gap: CARD_GAP, marginTop: 10 }}>
-        {ready
-          ? rowsOf(data.regular, cols).map((row, r) => (
-              <View key={row[0].id} style={{ flexDirection: "row", gap: CARD_GAP }}>
-                {row.map((shop, i) => (
-                  <ShopPhotoCard key={shop.id} shop={shop} km={here && shop.geo ? distanceKm(shop.geo, here) : null} status={cardStatus(snap.world, shop, now)} first={r === 0 && i === 0} />
-                ))}
-                {Array.from({ length: cols - row.length }, (_, i) => (
-                  <View key={`gap-${i}`} style={{ flex: 1 }} />
-                ))}
-              </View>
-            ))
-          : (
-              <View style={{ flexDirection: "row", gap: CARD_GAP }}>
-                {Array.from({ length: cols }, (_, i) => (
-                  <View key={i} style={{ flex: 1 }}>
-                    <Skeleton h={232} r={14} />
-                  </View>
-                ))}
-              </View>
-            )}
-      </View>
+      <CardGrid
+        items={data.regular}
+        loading={!ready}
+        style={{ marginTop: 10 }}
+        render={(shop, i) => <ShopPhotoCard shop={shop} km={here && shop.geo ? distanceKm(shop.geo, here) : null} status={cardStatus(snap.world, shop, now)} first={i === 0} />}
+      />
 
       {data.again && data.againShop && (
         <>

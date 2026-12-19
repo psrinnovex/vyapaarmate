@@ -29,10 +29,14 @@ import {
 import { launchRegion } from "@/features/billing/place";
 import { query, tx } from "@/server/db";
 import { HttpError } from "@/server/http";
+import { recordAudit } from "@/server/admin/audit";
+import { requireTeamAction } from "@/server/admin/roles";
 import { enqueue } from "@/server/jobs/queue";
 import { appUrl, assertPaymentsOpen, provider, providerName, type Launch } from "@/server/payments/provider";
 import { commitSystem } from "@/server/sync/service";
 import type { Grant } from "@/server/sync/visibility";
+import type { Coupon } from "@/features/sync/model";
+import { couponFor, couponOff, markCouponUsed, showCouponUses } from "./coupons";
 import { financialYear, splitGst, stateCode, validGstin } from "./gst";
 
 /**
@@ -88,6 +92,8 @@ export interface BillingOrder {
   created_at: Date;
   expires_at: Date;
   paid_at: Date | null;
+  /** A plan coupon used on this payment (server/billing/coupons). */
+  coupon?: string | null;
 }
 
 export interface Line {
@@ -174,10 +180,13 @@ export interface Quote {
   periodStart: number;
   periodEnd: number;
   founding: boolean;
+  /** Taken off by a coupon, before GST (part of what the invoice takes off the price). */
+  discount: number;
+  coupon: string | null;
 }
 
-/** The price of moving a shop to a paid plan now, with credit for unused paid time. */
-export function quoteFor(sub: Sub, want: { plan: PaidPlan; cycle: Cycle; addons?: Addons }, now: number): Quote {
+/** The price of moving a shop to a paid plan now, with credit for unused paid time and a coupon's discount. */
+export function quoteFor(sub: Sub, want: { plan: PaidPlan; cycle: Cycle; addons?: Addons; coupon?: Coupon | null }, now: number): Quote {
   const plan = want.plan;
   const cycle = want.cycle;
   const addons = cleanAddons(want.addons ?? (sub.plan === "free" ? {} : sub.addons));
@@ -208,6 +217,7 @@ export function quoteFor(sub: Sub, want: { plan: PaidPlan; cycle: Cycle; addons?
     const added: Addons = {};
     for (const key of Object.keys(addons) as Addon[]) if ((addons[key] ?? 0) > (current[key] ?? 0)) added[key] = (addons[key] ?? 0) - (current[key] ?? 0);
     if (!Object.keys(added).length) throw new HttpError(409, "To remove extras, use Change plan; it applies when this period ends.");
+    if (want.coupon) throw new HttpError(409, "Codes work when you start or move up to a plan, not on extras.");
     const share = start && end > start ? Math.max(0, end - now) / (end - start) : 1;
     kind = "addons";
     from = start ?? now;
@@ -216,7 +226,7 @@ export function quoteFor(sub: Sub, want: { plan: PaidPlan; cycle: Cycle; addons?
     const fix = base - lines.reduce((s, l) => s + l.amount, 0);
     if (lines.length) lines[lines.length - 1].amount += fix;
     const gst = Math.round(base * 0.18);
-    return { kind, plan, cycle, addons, lines, base, credit: 0, taxable: base, gst, total: base + gst, periodStart: from, periodEnd: end, founding };
+    return { kind, plan, cycle, addons, lines, base, credit: 0, taxable: base, gst, total: base + gst, periodStart: from, periodEnd: end, founding, discount: 0, coupon: null };
   } else if (PLAN_RANK[plan] > PLAN_RANK[sub.plan] || (plan === sub.plan && sub.cycle === "month" && cycle === "year")) {
     kind = "upgrade";
     if (sub.status !== "past_due" && start && end > now) {
@@ -227,13 +237,20 @@ export function quoteFor(sub: Sub, want: { plan: PaidPlan; cycle: Cycle; addons?
     throw new HttpError(409, `To move to ${PLAN_NAMES[plan]}${plan === sub.plan ? " monthly" : ""}, use Change plan. It starts when this period ends, on ${longDate(end)}.`);
   }
 
-  const lines: Line[] = [{ text: `${PLAN_NAMES[plan]} plan, 1 ${cycle}${founding ? ", Founding price" : ""} (SAC ${SAC})`, amount: planPrice(plan, cycle, { foundingLocked: founding }) }];
+  const planAmount = planPrice(plan, cycle, { foundingLocked: founding });
+  const lines: Line[] = [{ text: `${PLAN_NAMES[plan]} plan, 1 ${cycle}${founding ? ", Founding price" : ""} (SAC ${SAC})`, amount: planAmount }];
   for (const key of Object.keys(addons) as Addon[]) lines.push({ text: `${ADDON_NAMES[key]} × ${addons[key]}, 1 ${cycle}`, amount: addonsPrice({ [key]: addons[key] }, cycle) });
   credit = Math.min(credit, base - 100); // something is always paid on an upgrade
   if (credit > 0) lines.push({ text: `Unused ${PLAN_NAMES[sub.plan]} time until ${longDate(end!)}`, amount: -credit });
-  const taxable = base - Math.max(0, credit);
+  // A coupon: a percentage off the plan's price for this first paid period, never on a renewal.
+  const coupon = want.coupon ?? null;
+  if (coupon && kind === "renew") throw new HttpError(409, "Codes work when you start or move up to a plan, not on a renewal.");
+  if (coupon && coupon.plan !== plan) throw new HttpError(409, `${coupon.id} is for ${PLAN_NAMES[coupon.plan]}. Choose ${PLAN_NAMES[coupon.plan]} to use it.`);
+  const discount = coupon ? Math.max(0, Math.min(couponOff(coupon, planAmount), base - Math.max(0, credit) - 100)) : 0;
+  if (coupon && discount > 0) lines.push({ text: `Code ${coupon.id}, ${coupon.value}% off the first ${cycle}`, amount: -discount });
+  const taxable = base - Math.max(0, credit) - discount;
   const gst = Math.round(taxable * 0.18);
-  return { kind, plan, cycle, addons, lines, base, credit: Math.max(0, credit), taxable, gst, total: taxable + gst, periodStart: from, periodEnd: periodEnd(from, cycle), founding };
+  return { kind, plan, cycle, addons, lines, base, credit: Math.max(0, credit), taxable, gst, total: taxable + gst, periodStart: from, periodEnd: periodEnd(from, cycle), founding, discount, coupon: discount > 0 ? coupon!.id : null };
 }
 
 const longDateFmt = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "long", year: "numeric" });
@@ -279,7 +296,7 @@ export async function billingDetails(shopId: string, accountId: string | null, i
 
 export async function startCheckout(
   grant: Grant,
-  input: { shopId: string; plan: PaidPlan; cycle: Cycle; addons?: Addons; method: Renewal; returnTo?: string; billing?: { name?: string; address?: string; gstin?: string | null; email?: string | null } },
+  input: { shopId: string; plan: PaidPlan; cycle: Cycle; addons?: Addons; method: Renewal; returnTo?: string; coupon?: string; billing?: { name?: string; address?: string; gstin?: string | null; email?: string | null } },
   now = Date.now()
 ): Promise<{ id: string; total: number; url: string; launch: Launch }> {
   requireBilling(grant, input.shopId);
@@ -287,16 +304,18 @@ export async function startCheckout(
   const shop = await shopData(input.shopId);
   if (shop.status === "REJECTED") throw new HttpError(409, "Finish the changes the team asked for, then choose a plan.");
   const sub = await subscriptionOf(input.shopId);
-  const q = quoteFor(sub, input, now);
+  const coupon = input.coupon ? await couponFor(input.shopId, input.coupon, input.plan, now) : null;
+  const q = quoteFor(sub, { ...input, coupon }, now);
   const method: Renewal = q.kind === "addons" ? "once" : input.method;
   const billing = await billingDetails(input.shopId, grant.accountId, input.billing);
   const id = newId("bo");
   const expires = new Date(now + CHECKOUT_MINUTES * 60_000);
   await query("UPDATE vm.billing_order SET status = 'cancelled' WHERE shop_id = $1 AND status = 'created'", [input.shopId]);
   await query(
-    `INSERT INTO vm.billing_order (id, shop_id, account_id, kind, plan, cycle, addons, lines, base_paise, credit_paise, gst_paise, total_paise, method, provider, billing, period_start, period_end, expires_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,to_timestamp($16/1000.0),to_timestamp($17/1000.0),$18)`,
-    [id, input.shopId, grant.accountId, q.kind, q.plan, q.cycle, JSON.stringify(q.addons), JSON.stringify(q.lines), q.base, q.credit, q.gst, q.total, method, providerName(), JSON.stringify(billing), q.periodStart, q.periodEnd, expires]
+    `INSERT INTO vm.billing_order (id, shop_id, account_id, kind, plan, cycle, addons, lines, base_paise, credit_paise, gst_paise, total_paise, method, provider, billing, period_start, period_end, expires_at, coupon)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,to_timestamp($16/1000.0),to_timestamp($17/1000.0),$18,$19)`,
+    // The invoice takes credit and a coupon's discount off the price alike.
+    [id, input.shopId, grant.accountId, q.kind, q.plan, q.cycle, JSON.stringify(q.addons), JSON.stringify(q.lines), q.base, q.credit + q.discount, q.gst, q.total, method, providerName(), JSON.stringify(billing), q.periodStart, q.periodEnd, expires, q.coupon]
   );
   const gateway = await provider();
   const payer = { id: grant.accountId ?? input.shopId, name: billing.name || String(shop.name), phone: billing.phone, email: billing.email };
@@ -378,9 +397,11 @@ export async function onPayment(id: string, status: string, paymentRef?: string,
       await db.query("UPDATE vm.subscription SET mandate_ref = $2, mandate_status = COALESCE(NULLIF(mandate_status, 'cancelled'), 'active'), renewal = 'autopay' WHERE shop_id = $1", [order.shop_id, order.provider_ref]);
     }
     await issueInvoice(db, order);
-    return { order, paid: true as const };
+    const counted = order.coupon ? await markCouponUsed(db, order.coupon, order.shop_id, order.id) : false;
+    return { order, paid: true as const, counted };
   });
   if (!outcome) return;
+  if (outcome.paid && outcome.counted && outcome.order.coupon) await showCouponUses(outcome.order.coupon);
   await syncShop(outcome.order.shop_id);
   const { order } = outcome;
   if (outcome.paid) {
@@ -496,7 +517,7 @@ export async function invoice(id: string) {
 
 /** A refund the team gives for a payment: a GST credit note against its invoice. */
 export async function creditNote(grant: Grant, invoiceId: string, reason: string) {
-  if (grant.role !== "admin") throw new HttpError(403, "Only the VyapaarMate team can refund a plan.");
+  requireTeamAction(grant, "billing.refund");
   const original = await invoice(invoiceId);
   if (!original || original.kind !== "invoice") throw new HttpError(404, "No such invoice.");
   return tx(async (db) => {
@@ -512,6 +533,8 @@ export async function creditNote(grant: Grant, invoiceId: string, reason: string
        VALUES ($1,$2,'credit',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
       [id, number, original.shop_id, JSON.stringify(original.seller), JSON.stringify(original.buyer), JSON.stringify([{ text: `Refund: ${reason}`.slice(0, 200), amount: -original.taxable_paise }]), -original.taxable_paise, -original.cgst_paise, -original.sgst_paise, -original.igst_paise, -original.total_paise, original.number]
     );
+    const [shop] = (await db.query("SELECT data->>'name' AS name FROM vm.row WHERE tbl = 'shops' AND id = $1", [original.shop_id])).rows;
+    await recordAudit({ grant, kind: "billing", did: `Refunded invoice ${original.number} with credit note ${number}: ${reason.trim().slice(0, 120)}`, on: shop?.name ?? original.shop_id, shopId: original.shop_id }, db);
     return { id, number };
   });
 }
@@ -531,6 +554,7 @@ export async function syncShop(shopId: string) {
     addons: cleanAddons(sub.plan === "free" ? {} : sub.addons),
     planEnds: sub.plan === "free" ? null : ms(sub.period_end),
     planStatus: sub.status,
+    founding: sub.founding || undefined,
     autoConfirm: await autoConfirmOn(shopId),
     planClaim: await claimOnShop(shopId)
   };

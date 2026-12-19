@@ -1,7 +1,7 @@
 import type { RegisterShopArgs, ShopKind } from "@shared/sync/model";
 import type { MenuDraft } from "@shared/menu-draft";
 import { stateOf } from "@shared/billing/place";
-import { cleanMobile } from "../checks";
+import { CHECKS, cleanMobile } from "../checks";
 import { periodEnd } from "@shared/billing/plans";
 
 /**
@@ -97,6 +97,8 @@ export interface JoinData {
   reachKm: number;
   /** Set once sample values saved by an older version have been cleared (clearSamples). */
   samplesCleared?: boolean;
+  /** A signed-in owner registering another business: steps 1 and 2 are skipped, and step 3 asks for the shop's mobile. */
+  another?: boolean;
   payment: PlanPayment | null;
   failReason: string;
   agreeSeller: boolean;
@@ -240,6 +242,37 @@ export function clearSamples(d: JoinData, saved: Partial<JoinData> = d): JoinDat
   next.agreeData = false;
   return next;
 }
+
+/** "98490 12345", as the mobile fields show a number. */
+const typedMobile = (v: string) => {
+  const d = cleanMobile(v);
+  return d.length > 5 ? `${d.slice(0, 5)} ${d.slice(5)}` : d;
+};
+
+/**
+ * The answers a signed-in owner starts another registration with: who they are is already known.
+ * While codes go by email an account can have no mobile, so the number of the business open now
+ * is the starting point; step 3 shows it to keep or change.
+ */
+export function anotherBusinessAnswers(account: { name: string; phone: string | null; email: string | null }, shopPhone?: string | null): JoinData {
+  return {
+    ...REAL_JOIN,
+    owner: account.name,
+    phone: typedMobile(account.phone || shopPhone || ""),
+    email: account.email ?? "",
+    adult: true,
+    agree: true,
+    phoneOk: true,
+    emailOk: true,
+    another: true,
+  };
+}
+
+/**
+ * Until the business is sent, step 3 asks for the shop's mobile for another business, and whenever
+ * no good number is known yet. Fixing a business already sent doesn't send the number again.
+ */
+export const asksShopPhone = (d: Pick<JoinData, "another" | "phone" | "shopId">) => !d.shopId && (Boolean(d.another) || CHECKS.mobile(d.phone) !== null);
 
 /** The legal name as typed, or built from the owner's own answers (empty until both are given). */
 export const legalNameOf = (d: Pick<JoinData, "legalName" | "shopName" | "owner">) =>

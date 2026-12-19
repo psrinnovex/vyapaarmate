@@ -5,7 +5,7 @@ import { csv } from "../files/csv";
 import { pdfDocument, pdfText } from "../files/pdf";
 import { shown } from "../settings/team";
 import { deviceTitle, lastUsed } from "../settings/devices";
-import { DEMO_JOIN, REAL_JOIN, clearSamples, codesVerified, docProblem, docRows, docsList, fixItems, fssaiApplies, goodItems, legalNameOf, parseMenu, priceFor, readyDone, registerArgs, reviewSnapOf, slugOf } from "./logic";
+import { DEMO_JOIN, REAL_JOIN, anotherBusinessAnswers, asksShopPhone, clearSamples, codesVerified, docProblem, docRows, docsList, fixItems, fssaiApplies, goodItems, legalNameOf, parseMenu, priceFor, readyDone, registerArgs, reviewSnapOf, slugOf } from "./logic";
 
 describe("field checks", () => {
   it("reads Indian mobiles with or without +91", () => {
@@ -192,6 +192,27 @@ describe("kept on the phone", () => {
     store.set((cur) => ({ c: cur.a + 1 }));
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(JSON.parse((await AsyncStorage.getItem("test.kept")) ?? "{}")).toEqual({ a: 1, b: 2, c: 2 });
+  });
+});
+
+describe("another business for the same owner", () => {
+  it("starts from who the owner is, with the open business's number when the account has none", () => {
+    // While codes go by email, an owner's account can have no mobile number at all.
+    const byEmail = anotherBusinessAnswers({ name: "Shankar Narayan", phone: null, email: "shankar@example.com" }, "9849012345");
+    expect(byEmail).toMatchObject({ owner: "Shankar Narayan", phone: "98490 12345", email: "shankar@example.com", another: true, adult: true, agree: true, phoneOk: true, emailOk: true });
+    expect(byEmail).toMatchObject({ shopId: null, submittedAt: null, review: "none", shopName: "", fssai: "", fssaiTo: "" });
+    expect(anotherBusinessAnswers({ name: "Ravi", phone: "9000000101", email: null }, "9849012345").phone).toBe("90000 00101");
+    expect(anotherBusinessAnswers({ name: "Ravi", phone: null, email: "ravi@example.com" }).phone).toBe("");
+    expect(registerArgs({ ...DEMO_JOIN, ...byEmail, shopName: "Mr Tiffins" }).phone).toBe("9849012345");
+  });
+
+  it("asks for the shop's mobile on step 3 for another business, or when no good number is known", () => {
+    expect(asksShopPhone({ ...REAL_JOIN, another: true, phone: "98490 12345" })).toBe(true);
+    expect(asksShopPhone({ ...REAL_JOIN, phone: "" })).toBe(true);
+    expect(asksShopPhone({ ...REAL_JOIN, phone: "12345" })).toBe(true);
+    expect(asksShopPhone({ ...REAL_JOIN, phone: "98490 12345" })).toBe(false);
+    // Fixing a business already sent does not send the number again.
+    expect(asksShopPhone({ ...REAL_JOIN, another: true, phone: "", shopId: "s_mr" })).toBe(false);
   });
 });
 

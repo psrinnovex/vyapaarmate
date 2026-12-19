@@ -18,6 +18,7 @@ import { push } from "../sync/service";
 import type { Grant } from "../sync/visibility";
 import type { Session } from "../auth/session";
 import { advance, billingDetails, cancel, foundingLeft, grantFounding, invoice, longDate, quoteFor, scheduleChange, startCheckout, subscriptionOf, summary, syncShop, type Invoice } from "./service";
+import { couponFor, redeemCoupon } from "./coupons";
 import { splitGst, stateCode, validGstin } from "./gst";
 
 process.env.VM_SANDBOX_DELIVERY = "inline";
@@ -194,6 +195,8 @@ describe("plans and payments", { skip: !enabled && "set VM_DATABASE_URL to a loc
     assert.equal(sub.status, "trialing");
     assert.equal(sub.plan, "pro");
     assert.equal((await foundingLeft())["andhra-pradesh"], before - 1);
+    // The shop row says so, for the team console's counts (kept from customers like the plan).
+    assert.equal((await shopRow(owner.shopId!)).founding, true);
     assert.equal(await grantFounding(owner.shopId!), false, "only once");
     const end = new Date(sub.period_end!).getTime();
     assert.equal(end, monthsLater(new Date(sub.period_start!).getTime(), 3), "Pro is free for three calendar months");
@@ -477,6 +480,48 @@ describe("plans and payments", { skip: !enabled && "set VM_DATABASE_URL to a loc
     }
     const [notice] = await query<{ title: string }>("SELECT payload->>'title' AS title FROM vm.job WHERE kind = 'billing.notify' AND payload->>'shopId' = $1 AND payload->>'title' LIKE '%still in progress' LIMIT 1", [shop]);
     assert.ok(notice, "the owner is told the refund is still in progress");
+  });
+
+  test("coupons: a percentage off the first paid period, free days from Free, once per business, counted live", async () => {
+    const teamMade = await push(admin, [
+      m("coupon.add", { code: "GROW20", kind: "percent", value: 20, plan: "growth", limit: 1, ends: null }),
+      m("coupon.add", { code: "PROWEEK", kind: "days", value: 7, plan: "pro", limit: null, ends: null }),
+      m("coupon.add", { code: "PRO10", kind: "percent", value: 10, plan: "pro", limit: null, ends: null })
+    ]);
+    assert.ok(teamMade.every((r) => r.ok), teamMade.map((r) => r.error).join());
+    const owner = await newShop("Coupon Meals", "Chennai", "Tamil Nadu", "9876511040");
+    const other = await newShop("Second Meals", "Chennai", "Tamil Nadu", "9876511041");
+    const coupon = await couponFor(owner.shopId!, "grow20");
+    const q = quoteFor(await subscriptionOf(owner.shopId!), { plan: "growth", cycle: "month", coupon }, Date.now());
+    assert.deepEqual([q.discount, q.taxable, q.gst, q.total, q.coupon], [3_980, 15_920, 2_866, 18_786, "GROW20"]);
+    assert.equal(q.lines.at(-1)?.text, "Code GROW20, 20% off the first month");
+    await assert.rejects(couponFor(owner.shopId!, "PRO10", "growth"), /is for Pro/);
+
+    const started = await pay(owner, { shopId: owner.shopId!, plan: "growth", cycle: "month", method: "once", coupon: "grow20" });
+    assert.equal(started.total, 18_786);
+    assert.equal((await subscriptionOf(owner.shopId!)).plan, "growth");
+    const [inv] = await query<Invoice>("SELECT * FROM vm.invoice WHERE billing_order_id = $1", [started.id]);
+    assert.deepEqual([inv.taxable_paise, inv.total_paise], [15_920, 18_786], "the invoice takes the discount off the taxable value");
+    const [row] = await query<{ used: number }>("SELECT (data->>'used')::int AS used FROM vm.row WHERE tbl = 'coupons' AND id = 'GROW20'");
+    assert.equal(row.used, 1, "the team sees the use on the code");
+    await assert.rejects(couponFor(owner.shopId!, "GROW20"), /already used/);
+    await assert.rejects(couponFor(other.shopId!, "GROW20"), /used up/);
+
+    // Free days start Pro now, from Free only.
+    await assert.rejects(redeemCoupon(owner, owner.shopId!, "PROWEEK"), /when your Growth plan ends/);
+    await query("UPDATE vm.subscription SET plan = 'free', status = 'active', founding = false, period_end = NULL WHERE shop_id = $1", [other.shopId]);
+    const days = await redeemCoupon(other, other.shopId!, "proweek");
+    assert.equal(days.kind, "days");
+    const sub = await subscriptionOf(other.shopId!);
+    assert.deepEqual([sub.plan, sub.status], ["pro", "trialing"]);
+    assert.ok(Math.abs(new Date(sub.period_end!).getTime() - Date.now() - 7 * DAY) < 60_000);
+    assert.equal((await shopRow(other.shopId!)).plan, "PRO");
+    await assert.rejects(redeemCoupon(owner, other.shopId!, "PROWEEK"), (e: Error) => e.message.length > 0, "only the shop's own people use its codes");
+
+    // A wrong code counts towards a daily limit, so codes can't be guessed.
+    await assert.rejects(couponFor(other.shopId!, "NOSUCHCODE"), /isn't a working code/);
+    for (let i = 0; i < 9; i++) await couponFor(other.shopId!, `WRONG${i}A`).catch(() => undefined);
+    await assert.rejects(couponFor(other.shopId!, "PRO10"), (e: { status?: number }) => e.status === 429);
   });
 
   test("invoices carry the buyer, lines and totals", async () => {

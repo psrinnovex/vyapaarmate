@@ -9,6 +9,7 @@ import { SIGN_OUT_NOTE } from "@/features/sync/demo-scope";
 import { BUSINESS } from "@/features/sync/business";
 import { SyncProvider, useSnapshot } from "@/features/sync/react";
 import { ownerKey, syncMode } from "@/features/sync/runtime";
+import { teamRoleOf } from "@/features/team";
 import { useLogoOf } from "@/screens/console/parts/settings-store";
 
 type Item = { key: string; icon: IconName; label: string; href: string; match: string[]; keys?: string };
@@ -254,6 +255,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const path = usePathname();
   const active = activeKey(ADMIN_ITEMS, path);
   const [open, setOpen] = useState(false);
+  const { account } = useAccount();
   useNavShortcuts(ADMIN_ITEMS);
   return (
     <div className="console-shell admin vm">
@@ -270,7 +272,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
             Signed in, two-step on
             <AdminSignOut style={{ padding: "4px 0", margin: "-4px 0", fontSize: 13, fontWeight: 600, color: "#fff", textDecoration: "underline" }} />
           </p>
-          <p style={{ fontWeight: 600 }}>Admin, PSHR INNOVEX</p>
+          <p style={{ fontWeight: 600, overflowWrap: "anywhere" }}>{account ? `${account.name || account.email}, ${teamRoleOf(account.job)}` : ""}</p>
           <LangSelect style={{ marginTop: 10, color: "#000" }} />
         </div>
       </aside>

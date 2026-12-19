@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import sharp from "sharp";
 import { formatRef, mediaIdOf, BLUR, widthsFor } from "@/features/media/ref";
+import { recordShopAudit } from "@/server/admin/audit";
 import { query } from "@/server/db";
 import { HttpError } from "@/server/http";
 import { isStaffOf, type Grant } from "@/server/sync/visibility";
@@ -161,11 +162,17 @@ export async function listDocuments(grant: Grant, shopId: string) {
 }
 
 /** A short link to a private document page (admins, and the business it belongs to). */
+const DOC_WORDS: Record<string, string> = { pan: "PAN card", bank: "bank proof", fssai: "FSSAI certificate", gst: "GST certificate", clinic: "clinic registration", renewal: "renewed certificate" };
+
 export async function privateUrl(grant: Grant, id: string, width: number | null) {
-  const [row] = await query<MediaRow & { variants: Record<string, string> }>("SELECT id, account_id, shop_id, private, status, variants FROM vm.media WHERE id = $1", [id]);
+  const [row] = await query<MediaRow & { variants: Record<string, string>; label: string | null }>("SELECT id, account_id, shop_id, private, status, variants, label FROM vm.media WHERE id = $1", [id]);
   if (!row || row.status !== "ready") throw new HttpError(404, "That document was not found.");
-  const allowed = grant.role === "admin" || row.account_id === grant.accountId || mayUseShop(grant, row.shop_id);
+  const own = row.account_id === grant.accountId || mayUseShop(grant, row.shop_id);
+  const allowed = grant.role === "admin" || own;
   if (!allowed) throw new HttpError(403, "You can't open this document.");
+  // Every look at a business's private document by the team goes in the audit log.
+  // (The team counts as staff of every business, so only a file the teammate uploaded is left out.)
+  if (grant.role === "admin" && row.account_id !== grant.accountId && row.shop_id) await recordShopAudit(grant, "document", `Opened the ${DOC_WORDS[row.label ?? ""] ?? "document"}`, row.shop_id);
   const sizes = Object.keys(row.variants).map(Number).sort((a, b) => a - b);
   const key = sizes.length ? row.variants[String(sizes.find((s) => s >= (width ?? 1280)) ?? sizes[sizes.length - 1])] : `d/${id}/document.pdf`;
   return { url: storage().signedUrl(key, 300), expiresIn: 300, pdf: !sizes.length };

@@ -1,11 +1,12 @@
 import { useRef, useState } from "react";
 import { Pressable, View, type TextInput } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
-import { Act, Button, Chip, ChipFilter, color, ErrorText, Field, FlashOnChange, Headline, haptic, IconButton, Muted, Screen, Switch, Text, toast } from "@/ui";
+import { Act, Button, Chip, ChipFilter, color, DateField, ErrorText, Field, FlashOnChange, Headline, haptic, IconButton, Muted, Screen, Switch, Text, TimeField, toast } from "@/ui";
 import { routes } from "@/routes";
 import { bookingsToMove, DAY_WORD, DAYS, dayError, newPerson, offRange, summary, type Day, type DayHours, type Person, type TimeOff } from "@/screens/business/service-rules";
 import { NotForThisShop, useShop } from "@/screens/business/service-shop";
 import { salonStore, useLocal } from "@/screens/business/stores";
+import { todayIso } from "@/screens/business/ops";
 
 const SLOTS = [10, 15, 20, 30, 45, 60];
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
@@ -72,8 +73,8 @@ function PersonHours({ saved }: { saved: Person }) {
   const [adding, setAdding] = useState<TimeOff | null>(null);
   const [offError, setOffError] = useState("");
   const [slotPick, setSlotPick] = useState(false);
-  const toRef = useRef<TextInput>(null);
   const whyRef = useRef<TextInput>(null);
+  const [today] = useState(() => todayIso(Date.now()));
 
   const p = draft && draft.id === saved.id ? draft : saved;
   const errors = Object.fromEntries(DAYS.map((k) => [k, dayError(p.week[k])])) as Record<Day, string>;
@@ -96,7 +97,7 @@ function PersonHours({ saved }: { saved: Person }) {
   const addOff = () => {
     if (!adding) return;
     if (!datePattern.test(adding.from) || !datePattern.test(adding.to) || adding.to < adding.from) {
-      setOffError("Write a start date and an end date on or after it, like 2026-12-24");
+      setOffError("Choose the first and the last day off");
       haptic.error();
       return;
     }
@@ -154,10 +155,16 @@ function PersonHours({ saved }: { saved: Person }) {
       })}
       {adding ? (
         <View style={{ gap: 12, paddingVertical: 8 }}>
-          <View style={{ flexDirection: "row", gap: 8 }}>
-            <Field label="From" value={adding.from} onChangeText={(t) => setAdding({ ...adding, from: t })} placeholder="2026-12-24" keyboardType="numbers-and-punctuation" next={toRef} invalid={Boolean(offError)} style={{ flex: 1 }} />
-            <Field ref={toRef} label="To" value={adding.to} onChangeText={(t) => setAdding({ ...adding, to: t })} placeholder="2026-12-26" keyboardType="numbers-and-punctuation" next={whyRef} invalid={Boolean(offError)} style={{ flex: 1 }} />
-          </View>
+          <DateField
+            label="First day off"
+            value={adding.from}
+            min={today}
+            // A last day before the new first day moves with it.
+            onChange={(from) => setAdding({ ...adding, from, to: !adding.to || adding.to < from ? from : adding.to })}
+            invalid={Boolean(offError)}
+            testID="off-from"
+          />
+          <DateField label="Last day off" value={adding.to} min={adding.from || today} onChange={(to) => setAdding({ ...adding, to })} invalid={Boolean(offError)} testID="off-to" />
           <Field ref={whyRef} label="Reason (only your team sees it)" value={adding.why} onChangeText={(t) => setAdding({ ...adding, why: t })} returnKeyType="done" onSubmitEditing={addOff} />
           {offError ? <ErrorText>{offError}</ErrorText> : null}
           <View style={{ flexDirection: "row", gap: 8 }}>
@@ -217,23 +224,15 @@ function PersonHours({ saved }: { saved: Person }) {
 
 function DayRow({ day, d, onChange, error }: { day: Day; d: DayHours; onChange: (d: DayHours) => void; error?: string }) {
   const [open, setOpen] = useState(false);
-  const toRef = useRef<TextInput>(null);
-  const breakRef = useRef<TextInput>(null);
-  const breakEndRef = useRef<TextInput>(null);
-  const field = (key: keyof Omit<DayHours, "on">, label: string, ref?: React.RefObject<TextInput | null>, next?: React.RefObject<TextInput | null>) => (
-    <Field
-      ref={ref}
+  const field = (key: keyof Omit<DayHours, "on">, label: string, start: string) => (
+    <TimeField
       label={label}
+      name={`${DAY_WORD[day]}, ${label.toLowerCase()}`}
       value={d[key]}
-      onChangeText={(t) => onChange({ ...d, [key]: t })}
-      placeholder={key.startsWith("break") ? "14:00" : "10:00"}
-      keyboardType="numbers-and-punctuation"
-      maxLength={5}
-      height={44}
+      start={start}
+      onChange={(t) => onChange({ ...d, [key]: t })}
+      placeholder={key.startsWith("break") ? "No break" : "Choose"}
       invalid={Boolean(error)}
-      next={next}
-      returnKeyType={next ? "next" : "done"}
-      onSubmitEditing={next ? undefined : () => setOpen(false)}
       style={{ flexBasis: "47%", flexGrow: 1 }}
     />
   );
@@ -261,10 +260,17 @@ function DayRow({ day, d, onChange, error }: { day: Day; d: DayHours; onChange: 
       </View>
       {open && d.on && (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, paddingBottom: 12 }}>
-          {field("start", "From", undefined, toRef)}
-          {field("end", "To", toRef, breakRef)}
-          {field("breakStart", "Break from", breakRef, breakEndRef)}
-          {field("breakEnd", "Break to", breakEndRef)}
+          {field("start", "From", "10:00")}
+          {field("end", "To", "19:00")}
+          {field("breakStart", "Break from", "14:00")}
+          {field("breakEnd", "Break to", "14:30")}
+          {d.breakStart || d.breakEnd ? (
+            <Text size={15} style={{ flexBasis: "100%" }}>
+              <Act weight={600} onPress={() => onChange({ ...d, breakStart: "", breakEnd: "" })}>
+                No break this day
+              </Act>
+            </Text>
+          ) : null}
           {error ? <ErrorText style={{ flexBasis: "100%" }}>{error}</ErrorText> : null}
         </View>
       )}

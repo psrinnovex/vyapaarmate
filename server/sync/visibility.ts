@@ -17,6 +17,11 @@ export interface Grant {
   device: string;
   /** Orders this viewer holds a tracking link for. */
   orderIds?: ReadonlySet<string>;
+  /** The signed-in person's name, and an admin's team role (features/team.ts). */
+  name?: string;
+  job?: string | null;
+  /** The address the request came from, kept in the team's audit log. */
+  ip?: string;
 }
 
 export const PUBLIC = "*";
@@ -38,7 +43,7 @@ export function ticketAudience(ticket: Record<string, unknown>) {
 }
 
 /** Shop fields only the business and admins see. */
-const PRIVATE_SHOP_FIELDS = ["reviewNote", "plan", "addons", "planEnds", "planStatus", "planClaim", "fees", "geoAnchor", "pendingChange", "billSeq", "creditSeq"] as const;
+const PRIVATE_SHOP_FIELDS = ["reviewNote", "plan", "addons", "planEnds", "planStatus", "founding", "planClaim", "fees", "geoAnchor", "pendingChange", "billSeq", "creditSeq", "suspended"] as const;
 
 export function isStaffOf(grant: Grant, shopId: string) {
   return grant.role === "admin" || ((grant.role === "owner" || grant.role === "staff") && grant.shopId === shopId);

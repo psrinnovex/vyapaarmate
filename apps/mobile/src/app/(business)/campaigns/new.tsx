@@ -2,13 +2,12 @@ import { useRef, useState } from "react";
 import { Linking, Pressable, View, type TextInput } from "react-native";
 import { kolkataTime, OFFER_FOOTER, offerIntro, quietHours } from "@shared/sync/campaigns";
 import { waShare } from "@shared/whatsapp";
-import { Button, color, ErrorText, Field, Headline, haptic, Muted, Panel, radius, Screen, Sheet, Skeleton, Text, toast } from "@/ui";
+import { Button, color, DateField, Field, Headline, haptic, Muted, Panel, radius, Screen, Sheet, Skeleton, Text, TimeField, toast } from "@/ui";
 import { SYNC_MODE, useBusinessId, useClient, useClock, useSnapshot } from "@/sync";
 import { routes } from "@/routes";
-import { Choices, KeyValue, LeaveSheet, TitleBar, goBack, useLeaveGuard } from "@/screens/business/parts";
+import { KeyValue, LeaveSheet, TitleBar, goBack, useLeaveGuard } from "@/screens/business/parts";
 import { addDays, audiences, campaignErrors, clock12, isoLabel, nextSaturday, shopRows, todayIso } from "@/screens/business/ops";
 
-const TIMES = Array.from({ length: 28 }, (_, i) => `${String(7 + Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`);
 const demo = SYNC_MODE === "demo";
 type Audience = "everyone" | "regulars" | "away";
 
@@ -49,19 +48,18 @@ function CampaignForm({ shopName }: { shopName: string }) {
   }));
   const [v, setV] = useState(initial);
   const [submitted, setSubmitted] = useState(false);
-  const [picker, setPicker] = useState<"day" | "time" | null>(null);
   const [confirm, setConfirm] = useState(false);
   const wordsRef = useRef<TextInput>(null);
   const nameRef = useRef<TextInput>(null);
 
   const a = audiences(shopId ? shopRows(world, shopId).customers : [], now);
   const group = v.audience === "regulars" ? a.regulars : v.audience === "away" ? a.away : a.everyone;
-  const errors = campaignErrors(v, todayIso(now));
+  const today = todayIso(now);
+  const errors = campaignErrors(v, today);
   const sendAt = kolkataTime(v.day, v.time);
   const whenText = `${isoLabel(v.day, true)}, ${clock12(v.time)}`;
   const changed = (Object.keys(initial) as (keyof typeof initial)[]).filter((k) => v[k] !== initial[k]).length;
   const guard = useLeaveGuard(changed > 0 && !confirm);
-  const days = Array.from({ length: 30 }, (_, i) => addDays(todayIso(now), i));
 
   const ask = () => {
     setSubmitted(true);
@@ -93,33 +91,6 @@ function CampaignForm({ shopName }: { shopName: string }) {
     if (!v.words.trim()) return toast("Write your offer first", { tone: "info" });
     Linking.openURL(waShare(`${offerIntro(shopName)}\n\n${v.words.trim()}\n\n${OFFER_FOOTER}`)).catch(() => toast("WhatsApp didn't open on this phone", { tone: "bad" }));
   };
-
-  const box = (label: string, value: string, onPress: () => void, error?: string) => (
-    <View style={{ flex: 1, gap: 8 }}>
-      <Text size={15} weight={600} lh={1.4}>
-        {label}
-      </Text>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${label}: ${value}. Change`}
-        onPress={onPress}
-        style={{
-          minHeight: 48,
-          borderRadius: radius.control,
-          borderWidth: error ? 2 : 1,
-          borderColor: error ? color.alert : color.rule,
-          paddingHorizontal: 16,
-          paddingVertical: 12,
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 8,
-        }}
-      >
-        <Text style={{ flex: 1 }}>{value}</Text>
-      </Pressable>
-      {error ? <ErrorText>{error}</ErrorText> : null}
-    </View>
-  );
 
   const AUDIENCES: { value: Audience; title: string; sub: string }[] = [
     { value: "everyone", title: "Everyone who agreed to offers", sub: `${a.everyone.length} customers` },
@@ -192,9 +163,9 @@ function CampaignForm({ shopName }: { shopName: string }) {
           );
         })}
       </View>
-      <View style={{ flexDirection: "row", gap: 12, alignItems: "flex-start", marginTop: 12 }}>
-        {box("Send on", isoLabel(v.day, true), () => setPicker("day"), submitted ? errors.day : undefined)}
-        {box("At", clock12(v.time), () => setPicker("time"), submitted ? errors.time : undefined)}
+      <View style={{ gap: 12, marginTop: 12 }}>
+        <DateField label="Send on" value={v.day} min={today} max={addDays(today, 29)} onChange={(day) => setV({ ...v, day })} error={submitted ? errors.day : undefined} testID="campaign-day" />
+        <TimeField label="At" value={v.time} start="07:30" onChange={(time) => setV({ ...v, time })} error={submitted ? errors.time : undefined} hint="Between 7 am and 9 pm, so no one is woken up" testID="campaign-time" />
       </View>
 
       <Headline size={20} style={{ marginTop: 20 }}>
@@ -236,17 +207,6 @@ function CampaignForm({ shopName }: { shopName: string }) {
       </Panel>
       {!group.length && <Muted size={14}>No one in this group has agreed to offers</Muted>}
 
-      <Sheet open={picker !== null} onClose={() => setPicker(null)} label="Choose" title={picker === "day" ? "Send on" : "At"}>
-        <Choices
-          items={picker === "day" ? days.map((d) => isoLabel(d, true)) : TIMES.map(clock12)}
-          index={picker === "day" ? days.indexOf(v.day) : TIMES.indexOf(v.time)}
-          onPick={(i) => {
-            if (picker === "day") setV({ ...v, day: days[i] });
-            else setV({ ...v, time: TIMES[i] });
-            setPicker(null);
-          }}
-        />
-      </Sheet>
       <Sheet open={confirm} onClose={() => setConfirm(false)} label="Confirm campaign" title={`Send to ${group.length} customers?`}>
         <Text size={15} style={{ marginTop: 8 }}>
           Only people who agreed to offers get it, and anyone who replies STOP before it goes is left out

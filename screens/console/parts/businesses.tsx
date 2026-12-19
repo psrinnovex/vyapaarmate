@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link, { useRouter } from "@/ui/link";
-import { ShopMark, toast } from "@/ui/vm";
+import { Photo, toast } from "@/ui/vm";
+import { PhotoStrip, ShopFace } from "@/screens/shop/parts/shop-card";
 import { listBusinesses, switchBusiness, useAccount } from "@/features/sync/account";
 import { adoptBusiness, BUSINESS } from "@/features/sync/business";
 import { businessLimit, demoBusinesses, limitLine, placeLine, reviewWords, type MyBusiness } from "@/features/sync/businesses";
@@ -11,6 +12,9 @@ import { routeFor } from "@/features/sync/demo-scope";
 import { syncMode } from "@/features/sync/runtime";
 import { followBusiness, joinStore, startAnotherBusiness } from "@/screens/join/parts/join";
 import { OwnerSync } from "./live";
+
+/** The review state's colour on a card: green taking orders, amber waiting, red sent back. */
+const TONE = { ok: "#06702a", wait: "#8a5a00", bad: "#c21f1f" } as const;
 
 /** The demo's owner (Sri Sai Tiffins), who adds the demo's next business. */
 const DEMO_OWNER = { name: "Venkata Ramana", phone: "9000000101", email: null };
@@ -85,7 +89,9 @@ function Businesses() {
   };
   const add = () => {
     // On the site's demo pages registration only shows a note, so the demo's own form is left as it is.
-    if (!routeFor("/join/shop").note) startAnotherBusiness(remote && account ? account : DEMO_OWNER);
+    // The open business's mobile, for an account without one (codes by email).
+    const shopPhone = (shown?.find((b) => b.current) ?? shown?.[0])?.phone || (account?.shopId ? world.shops[account.shopId]?.phone : null);
+    if (!routeFor("/join/shop").note) startAnotherBusiness(remote && account ? account : DEMO_OWNER, shopPhone);
     router.push("/join/shop", { transitionTypes: ["nav-forward"] });
   };
 
@@ -109,29 +115,57 @@ function Businesses() {
           </div>
         )
       ) : (
-        <ul style={{ listStyle: "none", padding: 0, margin: "16px 0 0", display: "grid", gap: "12px" }}>
-          {shown.map((b) => {
+        // Home's cards (Find a shop): the photos or logo on top, then the name, the place and the review state.
+        <ul className="shop-grid" style={{ listStyle: "none", padding: 0, margin: "16px 0 0" }}>
+          {shown.map((b, i) => {
             const words = reviewWords(b.status);
             const place = placeLine(b);
+            const photos = b.photos ?? [];
             return (
-              <li key={b.id} className={b.current ? "slip" : "card"} style={{ padding: "12px 14px", display: "grid", gap: "10px", minWidth: 0 }}>
-                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "10px 12px", minWidth: 0 }}>
-                  <ShopMark shop={b} size={15} monogram style={{ flex: "1 1 200px", minWidth: 0 }} />
-                  {b.current && <span className="chip ink">In this browser</span>}
-                </div>
-                {place && <p style={{ fontWeight: 600, overflowWrap: "anywhere" }}>{place}</p>}
-                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px 12px" }}>
-                  <span className={`chip ${words.tone}`}>{words.text}</span>
-                  {!owner && <span className="muted">Staff</span>}
-                  <button type="button" className={`btn ${b.current ? "signal" : "out"} sm`} style={{ marginLeft: "auto" }} aria-busy={opening === b.id} aria-label={`Open ${b.name}`} onClick={() => void open(b)}>
-                    {opening === b.id ? "Opening" : "Open"}
-                  </button>
-                </div>
-                {b.status === "REJECTED" && b.reviewNote && (
-                  <p className="muted" style={{ fontSize: "14px", overflowWrap: "anywhere" }}>
-                    {b.reviewNote}
-                  </p>
-                )}
+              <li key={b.id} className="shop-card-cell">
+                <article className="card shop-card" style={{ overflow: "hidden", ...(b.current ? { border: "2px solid #000" } : {}) }}>
+                  <div style={{ position: "relative" }}>
+                    {photos.length ? (
+                      <PhotoStrip photos={photos} ratio="4 / 3" sizes="(max-width: 359px) 100vw, (max-width: 560px) 50vw, 180px" name={b.name} alt={(n) => `${b.name}, photo ${n + 1} of ${photos.length}`} priority={i === 0}>
+                        {b.logo ? (
+                          <span aria-hidden style={{ position: "absolute", left: 8, bottom: 8, padding: 2, borderRadius: 8, background: "#fff", pointerEvents: "none" }}>
+                            <Photo value={b.logo} alt="" ratio="1 / 1" sizes="28px" style={{ width: 28, borderRadius: 6 }} />
+                          </span>
+                        ) : null}
+                      </PhotoStrip>
+                    ) : (
+                      <div aria-hidden style={{ display: "grid", placeItems: "center", aspectRatio: "4 / 3", background: "#f2f4f0" }}>
+                        <ShopFace shop={{ name: b.name, logo: b.logo }} size={56} />
+                      </div>
+                    )}
+                    {b.current && (
+                      <span className="chip ink" style={{ position: "absolute", top: 8, right: 8 }}>
+                        In this browser
+                      </span>
+                    )}
+                  </div>
+                  <div className="shop-card-body">
+                    <b style={{ fontSize: 15, fontWeight: 600, lineHeight: 1.35, color: "#000", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{b.name}</b>
+                    {b.local ? (
+                      <span className="shop-card-local" lang={b.script}>
+                        {b.local}
+                      </span>
+                    ) : null}
+                    {place ? <span className="muted">{place}</span> : null}
+                    <span className="shop-card-status" style={{ color: TONE[words.tone] }}>
+                      {words.text}
+                    </span>
+                    {!owner && <span className="muted">Staff</span>}
+                    {b.status === "REJECTED" && b.reviewNote ? (
+                      <span className="muted" style={{ whiteSpace: "normal", overflowWrap: "anywhere" }}>
+                        {b.reviewNote}
+                      </span>
+                    ) : null}
+                    <button type="button" className={`btn ${b.current ? "signal" : "out"} sm`} style={{ marginTop: "auto", alignSelf: "flex-start" }} aria-busy={opening === b.id} aria-label={`Open ${b.name}`} onClick={() => void open(b)}>
+                      {opening === b.id ? "Opening" : "Open"}
+                    </button>
+                  </div>
+                </article>
               </li>
             );
           })}

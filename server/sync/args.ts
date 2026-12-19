@@ -165,7 +165,34 @@ export const argSchemas: { [N in MutationName]: z.ZodType } = {
   "ticket.ask": z.object({ shopId: id, subject: text(80), detail: text(1000), device: text(1500).optional(), asked: z.array(text(300)).max(8).optional() }).strict(),
   "ticket.help": z.object({ asked: z.array(text(300)).max(8), detail: text(1000).optional(), name: text(60).optional(), orderId: id.nullable().optional(), device: text(1500).optional() }).strict(),
   "ticket.reply": z.object({ ticketId: id, text: text(1000) }).strict(),
-  "order.rate": z.object({ orderId: id, stars: z.number().int().min(1).max(5), tags: z.array(text(40)).max(8), note: text(400) }).strict()
+  "order.rate": z.object({ orderId: id, stars: z.number().int().min(1).max(5), tags: z.array(text(40)).max(8), note: text(400) }).strict(),
+  // The VyapaarMate team (the server checks each person's role first, features/team.ts)
+  "shop.suspend": z.object({ shopId: id, reason: text(300) }).strict(),
+  "shop.unsuspend": z.object({ shopId: id }).strict(),
+  "item.hide": z.object({ itemId: id, reason: text(200) }).strict(),
+  "item.unhide": z.object({ itemId: id }).strict(),
+  "ticket.notice": z.object({ shopId: id, subject: text(80), detail: text(1000) }).strict(),
+  "note.add": z.object({ on: z.enum(["shop", "ticket"]), ref: id, text: text(1000) }).strict(),
+  "case.assign": z.object({ ticketId: id, assignee: id.nullable() }).strict(),
+  "case.ack": z.object({ ticketId: id }).strict(),
+  "case.link": z.object({ ticketId: id, orderId: id.nullable() }).strict(),
+  "report.close": z.object({ ticketId: id, outcome: z.enum(["hidden", "kept", "asked"]), note: text(300).optional() }).strict(),
+  "incident.start": z.object({ title: text(120) }).strict(),
+  "incident.step": z.object({ incidentId: id, step: z.number().int().min(0).max(20), done: z.boolean() }).strict(),
+  "incident.note": z.object({ incidentId: id, note: text(4000) }).strict(),
+  "incident.close": z.object({ incidentId: id, note: text(4000) }).strict(),
+  "switch.set": z.object({ key: z.enum(["registrations", "offers", "mitra"]), on: z.boolean(), note: text(200).optional() }).strict(),
+  "coupon.add": z
+    .object({
+      code: text(20),
+      kind: z.enum(["percent", "days"]),
+      value: z.number().int().min(1).max(366),
+      plan: z.enum(["growth", "pro"]),
+      limit: z.number().int().min(1).max(100_000).nullable(),
+      ends: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable()
+    })
+    .strict(),
+  "coupon.active": z.object({ code: text(20), active: z.boolean() }).strict()
 };
 
 export const mutationSchema = z.object({

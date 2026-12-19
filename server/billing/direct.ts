@@ -4,6 +4,8 @@ import { PLAN_NAMES, SAC, periodEnd, rupees, type Cycle, type PaidPlan } from "@
 import type { PlanClaim } from "@/features/sync/model";
 import { query, tx } from "@/server/db";
 import { HttpError } from "@/server/http";
+import { recordShopAudit } from "@/server/admin/audit";
+import { requireTeamAction } from "@/server/admin/roles";
 import { assertInvoicesReady, invoicesReady } from "@/server/payments/provider";
 import type { Grant } from "@/server/sync/visibility";
 import { MIN_TOPUP } from "@/features/billing/fees";
@@ -147,7 +149,7 @@ export interface RecordInput extends ClaimInput {
 
 /** A team member records money a shop paid directly: invoice, plan and the shop's screens update. */
 export async function recordPlanPayment(grant: Grant, input: RecordInput, now = Date.now()) {
-  if (grant.role !== "admin") throw new HttpError(403, "Only the VyapaarMate team can record payments.");
+  requireTeamAction(grant, "billing.record");
   assertInvoicesReady();
   const ref = (input.ref ?? "").replace(/\s+/g, "");
   if (input.via !== "cash") checkRef(input.via, ref);
@@ -191,18 +193,20 @@ export async function recordPlanPayment(grant: Grant, input: RecordInput, now = 
   await syncShop(input.shopId);
   const [invoice] = await query<{ id: string; number: string }>("SELECT id, number FROM vm.invoice WHERE billing_order_id = $1", [id]);
   console.log(`[billing] ${grant.accountId} recorded ${rupees(total)} ${input.via} for ${input.shopId} (${id})`);
+  await recordShopAudit(grant, "billing", `Recorded a ${rupees(total)} ${VIA_NAMES[input.via]} payment for the ${PLAN_NAMES[input.plan]} plan`, input.shopId);
   return { orderId: id, from: window.from, to: window.to, invoiceId: invoice?.id ?? null, invoice: invoice?.number ?? null };
 }
 
 /** The team couldn't find the money: the owner is told why, live and on their phone. */
 export async function rejectPlanClaim(grant: Grant, claimId: string, reason: string) {
-  if (grant.role !== "admin") throw new HttpError(403, "Only the VyapaarMate team can do this.");
+  requireTeamAction(grant, "billing.reject");
   const [claim] = await query<{ shop_id: string; amount_paise: number; status: string }>("SELECT shop_id, amount_paise, status FROM vm.billing_claim WHERE id = $1", [claimId]);
   if (!claim) throw new HttpError(404, "No such payment.");
   if (claim.status !== "open") throw new HttpError(409, "This payment was already checked.");
   await query("UPDATE vm.billing_claim SET status = 'rejected', reason = $2, decided_at = now(), decided_by = $3 WHERE id = $1", [claimId, reason.trim().slice(0, 200), grant.accountId]);
   await syncShop(claim.shop_id);
   await notifyOwner(claim.shop_id, "We couldn't find your payment", `${rupees(claim.amount_paise)}: ${reason.trim()}. Check the reference in Plan and billing, or call us.`);
+  await recordShopAudit(grant, "billing", `Couldn't find a ${rupees(claim.amount_paise)} payment: ${reason.trim().slice(0, 120)}`, claim.shop_id);
   return { ok: true };
 }
 

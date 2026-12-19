@@ -16,8 +16,9 @@ import { ShopBoard } from "./shop-page";
 import { PlaceBar, useNearShops } from "./near";
 import { ShopPhotoCard } from "./shop-card";
 import { MAX_REACH_KM } from "@/features/geo";
+import { LISTING_PROBLEMS, type ListingProblem } from "@/features/support/intake";
 import { LangMenu } from "@/features/i18n/picker";
-import { setProfile, startCart, ticketId, useShopState } from "./store";
+import { setProfile, startCart, useShopState } from "./store";
 
 const back = { width: 44, height: 44, display: "flex", alignItems: "center", justifyContent: "center", marginLeft: -10, color: "inherit" } as const;
 
@@ -36,7 +37,8 @@ export function shopHref(shop: Shop) {
   return shop.kind === "clinic" ? `/s/${shop.slug}/consult` : `/s/${shop.slug}`;
 }
 
-function statusLine(shop: Shop, now: number, waiting: number) {
+/** A shop card's status: open till when and how soon, the queue, or why it is closed. */
+export function statusLine(shop: Shop, now: number, waiting: number) {
   const open = openLine(shop, now);
   if (!open.open) return { ok: false, text: open.text };
   if (shop.kind === "clinic") return { ok: true, text: `Queue open, ${waiting} waiting` };
@@ -393,23 +395,30 @@ export function BestTime({ slug }: { slug: string }) {
 
 // ---------- W23 Report this listing ----------
 
-const listingProblems = ["Wrong veg or non-veg mark", "Misleading price or photo", "Not allowed to be sold", "Shop doesn't exist or is closed", "Something else"] as const;
 
 export function ReportListing({ slug, item }: { slug: string; item?: string }) {
   const router = useRouter();
   const { world, shop } = useShop(slug);
-  const [reason, setReason] = useState<string | null>(null);
+  const [reason, setReason] = useState<ListingProblem | null>(null);
   const [detail, setDetail] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   if (!shop) return <Skeleton h={300} style={{ marginTop: 20 }} />;
   const thing = item ? itemByKey(world, shop.id, item) : null;
-  const send = () => {
+  const send = async () => {
     if (!reason) {
       setError("Choose what's wrong.");
       (document.querySelector('[role="radiogroup"] [role="radio"]') as HTMLElement | null)?.focus();
       return;
     }
-    const id = ticketId();
+    if (busy) return;
+    setBusy(true);
+    // The VyapaarMate team gets it as a ticket; the business doesn't see who sent it.
+    const res = await fetch("/api/v2/intake/report", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ shopId: shop.id, itemId: thing?.id ?? null, problem: reason, detail }) }).catch(() => null);
+    const data = res ? ((await res.json().catch(() => ({}))) as { ticket?: string; error?: string }) : {};
+    setBusy(false);
+    if (!res?.ok || !data.ticket) return setError(data.error ?? "That didn't send. Check your internet and try again.");
+    const id = data.ticket;
     setProfile((p) => ({ tickets: [{ id, subject: `Listing: ${reason}`, shop: shop.name, detail: `${thing ? `${thing.name}. ` : ""}${detail.trim()}`, at: Date.now() }, ...p.tickets] }));
     toast(`Report sent. Your ticket is ${id}.`, { tone: "ok", ms: 4500 });
     router.push(`/s/${slug}`, { transitionTypes: ["nav-back"] });
@@ -429,7 +438,7 @@ export function ReportListing({ slug, item }: { slug: string; item?: string }) {
         {thing ? `, ${thing.name}` : ""}
       </p>
       <p style={{ fontWeight: 600, marginTop: 16 }}>What&apos;s wrong?</p>
-      <Choices label="What's wrong?" options={listingProblems.map((p) => ({ value: p, title: p }))} value={reason} onChange={(v) => (setReason(v), setError(null))} style={{ marginTop: 8 }} />
+      <Choices label="What's wrong?" options={LISTING_PROBLEMS.map((p) => ({ value: p, title: p }))} value={reason} onChange={(v) => (setReason(v), setError(null))} style={{ marginTop: 8 }} />
       {error && (
         <p className="field-error" role="alert" style={{ marginTop: 6 }}>
           {error}
@@ -440,7 +449,7 @@ export function ReportListing({ slug, item }: { slug: string; item?: string }) {
         <Inp value={detail} onChange={(e) => setDetail(e.target.value)} multiline maxLength={500} style={{ height: 72, alignItems: "flex-start" }} />
       </label>
       <DockPortal>
-        <button type="button" className="btn signal lg" style={{ width: "100%" }} onClick={send}>
+        <button type="button" className={`btn signal lg${busy ? " busy" : ""}`} style={{ width: "100%" }} onClick={send} aria-busy={busy}>
           Send report
         </button>
         <p className="muted" style={{ fontSize: 13, textAlign: "center" }}>

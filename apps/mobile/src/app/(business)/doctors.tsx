@@ -1,8 +1,10 @@
 import { forwardRef, useRef, useState } from "react";
-import { View, type TextInput } from "react-native";
+import { Pressable, View, type TextInput } from "react-native";
+import { rangesOf } from "@shared/hours";
 import { inr } from "@shared/sync/format";
-import { Act, Button, Card, Chip, ErrorText, Field, FieldPrefix, FlashOnChange, Headline, haptic, Muted, Panel, Rule, Screen, Slip, Text, toast } from "@/ui";
-import { feeFromRupees, newDoctor, type Doctor } from "@/screens/business/service-rules";
+import { Act, Button, Card, Chip, DateField, ErrorText, Field, FieldPrefix, FlashOnChange, Headline, haptic, HoursPicker, hoursProblem, Muted, Panel, Rule, Screen, Slip, Text, TimeField, toast } from "@/ui";
+import { addDays, isoLabel, todayIso } from "@/screens/business/ops";
+import { daysOf, daysText, feeFromRupees, newDoctor, queueTimesOf, queueTimesText, type Doctor } from "@/screens/business/service-rules";
 import { NotForThisShop, useShop } from "@/screens/business/service-shop";
 import { clinicStore, useLocal } from "@/screens/business/stores";
 
@@ -51,7 +53,7 @@ export default function Doctors() {
                 <Text weight={600} style={{ flexShrink: 1 }}>
                   {d.name}
                 </Text>
-                {d.leaveUntil ? <Chip tone="wait">{`On leave till ${d.leaveUntil}`}</Chip> : <Chip tone="ok">{clinic.onDuty === d.id ? "On today's queue" : "Seeing patients"}</Chip>}
+                {d.leaveUntil ? <Chip tone="wait">{`On leave till ${isoLabel(d.leaveUntil)}`}</Chip> : <Chip tone="ok">{clinic.onDuty === d.id ? "On today's queue" : "Seeing patients"}</Chip>}
               </View>
               <Muted size={14}>{d.qualifications}</Muted>
               <Text size={14} style={{ marginTop: 4 }}>
@@ -118,7 +120,7 @@ function Editor({ doctor, onDuty }: { doctor: Doctor; onDuty: boolean }) {
       )}
       <Rule />
       {editing === "queue" ? (
-        <OneField label="Today's queue" initial={doctor.queue} check={(v) => (v.trim().length < 5 ? "Say when the queue opens and when it closes" : null)} onSave={(v) => (update({ queue: v.trim() }, "Queue times saved"), setEditing(""))} onCancel={() => setEditing("")} />
+        <QueueForm doctor={doctor} onSave={(queue) => (update({ queue }, "Queue times saved"), setEditing(""))} onCancel={() => setEditing("")} />
       ) : (
         <Line
           title={`Today's queue${onDuty ? "" : " (another doctor)"}`}
@@ -133,9 +135,9 @@ function Editor({ doctor, onDuty }: { doctor: Doctor; onDuty: boolean }) {
       )}
       <Rule />
       {editing === "leave" ? (
-        <OneField label="On leave till (leave empty if working)" placeholder="For example: 1 Dec" initial={doctor.leaveUntil} check={() => null} onSave={(v) => (update({ leaveUntil: v.trim() }, v.trim() ? `${doctor.name} is on leave till ${v.trim()}` : `${doctor.name} is seeing patients`), setEditing(""))} onCancel={() => setEditing("")} />
+        <LeaveForm doctor={doctor} onSave={(day) => (update({ leaveUntil: day }, day ? `${doctor.name} is on leave till ${isoLabel(day)}` : `${doctor.name} is seeing patients`), setEditing(""))} onCancel={() => setEditing("")} />
       ) : (
-        <Line title="Leave" sub={doctor.leaveUntil ? `On leave till ${doctor.leaveUntil}` : "Seeing patients"} actions={[{ label: "Change", a11y: "Change leave", onPress: () => setEditing("leave") }]} />
+        <Line title="Leave" sub={doctor.leaveUntil ? `On leave till ${isoLabel(doctor.leaveUntil)}` : "Seeing patients"} actions={[{ label: "Change", a11y: "Change leave", onPress: () => setEditing("leave") }]} />
       )}
       <Panel style={{ paddingVertical: 12, paddingHorizontal: 16, marginTop: 12 }}>
         <Text size={14} lh={1.5}>
@@ -201,29 +203,62 @@ const SaveField = forwardRef<TextInput, { label: string; value: string; onSave: 
   );
 });
 
+const WEEK_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+/** The days a doctor sees patients (chips), their hours (clock pickers) and the minutes a patient. */
 function WeekForm({ doctor, onSave, onCancel }: { doctor: Doctor; onSave: (patch: Partial<Doctor>) => void; onCancel: () => void }) {
-  const [days, setDays] = useState(doctor.days);
+  const [days, setDays] = useState(() => daysOf(doctor.days));
   const [hours, setHours] = useState(doctor.hours);
+  const [hoursIssue, setHoursIssue] = useState(() => hoursProblem(rangesOf(doctor.hours)));
   const [per, setPer] = useState(String(doctor.perPatient));
   const [error, setError] = useState("");
-  const hoursRef = useRef<TextInput>(null);
-  const perRef = useRef<TextInput>(null);
   const save = () => {
     const n = Number(per);
-    if (!days.trim() || !hours.trim() || !(n >= 5 && n <= 60)) {
-      setError("Fill in the days, the hours and 5 to 60 minutes a patient");
+    const problem = !days.some(Boolean) ? "Choose the days the doctor sees patients" : (hoursIssue ?? (n >= 5 && n <= 60 ? "" : "Give 5 to 60 minutes a patient"));
+    if (problem) {
+      setError(problem);
       haptic.error();
       return;
     }
-    onSave({ days: days.trim(), hours: hours.trim(), perPatient: n });
+    onSave({ days: daysText(days), hours, perPatient: n });
   };
   return (
-    <View style={{ gap: 8, paddingVertical: 12 }}>
-      <Field label="Days" value={days} onChangeText={setDays} next={hoursRef} height={44} autoFocus />
-      <View style={{ flexDirection: "row", gap: 8 }}>
-        <Field ref={hoursRef} label="Hours" value={hours} onChangeText={setHours} next={perRef} height={44} style={{ flex: 2 }} />
-        <Field ref={perRef} label="Min each" value={per} onChangeText={setPer} keyboardType="number-pad" maxLength={2} returnKeyType="done" onSubmitEditing={save} height={44} style={{ flex: 1 }} />
+    <View style={{ gap: 12, paddingVertical: 12 }}>
+      <View style={{ gap: 6 }}>
+        <Text size={15} weight={600} lh={1.4}>
+          Days
+        </Text>
+        <View accessibilityLabel="Days the doctor sees patients" style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          {WEEK_NAMES.map((name, i) => (
+            <Pressable
+              key={name}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: days[i] }}
+              accessibilityLabel={name}
+              hitSlop={4}
+              onPress={() => {
+                haptic.select();
+                setDays(days.map((on, j) => (j === i ? !on : on)));
+                setError("");
+              }}
+            >
+              <Chip tone={days[i] ? "ink" : "plain"} height={40} size={15}>
+                {name.slice(0, 3)}
+              </Chip>
+            </Pressable>
+          ))}
+        </View>
       </View>
+      <HoursPicker
+        label="Hours"
+        value={hours}
+        onChange={(next, problem) => {
+          setHours(next);
+          setHoursIssue(problem);
+          setError("");
+        }}
+      />
+      <Field label="Minutes a patient" value={per} onChangeText={(t) => (setPer(t), setError(""))} keyboardType="number-pad" maxLength={2} returnKeyType="done" onSubmitEditing={save} style={{ width: 160 }} />
       {error ? <ErrorText>{error}</ErrorText> : null}
       <View style={{ flexDirection: "row", gap: 8 }}>
         <Button size="sm" tone="ink" onPress={save}>
@@ -237,25 +272,68 @@ function WeekForm({ doctor, onSave, onCancel }: { doctor: Doctor; onSave: (patch
   );
 }
 
-function OneField({ label, initial, placeholder, check, onSave, onCancel }: { label: string; initial: string; placeholder?: string; check: (v: string) => string | null; onSave: (v: string) => void; onCancel: () => void }) {
-  const [value, setValue] = useState(initial);
+/** When today's queue opens (a clock picker) and how many tokens it gives before it closes. */
+function QueueForm({ doctor, onSave, onCancel }: { doctor: Doctor; onSave: (queue: string) => void; onCancel: () => void }) {
+  const [start] = useState(() => queueTimesOf(doctor.queue));
+  const [opens, setOpens] = useState(start.opens);
+  const [tokens, setTokens] = useState(start.tokens ? String(start.tokens) : "");
   const [error, setError] = useState("");
   const save = () => {
-    const problem = check(value);
+    const n = Number(tokens);
+    const problem = !opens ? "Choose when the queue opens" : Number.isInteger(n) && n >= 1 && n <= 200 ? "" : "Give 1 to 200 tokens a day";
     if (problem) {
       setError(problem);
       haptic.error();
       return;
     }
-    onSave(value);
+    onSave(queueTimesText(opens, n));
   };
   return (
     <View style={{ gap: 8, paddingVertical: 12 }}>
-      <Field label={label} value={value} onChangeText={setValue} placeholder={placeholder} returnKeyType="done" onSubmitEditing={save} error={error} height={44} autoFocus />
+      <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-start" }}>
+        <TimeField label="Queue opens at" value={opens} start="09:30" onChange={(t) => (setOpens(t), setError(""))} style={{ flex: 3 }} testID="queue-opens" />
+        <Field label="Tokens a day" value={tokens} onChangeText={(t) => (setTokens(t), setError(""))} keyboardType="number-pad" maxLength={3} returnKeyType="done" onSubmitEditing={save} style={{ flex: 2 }} />
+      </View>
+      <Muted size={14}>The queue closes once the last token is given</Muted>
+      {error ? <ErrorText>{error}</ErrorText> : null}
       <View style={{ flexDirection: "row", gap: 8 }}>
         <Button size="sm" tone="ink" onPress={save}>
           Save
         </Button>
+        <Button size="sm" tone="out" onPress={onCancel}>
+          Cancel
+        </Button>
+      </View>
+    </View>
+  );
+}
+
+/** The last day of a doctor's leave, on the calendar; "End the leave" puts them back on the list. */
+function LeaveForm({ doctor, onSave, onCancel }: { doctor: Doctor; onSave: (day: string) => void; onCancel: () => void }) {
+  const [today] = useState(() => todayIso(Date.now()));
+  // Older phones kept the leave as typed words ("1 Dec"); the calendar starts empty for those.
+  const [day, setDay] = useState(/^\d{4}-\d{2}-\d{2}$/.test(doctor.leaveUntil) && doctor.leaveUntil >= today ? doctor.leaveUntil : "");
+  const [error, setError] = useState("");
+  const save = () => {
+    if (!day) {
+      setError("Choose the last day of leave");
+      haptic.error();
+      return;
+    }
+    onSave(day);
+  };
+  return (
+    <View style={{ gap: 8, paddingVertical: 12 }}>
+      <DateField label="On leave till" placeholder="Choose the last day of leave" value={day} min={today} max={addDays(today, 365)} onChange={(d) => (setDay(d), setError(""))} error={error} testID="leave-until" />
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        <Button size="sm" tone="ink" onPress={save}>
+          Save
+        </Button>
+        {doctor.leaveUntil ? (
+          <Button size="sm" tone="out" onPress={() => onSave("")}>
+            End the leave
+          </Button>
+        ) : null}
         <Button size="sm" tone="out" onPress={onCancel}>
           Cancel
         </Button>

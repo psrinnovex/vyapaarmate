@@ -4,6 +4,7 @@ import { z } from "zod";
 import { cleanPhone, phonePattern } from "@/features/sync/model";
 import { pool, query, tx } from "@/server/db";
 import { body, clientIp, HttpError, json } from "@/server/http";
+import { recordAudit } from "@/server/admin/audit";
 import { resetEmail } from "@/server/notify/email";
 import { codeRoutes, sendEmail } from "@/server/notify/senders";
 import { isSealed, open, seal } from "@/server/secrets";
@@ -254,6 +255,7 @@ export async function twoStep(request: Request) {
   }
   await clearAttempts(`two-step:${session.account.id}`);
   await query("UPDATE vm.session SET two_step_ok = true WHERE token_hash = $1", [session.tokenHash]);
+  await recordAudit({ grant: { accountId: session.account.id, name: session.account.name, ip: clientIp(request) }, kind: "sign-in", did: input.recovery ? `Signed in with a recovery code, ${left} left` : "Signed in", on: "Team console" });
   return json({ account: publicAccount(session.account), next: null, recoveryCodesLeft: left });
 }
 
@@ -298,6 +300,7 @@ export async function finishTwoStepSetup(request: Request) {
     await db.query("UPDATE vm.session SET two_step_ok = true WHERE token_hash = $1", [session.tokenHash]);
   });
   await clearAttempts(`two-step:${id}`);
+  await recordAudit({ grant: { accountId: id, name: session.account.name, ip: clientIp(request) }, kind: "sign-in", did: "Set up the authenticator and signed in", on: "Team console" });
   return json({ account: publicAccount(session.account), next: null, recoveryCodes: recovery });
 }
 

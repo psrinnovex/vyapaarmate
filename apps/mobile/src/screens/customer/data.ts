@@ -1,7 +1,7 @@
 import { customerFee } from "@shared/billing/fees";
 import { inr, time } from "@shared/sync/format";
 import { dayHours } from "@shared/hours";
-import { cleanPhone, gstRateOf, inSection, isService, istDay, IST_OFFSET_MS, LATER_TODAY_MS, phonePattern, type Category, type Item, type Offer, type Order, type OrderStatus, type OrderType, type Shop, type ShopKind, type World } from "@shared/sync/model";
+import { cleanPhone, gstRateOf, inSection, isService, istDay, onMenu, IST_OFFSET_MS, LATER_TODAY_MS, phonePattern, type Category, type Item, type Offer, type Order, type OrderStatus, type OrderType, type Shop, type ShopKind, type World } from "@shared/sync/model";
 import { findOffer, offerDiscount, offerProblem, usesBy } from "@shared/sync/offers";
 import { stepWord } from "./words";
 
@@ -29,7 +29,7 @@ export function categoriesOf(world: World, shopId: string): Category[] {
 
 export function itemsOf(world: World, shopId: string, categoryId?: string): Item[] {
   return Object.values(world.items)
-    .filter((i) => i.shopId === shopId && (!categoryId || inSection(i, categoryId)))
+    .filter((i) => i.shopId === shopId && onMenu(i) && (!categoryId || inSection(i, categoryId)))
     .sort((a, b) => a.id.localeCompare(b.id, "en", { numeric: true }));
 }
 
@@ -227,7 +227,8 @@ export function quote(world: World, shop: Shop, lines: CartLine[], type: OrderTy
     const item = world.items[line.itemId];
     if (!item || item.shopId !== shop.id) continue;
     let problem: string | null = null;
-    if (!item.available) problem = `${item.name} just sold out. Remove it to continue.`;
+    if (!onMenu(item)) problem = `${item.name} is no longer on the menu. Remove it to continue.`;
+    else if (!item.available) problem = `${item.name} just sold out. Remove it to continue.`;
     else if (item.stock !== null && item.stock < line.qty) problem = `Only ${item.stock} ${item.name} left. Change the quantity to continue.`;
     out.push({ item, qty: line.qty, note: line.note ?? "", amount: item.price * line.qty, problem });
   }

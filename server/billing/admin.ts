@@ -1,6 +1,8 @@
 import { DAY, PLAN_NAMES, type PlanId } from "@/features/billing/plans";
 import { query } from "@/server/db";
 import { HttpError } from "@/server/http";
+import { recordShopAudit } from "@/server/admin/audit";
+import { requireTeamAction } from "@/server/admin/roles";
 import { provider } from "@/server/payments/provider";
 import type { Grant } from "@/server/sync/visibility";
 import { creditNote, invoice, longDate, notifyOwner, syncShop, type BillingOrder } from "./service";
@@ -34,7 +36,7 @@ export async function adminBilling(grant: Grant) {
   );
   const count = (plan: PlanId) => shops.filter((s) => s.plan === plan && s.status !== "trialing").length;
   return {
-    totals: { free: count("free"), growth: count("growth"), pro: count("pro"), founding: shops.filter((s) => s.status === "trialing").length, pastDue: shops.filter((s) => s.status === "past_due").length },
+    totals: { free: count("free"), growth: count("growth"), pro: count("pro"), founding: shops.filter((s) => s.founding && s.status === "trialing").length, pastDue: shops.filter((s) => s.status === "past_due").length },
     mrr: mrr[0]?.mrr ?? 0,
     thisMonth: month,
     shops: shops.map((s) => ({ shopId: s.shop_id, name: s.name ?? s.shop_id, plan: PLAN_NAMES[s.plan], cycle: s.cycle, status: s.status, founding: s.founding, periodEnd: s.period_end ? new Date(s.period_end).getTime() : null, renewal: s.renewal, cancelAtEnd: s.cancel_at_end })),
@@ -45,7 +47,7 @@ export async function adminBilling(grant: Grant) {
 
 /** A plan without payment until a date: a pilot or a goodwill month. Logged on the shop. */
 export async function adminGrant(grant: Grant, input: { shopId: string; plan: PlanId; days: number; reason: string }) {
-  onlyAdmin(grant);
+  requireTeamAction(grant, "billing.grant");
   const [shop] = await query("SELECT 1 FROM vm.row WHERE tbl = 'shops' AND id = $1", [input.shopId]);
   if (!shop) throw new HttpError(404, "No such business.");
   const end = Date.now() + input.days * DAY;
@@ -59,6 +61,7 @@ export async function adminGrant(grant: Grant, input: { shopId: string; plan: Pl
     );
   }
   console.log(`[billing] ${grant.accountId} gave ${input.shopId} ${input.plan} for ${input.days} days: ${input.reason}`);
+  await recordShopAudit(grant, "billing", input.plan === "free" ? `Moved to Free: ${input.reason.trim().slice(0, 120)}` : `Gave ${PLAN_NAMES[input.plan]} free for ${input.days} days: ${input.reason.trim().slice(0, 120)}`, input.shopId);
   await syncShop(input.shopId);
   if (input.plan !== "free") await notifyOwner(input.shopId, `${PLAN_NAMES[input.plan]} on us until ${longDate(end)}`, "No payment is needed for this time. After it you move to Free unless you choose a plan.");
   return { ok: true };
@@ -66,7 +69,7 @@ export async function adminGrant(grant: Grant, input: { shopId: string; plan: Pl
 
 /** A credit note against the invoice and, when paid online, the money back through the gateway. */
 export async function adminRefund(grant: Grant, invoiceId: string, reason: string) {
-  onlyAdmin(grant);
+  requireTeamAction(grant, "billing.refund");
   const original = await invoice(invoiceId);
   if (!original) throw new HttpError(404, "No such invoice.");
   const note = await creditNote(grant, invoiceId, reason);

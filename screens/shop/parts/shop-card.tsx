@@ -9,7 +9,7 @@ import { Icon, Photo } from "@/ui/vm";
 import { kindWord } from "./data";
 
 /** The shop's logo in a rounded square, or its first letter until it has one. */
-export function ShopFace({ shop, size }: { shop: Shop; size: number }) {
+export function ShopFace({ shop, size }: { shop: Pick<Shop, "logo" | "name">; size: number }) {
   const r = Math.round(size / 4);
   return shop.logo ? (
     <Photo value={shop.logo} alt="" ratio="1 / 1" sizes={`${size}px`} style={{ width: size, flexShrink: 0, borderRadius: r, border: "1px solid #dfe3dc" }} />
@@ -107,26 +107,29 @@ export function PhotoStrip({
  * in English and in its own script, what it is, how far, whether it is open and how to order. On a
  * computer, arrows step through the photos. A shop without photos yet shows its logo, or its first letter.
  */
-export function ShopPhotoCard({ shop, km, line, href, first = false }: { shop: Shop; km: number | null; line: { ok: boolean; text: string }; href: string; first?: boolean }) {
+export function ShopPhotoCard({ shop, km, line, href, first = false, corner }: { shop: Shop; km: number | null; line: { ok: boolean; text: string }; href: string; first?: boolean; /** Over the photos' top right: a heart to unsave, say. */ corner?: ReactNode }) {
   const photos = cardPhotos(shop);
   const place = placeLine(shop, km, kindWord[shop.kind]);
   const ways = waysOf(shop);
 
   return (
     <article className="card shop-card" style={{ overflow: "hidden" }}>
-      {photos.length ? (
-        <PhotoStrip photos={photos} ratio="4 / 3" sizes="(max-width: 359px) 100vw, (max-width: 560px) 50vw, 180px" name={shop.name} href={href} priority={first}>
-          {shop.logo ? (
-            <span aria-hidden style={{ position: "absolute", left: 8, bottom: 8, padding: 2, borderRadius: 8, background: "#fff", pointerEvents: "none" }}>
-              <Photo value={shop.logo} alt="" ratio="1 / 1" sizes="28px" style={{ width: 28, borderRadius: 6 }} />
-            </span>
-          ) : null}
-        </PhotoStrip>
-      ) : (
-        <Link href={href} tabIndex={-1} aria-hidden style={{ display: "grid", placeItems: "center", aspectRatio: "4 / 3", background: "#f2f4f0", textDecoration: "none" }} transitionTypes={["nav-forward"]}>
-          <ShopFace shop={shop} size={56} />
-        </Link>
-      )}
+      <div style={{ position: "relative" }}>
+        {photos.length ? (
+          <PhotoStrip photos={photos} ratio="4 / 3" sizes="(max-width: 359px) 100vw, (max-width: 560px) 50vw, 180px" name={shop.name} href={href} priority={first}>
+            {shop.logo ? (
+              <span aria-hidden style={{ position: "absolute", left: 8, bottom: 8, padding: 2, borderRadius: 8, background: "#fff", pointerEvents: "none" }}>
+                <Photo value={shop.logo} alt="" ratio="1 / 1" sizes="28px" style={{ width: 28, borderRadius: 6 }} />
+              </span>
+            ) : null}
+          </PhotoStrip>
+        ) : (
+          <Link href={href} tabIndex={-1} aria-hidden style={{ display: "grid", placeItems: "center", aspectRatio: "4 / 3", background: "#f2f4f0", textDecoration: "none" }} transitionTypes={["nav-forward"]}>
+            <ShopFace shop={shop} size={56} />
+          </Link>
+        )}
+        {corner ? <div style={{ position: "absolute", top: 8, right: 8 }}>{corner}</div> : null}
+      </div>
 
       <Link className="shop-card-body" href={href} transitionTypes={["nav-forward"]}>
         <b style={{ fontSize: 15, fontWeight: 600, lineHeight: 1.35, color: "#000", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{shop.name}</b>

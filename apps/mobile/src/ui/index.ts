@@ -13,6 +13,8 @@ export { Card, Slip, Panel, Night, Raised, Rule, Rows, Row, Skeleton, ShopBoard 
 export { Photo } from "./photo";
 export { UploadVeil } from "./upload-veil";
 export { Sheet } from "./sheet";
+export { TimeField, DateField, MonthField, HoursPicker, usePicker } from "./pickers";
+export { dateToDay, dateToTime, dayToDate, dayWords, hoursProblem, monthOf, monthText, monthWords, timeToDate } from "./when";
 export { toast, dismissToast, Toaster } from "./toast";
 export { Screen, type ScreenProps } from "./screen";
 export { TabBar, CUSTOMER_TABS, BUSINESS_TABS, type TabSpec } from "./tabbar";

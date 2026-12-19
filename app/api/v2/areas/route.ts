@@ -18,6 +18,7 @@ async function allAreas(): Promise<Area[]> {
             count(*)::int AS shops
        FROM vm.row
       WHERE tbl = 'shops' AND data->>'status' = 'APPROVED' AND jsonb_typeof(data->'geo') = 'object'
+        AND jsonb_typeof(data->'suspended') IS DISTINCT FROM 'object'
       GROUP BY lower(trim(data->>'area')), lower(trim(data->>'city'))`
   );
   cache = { at: Date.now(), areas: rows.map((r) => ({ label: r.label, lat: Number(r.lat), lng: Number(r.lng), shops: Number(r.shops) })) };

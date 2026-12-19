@@ -378,6 +378,12 @@ export function Counter() {
   const openSwitch = (
     <Switch on={!!shop?.open} label="Taking orders" onChange={(on) => client.mutate("shop.open", { shopId: COUNTER_SHOP, open: on }).ok && toast(on ? "Taking orders again" : "New orders paused", { tone: "ok" })} />
   );
+  const suspended = shop?.suspended && (
+    <div className="panel" role="status" style={{ marginTop: "12px", padding: "10px 12px", fontSize: "14px", background: "#fde7e7" }}>
+      <p style={{ fontWeight: 600 }}>VyapaarMate paused your shop: {shop.suspended.reason}</p>
+      <p className="muted">Customers can&apos;t order until the team reopens it, write to support to ask</p>
+    </div>
+  );
 
   if (!wide) {
     const pay = Object.values(world.payments)
@@ -391,6 +397,7 @@ export function Counter() {
             {shop?.open ? "Open" : "Paused"} {openSwitch}
           </span>
         </div>
+        {suspended}
         <h1 className="sr-only">Counter</h1>
         <div style={{ display: "grid", gridTemplateColumns: "1.4fr 1fr", gap: "8px", marginTop: "14px" }}>
           <div className="panel" style={{ padding: "10px 12px" }}>
@@ -554,6 +561,7 @@ export function Counter() {
           New bill
         </Link>
       </div>
+      {suspended}
       <div style={{ display: "flex", flexWrap: "wrap", gap: "20px", marginTop: "18px" }}>
         <LayoutGroup>
           <div className="live-counter-cols">
