@@ -46,6 +46,7 @@ function AddPerson({ shopName }: { shopName: string }) {
   };
   return (
     <Screen
+      pad={[48, 16, 0]}
       dock={
         <Button size="lg" tone="ink" full haptic="none" onPress={add} testID="add-person">
           Add person
@@ -108,6 +109,7 @@ function PersonHours({ saved }: { saved: Person }) {
 
   return (
     <Screen
+      pad={[48, 16, 0]}
       dock={
         <Button size="lg" tone="ink" full haptic="none" onPress={save} testID="save-hours">
           Save hours

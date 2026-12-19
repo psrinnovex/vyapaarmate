@@ -66,6 +66,7 @@ export default function Permissions() {
 
   return (
     <Screen
+      pad={[48, 16, 0]}
       dock={
         <Button size="lg" tone="ink" full onPress={finish} testID="continue">
           Continue

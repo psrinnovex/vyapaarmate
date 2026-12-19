@@ -28,12 +28,12 @@ export default function Soundbox() {
   return (
     <Screen
       night
-      pad={[48, 20, 0]}
+      pad={[48, 16, 0]}
       dock={
         <>
           <View style={{ flexDirection: "row", gap: 8 }}>
-            <Button tone="out" full style={{ flex: 1 }} onPress={() => setPicking(true)} accessibilityLabel={`Language: ${box.lang}. Change it`}>
-              {`Language: ${box.lang}`}
+            <Button tone="out" full icon="globe" style={{ flex: 1 }} onPress={() => setPicking(true)} accessibilityLabel={`Language: ${box.lang}. Change it`}>
+              {box.lang}
             </Button>
             <Button tone="out" full style={{ flex: 1 }} onPress={test} testID="test-sound">
               Test sound

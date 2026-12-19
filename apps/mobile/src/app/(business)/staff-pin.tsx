@@ -76,7 +76,7 @@ export default function StaffPin() {
   };
 
   return (
-    <Screen back>
+    <Screen pad={[48, 16, 0]} back>
       {shop ? <ShopBoard shop={shop} size={17} style={{ alignSelf: "flex-start" }} /> : null}
       <Headline size={34} lh={1.05} style={{ marginTop: 20 }}>
         Who&apos;s at the counter?
@@ -123,23 +123,27 @@ export default function StaffPin() {
               <View key={i} style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: i < pin.length ? color.ink : color.rule }} />
             ))}
           </Animated.View>
-          <View accessibilityLabel="PIN pad" style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
-            {KEYS.map((k) =>
-              k === "" ? (
-                <View key="blank" style={{ width: "31%", height: 64 }} />
-              ) : (
-                <Pressable
-                  key={k}
-                  accessibilityRole="button"
-                  accessibilityLabel={k === "back" ? "Delete last digit" : k}
-                  disabled={locked}
-                  onPress={() => press(k)}
-                  style={({ pressed }) => ({ width: "31%", flexGrow: 1, height: 64, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: k === "back" ? (pressed ? color.counter : "transparent") : pressed ? color.rule : color.counter, opacity: locked ? 0.45 : 1 })}
-                >
-                  {k === "back" ? <Icon name="back" size={24} /> : <Num size={30}>{k}</Num>}
-                </Pressable>
-              )
-            )}
+          <View accessibilityLabel="PIN pad" style={{ gap: 12 }}>
+            {[0, 3, 6, 9].map((start) => (
+              <View key={start} style={{ flexDirection: "row", gap: 12 }}>
+                {KEYS.slice(start, start + 3).map((k) =>
+                  k === "" ? (
+                    <View key="blank" style={{ flex: 1, height: 64 }} />
+                  ) : (
+                    <Pressable
+                      key={k}
+                      accessibilityRole="button"
+                      accessibilityLabel={k === "back" ? "Delete last digit" : k}
+                      disabled={locked}
+                      onPress={() => press(k)}
+                      style={({ pressed }) => ({ flex: 1, height: 64, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: k === "back" ? (pressed ? color.counter : "transparent") : pressed ? color.rule : color.counter, opacity: locked ? 0.45 : 1 })}
+                    >
+                      {k === "back" ? <Icon name="back" size={24} /> : <Num size={30}>{k}</Num>}
+                    </Pressable>
+                  )
+                )}
+              </View>
+            ))}
           </View>
           <Muted size={13} center style={{ marginTop: 16 }}>
             {used && !locked ? `Wrong PIN. ${MAX_TRIES - used} ${MAX_TRIES - used === 1 ? "try" : "tries"} left. ` : ""}

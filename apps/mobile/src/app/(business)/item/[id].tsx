@@ -42,7 +42,7 @@ export default function ItemEditor() {
 
   if (!ready || !shop) {
     return (
-      <Screen pad={[48, 20, 0]}>
+      <Screen pad={[48, 16, 0]}>
         <TitleBar title="Item" backTo={routes.business.menu as string} />
         <View style={{ flexDirection: "row", gap: 12, marginTop: 8 }}>
           <Skeleton w={92} h={92} r={14} />
@@ -58,7 +58,7 @@ export default function ItemEditor() {
   }
   if (!isNew && (!item || item.shopId !== shop.id)) {
     return (
-      <Screen pad={[48, 20, 0]}>
+      <Screen pad={[48, 16, 0]}>
         <TitleBar title="Item not found" backTo={routes.business.menu as string} />
         <Missing text="This item is not on your menu any more." back="Back to menu" onBack={back} />
       </Screen>
@@ -234,7 +234,7 @@ function Editor({ item, extra, shop }: { item: Item | null; extra: ItemExtra; sh
 
   const busy = upload.state.status === "uploading" || upload.state.status === "failed";
   return (
-    <Screen pad={[48, 20, 0]}>
+    <Screen pad={[48, 16, 0]}>
       <TitleBar title={cleanName || (item ? item.name : "New item")} action={{ label: "Save", onPress: save }} backTo={routes.business.menu as string} />
       <View style={{ flexDirection: "row", gap: 12, marginTop: 8 }}>
         <View style={{ width: 92 }}>

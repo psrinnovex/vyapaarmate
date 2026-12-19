@@ -90,7 +90,7 @@ export default function RegisterAgreements() {
 
   return (
     <Screen
-      pad={[48, 18, 0]}
+      pad={[48, 16, 0]}
       dock={
         <>
           <Button size="lg" full busy={busy} onPress={() => void submit()} haptic="none" testID="send-for-approval">

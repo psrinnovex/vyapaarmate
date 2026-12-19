@@ -60,7 +60,7 @@ export default function RegisterReady() {
 
   return (
     <Screen
-      pad={[56, 20, 0]}
+      pad={[56, 16, 0]}
       dock={
         <Button size="lg" full icon="share" onPress={() => void share()}>
           Share your link on WhatsApp

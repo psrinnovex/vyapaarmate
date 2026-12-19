@@ -63,6 +63,7 @@ export default function Code() {
 
   return (
     <Screen
+      pad={[48, 16, 0]}
       back
       backTo="/(business)/sign-in"
       dock={

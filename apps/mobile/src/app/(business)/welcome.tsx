@@ -14,7 +14,7 @@ export default function Welcome() {
   return (
     <Screen
       night
-      pad={[48, 20, 0]}
+      pad={[48, 16, 0]}
       dock={
         <>
           <Button size="lg" full onPress={() => router.push(routes.business.register)} testID="register">

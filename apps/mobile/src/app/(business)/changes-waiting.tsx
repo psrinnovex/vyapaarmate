@@ -1,8 +1,10 @@
 import { View } from "react-native";
 import { time } from "@shared/sync/format";
-import { Button, Chip, Headline, Muted, Panel, Row, Screen, Text, toast } from "@/ui";
+import { Button, Chip, Muted, Panel, Row, Screen, Text, toast } from "@/ui";
+import { routes } from "@/routes";
 import { refresh, useClock, useSnapshot } from "@/sync";
 import { changeWords, sentToday } from "@/screens/business/orders";
+import { TitleHead } from "@/screens/business/forms";
 import { useOfflineSince } from "@/screens/business/live-alerts";
 
 /**
@@ -23,7 +25,7 @@ export default function ChangesWaiting() {
 
   return (
     <Screen
-      back
+      pad={[48, 16, 0]}
       onRefresh={refresh}
       dock={
         pending.length ? (
@@ -33,9 +35,7 @@ export default function ChangesWaiting() {
         ) : undefined
       }
     >
-      <Headline size={30} style={{ marginTop: 4 }}>
-        Changes waiting
-      </Headline>
+      <TitleHead title="Changes waiting" back={routes.business.counter} />
       <View style={{ flexDirection: "row", marginTop: 8 }}>
         {status === "offline" ? (
           <Chip tone="wait" icon="wifioff">{since ? `No internet since ${time(since)}` : "No internet"}</Chip>

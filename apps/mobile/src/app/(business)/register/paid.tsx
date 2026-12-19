@@ -55,7 +55,7 @@ export default function RegisterPaid() {
 
   return (
     <Screen
-      pad={[96, 20, 0]}
+      pad={[96, 16, 0]}
       dock={
         <DockButton
           onPress={() => {

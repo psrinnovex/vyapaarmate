@@ -4,10 +4,11 @@ import { router } from "expo-router";
 import { File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import { count, inr, phone as phoneText, time } from "@shared/sync/format";
-import { Button, Card, Chip, color, Field, Headline, haptic, Icon, IconButton, Muted, Num, Panel, Rule, Screen, Sheet, Skeleton, Slip, Text, toast } from "@/ui";
+import { Button, Card, Chip, color, Field, haptic, Icon, Muted, Num, Panel, Rule, Screen, Sheet, Skeleton, Slip, Text, toast } from "@/ui";
 import { refresh, useBusinessId, useClock, useSnapshot } from "@/sync";
 import { routes } from "@/routes";
 import { filterPast, PAYS, pastCsv, pastRows, pastTotals, RANGES, TYPES, type PastRow } from "@/screens/business/orders";
+import { TitleHead } from "@/screens/business/forms";
 
 const PAGE = 20;
 const when = (at: number) => `${new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" }).format(at)}, ${time(at)}`;
@@ -67,15 +68,15 @@ export default function PastOrders() {
 
   return (
     <Screen pad={[48, 16, 0]} onRefresh={refresh}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-        <IconButton name="back" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace(routes.business.orders))} style={{ marginLeft: -10 }} />
-        <Headline size={28} style={{ flex: 1 }}>
-          Past orders
-        </Headline>
-        <Button size="sm" tone="out" icon="download" onPress={exportCsv}>
-          Export CSV
-        </Button>
-      </View>
+      <TitleHead
+        title="Past orders"
+        back={routes.business.orders}
+        right={
+          <Button size="sm" tone="out" icon="download" onPress={exportCsv}>
+            Export CSV
+          </Button>
+        }
+      />
       <Field
         value={q}
         onChangeText={reset(setQ)}
@@ -118,22 +119,24 @@ export default function PastOrders() {
                 <Num size={17} style={{ width: 48 }}>
                   #{r.token}
                 </Num>
-                <View style={{ flex: 1 }}>
-                  <Text size={15} weight={600} numberOfLines={1}>
-                    {r.customer}
-                  </Text>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8 }}>
+                    <Text size={15} weight={600} numberOfLines={1} style={{ flex: 1 }}>
+                      {r.customer}
+                    </Text>
+                    <Num size={16}>{inr(r.total)}</Num>
+                  </View>
                   <Muted size={13} numberOfLines={1}>
                     {when(r.at)}, {r.type}, {r.payment}
                   </Muted>
-                  <Text size={13} numberOfLines={1}>
-                    {r.items}
-                  </Text>
-                </View>
-                <View style={{ alignItems: "flex-end", gap: 4 }}>
-                  <Num size={16}>{inr(r.total)}</Num>
-                  <Chip tone={r.cancelled ? "bad" : "ok"} height={24} size={12}>
-                    {r.cancelled ? "Cancelled" : "Handed over"}
-                  </Chip>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 4 }}>
+                    <Text size={13} numberOfLines={1} style={{ flex: 1 }}>
+                      {r.items}
+                    </Text>
+                    <Chip tone={r.cancelled ? "bad" : "ok"} height={24} size={12}>
+                      {r.cancelled ? "Cancelled" : "Handed over"}
+                    </Chip>
+                  </View>
                 </View>
               </Pressable>
               {i < shown.length - 1 && <Rule />}

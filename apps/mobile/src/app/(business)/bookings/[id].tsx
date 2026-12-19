@@ -27,7 +27,7 @@ export default function Booking() {
   if (!fits) return <NotForThisShop title="Bookings are for salons and clinics" text="This shop takes orders. Find them on the Orders tab." />;
   if (!ready || !order) {
     return (
-      <Screen back backTo={routes.business.bookings as string}>
+      <Screen pad={[48, 16, 0]} back backTo={routes.business.bookings as string}>
         {ready ? (
           <Text style={{ marginTop: 8 }}>This booking is not on this device</Text>
         ) : (
@@ -69,6 +69,7 @@ export default function Booking() {
 
   return (
     <Screen
+      pad={[48, 16, 0]}
       dock={
         <>
           {primary ? (

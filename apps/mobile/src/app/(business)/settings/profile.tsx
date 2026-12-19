@@ -45,7 +45,7 @@ export default function ShopProfile() {
   const address = board.get<string>("address");
 
   return (
-    <Screen pad={[48, 18, 0]}>
+    <Screen pad={[48, 16, 0]}>
       <TitleHead
         title="Shop profile"
         back={routes.business.more}

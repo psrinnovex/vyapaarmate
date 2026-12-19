@@ -14,7 +14,7 @@ export default function RegisterPayFailed() {
   const back = d.returnTo;
   return (
     <Screen
-      pad={[96, 20, 0]}
+      pad={[96, 16, 0]}
       dock={
         <>
           <DockButton onPress={() => router.replace(routes.business.join.pay())}>Try again</DockButton>

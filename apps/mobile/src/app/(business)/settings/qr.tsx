@@ -20,7 +20,7 @@ export default function QrKit() {
   const [busy, setBusy] = useState<string | null>(null);
   if (!shop) {
     return (
-      <Screen pad={[48, 18, 0]}>
+      <Screen pad={[48, 16, 0]}>
         <TitleHead title="QR and share kit" back={routes.business.more} />
         <Skeleton h={360} r={18} style={{ marginTop: 16 }} />
       </Screen>
@@ -65,7 +65,7 @@ export default function QrKit() {
   };
 
   return (
-    <Screen pad={[48, 18, 0]}>
+    <Screen pad={[48, 16, 0]}>
       <TitleHead title="QR and share kit" back={routes.business.more} />
       <Muted size={15} style={{ marginTop: 4 }}>
         {`Everything that points customers to ${link}`}

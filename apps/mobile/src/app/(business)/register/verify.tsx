@@ -1,10 +1,10 @@
 import { forwardRef, useRef, useState } from "react";
 import { View } from "react-native";
-import { Act, Arrive, Chip, ErrorText, Headline, haptic, IconButton, Muted, Otp, Panel, Screen, Text, toast, type OtpHandle } from "@/ui";
+import { Act, Arrive, Chip, ErrorText, haptic, Muted, Otp, Panel, Screen, Text, toast, type OtpHandle } from "@/ui";
 import { codesByEmail, confirmCode, confirmEmailCode, requestCode, requestEmailCode, SYNC_MODE, useCodeRoutes } from "@/sync";
 import { routes } from "@/routes";
 import { cleanMobile, fmtMobile } from "@/screens/business/checks";
-import { DockButton, goBack, StepBar } from "@/screens/business/forms";
+import { DockButton, TitleHead } from "@/screens/business/forms";
 import { JoinLoading, useCountdown, useJoinLoaded } from "@/screens/business/join/parts";
 import { goStep, joinStore, useJoin } from "@/screens/business/join/store";
 import { codesVerified } from "@/screens/business/join/logic";
@@ -109,17 +109,10 @@ export default function RegisterVerify() {
   const emailWaiting = remote && !byEmail && !d.emailOtp && !d.emailOk ? (d.phoneOk ? `Sending a code to ${d.email}…` : "We email you a code once your phone number is checked.") : null;
 
   return (
-    <Screen dock={<DockButton onPress={submit}>Verify and continue</DockButton>}>
-      <IconButton name="back" label="Back" onPress={() => goBack(routes.business.register)} style={{ marginLeft: -10 }} />
-      <Muted size={14} weight={600} style={{ marginTop: 2 }}>
-        Step 2 of 8
-      </Muted>
-      <StepBar n={2} style={{ marginTop: 6 }} />
-      <Headline size={32} style={{ marginTop: 14 }}>
-        {byEmail ? "Check your email" : "Check your phone and email"}
-      </Headline>
+    <Screen pad={[48, 16, 0]} dock={<DockButton onPress={submit}>Verify and continue</DockButton>}>
+      <TitleHead title={byEmail ? "Check your email" : "Check your phone and email"} back={routes.business.register} step={2} />
       {byEmail ? (
-        <Muted size={14} style={{ marginTop: 8 }}>
+        <Muted size={14} style={{ marginTop: 16 }}>
           The VyapaarMate team checks {fmtMobile(d.phone)} before your shop goes live.
         </Muted>
       ) : (

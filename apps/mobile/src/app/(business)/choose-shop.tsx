@@ -70,6 +70,7 @@ export default function ChooseShop() {
 
   return (
     <Screen
+      pad={[48, 16, 0]}
       dock={
         <>
           {current && (

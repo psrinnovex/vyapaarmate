@@ -98,11 +98,14 @@ export function LeaveSheet({ open, count, onSave, onLeave, onClose }: { open: bo
   );
 }
 
-/** A counter-grey number panel: a small label over a big counter number. */
+/**
+ * A counter-grey number panel: a small label over a big counter number. The label takes any spare
+ * height, so the numbers of panels in one row line up when one label runs to two lines.
+ */
 export function Stat({ label, children, sub, style }: { label: string; children: ReactNode; sub?: string; style?: StyleProp<ViewStyle> }) {
   return (
     <Panel style={[{ flex: 1, paddingVertical: 12, paddingHorizontal: 12 }, style]}>
-      <Muted size={12} lh={1.5}>
+      <Muted size={12} lh={1.5} style={{ flexGrow: 1 }}>
         {label}
       </Muted>
       {children}

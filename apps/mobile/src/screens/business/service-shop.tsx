@@ -2,9 +2,10 @@ import type { ReactNode } from "react";
 import { Pressable } from "react-native";
 import { router } from "expo-router";
 import { isFood, isService, type ShopKind } from "@shared/sync/model";
-import { Button, color, Headline, haptic, Label, Screen, Text } from "@/ui";
+import { Button, color, haptic, Label, Screen, Text } from "@/ui";
 import { useBusinessId, useSnapshot } from "@/sync";
 import { routes } from "@/routes";
+import { TitleHead } from "./forms";
 
 /** The signed-in business, and whether a board for salons and clinics (or kitchens) fits it. */
 export function useShop(fits: "service" | "salon" | "clinic" | "food") {
@@ -18,12 +19,10 @@ export function useShop(fits: "service" | "salon" | "clinic" | "food") {
 /** Shown when a board is for another kind of business (a tiffin shop opening the salon calendar). */
 export function NotForThisShop({ title, text }: { title: string; text: string }) {
   return (
-    <Screen back backTo={routes.business.more as string}>
-      <Headline size={28} style={{ marginTop: 8 }}>
-        {title}
-      </Headline>
-      <Text style={{ marginTop: 8 }}>{text}</Text>
-      <Button tone="out" full style={{ marginTop: 20 }} onPress={() => (router.canGoBack() ? router.back() : router.replace(routes.business.counter))}>
+    <Screen pad={[48, 16, 0]}>
+      <TitleHead title={title} back={routes.business.more} />
+      <Text style={{ marginTop: 12 }}>{text}</Text>
+      <Button tone="out" full style={{ marginTop: 24 }} onPress={() => (router.canGoBack() ? router.back() : router.replace(routes.business.counter))}>
         Go back
       </Button>
     </Screen>

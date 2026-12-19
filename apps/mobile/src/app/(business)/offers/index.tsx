@@ -56,7 +56,7 @@ export default function Offers() {
 
   return (
     <Screen
-      pad={[48, 20, 0]}
+      pad={[48, 16, 0]}
       onRefresh={refresh}
       dock={
         <Button size="lg" tone="ink" icon="plus" full onPress={() => router.push(routes.business.offerNew)}>

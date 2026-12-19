@@ -157,7 +157,7 @@ export default function RegisterMenu() {
   const editingSection = draft.sections.find((s) => s.key === editing?.sectionKey);
   return (
     <Screen
-      pad={[48, 18, 0]}
+      pad={[48, 16, 0]}
       dock={
         <>
           {error ? <ErrorText>{error}</ErrorText> : null}

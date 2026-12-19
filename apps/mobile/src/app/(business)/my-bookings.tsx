@@ -32,7 +32,7 @@ export default function MyBookings() {
   const nextId = mine.find((o) => o.status === "ACCEPTED" || o.status === "NEW")?.id;
   if (!me) {
     return (
-      <Screen back onRefresh={refresh}>
+      <Screen pad={[48, 16, 0]} back onRefresh={refresh}>
         <Headline size={30}>Your bookings</Headline>
         <Muted style={{ marginTop: 8 }} lh={1.5}>
           {`Your bookings show here once the owner adds you to the salon's people with the name ${account?.name ?? "you signed in with"}`}
@@ -42,7 +42,7 @@ export default function MyBookings() {
   }
 
   return (
-    <Screen back onRefresh={refresh}>
+    <Screen pad={[48, 16, 0]} back onRefresh={refresh}>
       <Muted size={14}>
         {shop?.name ?? "The salon"}, signed in as {me.name}
       </Muted>

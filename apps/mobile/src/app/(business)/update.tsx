@@ -17,6 +17,7 @@ export default function Update() {
   };
   return (
     <Screen
+      pad={[48, 16, 0]}
       dock={
         <>
           <Button size="lg" full onPress={store} testID="update">

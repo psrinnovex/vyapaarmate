@@ -47,7 +47,7 @@ export default function MoneyTab() {
 
   if (!ready || !shop) {
     return (
-      <Screen pad={[52, 16, 0]}>
+      <Screen pad={[48, 16, 0]}>
         <Headline size={30}>Money</Headline>
         <Skeleton w={200} h={56} r={10} style={{ marginTop: 16 }} />
         <View style={{ flexDirection: "row", gap: 8, marginTop: 16 }}>
@@ -65,7 +65,7 @@ export default function MoneyTab() {
   };
 
   return (
-    <Screen pad={[52, 16, 0]} onRefresh={refresh}>
+    <Screen pad={[48, 16, 0]} onRefresh={refresh}>
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
         <Headline size={30}>Money</Headline>
         <Chip>{`Today, ${dayChip.format(now)}`}</Chip>
@@ -94,9 +94,8 @@ export default function MoneyTab() {
         <View style={{ marginTop: 8 }}>
           {data.waiting.map((o, i) => (
             <Animated.View key={o.id} entering={reduce ? undefined : arrive.fromTop} exiting={reduce ? undefined : arrive.leave} layout={reduce ? undefined : arrive.layout}>
-              <View style={{ flexDirection: "row", gap: 12, alignItems: "center", paddingVertical: 12, borderBottomWidth: i === data.waiting.length - 1 ? 0 : 1, borderBottomColor: color.rule }}>
+              <View style={{ gap: 8, paddingVertical: 12, borderBottomWidth: i === data.waiting.length - 1 ? 0 : 1, borderBottomColor: color.rule }}>
                 <Pressable
-                  style={{ flex: 1, minWidth: 0 }}
                   onPress={() => router.push(routes.business.order(o.id))}
                   accessibilityRole="link"
                   accessibilityLabel={`Order ${o.token}, ${o.customer}, ${inr(o.total)}`}
@@ -107,25 +106,27 @@ export default function MoneyTab() {
                       {o.method === "UPI" ? "UPI" : o.method === "ONLINE" ? "Online" : "Cash"}, #{o.token}
                     </Muted>
                   </Text>
-                  <Text size={14} numberOfLines={1}>
+                  <Text size={14} numberOfLines={2}>
                     {o.customer}, {o.method === "CASH" ? "at pickup" : time(o.createdAt)}
                     {ops.snoozed[o.id] ? <Muted size={14}>, checking again</Muted> : null}
                   </Text>
                 </Pressable>
-                {o.method === "UPI" ? (
-                  <>
-                    <Button size="sm" tone="out" onPress={() => snooze(o)}>
-                      Not yet
+                <View style={{ flexDirection: "row", gap: 8 }}>
+                  {o.method === "UPI" ? (
+                    <>
+                      <Button size="sm" tone="out" onPress={() => snooze(o)} style={{ flex: 1 }}>
+                        Not yet
+                      </Button>
+                      <Button size="sm" haptic="none" onPress={() => receive(o, "UPI")} testID={`received-${o.token}`} style={{ flex: 1 }}>
+                        Received
+                      </Button>
+                    </>
+                  ) : (
+                    <Button size="sm" haptic="none" onPress={() => receive(o, "CASH")} testID={`cash-${o.token}`} style={{ flex: 1 }}>
+                      Cash taken
                     </Button>
-                    <Button size="sm" haptic="none" onPress={() => receive(o, "UPI")} testID={`received-${o.token}`}>
-                      Received
-                    </Button>
-                  </>
-                ) : (
-                  <Button size="sm" haptic="none" onPress={() => receive(o, "CASH")} testID={`cash-${o.token}`}>
-                    Cash taken
-                  </Button>
-                )}
+                  )}
+                </View>
               </View>
             </Animated.View>
           ))}

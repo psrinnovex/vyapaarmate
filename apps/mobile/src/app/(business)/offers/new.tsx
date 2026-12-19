@@ -64,7 +64,7 @@ export default function OfferEditor() {
 
   return (
     <Screen
-      pad={[48, 20, 0]}
+      pad={[48, 16, 0]}
       dock={
         <Button size="lg" full haptic="none" onPress={save} testID="turn-on-offer">
           Turn on offer

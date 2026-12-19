@@ -43,7 +43,7 @@ export function useJoinLoaded() {
 
 export function JoinLoading() {
   return (
-    <Screen>
+    <Screen pad={[48, 16, 0]}>
       <Skeleton w={120} h={20} />
       <Skeleton h={36} style={{ marginTop: 18 }} />
       <Skeleton h={48} style={{ marginTop: 20 }} />

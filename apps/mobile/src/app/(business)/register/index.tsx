@@ -86,7 +86,7 @@ export default function RegisterAccount() {
 
   return (
     <Screen
-      pad={[52, 20, 0]}
+      pad={[48, 16, 0]}
       dock={
         <>
           <Button size="lg" full busy={busy} onPress={() => void submit()} haptic="none" testID="send-code">

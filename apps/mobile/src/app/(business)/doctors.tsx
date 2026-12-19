@@ -29,7 +29,7 @@ export default function Doctors() {
   };
 
   return (
-    <Screen back>
+    <Screen pad={[48, 16, 0]} back>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
         <Headline size={32} style={{ flex: 1 }}>
           Doctors
