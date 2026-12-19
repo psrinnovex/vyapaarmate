@@ -37,7 +37,8 @@ export function shopHref(shop: Shop) {
   return shop.kind === "clinic" ? `/s/${shop.slug}/consult` : `/s/${shop.slug}`;
 }
 
-function statusLine(shop: Shop, now: number, waiting: number) {
+/** A shop card's status: open till when and how soon, the queue, or why it is closed. */
+export function statusLine(shop: Shop, now: number, waiting: number) {
   const open = openLine(shop, now);
   if (!open.open) return { ok: false, text: open.text };
   if (shop.kind === "clinic") return { ok: true, text: `Queue open, ${waiting} waiting` };

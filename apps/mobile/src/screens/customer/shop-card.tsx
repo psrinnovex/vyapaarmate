@@ -1,9 +1,9 @@
-import { useState } from "react";
-import { FlatList, Pressable, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { Fragment, useState, type ReactNode } from "react";
+import { FlatList, Pressable, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent, type StyleProp, type ViewStyle } from "react-native";
 import { router } from "expo-router";
-import { cardPhotos, placeLine, waysOf } from "@shared/shop-card";
+import { CARD_GAP, cardColumns, cardPhotos, placeLine, waysOf } from "@shared/shop-card";
 import type { Shop, ShopKind, World } from "@shared/sync/model";
-import { Clay, color, Flash, font, Photo, Text, type ClayName } from "@/ui";
+import { Clay, color, Flash, font, Photo, Skeleton, Text, type ClayName } from "@/ui";
 import { routes } from "@/routes";
 import { kindWord, openLine, queueOf } from "./data";
 
@@ -89,34 +89,85 @@ export function cardStatus(world: World, shop: Shop, now: number) {
   return { ok: true, text: `${open.text}, ${shop.kind === "kirana" ? "packs" : "ready"} in ${shop.prepMinutes} min` };
 }
 
+/** The frame every shop and business card shares (Home's). */
+export const CARD: ViewStyle = { flex: 1, borderRadius: 14, borderWidth: 1, borderColor: color.rule, overflow: "hidden", backgroundColor: color.paper };
+
+/**
+ * The top of a card: the photos to swipe through, with the logo on them, or the logo (else a picture
+ * of the kind) until there are photos. `corner` sits over the top right and stays reachable.
+ */
+export function CardPhotos({ photos, logo, kind, onPress, first = false, corner }: { photos: string[]; logo?: string | null; kind: string; onPress: () => void; first?: boolean; corner?: ReactNode }) {
+  return (
+    <View style={{ aspectRatio: RATIO, backgroundColor: color.counter }}>
+      {/* The photos are for looking; the details below are the card's one link for screen readers. */}
+      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flex: 1 }}>
+        {photos.length ? (
+          <PhotoPager photos={photos} ratio={RATIO} onPress={onPress} priority={first} />
+        ) : (
+          <Pressable onPress={onPress} style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+            {logo ? <Photo value={logo} alt="" ratio={1} radius={12} style={{ width: 56 }} /> : <Clay name={KIND_CLAY[kind as ShopKind] ?? "convenience_store"} size={40} />}
+          </Pressable>
+        )}
+        {photos.length && logo ? (
+          <View pointerEvents="none" style={{ position: "absolute", left: 8, bottom: 8, padding: 2, borderRadius: 8, backgroundColor: color.paper }}>
+            <Photo value={logo} alt="" ratio={1} radius={6} style={{ width: 28 }} />
+          </View>
+        ) : null}
+      </View>
+      {corner ? <View style={{ position: "absolute", top: 8, right: 8 }}>{corner}</View> : null}
+    </View>
+  );
+}
+
+/**
+ * Cards in rows, as many to a row as the list's width and the person's text size allow (one on small
+ * phones or with large text, two on phones, three on tablets); a short last row keeps each card's width.
+ */
+export function CardGrid<T extends { id: string }>({ items, render, loading = false, style }: { items: T[]; render: (item: T, index: number) => ReactNode; loading?: boolean; style?: StyleProp<ViewStyle> }) {
+  const { fontScale } = useWindowDimensions();
+  const [width, setWidth] = useState(0);
+  const cols = cardColumns(width, fontScale);
+  const rows: T[][] = [];
+  for (let i = 0; i < items.length; i += cols) rows.push(items.slice(i, i + cols));
+  return (
+    <View onLayout={(e) => setWidth(Math.round(e.nativeEvent.layout.width))} style={[{ gap: CARD_GAP }, style]}>
+      {loading ? (
+        <View style={{ flexDirection: "row", gap: CARD_GAP }}>
+          {Array.from({ length: cols }, (_, i) => (
+            <View key={i} style={{ flex: 1 }}>
+              <Skeleton h={232} r={14} />
+            </View>
+          ))}
+        </View>
+      ) : (
+        rows.map((row, r) => (
+          <View key={row[0].id} style={{ flexDirection: "row", gap: CARD_GAP }}>
+            {row.map((item, i) => (
+              <Fragment key={item.id}>{render(item, r * cols + i)}</Fragment>
+            ))}
+            {Array.from({ length: cols - row.length }, (_, i) => (
+              <View key={`gap-${i}`} style={{ flex: 1 }} />
+            ))}
+          </View>
+        ))
+      )}
+    </View>
+  );
+}
+
 /**
  * A shop in the customer's list (Home), as many to a row as the width and text size allow: its photos to swipe through with the logo on
  * them, then its name in English and in its own script, what it is, how far, whether it is open and how
  * to order. A shop without photos yet shows its logo, or a picture of its kind, on the same panel.
  */
-export function ShopPhotoCard({ shop, km, status, first = false }: { shop: Shop; km: number | null; status: { ok: boolean; text: string }; first?: boolean }) {
-  const photos = cardPhotos(shop);
+export function ShopPhotoCard({ shop, km, status, first = false, corner }: { shop: Shop; km: number | null; status: { ok: boolean; text: string }; first?: boolean; /** Over the photos' top right: a heart to unsave, say. */ corner?: ReactNode }) {
   const open = () => router.push(routes.customer.shop(shop.slug));
   const place = placeLine(shop, km, kindWord[shop.kind]);
   const ways = waysOf(shop);
 
   return (
-    <View style={{ flex: 1, borderRadius: 14, borderWidth: 1, borderColor: color.rule, overflow: "hidden", backgroundColor: color.paper }}>
-      {/* The photos are for looking; the details below are the card's one link for screen readers. */}
-      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ aspectRatio: RATIO, backgroundColor: color.counter }}>
-        {photos.length ? (
-          <PhotoPager photos={photos} ratio={RATIO} onPress={open} priority={first} />
-        ) : (
-          <Pressable onPress={open} style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-            {shop.logo ? <Photo value={shop.logo} alt="" ratio={1} radius={12} style={{ width: 56 }} /> : <Clay name={KIND_CLAY[shop.kind]} size={40} />}
-          </Pressable>
-        )}
-        {photos.length && shop.logo ? (
-          <View pointerEvents="none" style={{ position: "absolute", left: 8, bottom: 8, padding: 2, borderRadius: 8, backgroundColor: color.paper }}>
-            <Photo value={shop.logo} alt="" ratio={1} radius={6} style={{ width: 28 }} />
-          </View>
-        ) : null}
-      </View>
+    <View style={CARD}>
+      <CardPhotos photos={cardPhotos(shop)} logo={shop.logo} kind={shop.kind} onPress={open} first={first} corner={corner} />
 
       <Pressable
         onPress={open}

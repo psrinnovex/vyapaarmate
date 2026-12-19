@@ -7,11 +7,12 @@ import { Flash, useClient, useNow, useSnapshot } from "@/features/sync/react";
 import { date, inr, phone as fmtPhone, time } from "@/features/sync/format";
 import { isService, onMenu, type Order, type Shop, type World } from "@/features/sync/model";
 import { Act, Icon, Inp, Sheet, Switch, toast } from "@/ui/vm";
-import { aheadOf, dayMonth, isActive, kindShort, linesText, openLine, orderKey, queueOf, shortDate, statusChip } from "./data";
+import { aheadOf, dayMonth, isActive, linesText, orderKey, queueOf, shortDate, statusChip } from "./data";
 import { useMine } from "./hooks";
 import { Arrive, Choices, FieldError, Skeleton } from "./kit";
 import { DockPortal } from "./checkout";
-import { ShopBoard } from "./shop-page";
+import { ShopPhotoCard } from "./shop-card";
+import { shopHref, statusLine } from "./places";
 import { forgetCustomer, sendCode, setProfile, startCart, useShopState } from "./store";
 import { codesByEmail, signOut, useAccount, useCodeRoutes, useFollow } from "@/features/sync/account";
 import { deviceClient, syncMode } from "@/features/sync/runtime";
@@ -248,17 +249,6 @@ export function MyBookings() {
 
 // ---------- C23 Saved shops ----------
 
-function shopLine(world: World, shop: Shop, now: number) {
-  const open = openLine(shop, now);
-  if (!open.open) return open.text;
-  if (shop.kind === "clinic") {
-    const q = queueOf(world, shop.id, now);
-    return `Queue open, ${q.waiting.length} waiting`;
-  }
-  if (shop.kind === "salon") return "Taking bookings";
-  return `Open, ${shop.kind === "kirana" ? "packs" : "ready"} in ${shop.prepMinutes} min`;
-}
-
 export function SavedShops() {
   const snap = useSnapshot();
   const { profile, loaded } = useShopState();
@@ -278,40 +268,38 @@ export function SavedShops() {
           and tap the heart.
         </div>
       )}
-      <AnimatePresence initial={false}>
-        {shops.map((shop) => {
-          const action = shop.kind === "salon" ? { href: `/s/${shop.slug}`, label: "Book" } : shop.kind === "clinic" ? { href: `/s/${shop.slug}/consult`, label: "Join" } : { href: `/s/${shop.slug}`, label: "Order" };
-          return (
-            <Arrive key={shop.id} id={shop.id}>
-              <div className="card" style={{ padding: 12, marginTop: 10, display: "flex", gap: 12, alignItems: "center" }}>
-                <ShopBoard shop={shop} size={13} />
-                <span style={{ flex: 1, fontSize: 14, lineHeight: 1.35, minWidth: 0 }}>
-                  <b>{kindShort[shop.kind]}</b>
-                  <br />
-                  <Flash id={shop.id}>
-                    <span className="muted">{shopLine(snap.world, shop, now)}</span>
-                  </Flash>
-                </span>
-                <button
-                  type="button"
-                  className="shop-plain"
-                  aria-label={`Remove ${shop.name} from saved shops`}
-                  onClick={() => {
-                    setProfile((p) => ({ saved: p.saved.filter((s) => s !== shop.id) }));
-                    toast(`${shop.name} removed`, { tone: "ok", action: { label: "Undo", onClick: () => setProfile((p) => ({ saved: [...p.saved, shop.id] })) } });
-                  }}
-                  style={{ padding: 6 }}
-                >
-                  <Icon name="heart" size={20} style={{ fill: "#c21f1f", color: "#c21f1f" }} />
-                </button>
-                <Link className="btn out sm" href={action.href} transitionTypes={["nav-forward"]}>
-                  {action.label}
-                </Link>
-              </div>
-            </Arrive>
-          );
-        })}
-      </AnimatePresence>
+      {shops.length > 0 && (
+        // Home's cards (Find a shop), with the heart on each to take it off the list.
+        <div className="shop-grid" style={{ marginTop: 14 }}>
+          <AnimatePresence initial={false}>
+            {shops.map((shop, i) => (
+              <Arrive key={shop.id} id={shop.id} className="shop-card-cell">
+                <ShopPhotoCard
+                  shop={shop}
+                  km={null}
+                  line={statusLine(shop, now, queueOf(snap.world, shop.id, now).waiting.length)}
+                  href={shopHref(shop)}
+                  first={i === 0}
+                  corner={
+                    <button
+                      type="button"
+                      className="shop-plain"
+                      aria-label={`Remove ${shop.name} from saved shops`}
+                      onClick={() => {
+                        setProfile((p) => ({ saved: p.saved.filter((s) => s !== shop.id) }));
+                        toast(`${shop.name} removed`, { tone: "ok", action: { label: "Undo", onClick: () => setProfile((p) => ({ saved: [...p.saved, shop.id] })) } });
+                      }}
+                      style={{ width: 36, height: 36, borderRadius: 999, background: "#fff", display: "grid", placeItems: "center", padding: 0 }}
+                    >
+                      <Icon name="heart" size={20} style={{ fill: "#c21f1f", color: "#c21f1f" }} />
+                    </button>
+                  }
+                />
+              </Arrive>
+            ))}
+          </AnimatePresence>
+        </div>
+      )}
     </>
   );
 }

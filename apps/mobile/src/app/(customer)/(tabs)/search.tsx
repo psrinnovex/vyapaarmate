@@ -2,12 +2,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, View, type TextInput } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { inr } from "@shared/sync/format";
-import { isService, onMenu, type Item, type Shop, type ShopKind, type World } from "@shared/sync/model";
-import { ChipFilter, Clay, color, Field, Flash, FoodMark, Icon, IconButton, Num, Panel, Photo, Screen, Seg, ShopBoard, Skeleton, Text, type ClayName } from "@/ui";
+import { isService, onMenu, type Item, type Shop, type ShopKind } from "@shared/sync/model";
+import { ChipFilter, Clay, color, Field, FoodMark, Icon, IconButton, Num, Panel, Screen, Seg, Skeleton, Text, type ClayName } from "@/ui";
 import { prefs, refresh, SYNC_MODE, useClock, useFollow, useHere, useSnapshot } from "@/sync";
 import { distanceKm, withinReach } from "@shared/geo";
 import { routes } from "@/routes";
-import { itemSlug, kindWord, openLine, queueOf } from "@/screens/customer/data";
+import { itemSlug, kindWord } from "@/screens/customer/data";
+import { CardGrid, cardStatus, ShopPhotoCard } from "@/screens/customer/shop-card";
 
 const KINDS: { label: string; kinds: ShopKind[]; key: string; clay: ClayName }[] = [
   { label: "All", kinds: [], key: "", clay: "convenience_store" },
@@ -22,14 +23,6 @@ const KINDS: { label: string; kinds: ShopKind[]; key: string; clay: ClayName }[]
 function rank(shops: Shop[], area: string | null) {
   const here = (s: Shop) => (area ? area.toLowerCase().includes(s.area.toLowerCase()) || area.toLowerCase().includes(s.city.toLowerCase()) : false);
   return [...shops].sort((a, b) => Number(here(b)) - Number(here(a)) || Number(b.open) - Number(a.open) || a.name.localeCompare(b.name));
-}
-
-function statusLine(world: World, shop: Shop, now: number) {
-  const open = openLine(shop, now);
-  if (!open.open) return { ok: false, text: open.text };
-  if (shop.kind === "clinic") return { ok: true, text: `Queue open, ${queueOf(world, shop.id, now).waiting.length} waiting` };
-  if (shop.kind === "salon") return { ok: true, text: "Open, taking bookings" };
-  return { ok: true, text: `Open, ${shop.kind === "kirana" ? "packs" : "ready"} in ${shop.prepMinutes} min` };
 }
 
 /**
@@ -93,6 +86,8 @@ export default function Search() {
       .slice(0, 60);
   }, [snap.world.items, snap.world.shops, listed, kinds, q, area]);
 
+  // The shops show as Home's cards: photos to swipe, the logo, the name in both scripts, how far, whether open.
+  const card = (shop: Shop, i: number) => <ShopPhotoCard shop={shop} km={here && shop.geo ? distanceKm(shop.geo, here) : null} status={cardStatus(snap.world, shop, now)} first={i === 0} />;
   const openDish = (item: Item, shop: Shop) => router.push(isService(shop.kind) ? routes.customer.shop(shop.slug) : routes.customer.item(shop.slug, itemSlug(item)));
   const areaName = area?.split(",")[0]?.trim();
 
@@ -172,7 +167,7 @@ export default function Search() {
           )}
         </>
       ) : q || kind > 0 ? (
-        <View style={{ gap: 12, marginTop: 16 }}>
+        <View style={{ marginTop: 16 }}>
           {!shops.length ? (
             <Panel onPress={listed.length ? undefined : () => router.push(routes.customer.location)} style={{ paddingVertical: 16, paddingHorizontal: 16 }}>
               <Text size={15} lh={1.5}>
@@ -180,7 +175,7 @@ export default function Search() {
               </Text>
             </Panel>
           ) : (
-            shops.map((shop) => <ShopCard key={shop.id} shop={shop} line={statusLine(snap.world, shop, now)} />)
+            <CardGrid items={shops} render={card} />
           )}
         </View>
       ) : (
@@ -201,40 +196,9 @@ export default function Search() {
           <Text weight={700} style={{ marginTop: 20 }}>
             {areaName ? `Shops near ${areaName}` : "Shops"}
           </Text>
-          <View style={{ gap: 12, marginTop: 8 }}>
-            {shops.slice(0, 8).map((shop) => (
-              <ShopCard key={shop.id} shop={shop} line={statusLine(snap.world, shop, now)} />
-            ))}
-          </View>
+          <CardGrid items={shops.slice(0, 8)} render={card} style={{ marginTop: 8 }} />
         </>
       )}
     </Screen>
-  );
-}
-
-function ShopCard({ shop, line }: { shop: Shop; line: { ok: boolean; text: string } }) {
-  return (
-    <Pressable
-      accessibilityRole="link"
-      accessibilityLabel={`${shop.name}, ${kindWord[shop.kind]}, ${shop.area}. ${line.text}`}
-      onPress={() => router.push(routes.customer.shop(shop.slug))}
-      style={({ pressed }) => ({ flexDirection: "row", gap: 12, alignItems: "center", padding: 12, borderRadius: 14, borderWidth: 1, borderColor: pressed ? color.ink : color.rule })}
-    >
-      <ShopBoard shop={shop} size={14} style={{ maxWidth: "50%" }} />
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Text size={14} weight={700}>
-          {kindWord[shop.kind]}
-        </Text>
-        <Text size={14} muted numberOfLines={1}>
-          {shop.area}, {shop.city}
-        </Text>
-        <Flash id={shop.id} style={{ alignSelf: "flex-start" }}>
-          <Text size={14} weight={600} color={line.ok ? color.leaf : color.alert}>
-            {line.text}
-          </Text>
-        </Flash>
-      </View>
-      {shop.cover || shop.logo ? <Photo value={(shop.cover || shop.logo) as string} alt="" ratio={1} radius={8} style={{ width: 64, height: 64 }} /> : null}
-    </Pressable>
   );
 }

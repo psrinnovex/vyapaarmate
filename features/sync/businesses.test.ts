@@ -41,3 +41,11 @@ test("the demo list carries each business's plan", () => {
   const shops = { s_a: { id: "s_a", name: "A", local: "", script: "te", kind: "bakery", area: "A", city: "C", status: "APPROVED" as const, reviewNote: "", plan: "GROWTH" as const } };
   assert.equal(demoBusinesses(shops, ["s_a"], "s_a")[0].plan, "growth");
 });
+
+test("each business carries its logo and the photos its card shows, as Home's cards do", () => {
+  const base = { id: "s_a", name: "A", local: "", script: "te", kind: "bakery", area: "A", city: "C", status: "APPROVED" as const, reviewNote: "" };
+  const shops = { s_a: { ...base, logo: "m_logo", cover: "m_front", photos: ["m_logo", "m_front", "m_side"] }, s_b: { ...base, id: "s_b" } };
+  const [withPhotos, without] = demoBusinesses(shops, ["s_a", "s_b"], "s_a");
+  assert.deepEqual([withPhotos.logo, withPhotos.photos], ["m_logo", ["m_front", "m_side"]], "the front photo first, the logo only as the badge");
+  assert.deepEqual([without.logo, without.photos], ["", []]);
+});

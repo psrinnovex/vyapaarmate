@@ -1,9 +1,11 @@
 import { useCallback, useState } from "react";
-import { View } from "react-native";
+import { Pressable, View } from "react-native";
 import { Redirect, router, useFocusEffect } from "expo-router";
+import { cardPhotos } from "@shared/shop-card";
 import { businessLimit, limitLine, placeLine, planOf, reviewWords, type MyBusiness } from "@shared/sync/businesses";
 import { isService } from "@shared/sync/model";
-import { Button, Card, Chip, Headline, Muted, Screen, ShopBoard, Skeleton, Slip, Text, toast } from "@/ui";
+import { Button, Chip, color, Headline, Muted, Screen, Text, toast } from "@/ui";
+import { CARD, CardGrid, CardPhotos, SCRIPT_FONT } from "@/screens/customer/shop-card";
 import { isBusiness, useAccount, useClock, useSnapshot } from "@/sync";
 import { isToday, shopOrders } from "@/screens/business/live";
 import { openBusiness, startAnotherBusiness, useMyBusinesses } from "@/screens/business/businesses";
@@ -33,7 +35,7 @@ export default function ChooseShop() {
   const shown: MyBusiness[] | null =
     list ??
     (failed && here
-      ? [{ id: here.id, name: here.name, local: here.local, script: here.script, kind: here.kind, area: here.area, city: here.city, status: here.status, reviewNote: here.reviewNote, role: owner ? "owner" : "staff", current: true, plan: planOf(here.plan) }]
+      ? [{ id: here.id, name: here.name, local: here.local, script: here.script, kind: here.kind, area: here.area, city: here.city, status: here.status, reviewNote: here.reviewNote, role: owner ? "owner" : "staff", current: true, plan: planOf(here.plan), logo: here.logo ?? "", photos: cardPhotos(here) }]
       : null);
 
   const liveLine = (id: string) => {
@@ -94,60 +96,17 @@ export default function ChooseShop() {
       <Muted size={16} style={{ marginTop: 8 }}>
         {!owner ? "You work at 1 place" : count > 1 ? "Choose the one to open on this phone" : "Open it, or add another business"}
       </Muted>
-      {!shown ? (
-        <>
-          <Skeleton h={112} r={14} style={{ marginTop: 16 }} />
-          <Skeleton h={112} r={14} style={{ marginTop: 12 }} />
-        </>
-      ) : (
-        shown.map((b) => {
-          const words = reviewWords(b.status);
-          const live = b.current && b.status === "APPROVED" ? liveLine(b.id) : null;
-          const place = placeLine(b);
-          const Box = b.current ? Slip : Card;
-          return (
-            <Box
-              key={b.id}
-              onPress={() => void open(b)}
-              role="button"
-              testID={`business-${b.id}`}
-              accessibilityLabel={[b.name, place, words.text, b.current ? "open on this phone" : ""].filter(Boolean).join(", ")}
-              style={{ padding: 12, marginTop: 12, gap: 10, opacity: opening && opening !== b.id ? 0.6 : 1 }}
-            >
-              <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
-                <ShopBoard local={b.local} name={b.name} script={SCRIPTS.find((s) => s === b.script) ?? "te"} size={13} />
-                <View style={{ flex: 1 }} />
-                {b.current && (
-                  <Chip tone="ink" style={{ flexShrink: 0 }}>
-                    On this phone
-                  </Chip>
-                )}
-              </View>
-              <View style={{ gap: 6 }}>
-                {place ? (
-                  <Text weight={600} numberOfLines={2}>
-                    {place}
-                  </Text>
-                ) : null}
-                <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8, rowGap: 6 }}>
-                  <Chip tone={words.tone}>{words.text}</Chip>
-                  {live && (
-                    <Muted size={15} style={{ flexShrink: 1 }}>
-                      {live}
-                    </Muted>
-                  )}
-                  {!owner && <Muted size={15}>Staff</Muted>}
-                </View>
-                {b.status === "REJECTED" && b.reviewNote ? (
-                  <Muted size={14} numberOfLines={3}>
-                    {b.reviewNote}
-                  </Muted>
-                ) : null}
-              </View>
-            </Box>
-          );
-        })
-      )}
+      <CardGrid
+        items={shown ?? []}
+        loading={!shown}
+        style={{ marginTop: 16 }}
+        render={(b, i) => {
+          // The open one's photos come from this phone, so they show at once and offline.
+          const shop = b.current ? world.shops[b.id] : undefined;
+          const photos = shop ? cardPhotos(shop) : (b.photos ?? []);
+          return <BusinessCard b={b} photos={photos} logo={shop?.logo ?? b.logo} live={b.current && b.status === "APPROVED" ? liveLine(b.id) : null} staff={!owner} dim={Boolean(opening && opening !== b.id)} first={i === 0} onOpen={() => void open(b)} />;
+        }}
+      />
       {failed && (
         <Muted size={14} style={{ marginTop: 12 }}>
           Your other businesses show when you are online
@@ -163,5 +122,61 @@ export default function ChooseShop() {
         {owner ? "Each business keeps its own orders, money and customers, and a new one takes orders once our team approves it" : "Each shop's orders, money and customers stay separate"}
       </Muted>
     </Screen>
+  );
+}
+
+const TONE = { ok: color.leaf, wait: color.pending, bad: color.alert } as const;
+
+/**
+ * One business, on the card the customer's Home uses: its photos (or logo) on top, then its name in
+ * English and its own script, where it is, and where it stands with the VyapaarMate team.
+ */
+function BusinessCard({ b, photos, logo, live, staff, dim, first, onOpen }: { b: MyBusiness; photos: string[]; logo?: string | null; live: string | null; staff: boolean; dim: boolean; first: boolean; onOpen: () => void }) {
+  const words = reviewWords(b.status);
+  const place = placeLine(b);
+  const script = SCRIPTS.find((x) => x === b.script) ?? "te";
+  return (
+    <View style={[CARD, b.current && { borderWidth: 2, borderColor: color.ink }, { opacity: dim ? 0.6 : 1 }]}>
+      <CardPhotos photos={photos} logo={logo} kind={b.kind} onPress={onOpen} first={first} corner={b.current ? <Chip tone="ink">On this phone</Chip> : undefined} />
+      <Pressable
+        onPress={onOpen}
+        accessibilityRole="button"
+        testID={`business-${b.id}`}
+        accessibilityLabel={[b.name, place, words.text, live ?? "", b.current ? "open on this phone" : ""].filter(Boolean).join(", ")}
+        style={({ pressed }) => ({ flex: 1, paddingTop: 8, paddingHorizontal: 12, paddingBottom: 12, gap: 2, backgroundColor: pressed ? color.counter : color.paper })}
+      >
+        <Text size={15} weight={600} lh={1.35} numberOfLines={1}>
+          {b.name}
+        </Text>
+        {b.local ? (
+          <Text size={13} lh={1.4} color={color.smoke} style={{ fontFamily: SCRIPT_FONT[script] }} numberOfLines={1}>
+            {b.local}
+          </Text>
+        ) : null}
+        {place ? (
+          <Text size={13} lh={1.4} muted numberOfLines={1}>
+            {place}
+          </Text>
+        ) : null}
+        <Text size={13} lh={1.4} weight={600} color={TONE[words.tone]} numberOfLines={2}>
+          {words.text}
+        </Text>
+        {live ? (
+          <Text size={13} lh={1.4} muted numberOfLines={1}>
+            {live}
+          </Text>
+        ) : null}
+        {staff ? (
+          <Text size={12} lh={1.4} muted>
+            Staff
+          </Text>
+        ) : null}
+        {b.status === "REJECTED" && b.reviewNote ? (
+          <Text size={12} lh={1.4} muted numberOfLines={3} style={{ marginTop: 2 }}>
+            {b.reviewNote}
+          </Text>
+        ) : null}
+      </Pressable>
+    </View>
   );
 }

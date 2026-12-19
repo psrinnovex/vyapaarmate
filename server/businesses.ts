@@ -2,6 +2,7 @@ import { query } from "@/server/db";
 import { HttpError } from "@/server/http";
 import { publicAccount, type Session } from "@/server/auth/session";
 import { businessLimit, planOf } from "@/features/sync/businesses";
+import { cardPhotos } from "@/features/shop-card";
 import type { PlanId } from "@/features/billing/plans";
 import type { Grant } from "@/server/sync/visibility";
 
@@ -25,6 +26,9 @@ export interface BusinessEntry {
   current: boolean;
   plan: PlanId;
   phone: string;
+  /** The logo and the photos the business's card shows, as on the customer's Home. */
+  logo: string;
+  photos: string[];
 }
 
 type ShopRow = { id: string; data: Record<string, unknown> | null; plan?: string | null };
@@ -59,7 +63,9 @@ export async function listBusinesses(session: Session): Promise<BusinessEntry[]>
       role: account.role === "owner" ? "owner" : "staff",
       current: id === account.shop_id,
       plan: planOf(plan ?? data.plan),
-      phone: text(data.phone)
+      phone: text(data.phone),
+      logo: text(data.logo),
+      photos: cardPhotos({ logo: text(data.logo), cover: text(data.cover), photos: Array.isArray(data.photos) ? data.photos.filter((p): p is string => typeof p === "string") : [] })
     }));
 }
 

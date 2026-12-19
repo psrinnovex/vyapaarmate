@@ -10,7 +10,7 @@ import { isService, type Shop } from "./sync/model";
 export const CARD_PHOTOS = 6;
 
 /** The front photo first, then the shop's other photos; each once, never the logo (it is the badge). */
-export function cardPhotos(shop: Shop, max = CARD_PHOTOS): string[] {
+export function cardPhotos(shop: Pick<Shop, "logo" | "cover" | "photos">, max = CARD_PHOTOS): string[] {
   const seen = new Set<string>(shop.logo ? [shop.logo] : []);
   const out: string[] = [];
   for (const id of [shop.cover, ...(shop.photos ?? [])]) {

@@ -12,7 +12,6 @@ import {
   passwordStrength,
   phoneError,
   searchFaqs,
-  shopAction,
   splitOrders,
   statusChip,
   ticketChip,
@@ -90,12 +89,6 @@ describe("orders and bookings", () => {
     const bookings = bookingsOf(world, list);
     expect(bookings.upcoming.map((o) => o.id)).toEqual(["c"]);
     expect(bookings.past.map((o) => o.id)).toEqual(["d"]);
-  });
-
-  test("saved shop buttons", () => {
-    expect(shopAction(shop("salon"))).toBe("Book");
-    expect(shopAction(shop("clinic"))).toBe("Join");
-    expect(shopAction(shop("kirana"))).toBe("Order");
   });
 });
 

@@ -58,6 +58,7 @@ describe("an owner with more than one business", { skip: !enabled && "set VM_DAT
     assert.deepEqual(list.map((b) => [b.id, b.status, b.current]), [["s_sai", "APPROVED", true], [shopId, "PENDING", false]]);
     assert.equal(list[1].name, "Ramana Bakes");
     assert.deepEqual(list.map((b) => b.phone), ["9000000101", "9000000177"], "each business carries its own mobile");
+    assert.ok(list.every((b) => typeof b.logo === "string" && Array.isArray(b.photos)), "each business carries its logo and card photos");
 
     const switched = await switchBusiness(await phone.session(), shopId);
     assert.equal(switched.shopId, shopId);
