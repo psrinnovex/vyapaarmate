@@ -178,6 +178,11 @@ function ItemRow({ item, photo, last, needsMark, onToggle }: { item: Item; photo
             Choose veg or non-veg
           </Text>
         ) : null}
+        {item.hidden ? (
+          <Text size={13} weight={500} color={color.alert}>
+            Taken off the menu by VyapaarMate: {item.hidden.reason}
+          </Text>
+        ) : null}
         <View style={{ flexDirection: "row", alignItems: "baseline", gap: 4, flexWrap: "wrap" }}>
           <FlashOnChange value={item.price}>
             <Num size={16}>{inr(item.price)}</Num>

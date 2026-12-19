@@ -7,7 +7,7 @@ import { customerFee } from "@/features/billing/fees";
 import { seedWorld } from "@/features/sync/seed";
 import { inr, time } from "@/features/sync/format";
 import { dayHours } from "@/features/hours";
-import { gstRateOf, inSection, isService, istDay, IST_OFFSET_MS, type Category, type Item, type Offer, type Order, type OrderStatus, type OrderType, type Shop, type ShopKind, type World } from "@/features/sync/model";
+import { gstRateOf, inSection, isService, istDay, onMenu, IST_OFFSET_MS, type Category, type Item, type Offer, type Order, type OrderStatus, type OrderType, type Shop, type ShopKind, type World } from "@/features/sync/model";
 import { findOffer, offerDiscount, offerProblem, usesBy } from "@/features/sync/offers";
 
 /** Shops, sections and items as the seed starts them: what the server can know about a shop. */
@@ -44,7 +44,7 @@ export function categoriesOf(world: World, shopId: string): Category[] {
 
 export function itemsOf(world: World, shopId: string, categoryId?: string): Item[] {
   return Object.values(world.items)
-    .filter((i) => i.shopId === shopId && (!categoryId || inSection(i, categoryId)))
+    .filter((i) => i.shopId === shopId && onMenu(i) && (!categoryId || inSection(i, categoryId)))
     .sort((a, b) => a.id.localeCompare(b.id, "en", { numeric: true }));
 }
 
@@ -238,7 +238,8 @@ export function quote(world: World, shop: Shop, lines: CartLine[], type: OrderTy
     const item = world.items[line.itemId];
     if (!item || item.shopId !== shop.id) continue;
     let problem: string | null = null;
-    if (!item.available) problem = `${item.name} just sold out. Remove it to continue.`;
+    if (!onMenu(item)) problem = `${item.name} is no longer on the menu. Remove it to continue.`;
+    else if (!item.available) problem = `${item.name} just sold out. Remove it to continue.`;
     else if (item.stock !== null && item.stock < line.qty) problem = `Only ${item.stock} ${item.name} left. Change the quantity to continue.`;
     out.push({ item, qty: line.qty, note: line.note ?? "", amount: item.price * line.qty, problem });
   }

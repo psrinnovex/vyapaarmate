@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, View, type TextInput } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { inr } from "@shared/sync/format";
-import { isService, type Item, type Shop, type ShopKind, type World } from "@shared/sync/model";
+import { isService, onMenu, type Item, type Shop, type ShopKind, type World } from "@shared/sync/model";
 import { ChipFilter, Clay, color, Field, Flash, FoodMark, Icon, IconButton, Num, Panel, Photo, Screen, Seg, ShopBoard, Skeleton, Text, type ClayName } from "@/ui";
 import { prefs, refresh, SYNC_MODE, useClock, useFollow, useHere, useSnapshot } from "@/sync";
 import { distanceKm, withinReach } from "@shared/geo";
@@ -88,7 +88,7 @@ export default function Search() {
     const order = new Map(rank(listed, area).map((s, i) => [s.id, i]));
     return Object.values(snap.world.items)
       .map((item) => ({ item, shop: snap.world.shops[item.shopId] }))
-      .filter(({ item, shop }) => shop && order.has(shop.id) && (!kinds.length || kinds.includes(shop.kind)) && item.name.toLowerCase().includes(q))
+      .filter(({ item, shop }) => shop && order.has(shop.id) && onMenu(item) && (!kinds.length || kinds.includes(shop.kind)) && item.name.toLowerCase().includes(q))
       .sort((a, b) => Number(b.item.available) - Number(a.item.available) || (order.get(a.shop.id) ?? 0) - (order.get(b.shop.id) ?? 0) || a.item.price - b.item.price)
       .slice(0, 60);
   }, [snap.world.items, snap.world.shops, listed, kinds, q, area]);

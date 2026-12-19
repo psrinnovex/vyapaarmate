@@ -3,7 +3,7 @@ import { View } from "react-native";
 import { router } from "expo-router";
 import { count, inr } from "@shared/sync/format";
 import type { Order, Payment, World } from "@shared/sync/model";
-import { Arrive, Button, Chip, CountUp, Flash, FlashOnChange, Headline, haptic, Icon, LiveDot, Muted, Night, Num, Panel, Row, Screen, ShopBoard, Skeleton, Slip, Switch, Text, toast } from "@/ui";
+import { Arrive, Button, Chip, color, CountUp, Flash, FlashOnChange, Headline, haptic, Icon, LiveDot, Muted, Night, Num, Panel, Row, Screen, ShopBoard, Skeleton, Slip, Switch, Text, toast } from "@/ui";
 import { refresh, useBusinessId, useClient, useClock, useSnapshot, useSyncEvents } from "@/sync";
 import { routes } from "@/routes";
 import { counterStep, isToday, itemsText, mins, moneyToday, ordinal, payChip, shopOrders, statusChip, typeWord } from "@/screens/business/live";
@@ -89,6 +89,17 @@ export default function Counter() {
           />
         </View>
       </View>
+
+      {shop.suspended && (
+        <View accessibilityRole="alert" style={{ marginTop: 12, paddingVertical: 10, paddingHorizontal: 12, gap: 4, borderRadius: 14, backgroundColor: color.alertBg }}>
+          <Text size={14} weight={600} lh={1.5}>
+            VyapaarMate paused your shop: {shop.suspended.reason}
+          </Text>
+          <Muted size={13} lh={1.5}>
+            Customers can&apos;t order until the team reopens it, write to support to ask
+          </Muted>
+        </View>
+      )}
 
       {!shop.geo && (
         <Panel onPress={() => router.push(routes.business.settings.profile)} accessibilityLabel="Customers nearby can't find your shop. Set its pin" style={{ marginTop: 12, paddingVertical: 10, paddingHorizontal: 12, flexDirection: "row", gap: 10, alignItems: "center", backgroundColor: "#FFF1D6" }}>

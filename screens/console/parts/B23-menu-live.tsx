@@ -193,6 +193,7 @@ function Rows({ items, firstId, foodShop, onOpen, onToggle, reduce }: { items: I
                   {item.name}
                   {foodShop && !item.food && <span style={{ color: "#c21f1f", fontSize: "13px" }}> · Choose veg or non-veg</span>}
                 </p>
+                {item.hidden && <p style={{ color: "#c21f1f", fontSize: "13px" }}>Taken off the menu by VyapaarMate: {item.hidden.reason}</p>}
                 <p style={{ fontSize: "14px" }}>
                   <Wash value={item.price}>
                     <span className="num" style={{ fontSize: "16px" }}>

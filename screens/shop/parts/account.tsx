@@ -5,7 +5,7 @@ import { AnimatePresence } from "framer-motion";
 import { useState } from "react";
 import { Flash, useClient, useNow, useSnapshot } from "@/features/sync/react";
 import { date, inr, phone as fmtPhone, time } from "@/features/sync/format";
-import { isService, type Order, type Shop, type World } from "@/features/sync/model";
+import { isService, onMenu, type Order, type Shop, type World } from "@/features/sync/model";
 import { Act, Icon, Inp, Sheet, Switch, toast } from "@/ui/vm";
 import { aheadOf, dayMonth, isActive, kindShort, linesText, openLine, orderKey, queueOf, shortDate, statusChip } from "./data";
 import { useMine } from "./hooks";
@@ -50,7 +50,7 @@ function SignInNudge({ text }: { text: string }) {
 
 /** Fills the cart with what an earlier order had (what is still on the menu). */
 function reorder(world: World, order: Order) {
-  const lines = order.lines.filter((l) => world.items[l.itemId]?.available).map((l) => ({ itemId: l.itemId, qty: l.qty }));
+  const lines = order.lines.filter((l) => world.items[l.itemId]?.available && onMenu(world.items[l.itemId])).map((l) => ({ itemId: l.itemId, qty: l.qty }));
   startCart(order.shopId, lines, isService(world.shops[order.shopId]?.kind ?? "tiffin") ? { type: "SERVICE_AT_LOCATION" } : {});
   return lines.length;
 }

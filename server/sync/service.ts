@@ -430,6 +430,7 @@ async function directoryNear(db: Db, near: LatLng): Promise<RowRecord[]> {
   const { rows } = await db.query(
     `SELECT tbl, id, shop_id, data FROM vm.row
       WHERE tbl = 'shops' AND data->>'status' = 'APPROVED' AND data ? 'geo' AND jsonb_typeof(data->'geo') = 'object'
+        AND jsonb_typeof(data->'suspended') IS DISTINCT FROM 'object'
         AND (data->'geo'->>'lat')::float8 BETWEEN $1 AND $2 AND (data->'geo'->>'lng')::float8 BETWEEN $3 AND $4`,
     [here.lat - dLat, here.lat + dLat, here.lng - dLng, here.lng + dLng]
   );
