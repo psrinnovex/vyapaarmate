@@ -32,6 +32,8 @@ export interface Account {
   email: string | null;
   role: "customer" | "owner" | "staff" | "admin";
   shopId: string | null;
+  /** A business's job title, or an admin's team role (features/team.ts). */
+  job?: string | null;
 }
 
 export interface Stream {
@@ -223,7 +225,8 @@ export class RemoteLink implements HubLink {
       device: this.options.device,
       phone: a.phone,
       // Someone signed in with an email code owns their orders through the account.
-      account: a.id
+      account: a.id,
+      name: a.name
     };
   }
 

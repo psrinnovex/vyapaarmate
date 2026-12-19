@@ -106,6 +106,8 @@ export interface Shop {
   laterToday?: boolean;
   /** New orders from customers are accepted at once; they still ring at the counter. */
   autoAccept?: boolean;
+  /** Suspended by the VyapaarMate team: closed to customers until the team lifts it. Private. */
+  suspended?: { at: number; reason: string } | null;
 }
 
 export interface PlanClaim {
@@ -144,7 +146,12 @@ export interface Item {
   description?: string;
   /** More sections the item shows in, besides its own (`categoryId`), like a combo also under Breakfast. */
   alsoIn?: string[];
+  /** Taken off the menu by the VyapaarMate team after a report; only the team puts it back. */
+  hidden?: { at: number; reason: string } | null;
 }
+
+/** Whether customers see an item: everything except what the team took off the menu. */
+export const onMenu = (item: Pick<Item, "hidden">) => !item.hidden;
 
 /** Whether an item shows in a section: its own, or one it is also listed in. */
 export function inSection(item: Pick<Item, "categoryId" | "alsoIn">, categoryId: string) {
@@ -320,6 +327,16 @@ export interface Ticket {
   /** Handed to a person from a chat with Mitra on Help, and why (features/support/mitra.ts). */
   via?: "mitra";
   reason?: Reason;
+  /**
+   * From the public forms (server/intake): a complaint (Raise a complaint), a report about a listing
+   * (Report this listing) or a request about personal data. These are in the platform's log.
+   */
+  type?: "complaint" | "listing" | "data";
+  /** The business and item a complaint or report is about. Not `shopId`: the business doesn't see it. */
+  aboutShop?: string | null;
+  itemId?: string | null;
+  /** The phone number typed on a public form, not checked with a code. */
+  contact?: string;
 }
 
 export interface TicketMessage {
@@ -332,6 +349,98 @@ export interface TicketMessage {
 
 /** The most messages a ticket keeps; older ones drop off the start. */
 export const TICKET_THREAD_MAX = 60;
+
+// ---------- The VyapaarMate team's own records ----------
+// Kept in the platform's log with no shopId, so only the team sees them (server/sync/visibility).
+// Rows about a business or a ticket point at it with `ref`, never `shopId`, which would move them
+// into that business's log where its people would read them.
+
+/** A note the team keeps on a business or a ticket. */
+export interface TeamNote {
+  id: string;
+  on: "shop" | "ticket";
+  ref: string;
+  text: string;
+  by: string;
+  byId: string | null;
+  at: number;
+}
+
+/** How the team is handling a ticket: who has it, when a complaint was acknowledged, a linked order. */
+export interface Case {
+  /** The ticket's id. */
+  id: string;
+  assignee: string | null;
+  ackAt: number | null;
+  orderId: string | null;
+  /** A listing report's outcome. */
+  outcome?: "hidden" | "kept" | "asked" | null;
+  at: number;
+}
+
+/** What the team does when personal data may have leaked, in order (CERT-In wants a report within 6 hours). */
+export const INCIDENT_STEPS = [
+  "Contain it: stop the leak or the attack",
+  "Keep evidence: copy the logs",
+  "Find out who and what was affected",
+  "Report to CERT-In",
+  "Tell the people affected and the Data Protection Board",
+  "Write the review with the timeline and fixes"
+] as const;
+
+export interface Incident {
+  id: string;
+  no: number;
+  title: string;
+  startedAt: number;
+  closedAt: number | null;
+  /** When each of INCIDENT_STEPS was done, or null. */
+  steps: (number | null)[];
+  note: string;
+  by: string;
+}
+
+/** Switches the server enforces for every business. Missing means on. */
+export interface Switches {
+  id: "switches";
+  registrations: boolean;
+  offers: boolean;
+  mitra: boolean;
+  /** Why Mitra was paused, shown to the team. */
+  mitraNote?: string;
+  at: number;
+  by: string;
+}
+export const SWITCHES_ID = "switches";
+export const SWITCHES_ON: Switches = { id: "switches", registrations: true, offers: true, mitra: true, at: 0, by: "" };
+export const switchesOf = (world: Pick<World, "settings">): Switches => ({ ...SWITCHES_ON, ...world.settings[SWITCHES_ID] });
+
+export type CouponPlan = "growth" | "pro";
+/** A code an owner types on Plan and billing: a percentage off the first paid period, or days free. */
+export interface Coupon {
+  /** The code, upper case. */
+  id: string;
+  kind: "percent" | "days";
+  value: number;
+  plan: CouponPlan;
+  limit: number | null;
+  used: number;
+  /** The last day it works (YYYY-MM-DD, India), or null. */
+  ends: string | null;
+  active: boolean;
+  at: number;
+  by: string;
+}
+export const couponPattern = /^[A-Z0-9]{4,20}$/;
+
+/** An account deleted at its owner's request: what went and what stays, never who it was in full. */
+export interface Deletion {
+  id: string;
+  kind: "account";
+  who: string;
+  what: string;
+  at: number;
+}
 
 /**
  * Earlier days, for reports and Mitra. `hours` counts orders by hour of day (IST). Sales are the
@@ -374,6 +483,13 @@ export interface World {
   messages: Record<string, Message>;
   offers: Record<string, Offer>;
   tickets: Record<string, Ticket>;
+  /** The VyapaarMate team's own records, in the platform's log (only the team receives them). */
+  notes: Record<string, TeamNote>;
+  cases: Record<string, Case>;
+  incidents: Record<string, Incident>;
+  settings: Record<string, Switches>;
+  coupons: Record<string, Coupon>;
+  deletions: Record<string, Deletion>;
   history: DayStat[];
 }
 
@@ -409,6 +525,12 @@ export const emptyWorld = (): World => ({
   messages: {},
   offers: {},
   tickets: {},
+  notes: {},
+  cases: {},
+  incidents: {},
+  settings: {},
+  coupons: {},
+  deletions: {},
   history: []
 });
 
@@ -543,6 +665,8 @@ export interface Actor {
   /** Shop the owner manages; customers and admins have none. */
   shopId: string | null;
   device: string;
+  /** The signed-in person's name, for what the team writes (notes, incidents). */
+  name?: string;
   /** A customer's phone, proven with a code. Set by the server; a device's own guess is not trusted. */
   phone?: string | null;
   /**
@@ -667,6 +791,28 @@ export interface MutationArgs {
   /** A message on a ticket: the team, the business or the customer who opened it. */
   "ticket.reply": { ticketId: string; text: string };
   "order.rate": { orderId: string; stars: number; tags: string[]; note: string };
+  // ---------- The VyapaarMate team (features/team.ts says which role may do each) ----------
+  /** Suspends a business: closed to customers, and its owner can't reopen it until the team lifts it. */
+  "shop.suspend": { shopId: string; reason: string };
+  "shop.unsuspend": { shopId: string };
+  /** Takes an item off the menu after a report; only the team puts it back. */
+  "item.hide": { itemId: string; reason: string };
+  "item.unhide": { itemId: string };
+  /** The team writes to a business first: a ticket in the business's Help, which it can answer. */
+  "ticket.notice": { shopId: string; subject: string; detail: string };
+  "note.add": { on: "shop" | "ticket"; ref: string; text: string };
+  "case.assign": { ticketId: string; assignee: string | null };
+  "case.ack": { ticketId: string };
+  "case.link": { ticketId: string; orderId: string | null };
+  /** Closes a listing report: the item was hidden, kept as it is, or the business was asked to fix it. */
+  "report.close": { ticketId: string; outcome: "hidden" | "kept" | "asked"; note?: string };
+  "incident.start": { title: string };
+  "incident.step": { incidentId: string; step: number; done: boolean };
+  "incident.note": { incidentId: string; note: string };
+  "incident.close": { incidentId: string; note: string };
+  "switch.set": { key: "registrations" | "offers" | "mitra"; on: boolean; note?: string };
+  "coupon.add": { code: string; kind: "percent" | "days"; value: number; plan: CouponPlan; limit: number | null; ends: string | null };
+  "coupon.active": { code: string; active: boolean };
 }
 
 export type MutationName = keyof MutationArgs;
@@ -780,6 +926,24 @@ function placedBy(actor: Actor, order: Order) {
   return (Boolean(actor.phone) && actor.phone === order.phone) || (Boolean(actor.account) && actor.account === order.account);
 }
 
+/** The VyapaarMate team (the server checks each person's role first, features/team.ts). */
+function requireTeam(ctx: MutatorContext) {
+  if (ctx.actor.role !== "admin" && ctx.actor.role !== "system") fail("Only the VyapaarMate team can do this.");
+  return ctx.actor.name?.trim() || "VyapaarMate team";
+}
+
+const said = (value: unknown, max: number) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+
+function caseOf(ctx: MutatorContext, ticketId: string): Case {
+  return ctx.world.cases[ticketId] ?? { id: ticketId, assignee: null, ackAt: null, orderId: null, at: ctx.now };
+}
+
+function openIncident(ctx: MutatorContext, incidentId: string) {
+  const incident = ctx.world.incidents[incidentId] ?? fail("This incident no longer exists.");
+  if (incident.closedAt) fail(`Incident ${incident.no} is closed.`);
+  return incident;
+}
+
 function requireOwner(ctx: MutatorContext, shopId: string) {
   if (ctx.actor.role === "admin" || ctx.actor.role === "system") return;
   if (ctx.actor.role !== "owner" || ctx.actor.shopId !== shopId) fail("Only this shop's owner can do that.");
@@ -884,6 +1048,7 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     const asCustomer = actsAsCustomer(ctx, shop.id);
     if (!asCustomer && ctx.actor.role !== "system") requireOwner(ctx, shop.id);
     if (shop.status !== "APPROVED") fail(`${shop.name} is not taking orders yet.`);
+    if (shop.suspended) fail(`${shop.name} isn't taking orders through VyapaarMate right now. Call or visit the shop.`);
     if (!shop.open) fail(`${shop.name} is closed right now. Try again when it opens (${shop.hours}).`);
     const name = args.customer.name.trim();
     const phone = cleanPhone(args.customer.phone);
@@ -914,7 +1079,7 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     const lines: Line[] = [];
     for (const line of args.lines) {
       const item = ctx.world.items[line.itemId];
-      if (!item || item.shopId !== shop.id) fail("Something in your cart is no longer on the menu.");
+      if (!item || item.shopId !== shop.id || !onMenu(item)) fail("Something in your cart is no longer on the menu.");
       const it = item as Item;
       const qty = Math.floor(line.qty);
       if (qty < 1 || qty > 50) fail(`Choose between 1 and 50 of ${it.name}.`);
@@ -1469,6 +1634,9 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
   "shop.open"(ctx, args) {
     const shop = requireShop(ctx, args.shopId);
     requireOwner(ctx, shop.id);
+    if (args.open && shop.suspended) {
+      fail(ctx.actor.role === "owner" ? `VyapaarMate suspended ${shop.name}: ${shop.suspended.reason}. Write to support from Help.` : `${shop.name} is suspended. Lift the suspension first.`);
+    }
     return {
       shopId: shop.id,
       kind: "shop.open",
@@ -1970,6 +2138,200 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
       summary: `Ticket "${ticket.subject}" marked ${args.status.toLowerCase()}`,
       changes: [{ table: "tickets", op: "patch", id: ticket.id, patch: { status: args.status } }]
     };
+  },
+
+  // ---------- The VyapaarMate team ----------
+
+  "shop.suspend"(ctx, args) {
+    requireTeam(ctx);
+    const shop = requireShop(ctx, args.shopId);
+    if (shop.suspended) fail(`${shop.name} is already suspended.`);
+    const reason = said(args.reason, 300);
+    if (reason.length < 5) fail("Say why, in a few words. The owner sees it.");
+    return {
+      shopId: shop.id,
+      kind: "shop.suspended",
+      summary: `${shop.name} suspended: ${reason}`,
+      changes: [{ table: "shops", op: "patch", id: shop.id, patch: { suspended: { at: ctx.now, reason }, open: false } }]
+    };
+  },
+
+  "shop.unsuspend"(ctx, args) {
+    requireTeam(ctx);
+    const shop = requireShop(ctx, args.shopId);
+    if (!shop.suspended) fail(`${shop.name} isn't suspended.`);
+    // It stays closed: the owner opens it again when they are ready.
+    return { shopId: shop.id, kind: "shop.unsuspended", summary: `${shop.name}'s suspension lifted`, changes: [{ table: "shops", op: "patch", id: shop.id, patch: { suspended: null } }] };
+  },
+
+  "item.hide"(ctx, args) {
+    requireTeam(ctx);
+    const item = ctx.world.items[args.itemId] ?? fail("This item no longer exists.");
+    if (item.hidden) fail(`${item.name} is already off the menu.`);
+    const reason = said(args.reason, 200);
+    if (reason.length < 3) fail("Say why. The owner sees it.");
+    return { shopId: item.shopId, kind: "item.hidden", summary: `${item.name} taken off the menu: ${reason}`, changes: [{ table: "items", op: "patch", id: item.id, patch: { hidden: { at: ctx.now, reason } } }] };
+  },
+
+  "item.unhide"(ctx, args) {
+    requireTeam(ctx);
+    const item = ctx.world.items[args.itemId] ?? fail("This item no longer exists.");
+    if (!item.hidden) fail(`${item.name} is on the menu.`);
+    return { shopId: item.shopId, kind: "item.unhidden", summary: `${item.name} back on the menu`, changes: [{ table: "items", op: "patch", id: item.id, patch: { hidden: null } }] };
+  },
+
+  "ticket.notice"(ctx, args) {
+    requireTeam(ctx);
+    const shop = requireShop(ctx, args.shopId);
+    const subject = said(args.subject, 80);
+    if (subject.length < 3) fail("Write a subject.");
+    const detail = String(args.detail ?? "").trim().slice(0, 1_000);
+    if (detail.length < 3) fail("Write what the business should know or do.");
+    const ticket: Ticket = {
+      id: ctx.newId("tk"),
+      shopId: shop.id,
+      from: "VyapaarMate support",
+      subject,
+      priority: "MEDIUM",
+      // It waits on the business's answer.
+      status: "WAITING",
+      at: ctx.now,
+      phone: null,
+      orderId: null,
+      detail,
+      thread: [{ by: "team", name: "VyapaarMate support", text: detail, at: ctx.now }]
+    };
+    return { shopId: shop.id, kind: "ticket.replied", summary: `Support wrote to ${shop.name}: ${subject}`, changes: [{ table: "tickets", op: "put", id: ticket.id, row: ticket }] };
+  },
+
+  "note.add"(ctx, args) {
+    const by = requireTeam(ctx);
+    const text = String(args.text ?? "").trim().slice(0, 1_000);
+    if (!text) fail("Write the note first.");
+    const about = args.on === "shop" ? requireShop(ctx, args.ref).name : `"${(ctx.world.tickets[args.ref] ?? fail("This ticket no longer exists.")).subject}"`;
+    const note: TeamNote = { id: ctx.newId("nt"), on: args.on, ref: args.ref, text, by, byId: ctx.actor.account ?? null, at: ctx.now };
+    return { shopId: "platform", kind: "note.added", summary: `${by} added a note on ${about}`, changes: [{ table: "notes", op: "put", id: note.id, row: note }] };
+  },
+
+  "case.assign"(ctx, args) {
+    requireTeam(ctx);
+    const ticket = ctx.world.tickets[args.ticketId] ?? fail("This ticket no longer exists.");
+    const row: Case = { ...caseOf(ctx, ticket.id), assignee: args.assignee || null, at: ctx.now };
+    return { shopId: "platform", kind: "case.assigned", summary: `"${ticket.subject}" ${row.assignee ? "assigned" : "unassigned"}`, changes: [{ table: "cases", op: "put", id: ticket.id, row }] };
+  },
+
+  "case.ack"(ctx, args) {
+    requireTeam(ctx);
+    const ticket = ctx.world.tickets[args.ticketId] ?? fail("This ticket no longer exists.");
+    const current = caseOf(ctx, ticket.id);
+    if (current.ackAt) fail("This complaint is already acknowledged.");
+    return { shopId: "platform", kind: "case.acknowledged", summary: `"${ticket.subject}" acknowledged`, changes: [{ table: "cases", op: "put", id: ticket.id, row: { ...current, ackAt: ctx.now, at: ctx.now } }] };
+  },
+
+  "case.link"(ctx, args) {
+    requireTeam(ctx);
+    const ticket = ctx.world.tickets[args.ticketId] ?? fail("This ticket no longer exists.");
+    const order = args.orderId ? (ctx.world.orders[args.orderId] ?? fail("This order no longer exists.")) : null;
+    const row: Case = { ...caseOf(ctx, ticket.id), orderId: order?.id ?? null, at: ctx.now };
+    return {
+      shopId: "platform",
+      kind: "case.linked",
+      summary: order ? `Order #${order.token} linked to "${ticket.subject}"` : `Order unlinked from "${ticket.subject}"`,
+      changes: [{ table: "cases", op: "put", id: ticket.id, row }]
+    };
+  },
+
+  "report.close"(ctx, args) {
+    requireTeam(ctx);
+    const ticket = ctx.world.tickets[args.ticketId] ?? fail("This report no longer exists.");
+    if (ticket.type !== "listing") fail("This isn't a listing report.");
+    // Asking the business to fix it waits on them; hiding or keeping the listing ends the report.
+    const status: Ticket["status"] = args.outcome === "asked" ? "WAITING" : "RESOLVED";
+    const note = said(args.note, 300);
+    const word = { hidden: "taken off the menu", kept: "kept as it is", asked: "business asked to fix it" }[args.outcome];
+    return {
+      shopId: "platform",
+      kind: "report.closed",
+      summary: `Report "${ticket.subject}": ${word}${note ? `, ${note}` : ""}`,
+      changes: [
+        { table: "tickets", op: "patch", id: ticket.id, patch: { status } },
+        { table: "cases", op: "put", id: ticket.id, row: { ...caseOf(ctx, ticket.id), outcome: args.outcome, at: ctx.now } }
+      ]
+    };
+  },
+
+  "incident.start"(ctx, args) {
+    const by = requireTeam(ctx);
+    const all = Object.values(ctx.world.incidents);
+    const open = all.find((i) => !i.closedAt);
+    if (open) fail(`Incident ${open.no} is still open. Close it first.`);
+    const title = said(args.title, 120);
+    if (title.length < 3) fail("Say what happened, in a few words.");
+    const incident: Incident = { id: ctx.newId("in"), no: all.reduce((n, i) => Math.max(n, i.no), 0) + 1, title, startedAt: ctx.now, closedAt: null, steps: INCIDENT_STEPS.map(() => null), note: "", by };
+    return { shopId: "platform", kind: "incident.started", summary: `Incident ${incident.no} started: ${title}`, changes: [{ table: "incidents", op: "put", id: incident.id, row: incident }] };
+  },
+
+  "incident.step"(ctx, args) {
+    requireTeam(ctx);
+    const incident = openIncident(ctx, args.incidentId);
+    if (!Number.isInteger(args.step) || args.step < 0 || args.step >= INCIDENT_STEPS.length) fail("This step doesn't exist.");
+    const steps = INCIDENT_STEPS.map((_, i) => (i === args.step ? (args.done ? ctx.now : null) : (incident.steps[i] ?? null)));
+    return {
+      shopId: "platform",
+      kind: "incident.step",
+      summary: `Incident ${incident.no}: ${INCIDENT_STEPS[args.step]} ${args.done ? "done" : "not done"}`,
+      changes: [{ table: "incidents", op: "patch", id: incident.id, patch: { steps } }]
+    };
+  },
+
+  "incident.note"(ctx, args) {
+    requireTeam(ctx);
+    const incident = openIncident(ctx, args.incidentId);
+    const note = String(args.note ?? "").trim().slice(0, 4_000);
+    return { shopId: "platform", kind: "incident.note", summary: `Incident ${incident.no} timeline updated`, changes: [{ table: "incidents", op: "patch", id: incident.id, patch: { note } }] };
+  },
+
+  "incident.close"(ctx, args) {
+    requireTeam(ctx);
+    const incident = openIncident(ctx, args.incidentId);
+    const note = String(args.note ?? "").trim().slice(0, 4_000);
+    if (note.length < 10) fail("Write what happened and what was fixed before closing.");
+    return { shopId: "platform", kind: "incident.closed", summary: `Incident ${incident.no} closed`, changes: [{ table: "incidents", op: "patch", id: incident.id, patch: { note, closedAt: ctx.now } }] };
+  },
+
+  "switch.set"(ctx, args) {
+    const by = requireTeam(ctx);
+    if (!["registrations", "offers", "mitra"].includes(args.key)) fail("This switch doesn't exist.");
+    const note = said(args.note, 200);
+    if (args.key === "mitra" && !args.on && note.length < 3) fail("Say why Mitra is paused.");
+    const row: Switches = { ...switchesOf(ctx.world), [args.key]: Boolean(args.on), ...(args.key === "mitra" ? { mitraNote: args.on ? "" : note } : {}), at: ctx.now, by };
+    const name = { registrations: "New business registrations", offers: "WhatsApp offers", mitra: "Mitra's answers" }[args.key];
+    return { shopId: "platform", kind: "switch.set", summary: `${name} switched ${args.on ? "on" : "off"}${note ? `: ${note}` : ""}`, changes: [{ table: "settings", op: "put", id: SWITCHES_ID, row }] };
+  },
+
+  "coupon.add"(ctx, args) {
+    const by = requireTeam(ctx);
+    const code = said(args.code, 20).toUpperCase();
+    if (!couponPattern.test(code)) fail("Use 4 to 20 capital letters and digits, like GROW3.");
+    if (ctx.world.coupons[code]) fail(`${code} already exists.`);
+    const value = Math.round(Number(args.value));
+    if (args.kind === "percent" && !(value >= 1 && value <= 100)) fail("Give a percentage from 1 to 100.");
+    if (args.kind === "days" && !(value >= 1 && value <= 366)) fail("Give from 1 to 366 free days.");
+    if (args.kind !== "percent" && args.kind !== "days") fail("Choose a percentage off or free days.");
+    if (args.plan !== "growth" && args.plan !== "pro") fail("Choose Growth or Pro.");
+    const limit = args.limit === null || args.limit === undefined ? null : Math.round(Number(args.limit));
+    if (limit !== null && !(limit >= 1 && limit <= 100_000)) fail("Give a limit from 1, or leave it empty for no limit.");
+    const ends = args.ends ? String(args.ends) : null;
+    if (ends && (!/^\d{4}-\d{2}-\d{2}$/.test(ends) || ends < istDay(ctx.now))) fail("Choose an end date from today on.");
+    const coupon: Coupon = { id: code, kind: args.kind, value, plan: args.plan, limit, used: 0, ends, active: true, at: ctx.now, by };
+    return { shopId: "platform", kind: "coupon.added", summary: `Coupon ${code} made`, changes: [{ table: "coupons", op: "put", id: code, row: coupon }] };
+  },
+
+  "coupon.active"(ctx, args) {
+    requireTeam(ctx);
+    const coupon = ctx.world.coupons[String(args.code ?? "").toUpperCase()] ?? fail("This coupon no longer exists.");
+    if (coupon.active === args.active) fail(`${coupon.id} is already ${args.active ? "on" : "off"}.`);
+    return { shopId: "platform", kind: "coupon.active", summary: `Coupon ${coupon.id} switched ${args.active ? "on" : "off"}`, changes: [{ table: "coupons", op: "patch", id: coupon.id, patch: { active: args.active } }] };
   }
 };
 

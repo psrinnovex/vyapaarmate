@@ -1,18 +1,19 @@
 import { MAX_REACH_KM, ROUNDING_KM, inIndia, roundNear, withinReach, type LatLng } from "@/features/geo";
 import { disputeMark, markOrder, trustOf } from "@/server/trust";
 import type { PoolClient } from "pg";
-import { applyChanges, emptyWorld, MutationError, runMutation, type Actor, type Change, type DayStat, type Mutation, type SyncEvent, type Table, type World } from "@/features/sync/model";
+import { applyChanges, emptyWorld, MutationError, runMutation, SWITCHES_ID, type Actor, type Change, type DayStat, type Mutation, type SyncEvent, type Table, type World } from "@/features/sync/model";
 import { pool, query, tx, type Db } from "@/server/db";
 import { parseMutation } from "./args";
 import { dayTotals } from "./history";
 import { mergeHistory } from "@/features/mitra/days";
 import { checkRefs } from "@/server/media/service";
 import { audienceOf, BUSINESS, isStaffOf, orderAudience, PUBLIC, shapeChange, shapeRow, ticketAudience, type Grant } from "./visibility";
-import { loadFor, PLATFORM, targetShop, writeRows } from "./store";
+import { loadFor, PLATFORM, TEAM_TABLES, targetShop, writeRows } from "./store";
 import { TITLE as REASON_TITLE } from "@/features/support/mitra";
 import { moreBusinessesNote } from "@/server/businesses";
 import { kickJobs } from "@/server/jobs/kick";
 import { whatsAppLive } from "@/server/notify/senders";
+import { teamCan, teamRefusal } from "@/features/team";
 
 /**
  * VyapaarSync on the server. Devices send changes (push), load what they may see (snapshot) and
@@ -38,7 +39,8 @@ export function actorFor(grant: Grant): Actor {
     // The verified phone; the rules check it only when someone orders or cancels as a customer.
     phone: grant.phone,
     // Someone signed in with an email code owns their orders through the account.
-    account: grant.accountId
+    account: grant.accountId,
+    ...(grant.name ? { name: grant.name } : {})
   };
 }
 
@@ -125,6 +127,14 @@ export async function pushOne(grant: Grant, mutation: Mutation): Promise<PushRes
           // Offers cost the business money and speak in its name, so only the owner sends them.
           if (mutation.name.startsWith("campaign.") && grant.role === "staff") throw new MutationError("Only the owner can send or stop WhatsApp offers.");
           if (mutation.name === "campaign.send" && !whatsAppLive()) throw new MutationError("WhatsApp offers start once VyapaarMate's WhatsApp number is connected. Our team is setting it up.");
+          // The team's roles (features/team.ts): each action needs the role it names.
+          if (grant.role === "admin" && !teamCan(grant.job, mutation.name)) throw new MutationError(teamRefusal(mutation.name));
+          if (mutation.name === "case.assign") await requireTeammate(db, (mutation.args as { assignee: string | null }).assignee);
+          // Switches the team sets for every business (Settings in the team console).
+          if (mutation.name === "shop.register" || mutation.name === "campaign.send") {
+            const off = await switchedOff(db, mutation.name === "shop.register" ? "registrations" : "offers");
+            if (off) throw new MutationError(mutation.name === "shop.register" ? "New businesses can't register right now. Try again later, or write to support" : "WhatsApp offers are paused for every business right now. Try again later");
+          }
           // How many businesses an owner may run follows their best plan (features/sync/businesses).
           if (mutation.name === "shop.register" && grant.accountId) {
             const note = await moreBusinessesNote(db, grant.accountId);
@@ -183,6 +193,19 @@ export async function pushOne(grant: Grant, mutation: Mutation): Promise<PushRes
     }
   }
   return { mutationId: mutation.id, ok: false, error: BUSY };
+}
+
+/** Whether the team switched something off for every business (features/sync/model.ts Switches). */
+export async function switchedOff(db: Db, key: "registrations" | "offers" | "mitra") {
+  const { rows } = await db.query("SELECT data FROM vm.row WHERE tbl = 'settings' AND id = $1", [SWITCHES_ID]);
+  return rows[0]?.data?.[key] === false;
+}
+
+/** Tickets go only to people on the VyapaarMate team. */
+async function requireTeammate(db: Db, accountId: string | null) {
+  if (!accountId) return;
+  const { rows } = await db.query("SELECT 1 FROM vm.account WHERE id = $1 AND role = 'admin' AND disabled_at IS NULL", [accountId]);
+  if (!rows.length) throw new MutationError("This person isn't on the VyapaarMate team any more.");
 }
 
 /** Photos a change points at must be finished uploads of this business (see server/media). */
@@ -475,10 +498,25 @@ export async function snapshot(grant: Grant, scope: Scope): Promise<SnapshotResu
       const { rows } = await db.query("SELECT shop_id FROM vm.shop_head");
       shops = rows.map((r) => r.shop_id as string);
     }
-    const list = shops.slice(0, grant.role === "admin" ? 5_000 : 20);
+    // The platform's log first for the team, so its records are never trimmed with the rest.
+    const list = shops.slice(0, grant.role === "admin" ? 5_000 : 20).sort((a, b) => Number(b === PLATFORM) - Number(a === PLATFORM));
     // One business gets its full working set; an admin looking across many gets a lighter one each.
     const caps = list.length > 20 ? CAPS_MANY : CAPS_ONE;
     for (const shopId of list) {
+      if (shopId === PLATFORM && grant.role === "admin") {
+        // The team's records and every open complaint, report and chat with support; closed ones for 90 days.
+        follow.add(shopId);
+        await take(
+          `SELECT tbl, id, shop_id, data FROM vm.row WHERE shop_id = $1 AND tbl = 'tickets' AND (data->>'status' <> 'RESOLVED' OR (data->>'at')::bigint >= $2)
+             ORDER BY (data->>'at')::bigint DESC LIMIT 3000`,
+          [PLATFORM, Date.now() - 90 * 86_400_000]
+        );
+        await take(
+          "SELECT tbl, id, shop_id, data FROM (SELECT tbl, id, shop_id, data, row_number() OVER (PARTITION BY tbl ORDER BY updated_at DESC) AS n FROM vm.row WHERE shop_id = $1 AND tbl = ANY($2::text[])) r WHERE n <= 5000",
+          [PLATFORM, TEAM_TABLES]
+        );
+        continue;
+      }
       if (isStaffOf(grant, shopId)) {
         follow.add(shopId);
         await take("SELECT tbl, id, shop_id, data FROM vm.row WHERE shop_id = $1 AND tbl IN ('shops', 'categories', 'items', 'offers')", [shopId]);

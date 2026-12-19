@@ -4,7 +4,9 @@ import type { Db } from "@/server/db";
 
 /** Rows in vm.row, read into and written out of the shared World shape. */
 
-export const TABLES: Table[] = ["shops", "categories", "items", "customers", "orders", "payments", "messages", "offers", "tickets"];
+export const TABLES: Table[] = ["shops", "categories", "items", "customers", "orders", "payments", "messages", "offers", "tickets", "notes", "cases", "incidents", "settings", "coupons", "deletions"];
+/** The VyapaarMate team's own tables: always in the platform's log, read by the team only. */
+export const TEAM_TABLES: Table[] = ["notes", "cases", "incidents", "settings", "coupons", "deletions"];
 export const PLATFORM = "platform";
 
 type Row = { tbl: Table; id: string; shop_id: string; data: Record<string, unknown> };
@@ -61,6 +63,8 @@ export async function targetShop(db: Db, mutation: Mutation): Promise<string | n
     case "item.stock":
     case "item.update":
     case "item.remove":
+    case "item.hide":
+    case "item.unhide":
       return (await rowById(db, "items", String(args.itemId)))?.shop_id ?? null;
     case "category.update":
     case "category.remove":
@@ -74,6 +78,19 @@ export async function targetShop(db: Db, mutation: Mutation): Promise<string | n
       return (await rowById(db, "tickets", String(args.ticketId)))?.shop_id ?? null;
     // A customer's chat with support is between them and VyapaarMate, in the platform's log.
     case "ticket.help":
+    // The team's own records are too (they point at a business or ticket with `ref`).
+    case "note.add":
+    case "case.assign":
+    case "case.ack":
+    case "case.link":
+    case "report.close":
+    case "incident.start":
+    case "incident.step":
+    case "incident.note":
+    case "incident.close":
+    case "switch.set":
+    case "coupon.add":
+    case "coupon.active":
       return PLATFORM;
     default:
       return typeof args.shopId === "string" ? args.shopId : null;
@@ -149,8 +166,34 @@ export async function loadFor(db: Db, mutation: Mutation, shopId: string, now: n
     case "item.price":
     case "item.stock":
     case "item.remove":
+    case "item.hide":
+    case "item.unhide":
       await shop();
       add(await rows(db, `${SELECT} WHERE tbl = 'items' AND id = $1`, [String(args.itemId)]));
+      break;
+    case "note.add":
+      add(await rows(db, `${SELECT} WHERE tbl = $1 AND id = $2`, [args.on === "shop" ? "shops" : "tickets", String(args.ref)]));
+      break;
+    case "case.assign":
+    case "case.ack":
+    case "case.link":
+    case "report.close":
+      // The ticket (in any log) and the team's record of it.
+      add(await rows(db, `${SELECT} WHERE (tbl = 'tickets' OR tbl = 'cases') AND id = $1`, [String(args.ticketId)]));
+      if (mutation.name === "case.link" && args.orderId) add(await rows(db, `${SELECT} WHERE tbl = 'orders' AND id = $1`, [String(args.orderId)]));
+      break;
+    case "incident.start":
+    case "incident.step":
+    case "incident.note":
+    case "incident.close":
+      add(await rows(db, `${SELECT} WHERE shop_id = $1 AND tbl = 'incidents'`, [PLATFORM]));
+      break;
+    case "switch.set":
+      add(await rows(db, `${SELECT} WHERE tbl = 'settings' AND id = $1`, ["switches"]));
+      break;
+    case "coupon.add":
+    case "coupon.active":
+      add(await rows(db, `${SELECT} WHERE tbl = 'coupons' AND id = $1`, [String(args.code ?? "").toUpperCase()]));
       break;
     case "item.add":
     case "item.update":

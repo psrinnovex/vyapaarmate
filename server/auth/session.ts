@@ -122,7 +122,9 @@ export async function grantFor(request: Request): Promise<Grant> {
       role: account.role,
       shopId: account.role === "owner" || account.role === "staff" ? account.shop_id : null,
       phone: account.phone,
-      device: session.device
+      device: session.device,
+      name: account.name,
+      job: account.job ?? null
     };
   }
   const device = cleanDevice(request.headers.get(DEVICE_HEADER)) ?? `anon${sha256(`${request.headers.get("user-agent")}`).slice(0, 12)}`;
