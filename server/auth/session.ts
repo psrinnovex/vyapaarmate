@@ -1,6 +1,6 @@
 import type { NextResponse } from "next/server";
 import { query } from "@/server/db";
-import { HttpError } from "@/server/http";
+import { clientIp, HttpError } from "@/server/http";
 import type { Grant } from "@/server/sync/visibility";
 import { newToken, sha256 } from "./tokens";
 
@@ -124,7 +124,8 @@ export async function grantFor(request: Request): Promise<Grant> {
       phone: account.phone,
       device: session.device,
       name: account.name,
-      job: account.job ?? null
+      job: account.job ?? null,
+      ...(account.role === "admin" ? { ip: clientIp(request) } : {})
     };
   }
   const device = cleanDevice(request.headers.get(DEVICE_HEADER)) ?? `anon${sha256(`${request.headers.get("user-agent")}`).slice(0, 12)}`;

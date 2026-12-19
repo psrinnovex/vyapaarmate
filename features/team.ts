@@ -13,6 +13,10 @@ export const TEAM_ROLE_CAN: Record<TeamRole, string> = {
   Admin: "Plus suspend shops, plans and coupons, settings, team, incidents"
 };
 
+/** Teammates are invited with their work email at this domain. */
+export const TEAM_EMAIL_DOMAIN = "pshrinnovex.in";
+export const teamEmailPattern = /^[a-z0-9._%+-]+@pshrinnovex\.in$/;
+
 const RANK: Record<TeamRole, number> = { "Support agent": 0, "Support lead": 1, Admin: 2 };
 
 export function teamRoleOf(job: string | null | undefined): TeamRole {
@@ -35,7 +39,11 @@ const NEEDS: Record<string, TeamRole> = {
   "item.unhide": "Support lead",
   "shop.review": "Support lead",
   "shop.change": "Support lead",
-  "shop.update": "Support lead"
+  "shop.update": "Support lead",
+  // Outside sync: System health
+  "ops.issue": "Support lead"
+  // Everything else needs an Admin, among them team.invite, team.role, team.remove, billing.record,
+  // billing.reject, billing.grant, billing.refund and fees.adjust.
 };
 
 export function teamCan(job: string | null | undefined, action: string) {
@@ -45,4 +53,31 @@ export function teamCan(job: string | null | undefined, action: string) {
 export function teamRefusal(action: string) {
   const needs = NEEDS[action] ?? "Admin";
   return needs === "Admin" ? "Only an Admin on the VyapaarMate team can do this" : `Only a ${needs} or an Admin can do this`;
+}
+
+/** Someone on the team, as the Team page shows them (GET /api/v2/admin/team). */
+export interface Teammate {
+  id: string;
+  name: string;
+  email: string;
+  role: TeamRole;
+  languages: string;
+  /** "invited" until they choose a password. */
+  state: "active" | "invited";
+  lastSeen: number | null;
+  you: boolean;
+}
+
+export type AuditKind = "shop" | "approval" | "ticket" | "coupon" | "team" | "sign-in" | "listing" | "complaint" | "data" | "settings" | "incident" | "template" | "export" | "document" | "billing";
+
+/** One line of the team's audit log (GET /api/v2/admin/audit). */
+export interface AuditEntry {
+  id: string;
+  at: number;
+  who: string;
+  did: string;
+  on: string;
+  from: string;
+  kind: AuditKind;
+  shopId: string | null;
 }

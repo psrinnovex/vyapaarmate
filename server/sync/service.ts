@@ -14,6 +14,7 @@ import { moreBusinessesNote } from "@/server/businesses";
 import { kickJobs } from "@/server/jobs/kick";
 import { whatsAppLive } from "@/server/notify/senders";
 import { teamCan, teamRefusal } from "@/features/team";
+import { auditKind, recordAudit } from "@/server/admin/audit";
 
 /**
  * VyapaarSync on the server. Devices send changes (push), load what they may see (snapshot) and
@@ -171,6 +172,11 @@ export async function pushOne(grant: Grant, mutation: Mutation): Promise<PushRes
           await db.query("INSERT INTO vm.owner_shop (account_id, shop_id) SELECT id, $2 FROM vm.account WHERE id = $1 AND role = 'owner' ON CONFLICT DO NOTHING", [grant.accountId, shopId]);
           // Documents uploaded while registering now belong to the business, for the reviewers.
           await db.query("UPDATE vm.media SET shop_id = $2 WHERE account_id = $1 AND shop_id IS NULL AND purpose = 'document'", [grant.accountId, shopId]);
+        }
+        // Everything someone on the team changes goes in the audit log, in the same transaction.
+        if (grant.role === "admin") {
+          const on = shopId === PLATFORM ? (mutation.name === "switch.set" ? "Every business" : "VyapaarMate") : (after.shops[shopId]?.name ?? before.shops[shopId]?.name ?? shopId);
+          await recordAudit({ grant, kind: auditKind(mutation.name), did: draft.summary, on, shopId: shopId === PLATFORM ? null : shopId }, db);
         }
         await db.query("SELECT pg_notify('vm_event', $1)", [notifyPayload(shopId, seq, draft.changes)]);
         const result: PushResult = { mutationId: mutation.id, ok: true, shopId, seq };

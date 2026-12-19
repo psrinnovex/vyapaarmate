@@ -99,6 +99,7 @@ async function retention() {
   await query("DELETE FROM vm.otp WHERE created_at < now() - interval '1 day'");
   await query("DELETE FROM vm.attempt WHERE at < now() - interval '1 day'");
   await query("DELETE FROM vm.mitra_use WHERE at < now() - interval '62 days'").catch(() => undefined);
+  await query("DELETE FROM vm.audit WHERE at < now() - interval '1 year'").catch(() => undefined);
   await query("DELETE FROM vm.reset_token WHERE expires_at < now() - interval '1 day'");
   await query("DELETE FROM vm.job WHERE status = 'done' AND done_at < now() - interval '7 days'");
   // WhatsApp receipts and replies hold customers' numbers: kept only as long as they are needed.

@@ -1,5 +1,6 @@
 import { query } from "@/server/db";
 import { HttpError } from "@/server/http";
+import { requireTeamAction } from "@/server/admin/roles";
 import type { Grant } from "@/server/sync/visibility";
 
 /** System health for the VyapaarMate team: live connections, requests, jobs, payments callbacks and issues. */
@@ -185,7 +186,7 @@ export async function issueDetail(grant: Grant, id: string) {
 }
 
 export async function setIssueStatus(grant: Grant, id: string, status: "open" | "resolved" | "muted") {
-  onlyAdmin(grant);
+  requireTeamAction(grant, "ops.issue");
   const rows = await query("UPDATE vm.issue SET status = $2, resolved_at = CASE WHEN $2 = 'resolved' THEN now() ELSE NULL END WHERE fingerprint = $1 RETURNING fingerprint", [id, status]);
   if (!rows.length) throw new HttpError(404, "This issue is no longer there.");
   return { ok: true };

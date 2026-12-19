@@ -5,6 +5,8 @@ import { rupees } from "@/features/billing/plans";
 import type { Order } from "@/features/sync/model";
 import { query, tx } from "@/server/db";
 import { HttpError } from "@/server/http";
+import { recordShopAudit } from "@/server/admin/audit";
+import { requireTeamAction } from "@/server/admin/roles";
 import { commitSystem } from "@/server/sync/service";
 import type { Grant } from "@/server/sync/visibility";
 
@@ -137,11 +139,13 @@ export async function addToBalance(shopId: string, amountPaise: number, kind: "t
 
 /** The team corrects a balance (a wrongly charged order after a dispute, goodwill). Logged with who did it. */
 export async function adjustBalance(grant: Grant, shopId: string, amountPaise: number, note: string) {
-  if (grant.role !== "admin") throw new HttpError(403, "Only the VyapaarMate team can change a balance.");
+  requireTeamAction(grant, "fees.adjust");
   if (!amountPaise || Math.abs(amountPaise) > 5_000_000) throw new HttpError(400, "Enter an amount up to ₹50,000.");
   const [shop] = await query("SELECT 1 FROM vm.row WHERE tbl = 'shops' AND id = $1", [shopId]);
   if (!shop) throw new HttpError(404, "No such business.");
-  return addToBalance(shopId, amountPaise, "adjust", note.trim().slice(0, 200), null, grant.accountId);
+  const result = await addToBalance(shopId, amountPaise, "adjust", note.trim().slice(0, 200), null, grant.accountId);
+  await recordShopAudit(grant, "billing", `Changed the order fees balance by ${amountPaise > 0 ? "+" : "-"}₹${(Math.abs(amountPaise) / 100).toLocaleString("en-IN")}: ${note.trim().slice(0, 120)}`, shopId);
+  return result;
 }
 
 /** The balance and its latest entries, for the owner (Money) or the team. */

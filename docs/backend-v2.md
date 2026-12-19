@@ -259,6 +259,7 @@ node --import tsx --test features/sync/sync.test.ts            # the shared rule
 node --import tsx --test server/sync/service.test.ts           # the server against local Postgres
 node --import tsx --test server/sync/team-records.test.ts      # the team's records and powers, local Postgres
 node --import tsx --test server/intake.test.ts                 # complaints, listing reports and contact messages, local Postgres
+node --import tsx --test server/admin/team.test.ts             # the team (invites, roles, removal) and the audit log, local Postgres
 node --import tsx --test server/media/*.test.ts                # uploads, S3 signing
 node --import tsx --test server/jobs/jobs.test.ts              # messages, notifications, retries, clean-up
 node --import tsx --test server/billing/billing.test.ts        # plans, payments, renewals, invoices (docs/billing.md)

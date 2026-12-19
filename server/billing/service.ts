@@ -29,6 +29,8 @@ import {
 import { launchRegion } from "@/features/billing/place";
 import { query, tx } from "@/server/db";
 import { HttpError } from "@/server/http";
+import { recordAudit } from "@/server/admin/audit";
+import { requireTeamAction } from "@/server/admin/roles";
 import { enqueue } from "@/server/jobs/queue";
 import { appUrl, assertPaymentsOpen, provider, providerName, type Launch } from "@/server/payments/provider";
 import { commitSystem } from "@/server/sync/service";
@@ -496,7 +498,7 @@ export async function invoice(id: string) {
 
 /** A refund the team gives for a payment: a GST credit note against its invoice. */
 export async function creditNote(grant: Grant, invoiceId: string, reason: string) {
-  if (grant.role !== "admin") throw new HttpError(403, "Only the VyapaarMate team can refund a plan.");
+  requireTeamAction(grant, "billing.refund");
   const original = await invoice(invoiceId);
   if (!original || original.kind !== "invoice") throw new HttpError(404, "No such invoice.");
   return tx(async (db) => {
@@ -512,6 +514,8 @@ export async function creditNote(grant: Grant, invoiceId: string, reason: string
        VALUES ($1,$2,'credit',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
       [id, number, original.shop_id, JSON.stringify(original.seller), JSON.stringify(original.buyer), JSON.stringify([{ text: `Refund: ${reason}`.slice(0, 200), amount: -original.taxable_paise }]), -original.taxable_paise, -original.cgst_paise, -original.sgst_paise, -original.igst_paise, -original.total_paise, original.number]
     );
+    const [shop] = (await db.query("SELECT data->>'name' AS name FROM vm.row WHERE tbl = 'shops' AND id = $1", [original.shop_id])).rows;
+    await recordAudit({ grant, kind: "billing", did: `Refunded invoice ${original.number} with credit note ${number}: ${reason.trim().slice(0, 120)}`, on: shop?.name ?? original.shop_id, shopId: original.shop_id }, db);
     return { id, number };
   });
 }

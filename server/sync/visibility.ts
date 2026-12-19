@@ -20,6 +20,8 @@ export interface Grant {
   /** The signed-in person's name, and an admin's team role (features/team.ts). */
   name?: string;
   job?: string | null;
+  /** The address the request came from, kept in the team's audit log. */
+  ip?: string;
 }
 
 export const PUBLIC = "*";
