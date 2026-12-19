@@ -2315,7 +2315,8 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     if (!couponPattern.test(code)) fail("Use 4 to 20 capital letters and digits, like GROW3.");
     if (ctx.world.coupons[code]) fail(`${code} already exists.`);
     const value = Math.round(Number(args.value));
-    if (args.kind === "percent" && !(value >= 1 && value <= 100)) fail("Give a percentage from 1 to 100.");
+    // Something is always paid on a percentage code: for a free plan, give free days.
+    if (args.kind === "percent" && !(value >= 1 && value <= 90)) fail("Give a percentage from 1 to 90, or free days for a free plan.");
     if (args.kind === "days" && !(value >= 1 && value <= 366)) fail("Give from 1 to 366 free days.");
     if (args.kind !== "percent" && args.kind !== "days") fail("Choose a percentage off or free days.");
     if (args.plan !== "growth" && args.plan !== "pro") fail("Choose Growth or Pro.");

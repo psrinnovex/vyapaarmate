@@ -4,7 +4,7 @@ import Link, { useRouter } from "@/ui/link";
 import { Fragment, useState } from "react";
 import { billing, useBillingSummary, when, type BillingSummary } from "@/features/billing/client";
 import { FOUNDING_PRO_MONTHLY, MONTHLY_PRICE, PLAN_NAMES, PLAN_RANK, RENEWAL_REMINDERS, type PlanId } from "@/features/billing/plans";
-import { Act, Seg, toast } from "@/ui/vm";
+import { Act, Inp, Seg, toast } from "@/ui/vm";
 import { inr } from "@/screens/join/parts/checks";
 import { SEG_STYLE } from "@/screens/join/parts/form";
 import { PayDirect } from "./pay-direct";
@@ -190,6 +190,7 @@ export function LivePlanBilling() {
           </div>
         </>
       )}
+      <CouponField planName={s.planName} reload={reload} />
       <p style={{ fontWeight: "600", marginTop: "16px" }}>Invoices</p>
       {s.invoices.length ? (
         <div style={{ marginTop: "4px" }}>
@@ -221,6 +222,55 @@ export function LivePlanBilling() {
         </p>
       )}
     </>
+  );
+}
+
+/** A code from VyapaarMate: free days start at once; a percentage goes to the payment step for its plan. */
+function CouponField({ planName, reload }: { planName: string; reload: () => void }) {
+  const router = useRouter();
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const use = async () => {
+    const typed = code.trim();
+    if (busy || !typed) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await billing.redeem(typed);
+      if (r.kind === "days") {
+        toast(`${PLAN_NAMES[r.plan]} is free until ${when(r.until)}`, { tone: "ok" });
+        setCode("");
+        reload();
+      } else {
+        router.push(`/join/pay?plan=${r.plan}&from=plan&coupon=${encodeURIComponent(r.code)}`, { transitionTypes: ["nav-forward"] });
+      }
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <form
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        void use();
+      }}
+      style={{ marginTop: "16px" }}
+    >
+      <label className="lbl" style={{ marginTop: 0 }}>
+        Have a code from VyapaarMate
+        <span style={{ display: "flex", gap: "8px" }}>
+          <Inp value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} autoCapitalize="characters" autoComplete="off" spellCheck={false} maxLength={20} placeholder="Like GROW20" aria-describedby="coupon-note" style={{ flex: 1 }} />
+          <button type="submit" className={`btn out${busy ? " busy" : ""}`}>Use code</button>
+        </span>
+      </label>
+      <p id="coupon-note" className={error ? undefined : "muted"} role={error ? "alert" : undefined} style={{ fontSize: "14px", marginTop: "4px", color: error ? "#c21f1f" : undefined }}>
+        {error ?? (planName === "Free" ? "Free days start now; a discount applies when you pay" : "A discount applies when you start or move up to a plan")}
+      </p>
+    </form>
   );
 }
 

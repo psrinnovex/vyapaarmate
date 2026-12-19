@@ -127,7 +127,7 @@ test("switches start on; pausing Mitra needs a reason", () => {
 test("coupons: a plain code, a sensible value, once each", () => {
   let world = seedWorld(NOW);
   assert.throws(() => run(world, "coupon.add", { code: "no", kind: "percent", value: 10, plan: "growth", limit: null, ends: null }), /4 to 20 capital letters/);
-  assert.throws(() => run(world, "coupon.add", { code: "GROW10", kind: "percent", value: 120, plan: "growth", limit: null, ends: null }), /1 to 100/);
+  assert.throws(() => run(world, "coupon.add", { code: "GROW10", kind: "percent", value: 100, plan: "growth", limit: null, ends: null }), /1 to 90, or free days/);
   assert.throws(() => run(world, "coupon.add", { code: "GROW10", kind: "percent", value: 10, plan: "growth", limit: null, ends: "2026-01-01" }), /from today on/);
   world = run(world, "coupon.add", { code: "grow10", kind: "percent", value: 10, plan: "growth", limit: 50, ends: "2027-03-31" }).world;
   assert.equal(world.coupons.GROW10.used, 0);

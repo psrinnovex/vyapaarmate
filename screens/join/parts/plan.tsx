@@ -395,6 +395,7 @@ function LivePayStep() {
   const [returnTo, setReturnTo] = useState("/join/waiting");
   const [method, setMethod] = useState<"autopay" | "once">("autopay");
   const [quote, setQuote] = useState<Quote | null>(null);
+  const [coupon, setCoupon] = useState<string | null>(null);
   const [test, setTest] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -407,11 +408,12 @@ function LivePayStep() {
     setPlan(q.get("plan") === "pro" ? "pro" : "growth");
     setCycle(q.get("cycle") === "year" ? 1 : 0);
     setReturnTo(q.get("from") === "plan" ? "/console/settings/plan" : "/join/waiting");
+    setCoupon(q.get("coupon"));
   }, []);
   useEffect(() => {
     let live = true;
     billing
-      .quote(plan, cycle === 1 ? "year" : "month")
+      .quote(plan, cycle === 1 ? "year" : "month", undefined, coupon ?? undefined)
       .then((q) => {
         if (!live) return;
         setQuote(q);
@@ -421,7 +423,8 @@ function LivePayStep() {
         if (!live) return;
         setError(e.message);
         // Just after registering, the server may not know the owner yet: try again shortly.
-        if (tries < 5) window.setTimeout(() => setTries((t) => t + 1), 2000);
+        // A code's refusal is final: the owner chooses to pay without it.
+        if (tries < 5 && !coupon) window.setTimeout(() => setTries((t) => t + 1), 2000);
       });
     billing
       .summary()
@@ -430,7 +433,7 @@ function LivePayStep() {
     return () => {
       live = false;
     };
-  }, [plan, cycle, tries]);
+  }, [plan, cycle, tries, coupon]);
   const pay = async () => {
     if (busy || !quote) return;
     setBusy(true);
@@ -441,6 +444,7 @@ function LivePayStep() {
         cycle: cycle === 1 ? "year" : "month",
         method: quote.kind === "addons" ? "once" : method,
         returnTo,
+        coupon: quote.coupon ?? undefined,
         billing: { address: data.billingAddress || undefined, gstin: data.billingGstin || null }
       });
       window.location.href = started.url;
@@ -496,7 +500,14 @@ function LivePayStep() {
             </p>
           </>
         ) : (
-          <p className="muted">{error ?? "Getting the price"}</p>
+          <>
+            <p className="muted">{error ?? "Getting the price"}</p>
+            {error && coupon && (
+              <button type="button" className="btn out sm" style={{ marginTop: "8px" }} onClick={() => setCoupon(null)}>
+                Pay without the code
+              </button>
+            )}
+          </>
         )}
       </div>
       {quote && quote.kind !== "addons" && (
