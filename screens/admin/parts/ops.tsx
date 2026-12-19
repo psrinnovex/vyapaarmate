@@ -2,15 +2,15 @@
 
 import Link, { useRouter } from "@/ui/link";
 import { useMemo, useState } from "react";
-import { Icon, Inp, Seg, Sheet, Switch, Tick, toast } from "@/ui/vm";
+import { Icon, Inp, Switch, Tick, toast } from "@/ui/vm";
 import { useNow, useSnapshot } from "@/features/sync/react";
 import { time } from "@/features/sync/format";
-import { IST_OFFSET_MS, istDay, type World } from "@/features/sync/model";
-import { AI_SWITCHES, BREACH_STEPS, DAY, FLAGS, HOUR, KIND_LABEL, MIN, type Template } from "./data";
-import { Confirm, dm, downloadCsv, enterSends, flashEl, KV, left, Num, Row, Rows, useRowNav } from "./kit";
-import { delaySamples, useDirectory, useReady, useSyncDelay } from "./live";
-import { useHealthLines } from "./overview";
-import { audit, update, useAdmin } from "./store";
+import { INCIDENT_STEPS, IST_OFFSET_MS, istDay, switchesOf, type Incident, type World } from "@/features/sync/model";
+import { DAY, HOUR, KIND_LABEL, MIN } from "./data";
+import { useAct, useCan } from "./can";
+import { Confirm, dm, downloadCsv, enterSends, KV, left, Num, Row, Rows, useRowNav } from "./kit";
+import { useDirectory, useReady } from "./live";
+import { auditExport, useAdminGet } from "./team-live";
 
 /** IST date (YYYY-MM-DD) of this week's Monday. */
 function mondayOf(now: number) {
@@ -73,7 +73,7 @@ export function PilotBoard() {
 
   const report = () => {
     downloadCsv("pilot-weekly-report.csv", [["Shop", "Kind", "City", "Orders this week", "Repeat customers %", "Health"], ...rows.map((x) => [x.r.shop.name, KIND_LABEL[x.r.shop.kind], x.r.shop.city, x.week, x.repeat ?? "", x.health.text])]);
-    audit("Downloaded pilot report", `${rows.length} shops`, "export");
+    auditExport(`the pilot report, ${rows.length} shops`);
     toast("Weekly pilot report downloaded", { tone: "ok" });
   };
 
@@ -115,141 +115,88 @@ export function PilotBoard() {
 }
 
 // ---------- A19 WhatsApp templates ----------
-const STATUS: Record<Template["status"], { text: string; tone: string }> = {
-  approved: { text: "Approved", tone: "ok" },
-  rejected: { text: "Rejected by Meta", tone: "bad" },
-  review: { text: "In review at Meta", tone: "wait" }
-};
-const LANGS = ["English", "Telugu", "Kannada", "Hindi"];
-const SCRIPT_FONT = "'Noto Sans Telugu', 'Noto Sans Kannada', 'Noto Sans Devanagari', 'Nirmala UI', 'Kohinoor Telugu', sans-serif";
-
-function useUse(world: World, now: number) {
-  return useMemo(() => {
-    const monday = now ? mondayOf(now) : "9999";
-    const week = Object.values(world.messages).filter((m) => istDay(m.at) >= monday);
-    return {
-      orders: week.filter((m) => m.text.includes("we got order")).length,
-      ready: week.filter((m) => /is ready for pickup|on its way/.test(m.text)).length,
-      queue: week.filter((m) => m.text.includes("booking #") && m.text.includes("confirmed")).length
-    };
-  }, [world.messages, now]);
+interface TemplateUse {
+  name: string;
+  category: "Utility" | "Marketing" | "Authentication";
+  for: string;
+  body: string;
+  counts: { sent: number; delivered: number; read: number; failed: number };
+  period: "week" | "day";
+}
+interface Templates {
+  connected: boolean;
+  logOnly: boolean;
+  codesOnWhatsApp: boolean;
+  language: string;
+  templates: TemplateUse[];
 }
 
-function TemplateForm({ initial, onDone }: { initial: Template | null; onDone: () => void }) {
-  const admin = useAdmin();
-  const [name, setName] = useState(initial?.name ?? "");
-  const [cat, setCat] = useState(initial?.category === "Marketing" ? 1 : 0);
-  const [lang, setLang] = useState(Math.max(0, LANGS.indexOf(initial?.bodyLang ?? "English")));
-  const [body, setBody] = useState(initial ? "{{shop}}: order #{{token}} total is ₹{{amount}}. Pay at the counter or by UPI when you collect it." : "{{shop}}: ");
-  const [errors, setErrors] = useState<{ name?: string; body?: string }>({});
-  const check = () => {
-    const e: { name?: string; body?: string } = {};
-    if (!/^[a-z][a-z0-9_]{2,40}$/.test(name)) e.name = "Use lower-case letters, numbers and _ only, like delivery_delay.";
-    else if (!initial && admin.templates.some((t) => t.name === name)) e.name = `${name} already exists.`;
-    if (!body.includes("{{shop}}")) e.body = "Start with {{shop}} so customers know who is writing.";
-    else if (cat === 0 && /offer|discount|% off|sale|free/i.test(body)) e.body = "Utility messages may only carry order or booking facts. Make it a Marketing template instead.";
-    return e;
-  };
-  const send = () => {
-    const e = check();
-    setErrors(e);
-    if (e.name || e.body) return;
-    const t: Template = { name, category: cat ? "Marketing" : "Utility", langs: LANGS[lang], status: "review", use: cat ? "shop" : "none", body, bodyLang: LANGS[lang] };
-    update((s) => ({ ...s, templates: initial ? s.templates.map((x) => (x.name === initial.name ? { ...x, ...t, langs: x.langs } : x)) : [...s.templates, t] }));
-    audit(initial ? "Sent template again" : "Sent template to Meta", name, "template");
-    toast(`${name} sent to Meta for review. It usually takes a few minutes.`, { tone: "ok" });
-    window.setTimeout(() => {
-      update((s) => ({ ...s, templates: s.templates.map((x) => (x.name === name && x.status === "review" ? { ...x, status: "approved", note: undefined } : x)) }));
-      toast(`Meta approved ${name}`, { tone: "ok" });
-    }, 7000);
-    onDone();
-  };
-  return (
-    <div data-form>
-      <p className="d" style={{ fontSize: 26 }}>{initial ? `Rewrite ${initial.name}` : "New template"}</p>
-      {initial?.note && <p className="muted" style={{ fontSize: 14, marginTop: 4 }}>Meta said: {initial.note.replace("Rewrite: ", "")}.</p>}
-      <label className="lbl" style={{ marginTop: 14 }}>
-        Name
-        <Inp value={name} readOnly={!!initial} invalid={!!errors.name} onChange={(e) => setName(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "_"))} data-autofocus={!initial || undefined} placeholder="delivery_delay" style={{ height: 48 }} />
-        {errors.name && <p className="field-error" role="alert">{errors.name}</p>}
-      </label>
-      <p className="lbl" style={{ marginTop: 14 }}>Category</p>
-      <Seg index={cat} onChange={setCat} label="Category" items={["Utility", "Marketing"]} style={{ display: "flex", padding: 4, background: "#f2f4f0", borderRadius: 10, marginTop: 6 }} onStyle={{ flex: 1, textAlign: "center", padding: "8px", borderRadius: 7, fontWeight: 600, background: "#fff" }} offStyle={{ flex: 1, textAlign: "center", padding: "8px", borderRadius: 7, fontWeight: 600, color: "#5b6259", background: "transparent" }} />
-      <p className="lbl" style={{ marginTop: 14 }}>Language</p>
-      <Seg index={lang} onChange={setLang} label="Language" items={LANGS} style={{ display: "flex", padding: 4, background: "#f2f4f0", borderRadius: 10, marginTop: 6, fontSize: 15 }} onStyle={{ flex: 1, textAlign: "center", padding: "8px 4px", borderRadius: 7, fontWeight: 600, background: "#fff" }} offStyle={{ flex: 1, textAlign: "center", padding: "8px 4px", borderRadius: 7, fontWeight: 600, color: "#5b6259", background: "transparent" }} />
-      <label className="lbl" style={{ marginTop: 14 }}>
-        Message
-        <Inp value={body} multiline invalid={!!errors.body} onChange={(e) => setBody(e.target.value)} onKeyDown={enterSends(send)} style={{ minHeight: 96 }} />
-        {errors.body && <p className="field-error" role="alert">{errors.body}</p>}
-        <span className="hint">Use {"{{shop}}"}, {"{{token}}"}, {"{{minutes}}"} for the facts each order fills in.</span>
-      </label>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 16 }}>
-        <button type="button" className="btn out" onClick={onDone}>Cancel</button>
-        <button type="button" className="btn signal" data-submit onClick={send}>Send to Meta</button>
-      </div>
-    </div>
-  );
+function usageLine(t: TemplateUse) {
+  const c = t.counts;
+  if (t.period === "day") return `${c.sent} in the last day`;
+  if (!c.sent) return "None this week";
+  return `${c.sent} this week, ${c.delivered} delivered${c.read ? `, ${c.read} read` : ""}${c.failed ? `, ${c.failed} failed` : ""}`;
 }
 
+/** A19: the templates VyapaarMate sends in, as approved by Meta, and how they are doing. */
 export function TemplatesBoard() {
-  const admin = useAdmin();
-  const world = useSnapshot().world;
-  const ready = useReady();
-  const now = useNow(30_000);
-  const use = useUse(world, now);
-  const list = admin.templates;
-  const [selected, setSelected] = useState("order_ready");
-  const [form, setForm] = useState<Template | "new" | null>(null);
-  const [active, setActive] = useRowNav(list.length, (i) => {
-    const t = list[i];
-    if (!t) return;
-    setSelected(t.name);
-    if (t.status === "rejected") setForm(t);
-  }, !form);
-  const shown = list.find((t) => t.name === selected) ?? list[0];
-  const usageOf = (t: Template) => (t.use === "shop" ? "Shop-owned" : t.use === "none" ? (t.note ?? "Not used yet") : `${ready ? use[t.use] : "—"} this week`);
+  const { data, error } = useAdminGet<Templates>("/api/v2/admin/templates", 60_000);
+  const list = data?.templates ?? [];
+  const [selected, setSelected] = useState(0);
+  const [active, setActive] = useRowNav(list.length, (i) => setSelected(i));
+  const shown = list[selected] ?? list[0];
+  const status = (t: TemplateUse) => {
+    if (!data) return { text: "", tone: "" };
+    if (t.category === "Authentication") return data.codesOnWhatsApp ? { text: "Sending codes", tone: "ok" } : { text: "Codes go by the log", tone: "new" };
+    if (data.connected) return t.counts.failed > t.counts.delivered && t.counts.failed > 0 ? { text: "Failing, check in Meta", tone: "bad" } : { text: "Sending", tone: "ok" };
+    return data.logOnly ? { text: "Testing, written to the log", tone: "new" } : { text: "WhatsApp not connected", tone: "wait" };
+  };
 
   return (
     <>
       <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", alignItems: "center" }}>
         <h1 className="d" style={{ fontSize: "32px", flex: "1" }}>WhatsApp templates</h1>
-        <button className="btn ink sm" type="button" onClick={() => setForm("new")}><Icon name="plus" size={18} />New template</button>
       </div>
-      <p className="muted" style={{ fontSize: "15px", marginTop: "4px" }}>Shared templates every shop uses for updates. Offer templates belong to each shop and are approved per shop.</p>
+      <p className="muted" style={{ fontSize: "15px", marginTop: "4px" }}>The templates every message goes out in, from VyapaarMate&apos;s one WhatsApp number. Each shop&apos;s name fills the first blank.</p>
+      {error && !data && <p className="field-error" role="alert" style={{ marginTop: 10 }}>{error}</p>}
       <div style={{ overflowX: "auto", marginTop: "14px" }}>
         <table className="tbl" style={{ minWidth: "900px" }}>
-          <thead><tr><th>Template</th><th>Category</th><th>Languages</th><th>Meta status</th><th>Use</th></tr></thead>
+          <thead><tr><th>Template</th><th>Category</th><th>Language</th><th>Status</th><th>Use</th></tr></thead>
           <tbody>
-            <Rows ready={ready}>
-              {list.map((t, i) => (
-                <Row key={t.name} sig={`${t.status}|${usageOf(t)}`} active={i === active || (active < 0 && t === shown)} index={i} style={{ cursor: "pointer" }} onClick={() => { setActive(i); setSelected(t.name); }}>
-                  <td><b>{t.name}</b></td>
-                  <td>{t.category}</td>
-                  <td>{t.langs}</td>
-                  <td><span className={`chip ${STATUS[t.status].tone}`}>{STATUS[t.status].text}</span></td>
-                  <td>{t.status === "rejected" ? <button type="button" className="btn out sm" onClick={(e) => { e.stopPropagation(); setForm(t); }}>{t.note ?? "Rewrite"}</button> : usageOf(t)}</td>
-                </Row>
-              ))}
+            <Rows ready={!!data}>
+              {list.map((t, i) => {
+                const st = status(t);
+                return (
+                  <Row key={t.name} sig={`${st.text}|${usageLine(t)}`} active={i === active || (active < 0 && i === selected)} index={i} style={{ cursor: "pointer" }} onClick={() => { setActive(i); setSelected(i); }}>
+                    <td><b>{t.name}</b><br /><span className="muted" style={{ fontSize: "13px" }}>{t.for}</span></td>
+                    <td>{t.category}</td>
+                    <td>{data?.language === "en" ? "English" : data?.language}</td>
+                    <td><span className={`chip ${st.tone}`}>{st.text}</span></td>
+                    <td>{usageLine(t)}</td>
+                  </Row>
+                );
+              })}
             </Rows>
           </tbody>
         </table>
       </div>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "20px", marginTop: "20px" }}>
-        <section style={{ flex: "1 1 360px", minWidth: "0" }}>
-          <p className="d" style={{ fontSize: "20px" }}>{shown.name}, {shown.bodyLang}</p>
-          <div style={{ background: "#ece5dd", borderRadius: "16px", padding: "16px", marginTop: "8px" }}>
-            <div key={shown.name} className="flash" style={{ background: "#fff", borderRadius: "4px 14px 14px 14px", padding: "12px 14px", maxWidth: "360px" }}>
-              <span style={{ fontFamily: shown.bodyLang === "English" ? undefined : SCRIPT_FONT, fontWeight: "400", fontSize: "15px" }}>{shown.body}</span>
+      {shown && (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "20px", marginTop: "20px" }}>
+          <section style={{ flex: "1 1 360px", minWidth: "0" }}>
+            <p className="d" style={{ fontSize: "20px" }}>{shown.name}</p>
+            <div style={{ background: "#ece5dd", borderRadius: "16px", padding: "16px", marginTop: "8px" }}>
+              <div key={shown.name} className="flash" style={{ background: "#fff", borderRadius: "4px 14px 14px 14px", padding: "12px 14px", maxWidth: "360px", whiteSpace: "pre-line" }}>
+                <span style={{ fontWeight: "400", fontSize: "15px" }}>{shown.body}</span>
+              </div>
             </div>
-          </div>
-        </section>
-        <section style={{ flex: "1 1 360px", minWidth: "0" }}>
-          <div className="panel" style={{ padding: "14px 16px", marginTop: "36px", fontSize: "14px", lineHeight: "1.5" }}>Utility messages may only carry order or booking facts. Anything promotional goes in a shop&apos;s own marketing template, sent only to customers who agreed.</div>
-        </section>
-      </div>
-      <Sheet open={!!form} onClose={() => setForm(null)} label="Template" dialog>
-        {form && <TemplateForm initial={form === "new" ? null : form} onDone={() => setForm(null)} />}
-      </Sheet>
+          </section>
+          <section style={{ flex: "1 1 360px", minWidth: "0" }}>
+            <div className="panel" style={{ padding: "14px 16px", marginTop: "36px", fontSize: "14px", lineHeight: "1.5" }}>
+              Utility messages carry only order, booking and account facts. Offers go in the marketing template, only to customers who agreed and never after they reply STOP. A change to the words is made in WhatsApp Manager and in docs/whatsapp.md, then approved by Meta.
+            </div>
+          </section>
+        </div>
+      )}
     </>
   );
 }
@@ -272,179 +219,120 @@ function SwitchRow({ label, sub, on, last, onChange, disabled }: { label: string
   );
 }
 
+const FEATURES = [
+  { key: "registrations", label: "New business registrations", sub: "Off: the Register a business form says to try later" },
+  { key: "offers", label: "WhatsApp offers from shops", sub: "Off: shops can't send offers or reminders; order updates still go" }
+] as const;
+
+/** A20: switches the server holds for every business, with who changed them last. */
 export function FeatureSwitches() {
-  const admin = useAdmin();
-  const [off, setOff] = useState<string | null>(null);
-  const set = (key: string, on: boolean) => {
-    const f = FLAGS.find((x) => x.key === key);
-    update((s) => ({ ...s, flags: { ...s.flags, [key]: on } }));
-    audit(on ? "Switched on feature" : "Switched off feature", f?.label ?? key, "settings");
-    toast(`${f?.label} is ${on ? "on" : "off"} for every shop.`, { tone: on ? "ok" : "info" });
+  const { world } = useSnapshot();
+  const can = useCan();
+  const act = useAct();
+  const sw = switchesOf(world);
+  const [off, setOff] = useState<(typeof FEATURES)[number] | null>(null);
+  const set = (f: (typeof FEATURES)[number], on: boolean, note?: string) => {
+    if (act("switch.set", { key: f.key, on, ...(note ? { note } : {}) })) toast(`${f.label} ${on ? "on" : "off"} for every business`, { tone: on ? "ok" : "info" });
   };
-  const turning = FLAGS.find((f) => f.key === off);
+  const allowed = can("switch.set");
   return (
     <>
-      {FLAGS.map((f, i) => (
-        <SwitchRow key={f.key} label={f.label} sub={f.sub} on={admin.flags[f.key] ?? f.on} last={i === FLAGS.length - 1} onChange={(on) => (on ? set(f.key, true) : setOff(f.key))} />
+      {FEATURES.map((f, i) => (
+        <SwitchRow key={f.key} label={f.label} sub={f.sub} on={sw[f.key]} disabled={!allowed} last={i === FEATURES.length - 1} onChange={(on) => (on ? set(f, true) : setOff(f))} />
       ))}
-      <Confirm open={!!turning} onClose={() => setOff(null)} title={`Switch off ${turning?.label ?? ""}?`} body="Shops using it lose it at their next refresh. Nothing is deleted; switching it back on restores it." confirm="Switch off" onConfirm={() => turning && set(turning.key, false)} />
-    </>
-  );
-}
-
-// ---------- A21 System health ----------
-const HISTORY = [90, 86, 88, 80, 84, 70, 76, 60, 66, 72, 58, 62, 40, 52, 48, 50];
-const yOf = (ms: number) => Math.max(6, Math.min(114, 110 - ms * 0.16));
-
-export function HealthBoard() {
-  const snap = useSnapshot();
-  const admin = useAdmin();
-  const ready = useReady();
-  const p95 = useSyncDelay();
-  const { whatsapp, queued } = useHealthLines();
-  const [busy, setBusy] = useState(false);
-  const fixed = !!admin.webhookFixedAt;
-  const errors = snap.notices.filter((n) => n.tone === "error").length;
-  const errRate = Math.round((errors / Math.max(1, snap.recent.length + snap.pending.length + 20)) * 1000);
-  const recent = delaySamples().slice(-6);
-  const points = [...HISTORY.slice(0, HISTORY.length - recent.length), ...recent.map(yOf)].map((y, i, all) => `${Math.round((i * 600) / (all.length - 1))},${Math.round(y)}`).join(" ");
-
-  const card = (label: string, chip: { text: string; tone: string }, value: number | null, format?: (n: number) => string) => (
-    <div className="card" style={{ flex: "1 1 220px", padding: "14px" }}>
-      <p style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><span className="muted" style={{ fontSize: "13px" }}>{label}</span><span className={`chip ${chip.tone}`}>{chip.text}</span></p>
-      <p style={{ fontSize: "30px", marginTop: "4px" }}><Num value={value} format={format} /></p>
-    </div>
-  );
-
-  const retry = (el: HTMLElement | null) => {
-    setBusy(true);
-    window.setTimeout(() => {
-      update((s) => ({ ...s, webhookFixedAt: Date.now() }));
-      audit("Retried webhooks", "Cashfree to Glow Salon", "settings");
-      toast("Webhooks delivered to Glow Salon. 3 payments matched.", { tone: "ok" });
-      setBusy(false);
-      flashEl(el);
-    }, 1400);
-  };
-
-  return (
-    <>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", marginTop: "16px" }}>
-        {card("Sync delay, 95th percentile", p95 === null ? { text: "Measuring", tone: "" } : p95 > 500 ? { text: "Slow", tone: "wait" } : { text: "Normal", tone: "ok" }, p95, (n) => `${n} ms`)}
-        {card("Background jobs waiting", queued > 5 ? { text: "Busy", tone: "wait" } : { text: "Normal", tone: "ok" }, ready ? queued + snap.pending.length : null)}
-        {card("API errors, last hour", errRate > 10 ? { text: "Look", tone: "wait" } : { text: "Normal", tone: "ok" }, ready ? errRate : null, (n) => `${(n / 10).toFixed(1)}%`)}
-        {card("Webhook failures, today", fixed ? { text: "Normal", tone: "ok" } : { text: "Look", tone: "wait" }, ready ? 3 : null)}
-      </div>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "20px", marginTop: "20px" }}>
-        <section style={{ flex: "1 1 360px", minWidth: "0" }}>
-          <p className="d" style={{ fontSize: "22px" }}>Sync delay, last 24 hours</p>
-          <div className="panel" style={{ padding: "14px", marginTop: "8px" }}>
-            <svg viewBox="0 0 600 120" width="100%" height="120" role="img" aria-label={`Sync delay over the last 24 hours; now ${p95 ?? "being measured"}${p95 !== null ? " ms" : ""}, alert level 500 ms`}>
-              <polyline fill="none" stroke="#000" strokeWidth="2.5" points={points}></polyline>
-              <line x1="0" y1="30" x2="600" y2="30" stroke="#c21f1f" strokeDasharray="6 6"></line>
-            </svg>
-            <p className="muted" style={{ fontSize: "12px" }}>Red line: alert level (500 ms). The right end is live.</p>
-          </div>
-        </section>
-        <section style={{ flex: "1 1 360px", minWidth: "0" }}>
-          <p className="d" style={{ fontSize: "22px" }}>Needs a look</p>
-          <div style={{ marginTop: "6px" }}>
-            <div style={{ display: "flex", gap: "12px", alignItems: "center", padding: "12px 0", borderBottom: "1px solid #dfe3dc", flexWrap: "wrap" }}>
-              <span style={{ flex: "1 1 200px", fontSize: "16px", lineHeight: "1.35" }}>
-                Cashfree webhooks to Glow Salon
-                <br />
-                <span className="muted" style={{ fontSize: "14px" }}>{fixed && admin.webhookFixedAt ? `Delivered after a manual retry at ${time(admin.webhookFixedAt)}` : "3 failed retries since 11:40 am"}</span>
-              </span>
-              {fixed ? (
-                <span className="chip ok">OK</span>
-              ) : (
-                <>
-                  <span className="chip wait">Retrying</span>
-                  <button type="button" className={`btn out sm${busy ? " busy" : ""}`} onClick={(e) => retry(e.currentTarget.parentElement)}>Retry now</button>
-                </>
-              )}
-            </div>
-            <div style={{ display: "flex", gap: "12px", alignItems: "center", padding: "12px 0", borderBottom: "1px solid #dfe3dc" }}>
-              <span style={{ flex: "1", fontSize: "16px", lineHeight: "1.35" }}>WhatsApp send queue<br /><span className="muted" style={{ fontSize: "14px" }}>{queued ? `${queued} on their way` : "Normal"}</span></span>
-              <span className={`chip ${whatsapp.tone}`}>{whatsapp.tone === "ok" ? "OK" : whatsapp.text}</span>
-            </div>
-            <div style={{ display: "flex", gap: "12px", alignItems: "center", padding: "12px 0", borderBottom: "1px solid #dfe3dc" }}>
-              <span style={{ flex: "1", fontSize: "16px", lineHeight: "1.35" }}>SMS codes delivered<br /><span className="muted" style={{ fontSize: "14px" }}>Normal</span></span>
-              <span className="chip ok">OK</span>
-            </div>
-            <div style={{ display: "flex", gap: "12px", alignItems: "center", padding: "12px 0" }}>
-              <span style={{ flex: "1", fontSize: "16px", lineHeight: "1.35" }}>Database backups<br /><span className="muted" style={{ fontSize: "14px" }}>Last 3:00 am, checked</span></span>
-              <span className="chip ok">OK</span>
-            </div>
-          </div>
-        </section>
-      </div>
+      {sw.at > 0 && <p className="hint" style={{ marginTop: 8 }}>Last changed by {sw.by}, {dm(sw.at)} at {time(sw.at)}</p>}
+      {!allowed && <p className="hint" style={{ marginTop: 8 }}>Only an Admin changes these</p>}
+      <Confirm
+        open={!!off}
+        onClose={() => setOff(null)}
+        title={`Switch off ${off?.label.toLowerCase() ?? ""}?`}
+        body="It stops for every business at once. Nothing is deleted; switching it back on restores it."
+        confirm="Switch off"
+        reason={{ label: "Reason, for the audit log", placeholder: "For example: WhatsApp account under review" }}
+        onConfirm={(note) => off && set(off, false, note)}
+      />
     </>
   );
 }
 
 // ---------- A22 Breach response ----------
+const incidentNo = (i: Incident) => `INC-${String(i.no).padStart(3, "0")}`;
+
+function StartIncident({ last }: { last: Incident | null }) {
+  const act = useAct();
+  const can = useCan();
+  const [title, setTitle] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const start = () => {
+    if (title.trim().length < 5) return setError("Say in a few words what happened, or that it is a drill.");
+    if (act("incident.start", { title: title.trim() })) {
+      toast("Incident started. The CERT-In clock is running", { tone: "info" });
+      setTitle("");
+    }
+  };
+  return (
+    <>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", alignItems: "center" }}>
+        <h1 className="d" style={{ fontSize: "32px", flex: "1" }}>Breach response</h1>
+        <Link className="btn out sm" href="/admin/health" transitionTypes={["nav-back"]}>System health</Link>
+      </div>
+      {last ? (
+        <div className="panel" style={{ padding: "14px 16px", marginTop: "12px" }}>
+          <b>{incidentNo(last)} closed {last.closedAt ? `${dm(last.closedAt)}, ${time(last.closedAt)}` : ""}</b>: {last.title}. {last.steps.filter(Boolean).length} of {INCIDENT_STEPS.length} steps done. {last.note}
+        </div>
+      ) : (
+        <p className="muted" style={{ marginTop: "8px" }}>No incidents yet. Start one the moment personal data may have leaked, or to practise</p>
+      )}
+      {can("incident.start") ? (
+        <div data-form style={{ maxWidth: 560, marginTop: 18 }}>
+          <label className="lbl">
+            What happened
+            <Inp value={title} invalid={!!error} onChange={(e) => (setTitle(e.target.value), setError(null))} onKeyDown={enterSends(start)} placeholder="For example: drill, customer phone numbers in an export" style={{ height: 48 }} />
+            {error && <p className="field-error" role="alert">{error}</p>}
+          </label>
+          <button type="button" className="btn danger" style={{ marginTop: 12 }} onClick={start}>Start an incident</button>
+        </div>
+      ) : (
+        <p className="hint" style={{ marginTop: 12 }}>Only an Admin starts an incident. Tell one at once</p>
+      )}
+    </>
+  );
+}
+
+/** A22: one incident at a time, with its legal clocks, shared live with the whole team. */
 export function BreachBoard() {
   const router = useRouter();
-  const admin = useAdmin();
+  const { world } = useSnapshot();
   const ready = useReady();
   const now = useNow(15_000);
+  const act = useAct();
+  const can = useCan();
   const [closing, setClosing] = useState(false);
-  const b = admin.breach;
-  const id = `INC-${String(b.no).padStart(3, "0")}`;
-  const [note, setNote] = useState<string | null>(null);
-  const noteValue = note ?? b.note;
-  const doneAt = (i: number) => b.ticks[i] ?? null;
-  const open = BREACH_STEPS.filter((_, i) => !doneAt(i)).length;
+  const all = Object.values(world.incidents).sort((a, b) => b.startedAt - a.startedAt);
+  const b = all.find((i) => !i.closedAt) ?? null;
+  const [note, setNote] = useState<{ id: string; text: string } | null>(null);
+  if (!b) return <StartIncident last={all[0] ?? null} />;
+  const id = incidentNo(b);
+  const noteValue = note?.id === b.id ? note.text : b.note;
+  const doneAt = (i: number) => b.steps[i] ?? null;
+  const open = INCIDENT_STEPS.filter((_, i) => !doneAt(i)).length;
+  const allowed = can("incident.step");
 
-  const tick = (i: number, on: boolean) => {
-    update((s) => ({ ...s, breach: { ...s.breach, ticks: s.breach.ticks.map((t, j) => (j === i ? (on ? Date.now() : null) : t)) } }));
-    audit(on ? "Ticked incident step" : "Unticked incident step", `${id}: ${BREACH_STEPS[i].text}`, "incident");
-  };
+  const tick = (i: number, on: boolean) => act("incident.step", { incidentId: b.id, step: i, done: on });
   const saveNote = () => {
-    if (note === null || note === b.note) return;
-    update((s) => ({ ...s, breach: { ...s.breach, note } }));
-    audit("Updated incident timeline", id, "incident");
-    toast("Saved to the incident timeline", { tone: "ok" });
+    if (!note || note.id !== b.id || note.text === b.note) return;
+    if (act("incident.note", { incidentId: b.id, note: note.text })) toast("Saved to the incident timeline", { tone: "ok" });
   };
   const clock = (hours: number, max = 48) => (now && ready ? left(b.startedAt + hours * HOUR - now, max) : "");
-
-  if (ready && b.closedAt) {
-    return (
-      <>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", alignItems: "center" }}>
-          <h1 className="d" style={{ fontSize: "32px", flex: "1" }}>Incident {id}</h1>
-          <Link className="btn out sm" href="/admin/health" transitionTypes={["nav-back"]}>System health</Link>
-        </div>
-        <div className="panel" style={{ padding: "14px 16px", marginTop: "12px" }}>
-          <b>Closed {dm(b.closedAt)}, {time(b.closedAt)}</b> by Admin. {BREACH_STEPS.filter((_, i) => doneAt(i)).length} of {BREACH_STEPS.length} steps done. The timeline is kept with the audit log.
-        </div>
-        <button
-          type="button"
-          className="btn danger sm"
-          style={{ marginTop: 16 }}
-          onClick={() => {
-            const no = b.no + 1;
-            update((s) => ({ ...s, breach: { no, startedAt: Date.now(), closedAt: null, ticks: BREACH_STEPS.map(() => null), note: "" } }));
-            setNote(null);
-            audit("Started incident drill", `INC-${String(no).padStart(3, "0")}`, "incident");
-            toast("Drill started. The CERT-In clock is running.", { tone: "info" });
-          }}
-        >
-          Start a new drill
-        </button>
-      </>
-    );
-  }
 
   return (
     <>
       <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", alignItems: "center" }}>
         <h1 className="d" style={{ fontSize: "32px", flex: "1" }}>Incident {id}</h1>
-        <button type="button" className="btn out sm" onClick={() => setClosing(true)}>Close incident</button>
+        {allowed && <button type="button" className="btn out sm" onClick={() => setClosing(true)}>Close incident</button>}
       </div>
       <div className="panel" style={{ padding: "14px 16px", marginTop: "12px", background: "#fde7e7", color: "#7a1212" }}>
-        <b>Drill.</b> Practice run started {ready ? `${dm(b.startedAt)}, ${time(b.startedAt)}` : ""} by Admin. Suspected leak of customer phone numbers from an export.
+        <b>{b.title}.</b> Started {ready ? `${dm(b.startedAt)}, ${time(b.startedAt)}` : ""} by {b.by}.
       </div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", marginTop: "14px" }}>
         <div className={doneAt(3) ? "card" : "slip"} style={{ flex: "1 1 300px", padding: "16px" }}>
@@ -452,40 +340,38 @@ export function BreachBoard() {
           <p className="muted" style={{ fontSize: "14px", marginTop: "4px" }}>Within 6 hours of noticing</p>
         </div>
         <div className="card" style={{ flex: "1 1 300px", padding: "16px" }}>
-          <p style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><b>Tell the Data Protection Board</b>{doneAt(5) ? <span className="chip ok">Sent {time(doneAt(5)!)}</span> : <span className="chip wait">{clock(72, 96)} left</span>}</p>
-          <p className="muted" style={{ fontSize: "14px", marginTop: "4px" }}>Within 72 hours, full report</p>
+          <p style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><b>Tell the Board and the people affected</b>{doneAt(4) ? <span className="chip ok">Sent {time(doneAt(4)!)}</span> : <span className="chip wait">{clock(72, 96)} left</span>}</p>
+          <p className="muted" style={{ fontSize: "14px", marginTop: "4px" }}>Within 72 hours, in plain words</p>
         </div>
         <div className="card" style={{ flex: "1 1 300px", padding: "16px" }}>
-          <p style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><b>Tell affected people</b>{doneAt(4) ? <span className="chip ok">Sent {time(doneAt(4)!)}</span> : <span className="chip new">Draft ready</span>}</p>
-          <p className="muted" style={{ fontSize: "14px", marginTop: "4px" }}>Without delay, in plain words</p>
+          <p style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><b>Review</b>{doneAt(5) ? <span className="chip ok">Written {time(doneAt(5)!)}</span> : <span className="chip new">After the fix</span>}</p>
+          <p className="muted" style={{ fontSize: "14px", marginTop: "4px" }}>Timeline, cause and what changed</p>
         </div>
       </div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: "20px", marginTop: "20px" }}>
         <section style={{ flex: "1 1 360px", minWidth: "0" }}>
           <p className="d" style={{ fontSize: "22px" }}>Checklist</p>
-          {BREACH_STEPS.map((s, i) => {
+          {INCIDENT_STEPS.map((s, i) => {
             const at = doneAt(i);
             return (
-              <Tick key={i} on={!!at} onChange={(on) => tick(i, on)} style={{ marginTop: "12px" }}>
-                <span>{s.text}{at && ready ? (i < 3 ? ` at ${time(at)}` : `, done ${time(at)}`) : ""}</span>
+              <Tick key={i} on={!!at} onChange={(on) => allowed && tick(i, on)} style={{ marginTop: "12px" }}>
+                <span>{s}{at && ready ? `, done ${time(at)}` : ""}</span>
               </Tick>
             );
           })}
-          <p className="hint" style={{ marginTop: 12 }}>{open ? `${open} ${open === 1 ? "step" : "steps"} left.` : "All steps done. Close the incident when the board report is filed."}</p>
+          <p className="hint" style={{ marginTop: 12 }}>{open ? `${open} ${open === 1 ? "step" : "steps"} left` : "All steps done, close the incident once the Board's report is filed"}</p>
         </section>
         <section style={{ flex: "1 1 360px", minWidth: "0" }}>
-          <p className="d" style={{ fontSize: "22px" }}>People</p>
+          <p className="d" style={{ fontSize: "22px" }}>Timeline</p>
           <div style={{ marginTop: "8px", fontSize: "15px" }}>
-            <KV k="Lead">Admin</KV>
-            <KV k="Security">On-call engineer</KV>
-            <KV k="Legal">Company lawyer</KV>
-            <KV k="Shop told">Sri Sai Tiffins{ready ? `, ${time(b.startedAt + 20 * MIN)}` : ""}</KV>
+            <KV k="Started by">{b.by}</KV>
+            <KV k="Started">{ready ? `${dm(b.startedAt)}, ${time(b.startedAt)}` : ""}</KV>
           </div>
           <label className="lbl" style={{ marginTop: "14px" }}>
             Timeline note
-            <Inp value={noteValue} onChange={(e) => setNote(e.target.value)} onBlur={saveNote} onKeyDown={enterSends(saveNote)} multiline style={{ height: "72px", alignItems: "flex-start" }} />
+            <Inp value={noteValue} readOnly={!allowed} onChange={(e) => setNote({ id: b.id, text: e.target.value })} onBlur={saveNote} onKeyDown={enterSends(saveNote)} multiline style={{ height: "96px", alignItems: "flex-start" }} />
           </label>
-          <p className="hint" style={{ marginTop: 6 }}>Enter saves, Shift+Enter starts a new line</p>
+          <p className="hint" style={{ marginTop: 6 }}>Enter saves for the whole team, Shift+Enter starts a new line</p>
         </section>
       </div>
       <Confirm
@@ -495,9 +381,9 @@ export function BreachBoard() {
         body={open ? `${open} ${open === 1 ? "step is" : "steps are"} not ticked yet. Closing stops the clocks; the timeline stays in the audit log.` : "Every step is done. Closing stops the clocks; the timeline stays in the audit log."}
         confirm="Close incident"
         tone={open ? "danger" : "ink"}
-        onConfirm={() => {
-          update((s) => ({ ...s, breach: { ...s.breach, closedAt: Date.now(), note: noteValue } }));
-          audit("Closed incident", id, "incident");
+        reason={{ label: "What happened and what was fixed", initial: noteValue }}
+        onConfirm={(text) => {
+          if (!act("incident.close", { incidentId: b.id, note: text })) return;
           toast(`${id} closed`, { tone: "ok" });
           router.push("/admin/health", { transitionTypes: ["nav-back"] });
         }}
@@ -515,7 +401,7 @@ const GROUPS: Group[] = [
   { label: "Clinic waits", kinds: ["clinic"], unit: "minutes" }
 ];
 
-/** Forecast checks on the demo history: a 3-day average against "same as yesterday". */
+/** Forecast checks on each shop's own history: a 3-day average against "same as yesterday". */
 function accuracy(world: World, shopIds: string[]) {
   let err = 0;
   let base = 0;
@@ -544,19 +430,33 @@ function accuracy(world: World, shopIds: string[]) {
   return { wape: total ? err / total : null, held: days ? held / days : null, median: gains.length ? gains[Math.floor(gains.length / 2)] : null, base };
 }
 
+interface MitraUse {
+  today: number;
+  month: number;
+  shops: number;
+  gateway: boolean;
+}
+
+/**
+ * A24: how forecasts hold up on each shop's own history, and Mitra. Forecasts and tips are worked
+ * out on each device from the shop's numbers; Mitra's answers come from a language model, which
+ * the team can pause for every business at once.
+ */
 export function AiBoard() {
   const world = useSnapshot().world;
-  const admin = useAdmin();
   const dir = useDirectory();
   const ready = useReady();
-  const [confirm, setConfirm] = useState<string | null>(null);
-  const paused = admin.aiPaused;
+  const can = useCan();
+  const act = useAct();
+  const { data: use } = useAdminGet<MitraUse>("/api/v2/admin/mitra", 60_000);
+  const [confirm, setConfirm] = useState(false);
+  const sw = switchesOf(world);
+  const paused = !sw.mitra;
   const approved = dir.filter((r) => r.shop.status === "APPROVED");
   const withHistory = (id: string) => world.history.filter((h) => h.shopId === id).length >= 7;
   const liveShops = approved.filter((r) => r.shop.kind !== "salon" && withHistory(r.shop.id));
-  const shadow = dir.length - liveShops.length - dir.filter((r) => r.shop.status === "REJECTED").length;
+  const learning = approved.length - liveShops.length;
   const all = accuracy(world, liveShops.filter((r) => r.shop.kind !== "clinic").map((r) => r.shop.id));
-  const sharing = approved.filter((r) => r.billing.plan !== "free").length;
 
   const clinicErr = useMemo(() => {
     const errs: number[] = [];
@@ -570,42 +470,32 @@ export function AiBoard() {
     return errs.length ? { mean: Math.round(errs.reduce((s, e) => s + e, 0) / errs.length), held: Math.round((errs.filter((e) => e <= 10).length / errs.length) * 100) } : null;
   }, [world]);
 
-  const setSwitch = (key: string, on: boolean) => {
-    const s = AI_SWITCHES.find((x) => x.key === key);
-    update((st) => ({ ...st, ai: { ...st.ai, [key]: on }, aiPaused: on ? false : st.aiPaused }));
-    audit(on ? "Switched on AI feature" : "Switched off AI feature", s?.label ?? key, "settings");
-    toast(`${s?.label} ${on ? "on" : "off"} for every shop.`, { tone: on ? "ok" : "info" });
-  };
-  const pauseAll = (reason: string) => {
-    update((st) => ({ ...st, aiPaused: true }));
-    audit("Paused all AI", reason, "settings");
-    toast("All AI paused. Shops see their plain numbers only.", { tone: "info" });
+  const pause = (reason: string) => {
+    if (act("switch.set", { key: "mitra", on: false, note: reason })) toast("Mitra paused for every business, owners still see their numbers", { tone: "info" });
   };
   const resume = () => {
-    update((st) => ({ ...st, aiPaused: false }));
-    audit("Resumed AI", "Switches as they were", "settings");
-    toast("AI resumed with the switches as they were", { tone: "ok" });
+    if (act("switch.set", { key: "mitra", on: true })) toast("Mitra answers again", { tone: "ok" });
   };
   const pct = (v: number | null) => (v === null ? "—" : `${Math.round(v * 100)}%`);
-  const turning = AI_SWITCHES.find((x) => x.key === confirm);
+  const allowed = can("switch.set");
 
   return (
     <>
       <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", alignItems: "center" }}>
         <h1 className="d" style={{ fontSize: "32px", flex: "1" }}>AI engine</h1>
-        {paused ? (
-          <button className="btn signal sm" type="button" onClick={resume}>Resume AI</button>
+        {allowed && (paused ? (
+          <button className="btn signal sm" type="button" onClick={resume}>Resume Mitra</button>
         ) : (
-          <button className="btn danger sm" type="button" onClick={() => setConfirm("all")}>Pause all AI</button>
-        )}
+          <button className="btn danger sm" type="button" onClick={() => setConfirm(true)}>Pause Mitra</button>
+        ))}
       </div>
-      {paused && <div className="panel" style={{ padding: "12px 16px", marginTop: 12, background: "#fde7e7", color: "#7a1212" }}><b>Paused.</b> No forecasts, tips or voice answers reach shops until you resume.</div>}
+      {paused && <div className="panel" style={{ padding: "12px 16px", marginTop: 12, background: "#fde7e7", color: "#7a1212" }}><b>Mitra is paused</b> by {sw.by}{sw.mitraNote ? `: ${sw.mitraNote}` : ""}. Owners get no model answers until you resume.</div>}
       <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", marginTop: "16px" }}>
         {([
-          ["Shops with forecasts live", ready ? (paused ? 0 : liveShops.length) : null, "passed the accuracy gate", undefined],
-          ["Shops in shadow", ready ? shadow : null, "learning, not shown yet", undefined],
+          ["Shops with forecasts", ready ? liveShops.length : null, "7 or more days of sales", undefined],
+          ["Shops still learning", ready ? learning : null, "under 7 days, or salons", undefined],
           ["Median gain over baseline", ready && all.median !== null ? Math.round(all.median * 100) : null, "error vs same as yesterday", (n: number) => `${n}%`],
-          ["Shops sharing totals", ready ? sharing : null, "opted in", undefined]
+          ["Mitra questions this month", use ? use.month : null, use ? `${use.shops} ${use.shops === 1 ? "business" : "businesses"} asked` : "", undefined]
         ] as const).map(([label, v, sub, f]) => (
           <div key={label} className="panel" style={{ flex: "1 1 170px", padding: "14px" }}>
             <p className="muted" style={{ fontSize: "13px" }}>{label}</p>
@@ -616,14 +506,14 @@ export function AiBoard() {
       </div>
       <div style={{ overflowX: "auto", marginTop: "14px" }}>
         <table className="tbl" style={{ minWidth: "980px" }}>
-          <thead><tr><th>Model</th><th>Shops</th><th>Error, last 28 days</th><th>Range held</th><th>Drift</th><th>State</th></tr></thead>
+          <thead><tr><th>Model</th><th>Shops</th><th>Error, on their history</th><th>Range held</th><th>Drift</th><th>State</th></tr></thead>
           <tbody>
             <Rows ready={ready}>
               {GROUPS.map((g) => {
                 const shops = approved.filter((r) => g.kinds.includes(r.shop.kind));
                 const acc = g.unit === "wape" ? accuracy(world, shops.map((r) => r.shop.id)) : null;
                 const watch = acc?.wape !== null && acc?.wape !== undefined && acc.wape > 0.2;
-                const state = paused ? { text: "Paused", tone: "bad" } : g.unit === "score" ? { text: "Shadow", tone: "new" } : { text: "Live", tone: "ok" };
+                const state = g.unit === "score" ? { text: "Learning", tone: "new" } : { text: "Live", tone: "ok" };
                 return (
                   <Row key={g.label} sig={state.text}>
                     <td>{g.label}</td>
@@ -636,12 +526,12 @@ export function AiBoard() {
                 );
               })}
               <Row key="words" sig={paused ? "p" : "l"}>
-                <td>Words and voice</td>
+                <td>Mitra, answers in words and voice</td>
+                <td>{use ? use.shops : "—"}</td>
+                <td>Checked against the shop&apos;s own numbers</td>
                 <td>—</td>
-                <td>None blocked by the fact check</td>
                 <td>—</td>
-                <td>—</td>
-                <td><span className={`chip ${paused ? "bad" : "ok"}`}>{paused ? "Paused" : "Live"}</span></td>
+                <td><span className={`chip ${paused ? "bad" : use && !use.gateway ? "wait" : "ok"}`}>{paused ? "Paused" : use && !use.gateway ? "Model not set up" : "Live"}</span></td>
               </Row>
             </Rows>
           </tbody>
@@ -650,30 +540,29 @@ export function AiBoard() {
       <div style={{ display: "flex", flexWrap: "wrap", gap: "20px", marginTop: "20px" }}>
         <section style={{ flex: "1 1 360px", minWidth: "0" }}>
           <p className="d" style={{ fontSize: "20px" }}>Switches</p>
-          {AI_SWITCHES.map((s, i) => (
-            <SwitchRow key={s.key} label={s.label} sub={s.sub} on={!paused && (admin.ai[s.key] ?? s.on)} disabled={paused} last={i === AI_SWITCHES.length - 1} onChange={(on) => (on ? setSwitch(s.key, true) : setConfirm(s.key))} />
-          ))}
+          <SwitchRow label="Mitra's answers" sub="Off: owners see their numbers on Money and Reports, with no model answers" on={!paused} disabled={!allowed} last onChange={(on) => (on ? resume() : setConfirm(true))} />
+          {!allowed && <p className="hint" style={{ marginTop: 8 }}>Only an Admin pauses Mitra</p>}
         </section>
         <section style={{ flex: "1 1 360px", minWidth: "0" }}>
-          <p className="d" style={{ fontSize: "20px" }}>This month</p>
+          <p className="d" style={{ fontSize: "20px" }}>Mitra this month</p>
           <div style={{ marginTop: "8px", fontSize: "15px" }}>
-            <KV k="Nightly runs">{ready ? `${world.history.length} done, 0 failed and retried` : "—"}</KV>
-            <KV k="Compute cost">Not metered in the demo</KV>
-            <KV k="Language model cost">Not metered in the demo</KV>
-            <KV k="Owner thumbs down">0, read weekly</KV>
+            <KV k="Questions today">{use ? use.today : "—"}</KV>
+            <KV k="Questions this month">{use ? use.month : "—"}</KV>
+            <KV k="Businesses that asked">{use ? use.shops : "—"}</KV>
+            <KV k="Days of sales history">{ready ? world.history.length : "—"}</KV>
           </div>
+          <p className="hint" style={{ marginTop: 8 }}>Questions and answers are not kept, only when one was asked</p>
         </section>
       </div>
       <Confirm
-        open={confirm === "all"}
-        onClose={() => setConfirm(null)}
-        title="Pause all AI?"
-        body="Forecasts, price tips and voice answers stop for every shop at once. Shops keep their plain numbers. Use this if a model misbehaves."
-        confirm="Pause all AI"
-        reason={{ label: "Reason", placeholder: "For example: forecasts far off after a holiday" }}
-        onConfirm={pauseAll}
+        open={confirm}
+        onClose={() => setConfirm(false)}
+        title="Pause Mitra for every business?"
+        body="Owners get no model answers until you resume. Their numbers, forecasts and tips stay on Money and Reports. Use this if answers go wrong."
+        confirm="Pause Mitra"
+        reason={{ label: "Reason", placeholder: "For example: answers mixing up two shops' numbers" }}
+        onConfirm={pause}
       />
-      <Confirm open={!!turning} onClose={() => setConfirm(null)} title={`Switch off ${turning?.label ?? ""}?`} body="Shops stop seeing it at their next refresh. Switching it back on restores it." confirm="Switch off" onConfirm={() => turning && setSwitch(turning.key, false)} />
     </>
   );
 }

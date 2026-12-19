@@ -1,11 +1,9 @@
 import Link from "@/ui/link";
 import { Suspense } from "react";
 import { ConsoleMain } from "@/ui/vm";
-import { HealthBoard } from "./parts/ops";
 import { HealthLive } from "./parts/health-live";
-import { syncMode } from "@/features/sync/runtime";
 
-/** A21 System health: real numbers with real data; the design's sample board in the demo. */
+/** A21 System health, from the server's own numbers. */
 export default function ScreenA21Health() {
   return (
     <ConsoleMain admin style={{ padding: "20px 24px 32px" }}>
@@ -17,13 +15,9 @@ export default function ScreenA21Health() {
           Start an incident
         </Link>
       </div>
-      {syncMode() === "remote" ? (
-        <Suspense fallback={null}>
-          <HealthLive />
-        </Suspense>
-      ) : (
-        <HealthBoard />
-      )}
+      <Suspense fallback={null}>
+        <HealthLive />
+      </Suspense>
     </ConsoleMain>
   );
 }

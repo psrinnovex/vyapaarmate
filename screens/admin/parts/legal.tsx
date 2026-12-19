@@ -3,11 +3,11 @@
 import Link from "@/ui/link";
 import { useMemo, useState, type ReactNode } from "react";
 import { Sheet, toast } from "@/ui/vm";
-import { useClient, useNow, useSnapshot } from "@/features/sync/react";
+import { useNow, useSnapshot } from "@/features/sync/react";
 import { ago, time } from "@/features/sync/format";
-import { istDay, type Case, type Deletion, type MutationArgs, type MutationName, type Ticket, type World } from "@/features/sync/model";
+import { istDay, type Case, type Deletion, type Ticket, type World } from "@/features/sync/model";
 import { ACK_WITHIN_MS, REPORT_CHECK_MS, RESOLVE_WITHIN_MS, SERIOUS_CHECK_MS } from "@/features/support/intake";
-import { useCan } from "./can";
+import { useAct, useCan } from "./can";
 import { Confirm, left, Num, Row, Rows, useRowNav } from "./kit";
 import { useReady } from "./live";
 
@@ -18,16 +18,6 @@ const TYPE_CHIP: Record<Kind, { text: string; tone: string }> = {
   complaint: { text: "Complaint", tone: "wait" },
   data: { text: "Data request", tone: "new" }
 };
-
-/** Runs one team action and says why when the server or the rules refuse it. */
-function useAct() {
-  const client = useClient();
-  return <N extends MutationName>(name: N, args: MutationArgs[N]) => {
-    const r = client.mutate(name, args);
-    if (!r.ok) toast(r.error, { tone: "bad" });
-    return r.ok;
-  };
-}
 
 /** The deadline a report or complaint is working to, and what it is for. */
 export function clockOf(t: Ticket, c: Case | undefined): { due: number; what: string } | null {

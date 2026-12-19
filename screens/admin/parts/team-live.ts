@@ -30,6 +30,11 @@ function useLoaded<T>(path: string, pick: (data: never) => T, ms: number) {
   return { data, error, reload };
 }
 
+/** Any team console read: loaded now, every `ms` while in view, and on `reload`. */
+export function useAdminGet<T>(path: string, ms = 30_000) {
+  return useLoaded<T>(path, (d: T) => d, ms);
+}
+
 /** The team, refreshed every 30 seconds and after each change made here. */
 export function useTeam() {
   const { data, error, reload } = useLoaded<Teammate[]>("/api/v2/admin/team", (d: { team: Teammate[] }) => d.team, 30_000);
@@ -42,13 +47,24 @@ export function useTeam() {
  */
 export function useAuditLog(days: number) {
   const { data, error, reload } = useLoaded<AuditEntry[]>(`/api/v2/admin/audit?days=${days}`, (d: { entries: AuditEntry[] }) => d.entries, 15_000);
+  useReloadOnSync(reload);
+  return { entries: data, error, reload };
+}
+
+/** A team console read that also reloads a moment after each live sync event, so it keeps up with changes. */
+export function useAdminLive<T>(path: string, ms = 15_000) {
+  const { data, error, reload } = useLoaded<T>(path, (d: T) => d, ms);
+  useReloadOnSync(reload);
+  return { data, error, reload };
+}
+
+function useReloadOnSync(reload: () => void) {
   const soon = useRef<number | null>(null);
   useSyncEvents(() => {
     if (soon.current) window.clearTimeout(soon.current);
     soon.current = window.setTimeout(reload, 800);
   }, [reload]);
   useEffect(() => () => void (soon.current && window.clearTimeout(soon.current)), []);
-  return { entries: data, error, reload };
 }
 
 /** Writes a download from the console in the audit log. */

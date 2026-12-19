@@ -148,6 +148,9 @@ export async function askMitra(grant: Grant, input: { shopId: string; question: 
   }
 
   if (!token) throw new HttpError(503, "Mitra isn't switched on yet");
+  // The team can pause Mitra's model answers for every business (Settings in the team console).
+  const [paused] = await query<{ off: boolean }>("SELECT (data->>'mitra') = 'false' AS off FROM vm.row WHERE tbl = 'settings' AND id = 'switches'");
+  if (paused?.off) throw new HttpError(503, "Mitra is paused for a short while, your numbers are still on Money and Reports");
   const facts = await shopFacts(shopId, now);
   if (!facts) throw new HttpError(404, "This business no longer exists.");
   const use = await reserve(shopId, grant.accountId, planId);
