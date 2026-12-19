@@ -66,6 +66,14 @@ export const kindWord: Record<ShopKind, string> = {
   clinic: "Clinic",
 };
 
+/** A dish card's status line in search: "Ready in 12 min", "30 min, book a time" or not available. */
+export function dishStatus(item: Item, shop: Shop): { ok: boolean; text: string } {
+  if (!item.available || item.stock === 0 || !shop.open) return { ok: false, text: "Not available now" };
+  if (shop.kind === "clinic") return { ok: true, text: `About ${item.minutes ?? 15} min, book a time` };
+  if (shop.kind === "salon") return { ok: true, text: `${item.minutes ?? 30} min, book a time` };
+  return { ok: true, text: `${shop.kind === "kirana" ? "Packs" : "Ready"} in ${shop.prepMinutes} min` };
+}
+
 /** Order types this shop offers, in the order the cart shows them. */
 export function orderTypes(shop: Shop): { type: OrderType; label: string }[] {
   if (isService(shop.kind)) return [{ type: "SERVICE_AT_LOCATION", label: shop.kind === "clinic" ? "At the clinic" : "At the salon" }];

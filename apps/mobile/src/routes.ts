@@ -12,7 +12,8 @@ export const routes = {
   start: href("/"),
   customer: {
     home: href("/(customer)/(tabs)/home"),
-    search: (kind?: string) => href(kind ? `/(customer)/(tabs)/search?kind=${seg(kind)}` : "/(customer)/(tabs)/search"),
+    /** A kind turns its chip on; words (`q`) search the dishes. */
+    search: (kind?: string, q?: string) => href(kind ? `/(customer)/(tabs)/search?kind=${seg(kind)}` : q ? `/(customer)/(tabs)/search?q=${seg(q)}` : "/(customer)/(tabs)/search"),
     scan: href("/(customer)/(tabs)/scan"),
     orders: href("/(customer)/(tabs)/orders"),
     account: href("/(customer)/(tabs)/account"),

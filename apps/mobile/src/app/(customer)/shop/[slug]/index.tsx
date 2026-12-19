@@ -7,13 +7,12 @@ import * as Linking from "expo-linking";
 import { inr, phone as fmtPhone, plural } from "@shared/sync/format";
 import { isService, istDay, type Item, type Shop } from "@shared/sync/model";
 import { offerWords, shownOffer } from "@shared/sync/offers";
-import { cardPhotos } from "@shared/shop-card";
-import { Act, Button, Chip, color, motion, Flash, FoodMark, haptic, Headline, IconButton, LiveDot, Num, Panel, Photo, Screen, Skeleton, Text, toast } from "@/ui";
+import { Act, Button, Chip, color, motion, Flash, FoodMark, haptic, IconButton, Num, Panel, Photo, Screen, Skeleton, Text, toast } from "@/ui";
 import { API_URL, refresh, useClock } from "@/sync";
 import { routes } from "@/routes";
-import { cartType, categoriesOf, itemSlug, itemsOf, kindWord, openLine, quote, typesChip } from "@/screens/customer/data";
+import { cartType, categoriesOf, itemSlug, itemsOf, openLine, quote, typesChip } from "@/screens/customer/data";
 import { sectionAt, tabScrollX } from "@shared/menu-scroll";
-import { PhotoPager, SCRIPT_FONT, ShopLogo } from "@/screens/customer/shop-card";
+import { OpenChip, ShopIntro, ShopLogo } from "@/screens/customer/shop-card";
 import { useShop } from "@/screens/customer/hooks";
 import { useAdder } from "@/screens/customer/adder";
 import { BarButton, Empty, goBack, Stepper } from "@/screens/customer/kit";
@@ -153,7 +152,6 @@ function ShopMenu({ slug }: { slug: string }) {
   const inCart = (id: string) => (cart.shopId === shop.id ? (cart.lines.find((l) => l.itemId === id)?.qty ?? 0) : 0);
   const saved = profile.saved.includes(shop.id);
   const link = `${API_URL}/s/${shop.slug}`;
-  const gallery = cardPhotos(shop, 12);
 
   const share = async () => {
     try {
@@ -253,52 +251,14 @@ function ShopMenu({ slug }: { slug: string }) {
         }
       >
         <View style={{ paddingTop: 4, paddingHorizontal: 20, paddingBottom: 12 }}>
-          {gallery.length ? (
-            <View style={{ aspectRatio: 16 / 9, borderRadius: 14, overflow: "hidden", backgroundColor: color.counter }}>
-              <PhotoPager
-                photos={gallery}
-                ratio={16 / 9}
-                priority
-                inset={12}
-                alt={(i) => (i === 0 && shop.cover ? `${shop.name}, from outside` : `${shop.name}, photo ${i + 1} of ${gallery.length}`)}
-              />
-            </View>
-          ) : null}
-          <View
-            onLayout={(e: LayoutChangeEvent) => {
+          <ShopIntro
+            shop={shop}
+            onNameLayout={(e: LayoutChangeEvent) => {
               at.current.name = e.nativeEvent.layout.y + e.nativeEvent.layout.height;
             }}
-            style={{ flexDirection: "row", alignItems: "center", gap: 12, marginTop: gallery.length ? 16 : 8 }}
-          >
-            <ShopLogo shop={shop} size={56} />
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Headline size={22} numberOfLines={2}>
-                {shop.name}
-              </Headline>
-              {shop.local ? (
-                <Text size={15} lh={1.4} color={color.smoke} numberOfLines={1} style={{ fontFamily: SCRIPT_FONT[shop.script] }}>
-                  {shop.local}
-                </Text>
-              ) : null}
-            </View>
-          </View>
-          <Text size={14} muted style={{ marginTop: 8 }}>
-            {kindWord[shop.kind]} in {shop.area}, {shop.city}
-          </Text>
-          {shop.tagline ? (
-            <Text size={15} style={{ marginTop: 4 }}>
-              {shop.tagline}
-            </Text>
-          ) : null}
+          />
           <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
-            <Flash id={shop.id} style={{ borderRadius: 999 }}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 8, height: 28, paddingHorizontal: 12, borderRadius: 999, backgroundColor: open.open ? color.doneBg : color.alertBg }}>
-                {open.open && <LiveDot size={8} />}
-                <Text size={13} weight={600} lh={1} color={open.open ? color.done : color.alert}>
-                  {open.text}
-                </Text>
-              </View>
-            </Flash>
+            <OpenChip shop={shop} open={open} />
             <Chip icon="clock">Ready in about {shop.prepMinutes} min</Chip>
             <Chip>{typesChip(shop)}</Chip>
           </View>

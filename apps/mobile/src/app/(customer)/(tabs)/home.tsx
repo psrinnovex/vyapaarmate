@@ -2,22 +2,14 @@ import { useCallback, useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { inr } from "@shared/sync/format";
-import type { Order, Shop, World } from "@shared/sync/model";
-import { Arrive, Button, Card, Clay, color, Flash, Headline, Icon, LiveDot, Night, Num, Panel, Screen, Text, type ClayName } from "@/ui";
+import { isService, type Order, type Shop, type World } from "@shared/sync/model";
+import { Arrive, Button, Clay, color, Flash, Headline, Icon, LiveDot, Night, Num, Panel, Screen, Text } from "@/ui";
 import { prefs, refresh, SYNC_MODE, useAccount, useClock, useFollow, useHere, useSnapshot } from "@/sync";
 import { distanceKm, MAX_REACH_KM, withinReach, type LatLng } from "@shared/geo";
 import { routes } from "@/routes";
 import { isActive, linesText, liveWords, ordersOf } from "@/screens/customer/words";
-import { CardGrid, cardStatus, ShopPhotoCard } from "@/screens/customer/shop-card";
-
-const NEEDS: { label: string; clay: ClayName; kind: string }[] = [
-  { label: "Tiffins", clay: "steaming_bowl", kind: "tiffin" },
-  { label: "Bakery", clay: "shortcake", kind: "bakery" },
-  { label: "Kirana", clay: "shopping_cart", kind: "kirana" },
-  { label: "Salons", clay: "barber_pole", kind: "salon" },
-  { label: "Clinics", clay: "stethoscope", kind: "clinic" },
-  { label: "Tea", clay: "hot_beverage", kind: "tea" },
-];
+import { CardGrid, cardStatus, OrderCard, ShopPhotoCard } from "@/screens/customer/shop-card";
+import { NeedTiles } from "@/screens/customer/kit";
 
 /**
  * CA06 Home (customer): the area as the title, search, the live order card, what you need, your
@@ -43,7 +35,7 @@ export default function Home() {
   const place = area ?? (data.latestShop ? `${data.latestShop.area}, ${data.latestShop.city}` : null);
 
   return (
-    <Screen pad={[52, 18, 0]} onRefresh={refresh}>
+    <Screen pad={[52, 16, 0]} onRefresh={refresh}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
         <View style={{ flex: 1 }}>
           <Headline size={28} numberOfLines={2}>
@@ -82,20 +74,7 @@ export default function Home() {
       <Headline size={20} style={{ marginTop: 20 }}>
         What do you need?
       </Headline>
-      <View style={{ gap: 8, marginTop: 10 }}>
-        {[NEEDS.slice(0, 3), NEEDS.slice(3)].map((row, r) => (
-          <View key={r} style={{ flexDirection: "row", gap: 8 }}>
-            {row.map((need) => (
-              <Panel key={need.kind} onPress={() => router.push(routes.customer.search(need.kind))} accessibilityLabel={need.label} style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, paddingTop: 10, paddingHorizontal: 8, paddingBottom: 8 }}>
-                <Clay name={need.clay} size={38} />
-                <Text size={14} weight={600} numberOfLines={1} style={{ flexShrink: 1 }}>
-                  {need.label}
-                </Text>
-              </Panel>
-            ))}
-          </View>
-        ))}
-      </View>
+      <NeedTiles onPick={(need) => router.push(routes.customer.search(need.kind, need.q))} style={{ marginTop: 10 }} />
 
       <Headline size={20} style={{ marginTop: 20 }}>
         {data.anyOrders ? "Your regular shops" : "Shops near you"}
@@ -119,23 +98,26 @@ export default function Home() {
           <Headline size={20} style={{ marginTop: 20 }}>
             Order again
           </Headline>
-          <Card style={{ marginTop: 10, paddingVertical: 10, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", gap: 12 }}>
-            <Clay name="curry_rice" size={44} />
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text size={15} weight={600} lh={1.5} numberOfLines={1}>
-                {data.againShop.name}
-              </Text>
-              <Text size={13} muted lh={1.5} numberOfLines={2}>
-                {linesText(data.again.lines)},{" "}
-                <Num size={15} color={color.ink}>
-                  {inr(data.again.total)}
-                </Num>
-              </Text>
-            </View>
-            <Button tone="out" size="sm" onPress={() => router.push(routes.customer.cart(data.again!.id))}>
-              Reorder
-            </Button>
-          </Card>
+          <View style={{ marginTop: 10 }}>
+            <OrderCard
+              shop={data.againShop}
+              onPress={() => router.push(isService(data.againShop!.kind) ? routes.customer.booking(data.again!.publicToken) : routes.customer.track(data.again!.publicToken))}
+              label={`${data.againShop.name}, ${linesText(data.again.lines)}, ${inr(data.again.total)}`}
+              line={linesText(data.again.lines)}
+              total={data.again.total}
+              action={
+                isService(data.againShop.kind) ? (
+                  <Button tone="out" size="sm" onPress={() => router.push(routes.customer.book(data.againShop!.slug))}>
+                    Book again
+                  </Button>
+                ) : (
+                  <Button tone="out" size="sm" onPress={() => router.push(routes.customer.cart(data.again!.id))}>
+                    Reorder
+                  </Button>
+                )
+              }
+            />
+          </View>
         </>
       )}
     </Screen>

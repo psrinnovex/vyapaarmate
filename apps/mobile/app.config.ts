@@ -24,7 +24,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   slug: "vyapaarmate",
   scheme: identity,
   owner: "pshr_innovex_org",
-  version: "1.0.5",
+  version: "1.0.6",
   orientation: "default",
   platforms: ["ios", "android", "web"],
   icon,
@@ -108,7 +108,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   android: {
     package: identity,
-    versionCode: 6,
+    versionCode: 7,
     allowBackup: false,
     intentFilters: [
       {

@@ -1,22 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, View, type TextInput } from "react-native";
+import { View, type TextInput } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
-import { inr } from "@shared/sync/format";
 import { isService, onMenu, type Item, type Shop, type ShopKind } from "@shared/sync/model";
-import { ChipFilter, Clay, color, Field, FoodMark, Icon, IconButton, Num, Panel, Screen, Seg, Skeleton, Text, type ClayName } from "@/ui";
+import { ChipFilter, Field, Icon, IconButton, Panel, Screen, Seg, Text } from "@/ui";
 import { prefs, refresh, SYNC_MODE, useClock, useFollow, useHere, useSnapshot } from "@/sync";
 import { distanceKm, withinReach } from "@shared/geo";
 import { routes } from "@/routes";
 import { itemSlug, kindWord } from "@/screens/customer/data";
-import { CardGrid, cardStatus, ShopPhotoCard } from "@/screens/customer/shop-card";
+import { CardGrid, cardStatus, DishCard, ShopPhotoCard } from "@/screens/customer/shop-card";
+import { NeedTiles } from "@/screens/customer/kit";
 
-const KINDS: { label: string; kinds: ShopKind[]; key: string; clay: ClayName }[] = [
-  { label: "All", kinds: [], key: "", clay: "convenience_store" },
-  { label: "Tiffins", kinds: ["tiffin", "kitchen"], key: "tiffin", clay: "steaming_bowl" },
-  { label: "Bakery", kinds: ["bakery"], key: "bakery", clay: "shortcake" },
-  { label: "Kirana", kinds: ["kirana"], key: "kirana", clay: "shopping_cart" },
-  { label: "Salons", kinds: ["salon"], key: "salon", clay: "barber_pole" },
-  { label: "Clinics", kinds: ["clinic"], key: "clinic", clay: "stethoscope" },
+const KINDS: { label: string; kinds: ShopKind[]; key: string }[] = [
+  { label: "All", kinds: [], key: "" },
+  { label: "Tiffins", kinds: ["tiffin", "kitchen"], key: "tiffin" },
+  { label: "Bakery", kinds: ["bakery"], key: "bakery" },
+  { label: "Kirana", kinds: ["kirana"], key: "kirana" },
+  { label: "Salons", kinds: ["salon"], key: "salon" },
+  { label: "Clinics", kinds: ["clinic"], key: "clinic" },
 ];
 
 /** Shops in the customer's saved area first, then open ones, then by name. */
@@ -26,11 +26,12 @@ function rank(shops: Shop[], area: string | null) {
 }
 
 /**
- * CA07 Search (tab): shops and dishes across the directory, by name, area or kind. Shops in your
- * area come first. A kind from Home ("Tiffins") opens with its chip on.
+ * CA07 Search (tab): shops and dishes across the directory, by name, area or kind, all on Home's
+ * cards. Shops in your area come first. A kind from Home ("Tiffins") opens with its chip on, and
+ * words from Home ("tea") open the dishes.
  */
 export default function Search() {
-  const params = useLocalSearchParams<{ kind?: string }>();
+  const params = useLocalSearchParams<{ kind?: string; q?: string }>();
   const snap = useSnapshot();
   const now = useClock(60_000);
   const [query, setQuery] = useState("");
@@ -55,7 +56,7 @@ export default function Search() {
   useEffect(() => {
     void prefs.get("area").then(setArea);
   }, []);
-  // A kind from Home ("Tiffins") turns its chip on each time it arrives.
+  // A kind from Home ("Tiffins") turns its chip on, and words ("tea") search the dishes, each time they arrive.
   const [seenKind, setSeenKind] = useState<string | undefined>(undefined);
   if (params.kind !== seenKind) {
     setSeenKind(params.kind);
@@ -63,6 +64,15 @@ export default function Search() {
     if (i > 0) {
       setKind(i);
       setTab(1);
+    }
+  }
+  const [seenQ, setSeenQ] = useState<string | undefined>(undefined);
+  if (params.q !== seenQ) {
+    setSeenQ(params.q);
+    if (params.q) {
+      setQuery(params.q);
+      setKind(0);
+      setTab(0);
     }
   }
 
@@ -86,9 +96,11 @@ export default function Search() {
       .slice(0, 60);
   }, [snap.world.items, snap.world.shops, listed, kinds, q, area]);
 
-  // The shops show as Home's cards: photos to swipe, the logo, the name in both scripts, how far, whether open.
-  const card = (shop: Shop, i: number) => <ShopPhotoCard shop={shop} km={here && shop.geo ? distanceKm(shop.geo, here) : null} status={cardStatus(snap.world, shop, now)} first={i === 0} />;
+  // Shops and dishes show as Home's cards: photos to swipe, the logo, the name, how far, whether open.
+  const km = (shop: Shop) => (here && shop.geo ? distanceKm(shop.geo, here) : null);
+  const card = (shop: Shop, i: number) => <ShopPhotoCard shop={shop} km={km(shop)} status={cardStatus(snap.world, shop, now)} first={i === 0} />;
   const openDish = (item: Item, shop: Shop) => router.push(isService(shop.kind) ? routes.customer.shop(shop.slug) : routes.customer.item(shop.slug, itemSlug(item)));
+  const dishCard = ({ item, shop }: { item: Item; shop: Shop }, i: number) => <DishCard item={item} shop={shop} km={km(shop)} first={i === 0} onPress={() => openDish(item, shop)} />;
   const areaName = area?.split(",")[0]?.trim();
 
   return (
@@ -109,61 +121,20 @@ export default function Search() {
       <ChipFilter label="Kind of shop" items={KINDS.map((k) => ({ label: k.label }))} index={kind} onChange={setKind} style={{ marginTop: 12 }} />
 
       {!ready ? (
-        <View style={{ gap: 12, marginTop: 16 }}>
-          {[0, 1, 2].map((i) => (
-            <Skeleton key={i} h={64} />
-          ))}
-        </View>
+        <CardGrid items={[]} render={() => null} loading style={{ marginTop: 16 }} />
       ) : q && tab === 0 ? (
         <>
           <Text weight={700} style={{ marginTop: 16 }}>
             {areaName ? `Near ${areaName}` : "Dishes"}
           </Text>
           {!menus && !dishes.length ? (
-            <Skeleton h={64} style={{ marginTop: 8 }} />
+            <CardGrid items={[]} render={() => null} loading style={{ marginTop: 8 }} />
           ) : !dishes.length ? (
             <Panel style={{ paddingVertical: 16, paddingHorizontal: 16, marginTop: 8 }}>
               <Text size={15}>No dishes match “{query.trim()}”. Try another name, or look at shops.</Text>
             </Panel>
           ) : (
-            <View style={{ marginTop: 4 }}>
-              {dishes.map(({ item, shop }, i) => {
-                const out = !item.available || item.stock === 0 || !shop.open;
-                return (
-                  <Pressable
-                    key={item.id}
-                    accessibilityRole="link"
-                    accessibilityLabel={`${item.name}, ${inr(item.price)}, ${shop.name}${out ? ", not available now" : ""}`}
-                    onPress={() => openDish(item, shop)}
-                    style={({ pressed }) => ({
-                      flexDirection: "row",
-                      gap: 12,
-                      alignItems: "center",
-                      paddingVertical: 12,
-                      borderBottomWidth: i === dishes.length - 1 ? 0 : 1,
-                      borderBottomColor: color.rule,
-                      opacity: pressed ? 0.6 : 1,
-                    })}
-                  >
-                    <View style={{ flex: 1 }}>
-                      <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
-                        {item.food ? <FoodMark food={item.food} /> : null}
-                        <Text weight={700} muted={out} style={{ flexShrink: 1 }}>
-                          {item.name}
-                        </Text>
-                      </View>
-                      <Text size={14} muted lh={1.35} style={{ marginTop: 4 }}>
-                        {shop.name}, {shop.area}
-                        {out ? ", not available now" : !isService(shop.kind) ? `, ready in ${shop.prepMinutes} min` : ""}
-                      </Text>
-                    </View>
-                    <Num size={18} color={out ? color.smoke : color.ink}>
-                      {inr(item.price)}
-                    </Num>
-                  </Pressable>
-                );
-              })}
-            </View>
+            <CardGrid items={dishes.map((d) => ({ ...d, id: d.item.id }))} render={dishCard} style={{ marginTop: 8 }} />
           )}
         </>
       ) : q || kind > 0 ? (
@@ -183,16 +154,15 @@ export default function Search() {
           <Text weight={700} style={{ marginTop: 16 }}>
             Browse
           </Text>
-          <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
-            {KINDS.slice(1, 5).map((k) => (
-              <Panel key={k.key} onPress={() => setKind(KINDS.indexOf(k))} accessibilityLabel={k.label} style={{ flex: 1, alignItems: "center", gap: 4, paddingTop: 8, paddingBottom: 8, paddingHorizontal: 4 }}>
-                <Clay name={k.clay} size={40} />
-                <Text size={13} weight={600}>
-                  {k.label}
-                </Text>
-              </Panel>
-            ))}
-          </View>
+          <NeedTiles
+            onPick={(need) => {
+              if (need.q) {
+                setQuery(need.q);
+                setTab(0);
+              } else setKind(Math.max(0, KINDS.findIndex((k) => k.key === need.kind)));
+            }}
+            style={{ marginTop: 8 }}
+          />
           <Text weight={700} style={{ marginTop: 20 }}>
             {areaName ? `Shops near ${areaName}` : "Shops"}
           </Text>

@@ -3,10 +3,11 @@ import { LayoutAnimationConfig } from "react-native-reanimated";
 import { router } from "expo-router";
 import { inr, time } from "@shared/sync/format";
 import type { Order, Shop, World } from "@shared/sync/model";
-import { Act, Arrive, Button, Card, Chip, Clay, color, Flash, Headline, LiveDot, Num, Seg, Slip, Screen, Text } from "@/ui";
+import { Arrive, Button, Chip, Clay, color, Flash, Headline, LiveDot, Num, Seg, Slip, Screen, Text } from "@/ui";
 import { refresh, useClock } from "@/sync";
 import { routes } from "@/routes";
 import { aheadOf, bookingsOf, dayMonth, servicesText, shortDate } from "@/screens/customer/account-data";
+import { OrderCard } from "@/screens/customer/shop-card";
 import { Loading, Nudge, Section } from "@/screens/customer/account-kit";
 import { useMyOrders } from "@/screens/customer/hooks";
 
@@ -18,7 +19,7 @@ export default function MyBookings() {
 
   return (
     <Screen pad={[52, 16, 0]} onRefresh={refresh}>
-      <Headline size={30}>Orders</Headline>
+      <Headline size={30}>Your orders</Headline>
       <Seg
         items={["Orders", "Bookings"]}
         index={1}
@@ -43,39 +44,24 @@ export default function MyBookings() {
       )}
 
       {ready && past.length > 0 && <Section style={{ marginTop: 24 }}>Past</Section>}
-      {ready && (
-        <View style={{ marginTop: 8 }}>
-          {past.map((order, i) => {
+      {ready && past.length > 0 && (
+        <View style={{ marginTop: 8, gap: 12 }}>
+          {past.map((order) => {
             const shop = world.shops[order.shopId];
+            const line = `${dayMonth(order.slot ?? order.createdAt)}, ${servicesText(order)}, ${order.status === "CANCELLED" ? "cancelled" : "done"}`;
             return (
-              <View
+              <OrderCard
                 key={order.id}
-                style={{
-                  flexDirection: "row",
-                  gap: 12,
-                  alignItems: "center",
-                  paddingVertical: 12,
-                  borderBottomWidth: i === past.length - 1 ? 0 : 1,
-                  borderBottomColor: color.rule,
-                }}
-              >
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text lh={1.35} numberOfLines={1}>
-                    {shop.name}
-                  </Text>
-                  <Text size={14} muted numberOfLines={2}>
-                    {dayMonth(order.slot ?? order.createdAt)}, {servicesText(order)}, {order.status === "CANCELLED" ? "cancelled" : "done"}
-                  </Text>
-                </View>
-                {order.status === "DELIVERED" && (
-                  <Text>
-                    <Act onPress={() => router.push(routes.customer.receipt(order.publicToken))}>Receipt</Act>
-                  </Text>
-                )}
-                <Text>
-                  <Act onPress={() => router.push(routes.customer.book(shop.slug))}>Book again</Act>
-                </Text>
-              </View>
+                shop={shop}
+                onPress={() => router.push(routes.customer.booking(order.publicToken))}
+                label={`${shop.name}, ${line}`}
+                line={line}
+                action={
+                  <Button tone="out" size="sm" onPress={() => router.push(routes.customer.book(shop.slug))}>
+                    Book again
+                  </Button>
+                }
+              />
             );
           })}
         </View>
@@ -156,33 +142,18 @@ function QueueCard({ order, shop, world, now }: { order: Order; shop: Shop; worl
 function SlotCard({ order, shop }: { order: Order; shop: Shop }) {
   const confirmed = order.status !== "NEW";
   const slot = order.slot ?? order.createdAt;
+  const paid = order.pay === "COMPLETED" ? "paid by UPI" : `at the ${shop.kind === "clinic" ? "clinic" : "salon"}`;
   return (
-    <Card
+    <OrderCard
+      shop={shop}
       onPress={() => router.push(routes.customer.booking(order.publicToken))}
-      accessibilityLabel={`${shop.name}, ${confirmed ? "confirmed" : "waiting to confirm"}, ${shortDate(slot)}, ${time(slot)}`}
-      style={{ padding: 16 }}
-    >
-      <View
-        style={{
-          flexDirection: "row",
-          justifyContent: "space-between",
-          alignItems: "center",
-          gap: 8,
-        }}
-      >
-        <Text weight={700} numberOfLines={1} style={{ flexShrink: 1 }}>
-          {shop.name}
-        </Text>
+      label={`${shop.name}, ${confirmed ? "confirmed" : "waiting to confirm"}, ${shortDate(slot)}, ${time(slot)}`}
+      line={`${shortDate(slot)}, ${time(slot)}, ${servicesText(order)}, ${inr(order.total)} ${paid}`}
+      chip={
         <Flash id={order.id}>
           <Chip tone={confirmed ? "ok" : "wait"}>{confirmed ? "Confirmed" : "Waiting to confirm"}</Chip>
         </Flash>
-      </View>
-      <Text style={{ marginTop: 4 }}>
-        {shortDate(slot)}, {time(slot)}, {servicesText(order)}
-      </Text>
-      <Text size={14} muted>
-        {inr(order.total)} {order.pay === "COMPLETED" ? "paid by UPI" : `at the ${shop.kind === "clinic" ? "clinic" : "salon"}`}
-      </Text>
-    </Card>
+      }
+    />
   );
 }
