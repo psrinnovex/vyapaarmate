@@ -33,7 +33,7 @@ export default function RegisterLegalClinic() {
   };
 
   return (
-    <Screen pad={[48, 18, 0]} dock={<DockButton onPress={submit}>Continue</DockButton>}>
+    <Screen pad={[48, 16, 0]} dock={<DockButton onPress={submit}>Continue</DockButton>}>
       <TitleHead title="Legal and tax" back={routes.business.join.shop} step={4} suffix={d.shopName.trim() || "your clinic"} />
       <View style={{ gap: 16, marginTop: 16 }}>
         <Field ref={legalRef} label="Legal name, as on PAN" placeholder="Care Clinic (Proprietor: Dr. Anitha Rao)" value={legalNameOf(d)} onChangeText={(legalName) => joinStore.set({ legalName })} autoComplete="organization" next={panRef} error={show("legal")} />

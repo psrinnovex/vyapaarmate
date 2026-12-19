@@ -90,6 +90,7 @@ export default function ResetPassword() {
 
   return (
     <Screen
+      pad={[48, 16, 0]}
       back
       backTo={routes.business.signIn as string}
       dock={

@@ -52,7 +52,7 @@ export default function NewOrderRoute() {
     );
 
   return (
-    <Screen night pad={[64, 20, 0]} scroll={false} contentStyle={{ paddingBottom: 28 }}>
+    <Screen night pad={[64, 16, 0]} scroll={false} contentStyle={{ paddingBottom: 28 }}>
       {body}
     </Screen>
   );

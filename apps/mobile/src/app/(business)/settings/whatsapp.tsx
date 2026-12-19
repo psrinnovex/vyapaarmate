@@ -24,7 +24,7 @@ export default function WhatsAppSettings() {
   const demo = SYNC_MODE === "demo";
 
   return (
-    <Screen pad={[48, 18, 0]} onRefresh={refresh}>
+    <Screen pad={[48, 16, 0]} onRefresh={refresh}>
       <TitleHead title="WhatsApp" back={routes.business.more} />
       {demo ? (
         <>

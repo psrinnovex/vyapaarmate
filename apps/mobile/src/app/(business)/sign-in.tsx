@@ -25,6 +25,7 @@ export default function SignIn() {
   const canSwitch = !codesByEmail(codeRoutes) && !!codeRoutes?.phone && emailCodes;
   return (
     <Screen
+      pad={[48, 16, 0]}
       back={router.canGoBack()}
       dock={
         <Text size={15} center>

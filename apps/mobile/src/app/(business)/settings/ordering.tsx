@@ -31,7 +31,7 @@ export default function OrderingRules() {
   const ready = board.get<string>("ready");
 
   return (
-    <Screen pad={[48, 18, 0]} dock={board.dirty ? <SaveBar board={board} /> : undefined}>
+    <Screen pad={[48, 16, 0]} dock={board.dirty ? <SaveBar board={board} /> : undefined}>
       <TitleHead title="Ordering rules" back={routes.business.more} />
       <Text weight={600} style={{ marginTop: 8 }}>
         Ways to order

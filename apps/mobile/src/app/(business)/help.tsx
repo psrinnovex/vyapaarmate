@@ -132,7 +132,7 @@ export default function Help() {
   );
 
   return (
-    <Screen pad={[48, 20, 0]}>
+    <Screen pad={[48, 16, 0]}>
       <TitleBar title="Help" />
       <Night
         onPress={() => setChat(true)}

@@ -142,26 +142,28 @@ export default function Kitchen() {
           </View>
         </View>
       )}
-      <Raised style={{ marginTop: 16, paddingVertical: 12, paddingHorizontal: 16, flexDirection: "row", flexWrap: "wrap", gap: 12, columnGap: 24, alignItems: "baseline" }}>
+      <Raised style={{ marginTop: 16, paddingVertical: 12, paddingHorizontal: 16, gap: 8 }}>
         <Text size={18} muted>
-          To make now:
+          To make now
         </Text>
-        {make.length ? (
-          make.map((m) => (
-            <Text key={m.name} size={18} color={color.paper}>
-              <Num size={22} color={color.paper}>
-                {m.qty}
-              </Num>{" "}
-              {m.name}
+        <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 24, rowGap: 4, alignItems: "baseline" }}>
+          {make.length ? (
+            make.map((m) => (
+              <Text key={m.name} size={18} color={color.paper}>
+                <Num size={22} color={color.paper}>
+                  {m.qty}
+                </Num>{" "}
+                {m.name}
+              </Text>
+            ))
+          ) : (
+            <Text size={18} color={color.paper}>
+              Nothing, all caught up
             </Text>
-          ))
-        ) : (
-          <Text size={18} color={color.paper}>
-            nothing, all caught up
-          </Text>
-        )}
+          )}
+        </View>
         {stock && (
-          <Text size={18} muted style={{ marginLeft: "auto" }}>
+          <Text size={18} muted>
             {stock.name}: {stock.available ? `${stock.stock} left in stock` : "sold out"}
           </Text>
         )}

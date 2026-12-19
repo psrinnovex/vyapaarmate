@@ -113,7 +113,7 @@ export default function DeleteMyAccount() {
   ) : null;
 
   return (
-    <Screen pad={[48, 18, 0]} dock={dock}>
+    <Screen pad={[48, 16, 0]} dock={dock}>
       <TitleHead title="Delete my account" back={routes.business.more} />
       {!plan ? (
         failure ? (

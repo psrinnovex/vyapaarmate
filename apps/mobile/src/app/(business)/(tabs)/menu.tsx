@@ -51,13 +51,14 @@ export default function MenuTab() {
   const photoOf = (item: Item) => (SYNC_MODE === "demo" ? (ops.items[item.id]?.photo ?? item.photo) : item.photo);
 
   return (
-    <Screen pad={[52, 16, 0]} onRefresh={refresh}>
-      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-        <Headline size={30} style={{ flexShrink: 1 }}>
-          Menu and stock
-        </Headline>
+    <Screen pad={[48, 16, 0]} onRefresh={refresh}>
+      <Headline size={30}>Menu and stock</Headline>
+      <View style={{ flexDirection: "row", gap: 8, marginTop: 12 }}>
         <Button size="sm" tone="ink" icon="plus" onPress={() => router.push(routes.business.item("new"))} testID="add-item">
           Add item
+        </Button>
+        <Button size="sm" tone="out" icon="edit" onPress={() => router.push(routes.business.sections)} testID="edit-categories">
+          Categories
         </Button>
       </View>
       <Field
@@ -90,18 +91,13 @@ export default function MenuTab() {
         </View>
       ) : (
         <LayoutAnimationConfig skipEntering>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 12 }}>
-            <ChipFilter
-              items={filters.map((f) => ({ label: f.label, tone: f.tone }))}
-              index={filters.findIndex((f) => f.id === active)}
-              onChange={(i) => setFilter(filters[i].id)}
-              label="Show"
-              style={{ flex: 1 }}
-            />
-            <Button size="sm" tone="out" icon="edit" onPress={() => router.push(routes.business.sections)} testID="edit-categories">
-              Categories
-            </Button>
-          </View>
+          <ChipFilter
+            items={filters.map((f) => ({ label: f.label, tone: f.tone }))}
+            index={filters.findIndex((f) => f.id === active)}
+            onChange={(i) => setFilter(filters[i].id)}
+            label="Show"
+            style={{ marginTop: 12 }}
+          />
           {shownGroups.map((group) => (
             <View key={group.id} accessibilityLabel={group.name}>
               <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", gap: 8, marginTop: 16 }}>

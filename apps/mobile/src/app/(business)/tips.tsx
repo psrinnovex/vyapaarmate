@@ -33,7 +33,7 @@ export default function Tips() {
   };
 
   return (
-    <Screen pad={[48, 20, 0]} onRefresh={refresh}>
+    <Screen pad={[48, 16, 0]} onRefresh={refresh}>
       <TitleBar title="Tips" />
       <Muted size={14} style={{ marginTop: 4 }}>
         From your own orders. Nothing is changed unless you tap.

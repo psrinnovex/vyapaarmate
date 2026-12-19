@@ -24,7 +24,7 @@ export default function BankSettings() {
   const board = useBoard("B44", DEFAULTS);
   const shop = useShop();
   return (
-    <Screen pad={[48, 18, 0]} dock={board.dirty ? <SaveBar board={board} /> : undefined}>
+    <Screen pad={[48, 16, 0]} dock={board.dirty ? <SaveBar board={board} /> : undefined}>
       <TitleHead title="Getting paid" back={routes.business.more} right={<Chip tone="ink">Owner only</Chip>} />
       <UpiCard current={remote ? (shop?.upi ?? "") : "srisaitiffins@demo"} name={(shop?.name ?? "Sri Sai Tiffins").toUpperCase()} shop={remote ? shop : undefined} />
       <SwitchRow title="Cash at the counter" divider={false} on={board.get<boolean>("cashAtTheCounter")} onChange={(on) => board.set("cashAtTheCounter", on)} />

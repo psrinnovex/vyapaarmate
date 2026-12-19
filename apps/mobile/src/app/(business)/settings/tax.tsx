@@ -22,7 +22,7 @@ const remote = SYNC_MODE === "remote";
 /** B43 Tax and licences: the GST type (and GSTIN) bills use, and, where it applies, the FSSAI licence with its renewal. */
 export default function TaxSettings() {
   return (
-    <Screen pad={[48, 18, 0]}>
+    <Screen pad={[48, 16, 0]}>
       <TitleHead title="Tax and licences" back={routes.business.more} />
       <GstCard />
       <FssaiCard />

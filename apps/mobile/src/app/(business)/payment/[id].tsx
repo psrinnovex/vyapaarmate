@@ -35,7 +35,7 @@ export default function PaymentScreen() {
 
   return (
     <Screen
-      pad={[48, 20, 0]}
+      pad={[48, 16, 0]}
       dock={
         <>
           <Button size="lg" tone="out" full onPress={undo} disabled={!payment}>

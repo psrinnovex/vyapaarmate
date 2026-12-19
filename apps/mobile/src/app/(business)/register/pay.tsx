@@ -61,6 +61,7 @@ function DemoPay() {
 
   return (
     <Screen
+      pad={[48, 16, 0]}
       dock={
         <>
           <Button size="lg" full busy={busy} onPress={pay} haptic="none" testID="pay">

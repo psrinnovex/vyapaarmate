@@ -28,7 +28,7 @@ export default function RegisterBank() {
   };
 
   return (
-    <Screen pad={[48, 18, 0]} dock={<DockButton onPress={submit}>Continue</DockButton>}>
+    <Screen pad={[48, 16, 0]} dock={<DockButton onPress={submit}>Continue</DockButton>}>
       <TitleHead title="Getting paid" back={d.kind === "clinic" ? routes.business.join.legalClinic : routes.business.join.legal} step={5} />
       <Field
         ref={upiRef}

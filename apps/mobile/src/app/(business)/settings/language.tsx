@@ -14,7 +14,7 @@ const sign = (text: string, family: string) => (
 export default function LanguageSettings() {
   const board = useBoard("B52", DEFAULTS);
   return (
-    <Screen pad={[48, 18, 0]} dock={board.dirty ? <SaveBar board={board} /> : undefined}>
+    <Screen pad={[48, 16, 0]} dock={board.dirty ? <SaveBar board={board} /> : undefined}>
       <TitleHead title="Language" back={routes.business.more} />
       <Muted size={14} style={{ marginTop: 2 }}>
         For this phone&apos;s buttons and alerts. Each staff member picks their own.

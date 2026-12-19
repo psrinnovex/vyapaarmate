@@ -70,7 +70,7 @@ export default function RegisterWaiting() {
 
   return (
     <Screen
-      pad={[64, 20, 0]}
+      pad={[64, 16, 0]}
       onRefresh={refresh}
       dock={
         <>

@@ -48,7 +48,7 @@ export default function StaffSettings() {
   const people = remote ? team : demoPeople;
 
   return (
-    <Screen pad={[48, 18, 0]} onRefresh={remote ? load : undefined}>
+    <Screen pad={[48, 16, 0]} onRefresh={remote ? load : undefined}>
       <TitleHead title="Staff and roles" back={routes.business.more} />
       <Muted size={15} style={{ marginTop: 4 }}>
         Owners and managers use the phone app. Cashiers and receptionists use a shared counter screen with their own PIN.

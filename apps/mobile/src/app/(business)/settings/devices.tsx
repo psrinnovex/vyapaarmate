@@ -74,7 +74,7 @@ function RealDevices() {
   };
 
   return (
-    <Screen pad={[48, 18, 0]} onRefresh={load}>
+    <Screen pad={[48, 16, 0]} onRefresh={load}>
       <TitleHead title="Devices" back={routes.business.more} />
       <Text weight={600} style={{ marginTop: 8 }}>
         Signed in
@@ -142,7 +142,7 @@ function DemoDevices() {
   const list = DEMO_DEVICES.filter((d) => !gone.includes(d.id));
 
   return (
-    <Screen pad={[48, 18, 0]}>
+    <Screen pad={[48, 16, 0]}>
       <TitleHead title="Devices and printers" back={routes.business.more} />
       <Text weight={600} style={{ marginTop: 8 }}>
         Signed in

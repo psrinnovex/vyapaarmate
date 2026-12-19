@@ -1,10 +1,10 @@
 import { useRef, useState } from "react";
 import { Pressable, View, type TextInput } from "react-native";
-import { Chip, Field, FieldPrefix, Headline, haptic, HoursPicker, hoursProblem, Icon, Muted, Screen, ShopBoard, Text, toast } from "@/ui";
+import { Chip, Field, FieldPrefix, haptic, HoursPicker, hoursProblem, Icon, Muted, Screen, ShopBoard, Text, toast } from "@/ui";
 import { PinCard } from "@/screens/business/pin";
 import { routes } from "@/routes";
 import { CHECKS } from "@/screens/business/checks";
-import { DockButton, InlineHead } from "@/screens/business/forms";
+import { DockButton, TitleHead } from "@/screens/business/forms";
 import { asksShopPhone, KINDS } from "@/screens/business/join/logic";
 import { formatPhoneInput } from "@/screens/business/sign-in-flow";
 import { JoinLoading, useJoinLoaded } from "@/screens/business/join/parts";
@@ -64,12 +64,9 @@ export default function RegisterShop() {
   };
 
   return (
-    <Screen dock={<DockButton onPress={submit}>Continue</DockButton>}>
-      <InlineHead back={d.another ? routes.business.chooseShop : routes.business.join.verify} step={3} />
-      <Headline size={30} style={{ marginTop: 8 }}>
-        Your shop
-      </Headline>
-      <View style={{ gap: 8, marginTop: 8 }}>
+    <Screen pad={[48, 16, 0]} dock={<DockButton onPress={submit}>Continue</DockButton>}>
+      <TitleHead title="Your shop" back={d.another ? routes.business.chooseShop : routes.business.join.verify} step={3} />
+      <View style={{ gap: 8, marginTop: 16 }}>
         <Field
           label="Shop name in English" placeholder="Sri Sai Tiffins"
           value={d.shopName}

@@ -101,7 +101,7 @@ export default function RegisterDocuments() {
   const shownDoc = preview ? d.docs[preview] : null;
 
   return (
-    <Screen pad={[48, 18, 0]} dock={<DockButton onPress={submit}>Continue</DockButton>}>
+    <Screen pad={[48, 16, 0]} dock={<DockButton onPress={submit}>Continue</DockButton>}>
       <TitleHead title="Documents" back={routes.business.join.bank} step={6} />
       <Muted size={14} style={{ marginTop: 8 }}>
         Photos or PDFs, up to 5 MB each

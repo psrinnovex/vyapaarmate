@@ -232,10 +232,13 @@ function CouponField({ planName, reload }: { planName: string; reload: () => voi
     }
   };
   return (
-    <View style={{ marginTop: 16 }}>
-      <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-end" }}>
+    <View style={{ marginTop: 16, gap: 6 }}>
+      <Text size={15} weight={600} lh={1.4}>
+        Have a code from VyapaarMate
+      </Text>
+      <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
         <Field
-          label="Have a code from VyapaarMate"
+          accessibilityLabel="Have a code from VyapaarMate"
           value={code}
           onChangeText={(v) => {
             setCode(v.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 20));
@@ -256,9 +259,9 @@ function CouponField({ planName, reload }: { planName: string; reload: () => voi
         </Button>
       </View>
       {error ? (
-        <ErrorText style={{ marginTop: 6 }}>{error}</ErrorText>
+        <ErrorText>{error}</ErrorText>
       ) : (
-        <Muted size={14} style={{ marginTop: 6 }}>
+        <Muted size={14}>
           {planName === "Free" ? "Free days start now; a discount applies when you pay" : "A discount applies when you start or move up to a plan"}
         </Muted>
       )}
@@ -446,7 +449,7 @@ export function LivePay() {
   const starts = quote && quote.periodStart > opened + 60_000;
   return (
     <Screen
-      pad={[48, 20, 0]}
+      pad={[48, 16, 0]}
       dock={
         <Button tone="signal" size="lg" full busy={busy || !quote} onPress={() => void pay()}>
           {quote ? (method === "autopay" && quote.kind !== "addons" ? `Set up AutoPay and pay ${inr(quote.total)}` : `Pay ${inr(quote.total)}`) : "Getting the price"}

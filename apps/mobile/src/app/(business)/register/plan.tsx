@@ -62,7 +62,7 @@ export default function RegisterPlan() {
   };
 
   return (
-    <Screen pad={[48, 18, 0]} dock={<DockButton onPress={submit}>{label}</DockButton>}>
+    <Screen pad={[48, 16, 0]} dock={<DockButton onPress={submit}>{label}</DockButton>}>
       <TitleHead title="Choose a plan" back={routes.business.join.documents} step={7} />
       <Muted size={14} style={{ marginTop: 8 }}>
         Prices per shop, before 18% GST. 0% commission.

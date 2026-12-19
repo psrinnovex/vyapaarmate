@@ -20,7 +20,7 @@ export default function SoundSettings() {
   const shop = useShop();
   const sw = (name: string) => ({ on: board.get<boolean>(name), onChange: (on: boolean) => board.set(name, on) });
   return (
-    <Screen pad={[48, 18, 0]} dock={board.dirty ? <SaveBar board={board} /> : undefined}>
+    <Screen pad={[48, 16, 0]} dock={board.dirty ? <SaveBar board={board} /> : undefined}>
       <TitleHead title="Sound and alerts" back={routes.business.more} />
       <Text weight={600} style={{ marginTop: 8 }}>
         New order ring

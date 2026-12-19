@@ -137,13 +137,12 @@ export default function MitraInsights() {
                     <Text size={15} weight={600}>
                       {p.name}
                     </Text>
+                    <Text size={14}>
+                      Suggested stock <Num size={16}>{p.suggested}</Num>
+                    </Text>
                     <Muted size={13} lh={1.4}>
                       Forecast {rangeWords(p)}. Sold out: {p.soldOut}
                     </Muted>
-                  </View>
-                  <View style={{ alignItems: "flex-end" }}>
-                    <Muted size={12}>Suggested stock</Muted>
-                    <Num size={20}>{p.suggested}</Num>
                   </View>
                   <Button size="sm" tone="out" onPress={() => router.push(routes.business.menu)} accessibilityLabel={`Set ${p.name} stock`}>
                     Set

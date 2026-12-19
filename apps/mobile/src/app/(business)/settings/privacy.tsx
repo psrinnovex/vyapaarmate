@@ -56,7 +56,7 @@ export default function PrivacySettings() {
   };
 
   return (
-    <Screen pad={[48, 18, 0]}>
+    <Screen pad={[48, 16, 0]}>
       <TitleHead title="Data and privacy" back={routes.business.more} />
       <Text weight={600} style={{ marginTop: 8 }}>
         Your shop&apos;s data

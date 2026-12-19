@@ -50,29 +50,17 @@ export function TitleHead({ title, back, step, suffix, right, size = 26 }: { tit
         <Headline size={size} style={{ flex: 1 }} numberOfLines={2}>
           {title}
         </Headline>
-        {right}
+        {/* Chips and buttons hold to the top of a row by themselves; beside the title they sit centred */}
+        {right ? <View style={{ alignSelf: "center" }}>{right}</View> : null}
       </View>
       {step ? (
         <>
-          <Muted size={14} weight={600} style={{ marginTop: 2 }}>
+          <Muted size={14} weight={600} style={{ marginTop: 4 }}>
             {`Step ${step} of 8${suffix ? `, ${suffix}` : ""}`}
           </Muted>
-          <StepBar n={step} style={{ marginTop: 6 }} />
+          <StepBar n={step} style={{ marginTop: 8 }} />
         </>
       ) : null}
-    </>
-  );
-}
-
-/** Back arrow with the step count beside it (B03, B04). */
-export function InlineHead({ back, step }: { back: Href; step: number }) {
-  return (
-    <>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-        <IconButton name="back" label="Back" onPress={() => goBack(back)} style={{ marginLeft: -10 }} />
-        <Muted size={14} weight={600}>{`Step ${step} of 8`}</Muted>
-      </View>
-      <StepBar n={step} style={{ marginTop: 4 }} />
     </>
   );
 }
@@ -251,8 +239,11 @@ export function SelectField({ label, value, options, onChange, hint, style }: { 
   );
 }
 
-/** A settings row: words on the left (title 600, a grey line under it), a control on the right. */
-export function SettingRow({ title, sub, right, divider = true, bold = true, onPress, accessibilityLabel }: { title: ReactNode; sub?: ReactNode; right?: ReactNode; divider?: boolean; bold?: boolean; onPress?: () => void; accessibilityLabel?: string }) {
+/**
+ * A settings row: words on the left (a plain title, a grey line under it), a control on the right.
+ * Titles stay plain so the bold section heading above a group reads as the heading.
+ */
+export function SettingRow({ title, sub, right, divider = true, bold = false, onPress, accessibilityLabel }: { title: ReactNode; sub?: ReactNode; right?: ReactNode; divider?: boolean; bold?: boolean; onPress?: () => void; accessibilityLabel?: string }) {
   const body = (
     <>
       <View style={{ flex: 1 }}>
@@ -288,7 +279,9 @@ export function KeyLines({ lines }: { lines: [string, ReactNode][] }) {
     <View>
       {lines.map(([key, value]) => (
         <View key={key} style={{ flexDirection: "row", justifyContent: "space-between", gap: 12, paddingVertical: 4 }}>
-          <Muted size={15}>{key}</Muted>
+          <Muted size={15} style={{ flexShrink: 0 }}>
+            {key}
+          </Muted>
           {typeof value === "string" ? (
             <Text size={15} style={{ flexShrink: 1, textAlign: "right" }}>
               {value}

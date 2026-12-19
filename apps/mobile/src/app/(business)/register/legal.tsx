@@ -1,9 +1,9 @@
 import { useRef, useState } from "react";
 import { View, type TextInput } from "react-native";
-import { Chip, ErrorText, Field, Headline, haptic, MonthField, Muted, Screen, Text } from "@/ui";
+import { Chip, ErrorText, Field, haptic, MonthField, Muted, Screen, Text } from "@/ui";
 import { routes } from "@/routes";
 import { CHECKS } from "@/screens/business/checks";
-import { DockButton, InlineHead, RadioRows } from "@/screens/business/forms";
+import { DockButton, RadioRows, TitleHead } from "@/screens/business/forms";
 import { fssaiApplies, isFoodKind, legalNameOf } from "@/screens/business/join/logic";
 import { JoinLoading, useJoinLoaded } from "@/screens/business/join/parts";
 import { goStep, joinStore, useJoin } from "@/screens/business/join/store";
@@ -49,12 +49,9 @@ export default function RegisterLegal() {
   };
 
   return (
-    <Screen dock={<DockButton onPress={submit}>Continue</DockButton>}>
-      <InlineHead back={routes.business.join.shop} step={4} />
-      <Headline size={32} style={{ marginTop: 16 }}>
-        Legal and tax
-      </Headline>
-      <Text size={15} style={{ marginTop: 4 }}>
+    <Screen pad={[48, 16, 0]} dock={<DockButton onPress={submit}>Continue</DockButton>}>
+      <TitleHead title="Legal and tax" back={routes.business.join.shop} step={4} />
+      <Text size={15} style={{ marginTop: 12 }}>
         Customers see these on your page and receipts, as Indian e-commerce rules require
       </Text>
       <View style={{ gap: 12, marginTop: 16 }}>

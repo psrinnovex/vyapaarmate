@@ -53,7 +53,7 @@ export default function MoreTab() {
   };
 
   return (
-    <Screen pad={[52, 16, 0]}>
+    <Screen pad={[48, 16, 0]}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
         {shop ? <ShopBoard shop={shop} size={13} localSize={14} /> : <Skeleton w={120} h={48} r={8} />}
         <View style={{ flex: 1 }} />
