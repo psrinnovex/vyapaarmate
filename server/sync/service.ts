@@ -268,6 +268,20 @@ async function queueFollowUps(db: PoolClient, draft: { kind: string; summary: st
       if (ticket.account) await job("push.send", { to: { accountId: ticket.account }, ...note }, `push:support:${ticket.id}:${at}`);
       else if (ticket.phone) await job("push.send", { to: { phone: ticket.phone }, ...note }, `push:support:${ticket.id}:${at}`);
       else if (ticket.shopId) await job("push.send", { to: { shopStaff: ticket.shopId }, ...note }, `push:support:${ticket.id}:${at}`);
+      // A complaint from the public form: the number typed on it hears the reply on WhatsApp.
+      else if (ticket.contact) {
+        const said = ticket.thread?.at(-1)?.text ?? "";
+        await job("support.contact", { phone: ticket.contact, text: `Reply on your ticket ${ticket.id}: ${said}` }, `support.contact:${ticket.id}:${at}`);
+      }
+    }
+  }
+  // A complaint the team acknowledged: the number typed on the form hears it on WhatsApp, with its ticket number.
+  if (draft.kind === "case.acknowledged") {
+    const id = draft.changes.find((c) => c.table === "cases")?.id;
+    const ticket = id ? after.tickets[id] : undefined;
+    if (ticket?.contact) {
+      const what = ticket.type === "data" ? "request about your data" : "complaint";
+      await job("support.contact", { phone: ticket.contact, text: `We got your ${what}, ticket ${ticket.id}, and are looking into it. We reply within 15 days at most.` }, `support.contact:${ticket.id}:ack`);
     }
   }
   // Support: a new ticket (a question, a chat Mitra handed over, a report, a dispute) reaches the team's inbox.

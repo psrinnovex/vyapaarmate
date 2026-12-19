@@ -1,89 +1,83 @@
 "use client";
 
 import Link from "@/ui/link";
-import { useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Sheet, toast } from "@/ui/vm";
-import { useNow } from "@/features/sync/react";
-import { time } from "@/features/sync/format";
-import { istDay } from "@/features/sync/model";
-import { COMPLAINTS, HOUR, MIN, REPORT_HOURS, REPORTS, type Complaint, type DeletionJob, type ListingReport } from "./data";
+import { useClient, useNow, useSnapshot } from "@/features/sync/react";
+import { ago, time } from "@/features/sync/format";
+import { istDay, type Case, type Deletion, type MutationArgs, type MutationName, type Ticket, type World } from "@/features/sync/model";
+import { ACK_WITHIN_MS, REPORT_CHECK_MS, RESOLVE_WITHIN_MS, SERIOUS_CHECK_MS } from "@/features/support/intake";
+import { useCan } from "./can";
 import { Confirm, left, Num, Row, Rows, useRowNav } from "./kit";
 import { useReady } from "./live";
-import { audit, update, useAdmin } from "./store";
 
-const TYPE_CHIP: Record<Complaint["type"], { text: string; tone: string }> = {
+type Kind = NonNullable<Ticket["type"]>;
+
+const TYPE_CHIP: Record<Kind, { text: string; tone: string }> = {
   listing: { text: "Listing report", tone: "bad" },
   complaint: { text: "Complaint", tone: "wait" },
   data: { text: "Data request", tone: "new" }
 };
 
-/** A14: complaints and data requests, each with its legal clock. */
+/** Runs one team action and says why when the server or the rules refuse it. */
+function useAct() {
+  const client = useClient();
+  return <N extends MutationName>(name: N, args: MutationArgs[N]) => {
+    const r = client.mutate(name, args);
+    if (!r.ok) toast(r.error, { tone: "bad" });
+    return r.ok;
+  };
+}
+
+/** The deadline a report or complaint is working to, and what it is for. */
+export function clockOf(t: Ticket, c: Case | undefined): { due: number; what: string } | null {
+  if (t.status === "RESOLVED") return null;
+  if (t.type === "listing") return t.status === "OPEN" ? { due: t.at + (t.priority === "HIGH" ? SERIOUS_CHECK_MS : REPORT_CHECK_MS), what: "left" } : null;
+  if (!c?.ackAt) return { due: t.at + ACK_WITHIN_MS, what: "to acknowledge" };
+  return { due: t.at + RESOLVE_WITHIN_MS, what: "to resolve" };
+}
+
+/** Complaints, data requests and listing reports from the public forms, newest work first. */
+export function legalTickets(world: World) {
+  return Object.values(world.tickets)
+    .filter((t): t is Ticket & { type: Kind } => !!t.type)
+    .map((t) => ({ t, c: world.cases[t.id], clock: clockOf(t, world.cases[t.id]) }))
+    .sort((a, b) => (a.clock && b.clock ? a.clock.due - b.clock.due : a.clock ? -1 : b.clock ? 1 : b.t.at - a.t.at));
+}
+
+const shopName = (world: World, id: string | null | undefined) => (id ? (world.shops[id]?.name ?? "A business no longer listed") : null);
+
+/** A14: complaints, data requests and listing reports, each with its legal clock. */
 export function ComplaintsBoard() {
-  const admin = useAdmin();
+  const { world } = useSnapshot();
   const ready = useReady();
   const now = useNow(15_000);
-  const [busy, setBusy] = useState<string | null>(null);
-  const r1 = admin.reports.r1;
+  const can = useCan();
+  const act = useAct();
+  const rows = useMemo(() => legalTickets(world), [world]);
 
-  const ack = (c: Complaint) => {
-    update((s) => ({ ...s, complaints: { ...s.complaints, [c.id]: { ...s.complaints[c.id], ackAt: Date.now() } } }));
-    audit("Acknowledged complaint", `${c.shop}: ${c.from.split("ticket ")[1] ?? c.about}`, "complaint");
-    toast(`Acknowledged. ${c.from.split(",")[0]} gets a WhatsApp message with the ticket number.`, { tone: "ok" });
-  };
-  const prepare = (c: Complaint) => {
-    setBusy(c.id);
-    window.setTimeout(() => {
-      update((s) => ({ ...s, complaints: { ...s.complaints, [c.id]: { ...s.complaints[c.id], exportAt: Date.now() } } }));
-      audit("Prepared data export", c.about, "data");
-      toast("Export ready and sent to the customer's verified email. The link works for 7 days.", { tone: "ok", ms: 4200 });
-      setBusy(null);
-    }, 1200);
+  const ack = (t: Ticket) => {
+    if (act("case.ack", { ticketId: t.id })) toast(t.contact ? `Acknowledged. A WhatsApp message with ticket ${t.id} goes to the number on it` : "Acknowledged", { tone: "ok" });
   };
 
-  const rows = COMPLAINTS.map((c) => {
-    const at = admin.base - c.ago * MIN;
-    const st = admin.complaints[c.id] ?? {};
-    const acked = c.acked || !!st.ackAt;
-    let clock: React.ReactNode = null;
-    let next: React.ReactNode = null;
-    let sig = "";
-    if (c.type === "listing") {
-      const open = r1?.state === "open";
-      sig = open ? "open" : "done";
-      clock = open ? <span className="num" style={{ fontSize: "18px", color: "#c21f1f" }}>{now ? left((r1?.at ?? at) + REPORT_HOURS * HOUR - now) : ""}</span> : <span className="chip ok">Handled</span>;
-      next = <Link className="btn out sm" href="/admin/listing-reports" transitionTypes={["nav-forward"]}>Review listing</Link>;
-    } else if (c.type === "complaint") {
-      sig = acked ? "acked" : "new";
-      clock = <span className="num" style={{ fontSize: "18px" }}>{now ? (acked ? `${left(at + 30 * 24 * HOUR - now)} to resolve` : `${left(at + c.clock * HOUR - now)} to acknowledge`) : ""}</span>;
-      next = acked ? (
-        <Link className="btn out sm" href={c.href ?? "/admin/support"} transitionTypes={["nav-forward"]}>Open ticket</Link>
-      ) : (
-        <button className="btn signal sm" type="button" onClick={() => ack(c)}>Acknowledge</button>
-      );
-    } else if (c.done || st.exportAt) {
-      sig = "done";
-      clock = <span className="chip ok">{c.done ? "Done automatically" : "Export sent"}</span>;
-    } else {
-      sig = busy === c.id ? "busy" : "open";
-      clock = <span className="num" style={{ fontSize: "18px" }}>{now ? left(at + c.clock * HOUR - now) : ""}</span>;
-      next = <button className={`btn out sm${busy === c.id ? " busy" : ""}`} type="button" onClick={() => prepare(c)}>Prepare export</button>;
-    }
-    return { c, clock, next, sig, acked };
+  const view = rows.map(({ t, c, clock }) => {
+    let next: ReactNode = null;
+    if (t.type === "listing") next = <Link className="btn out sm" href="/admin/listing-reports" transitionTypes={["nav-forward"]}>Review listing</Link>;
+    else if (!c?.ackAt && t.status !== "RESOLVED" && can("case.ack")) next = <button className="btn signal sm" type="button" onClick={() => ack(t)}>Acknowledge</button>;
+    else next = <Link className="btn out sm" href={`/admin/support/${encodeURIComponent(t.id)}`} transitionTypes={["nav-forward"]}>Open ticket</Link>;
+    const state = t.status === "RESOLVED" ? "done" : c?.ackAt ? "acked" : "new";
+    return { t, c, clock, next, sig: `${state}:${t.status}` };
   });
 
-  const open = (i: number) => {
-    const r = rows[i];
-    if (!r) return;
-    (document.querySelector(`[data-row="${i}"] td:last-child a, [data-row="${i}"] td:last-child button`) as HTMLElement | null)?.click();
-  };
-  const [active, setActive] = useRowNav(rows.length, open);
+  const [active, setActive] = useRowNav(view.length, (i) => (document.querySelector(`[data-row="${i}"] td:last-child a, [data-row="${i}"] td:last-child button`) as HTMLElement | null)?.click());
 
+  const live = rows.filter((r) => r.t.status !== "RESOLVED");
   const counts = {
-    listing: REPORTS.filter((r) => admin.reports[r.id]?.state === "open").length,
-    complaints: rows.filter((r) => r.c.type === "complaint").length,
-    unacked: rows.filter((r) => r.c.type === "complaint" && !r.acked).length,
-    data: rows.filter((r) => r.c.type === "data" && r.sig !== "done").length,
-    deletions: admin.deletions.filter((d) => d.state === "waiting" || d.state === "unconfirmed").length
+    listing: live.filter((r) => r.t.type === "listing" && r.t.status === "OPEN").length,
+    complaints: live.filter((r) => r.t.type === "complaint").length,
+    unacked: live.filter((r) => r.t.type !== "listing" && !r.c?.ackAt).length,
+    data: live.filter((r) => r.t.type === "data").length,
+    deletions: Object.values(world.deletions).filter((d) => now && now - d.at < 30 * 24 * 3_600_000).length
   };
 
   const kpi = (label: string, value: number, note: string) => (
@@ -97,74 +91,108 @@ export function ComplaintsBoard() {
   return (
     <>
       <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", marginTop: "16px" }}>
-        {kpi("Listing reports", counts.listing, "Act within 3 hours")}
-        {kpi("Complaints", counts.complaints, counts.unacked ? `${counts.unacked} to acknowledge in 48 hours` : "Acknowledge in 48 hours")}
-        {kpi("Data requests", counts.data, "Answer within 90 days")}
-        {kpi("Deletions running", counts.deletions, "Tax records kept 8 years")}
+        {kpi("Listing reports", counts.listing, "Serious ones within 3 hours")}
+        {kpi("Complaints", counts.complaints, counts.unacked ? `${counts.unacked} to acknowledge in 24 hours` : "Acknowledge in 24 hours")}
+        {kpi("Data requests", counts.data, "Resolve within 15 days")}
+        {kpi("Accounts deleted", counts.deletions, "In the last 30 days")}
       </div>
       <div style={{ overflowX: "auto", marginTop: "16px" }}>
         <table className="tbl" style={{ minWidth: "720px" }}>
           <thead><tr><th>Type</th><th>About</th><th>From</th><th>Time left</th><th>Next step</th></tr></thead>
           <tbody>
             <Rows ready={ready}>
-              {rows.map((r, i) => (
-                <Row key={r.c.id} sig={r.sig} active={i === active} index={i} onClick={() => setActive(i)}>
-                  <td><span className={`chip ${TYPE_CHIP[r.c.type].tone}`}>{TYPE_CHIP[r.c.type].text}</span></td>
-                  <td>{r.c.type === "data" ? r.c.about : <><b>{r.c.shop}</b>: {r.c.about}</>}</td>
-                  <td>{r.c.from}</td>
-                  <td>{ready ? r.clock : null}</td>
+              {view.map((r, i) => (
+                <Row key={r.t.id} sig={r.sig} active={i === active} index={i} onClick={() => setActive(i)}>
+                  <td><span className={`chip ${TYPE_CHIP[r.t.type as Kind].tone}`}>{TYPE_CHIP[r.t.type as Kind].text}</span></td>
+                  <td>
+                    {r.t.aboutShop && <b>{shopName(world, r.t.aboutShop)}: </b>}
+                    {r.t.subject}
+                    <br />
+                    <span className="muted" style={{ fontSize: "13px" }}>{r.t.id}, {now ? ago(r.t.at, now) : time(r.t.at)}</span>
+                  </td>
+                  <td>{r.t.from}</td>
+                  <td>
+                    {!ready ? null : r.clock ? (
+                      <span className="num" style={{ fontSize: "18px", color: r.clock.due < now ? "#c21f1f" : undefined }}>{now ? `${left(r.clock.due - now)} ${r.clock.what}` : ""}</span>
+                    ) : r.t.status === "RESOLVED" ? (
+                      <span className="chip ok">Resolved</span>
+                    ) : (
+                      <span className="chip wait">Waiting on the business</span>
+                    )}
+                  </td>
                   <td>{r.next}</td>
                 </Row>
               ))}
             </Rows>
           </tbody>
         </table>
+        {ready && !view.length && <p className="muted" style={{ marginTop: "12px" }}>No complaints, data requests or listing reports yet</p>}
       </div>
     </>
   );
 }
 
 // ---------- A15 Listing reports ----------
+type Report = { t: Ticket; c: Case | undefined; what: string; where: string; hidden: boolean };
+
 export function ListingReportsBoard() {
-  const admin = useAdmin();
+  const { world } = useSnapshot();
   const ready = useReady();
   const now = useNow(15_000);
-  const [confirm, setConfirm] = useState<{ r: ListingReport; mode: "hide" | "restore" } | null>(null);
-  const [review, setReview] = useState<ListingReport | null>(null);
+  const can = useCan();
+  const act = useAct();
+  const [confirm, setConfirm] = useState<{ r: Report; mode: "hide" | "restore" } | null>(null);
+  const [review, setReview] = useState<Report | null>(null);
 
-  const setState = (r: ListingReport, state: "open" | "asked" | "hidden" | "kept", reason?: string) =>
-    update((s) => ({ ...s, reports: { ...s.reports, [r.id]: { ...s.reports[r.id], state, reason } } }));
+  const rows: Report[] = useMemo(
+    () =>
+      legalTickets(world)
+        .filter((x) => x.t.type === "listing")
+        .map(({ t, c }) => {
+          const item = t.itemId ? world.items[t.itemId] : undefined;
+          const shop = shopName(world, t.aboutShop) ?? "A business";
+          return { t, c, what: item?.name ?? (t.itemId ? "An item no longer on the menu" : shop), where: item || t.itemId ? `${shop}, item` : `${shop}, profile`, hidden: !!item?.hidden };
+        }),
+    [world]
+  );
 
-  const hide = (r: ListingReport, reason: string) => {
-    setState(r, "hidden", reason);
-    audit("Hid item", `${r.where.split(",")[0]}: ${r.what}`, "listing");
-    toast(`Hidden from customers. ${r.shop} was told why.`, { tone: "info" });
+  const hide = (r: Report, reason: string) => {
+    if (!r.t.itemId || !act("item.hide", { itemId: r.t.itemId, reason })) return;
+    if (r.t.status !== "RESOLVED") act("report.close", { ticketId: r.t.id, outcome: "hidden", note: reason });
+    toast(`Taken off the menu. ${shopName(world, r.t.aboutShop) ?? "The business"} sees why on its menu`, { tone: "info" });
   };
-  const restore = (r: ListingReport) => {
-    setState(r, "kept");
-    audit("Restored listing", `${r.where.split(",")[0]}: ${r.what}`, "listing");
-    toast(`${r.what} is visible to customers again`, { tone: "ok" });
+  const restore = (r: Report) => {
+    if (r.t.itemId && act("item.unhide", { itemId: r.t.itemId })) toast(`${r.what} is back on the menu`, { tone: "ok" });
   };
-  const keep = (r: ListingReport) => {
-    setState(r, "kept");
-    audit("Closed report, no change", `${r.where.split(",")[0]}: ${r.what}`, "listing");
-    toast("Report closed. The listing stays as it is.", { tone: "ok" });
+  const keep = (r: Report) => {
+    if (act("report.close", { ticketId: r.t.id, outcome: "kept" })) toast("Report closed, the listing stays as it is", { tone: "ok" });
+  };
+  const askShop = (r: Report) => {
+    if (!r.t.aboutShop) return;
+    const detail = `A customer reported ${r.where.endsWith("item") ? `${r.what} on your menu` : "your shop's page"}: ${r.t.subject}. ${r.t.detail ?? ""}`.trim().slice(0, 1000);
+    if (!act("ticket.notice", { shopId: r.t.aboutShop, subject: `Please check: ${r.t.subject}`.slice(0, 80), detail })) return;
+    if (act("report.close", { ticketId: r.t.id, outcome: "asked" })) toast("The business was asked to fix it in Help", { tone: "ok" });
   };
 
-  const rows = REPORTS.map((r) => ({ r, st: admin.reports[r.id] ?? { state: r.state, at: admin.base - r.ago * MIN } }));
-  const act = (i: number) => {
-    const { r, st } = rows[i] ?? {};
-    if (!r || !st) return;
-    if (st.state === "open") setConfirm({ r, mode: "hide" });
-    else if (st.state === "hidden") setConfirm({ r, mode: "restore" });
+  const actOn = (i: number) => {
+    const r = rows[i];
+    if (!r) return;
+    if (r.hidden && can("item.unhide")) setConfirm({ r, mode: "restore" });
     else setReview(r);
   };
-  const [active, setActive] = useRowNav(rows.length, act, !confirm && !review);
+  const [active, setActive] = useRowNav(rows.length, actOn, !confirm && !review);
 
-  const reported = (by: string, at: number) => {
-    if (!now) return by;
-    const day = istDay(at) === istDay(now) ? "today" : "yesterday";
-    return by === "Customer" && day === "today" ? `${by}, ${time(at)}` : `${by}, ${day}`;
+  const reported = (t: Ticket) => {
+    if (!now) return t.from;
+    const day = istDay(t.at) === istDay(now) ? `today, ${time(t.at)}` : ago(t.at, now);
+    return `${t.from}, ${day}`;
+  };
+
+  const state = (r: Report): ReactNode => {
+    if (r.t.status === "OPEN") return <span className="chip bad">{now ? `${left((clockOf(r.t, r.c)?.due ?? now) - now)} left` : "Open"}</span>;
+    if (r.t.status === "WAITING") return <span className="chip wait">Business asked to fix</span>;
+    if (r.c?.outcome === "hidden" || r.hidden) return <span className="chip ok">{r.hidden ? "Off the menu" : "Hidden, since restored"}</span>;
+    return <span className="chip">Closed, listing shown</span>;
   };
 
   return (
@@ -174,51 +202,40 @@ export function ListingReportsBoard() {
           <thead><tr><th>What</th><th>Reason</th><th>Reported by</th><th>Clock</th><th></th></tr></thead>
           <tbody>
             <Rows ready={ready}>
-              {rows.map(({ r, st }, i) => (
-                <Row key={r.id} sig={st.state} active={i === active} index={i} onClick={() => setActive(i)}>
+              {rows.map((r, i) => (
+                <Row key={r.t.id} sig={`${r.t.status}:${r.hidden}`} active={i === active} index={i} onClick={() => setActive(i)}>
                   <td><b>{r.what}</b><br /><span className="muted" style={{ fontSize: "13px" }}>{r.where}</span></td>
-                  <td>{r.reason}</td>
-                  <td>{ready ? reported(r.by, st.at) : ""}</td>
+                  <td>{r.t.subject}{r.t.detail && <><br /><span className="muted" style={{ fontSize: "13px" }}>{r.t.detail}</span></>}</td>
+                  <td>{ready ? reported(r.t) : ""}</td>
+                  <td>{state(r)}</td>
                   <td>
-                    {st.state === "open" ? (
-                      <span className="chip bad">{now ? `${left(st.at + REPORT_HOURS * HOUR - now)} left` : "3 h clock"}</span>
-                    ) : st.state === "asked" ? (
-                      <span className="chip wait">Shop asked to fix</span>
-                    ) : st.state === "hidden" ? (
-                      <span className="chip ok">Hidden</span>
-                    ) : (
-                      <span className="chip">Closed, listing shown</span>
-                    )}
-                  </td>
-                  <td>
-                    {st.state === "open" ? (
-                      <button className="btn danger sm" type="button" onClick={() => setConfirm({ r, mode: "hide" })}>Hide item</button>
-                    ) : st.state === "hidden" ? (
+                    {r.hidden && can("item.unhide") ? (
                       <button className="btn out sm" type="button" onClick={() => setConfirm({ r, mode: "restore" })}>Restore</button>
-                    ) : (
+                    ) : r.t.status !== "RESOLVED" && can("report.close") ? (
                       <button className="btn out sm" type="button" onClick={() => setReview(r)}>Review</button>
-                    )}
+                    ) : null}
                   </td>
                 </Row>
               ))}
             </Rows>
           </tbody>
         </table>
+        {ready && !rows.length && <p className="muted" style={{ marginTop: "12px" }}>No listing reports yet</p>}
       </div>
       <Confirm
         open={confirm?.mode === "hide"}
         onClose={() => setConfirm(null)}
-        title={`Hide ${confirm?.r.what ?? ""}?`}
-        body={<>Customers stop seeing it at once. {confirm?.r.shop} gets a message with your reason and can fix it and ask to restore.</>}
-        confirm="Hide item"
-        reason={{ label: "Reason shown to the shop", initial: confirm?.r.reason }}
+        title={`Take ${confirm?.r.what ?? ""} off the menu?`}
+        body={<>Customers stop seeing it at once. {shopName(world, confirm?.r.t.aboutShop) ?? "The business"} sees your reason on its menu.</>}
+        confirm="Take it off"
+        reason={{ label: "Reason shown to the business", initial: confirm?.r.t.subject }}
         onConfirm={(reason) => confirm && hide(confirm.r, reason)}
       />
       <Confirm
         open={confirm?.mode === "restore"}
         onClose={() => setConfirm(null)}
-        title={`Restore ${confirm?.r.what ?? ""}?`}
-        body="Customers see it again straight away. Restore only once the shop has fixed what was wrong."
+        title={`Put ${confirm?.r.what ?? ""} back on the menu?`}
+        body="Customers see it again straight away. Restore only once the business has fixed what was wrong."
         confirm="Restore"
         tone="signal"
         onConfirm={() => confirm && restore(confirm.r)}
@@ -227,32 +244,26 @@ export function ListingReportsBoard() {
         {review && (
           <>
             <p className="d" style={{ fontSize: 26 }}>{review.what}</p>
-            <p className="muted" style={{ marginTop: 4, fontSize: 15 }}>{review.where}. {review.reason}, reported by {review.by.toLowerCase()}.</p>
-            <div className="panel" style={{ padding: "12px 14px", marginTop: 12, fontSize: 14 }}>
-              {admin.reports[review.id]?.state === "asked" ? "We asked the shop to fix it. If it isn't fixed, hide it." : "This report is closed. Hide the listing if it comes back."}
-            </div>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 16 }}>
-              <button
-                type="button"
-                className="btn out"
-                onClick={() => {
-                  keep(review);
-                  setReview(null);
-                }}
-              >
-                Keep it, close
-              </button>
-              <button
-                type="button"
-                className="btn danger"
-                onClick={() => {
-                  const r = review;
-                  setReview(null);
-                  window.setTimeout(() => setConfirm({ r, mode: "hide" }), 240);
-                }}
-              >
-                Hide it
-              </button>
+            <p className="muted" style={{ marginTop: 4, fontSize: 15 }}>{review.where}. {review.t.subject}, reported by {review.t.from}.</p>
+            {review.t.detail && <div className="panel" style={{ padding: "12px 14px", marginTop: 12, fontSize: 14 }}>{review.t.detail}</div>}
+            <div style={{ display: "grid", gridTemplateColumns: review.t.itemId && !review.hidden ? "1fr 1fr 1fr" : "1fr 1fr", gap: 8, marginTop: 16 }}>
+              <button type="button" className="btn out" onClick={() => (keep(review), setReview(null))}>Keep it, close</button>
+              {review.t.status === "OPEN" && can("ticket.notice") && (
+                <button type="button" className="btn ink" onClick={() => (askShop(review), setReview(null))}>Ask the business</button>
+              )}
+              {review.t.itemId && !review.hidden && can("item.hide") && (
+                <button
+                  type="button"
+                  className="btn danger"
+                  onClick={() => {
+                    const r = review;
+                    setReview(null);
+                    window.setTimeout(() => setConfirm({ r, mode: "hide" }), 240);
+                  }}
+                >
+                  Take it off
+                </button>
+              )}
             </div>
           </>
         )}
@@ -262,95 +273,34 @@ export function ListingReportsBoard() {
 }
 
 // ---------- A16 Deletions ----------
-const DEL_CHIP: Record<DeletionJob["state"], { text: string; tone: string }> = {
-  done: { text: "Done", tone: "ok" },
-  waiting: { text: "Waiting", tone: "wait" },
-  unconfirmed: { text: "Not confirmed", tone: "new" },
-  cancelled: { text: "Cancelled", tone: "" }
-};
-
 export function DeletionsBoard() {
-  const admin = useAdmin();
+  const { world } = useSnapshot();
   const ready = useReady();
-  const jobs = admin.deletions;
-  const [open, setOpen] = useState<DeletionJob | null>(null);
-  const [confirm, setConfirm] = useState<DeletionJob | null>(null);
-  const [active, setActive] = useRowNav(jobs.length, (i) => jobs[i] && setOpen(jobs[i]), !open && !confirm);
-
-  const setJob = (job: DeletionJob, patch: Partial<DeletionJob>) => update((s) => ({ ...s, deletions: s.deletions.map((d) => (d.id === job.id ? { ...d, ...patch } : d)) }));
-  const current = open ? (jobs.find((j) => j.id === open.id) ?? open) : null;
+  const now = useNow(60_000);
+  const jobs: Deletion[] = useMemo(() => Object.values(world.deletions).sort((a, b) => b.at - a.at), [world]);
+  const [active, setActive] = useRowNav(jobs.length, () => undefined);
 
   return (
     <>
       <div style={{ overflowX: "auto", marginTop: "14px" }}>
-        <table className="tbl" style={{ minWidth: "900px" }}>
-          <thead><tr><th>Who</th><th>Kind</th><th>Asked</th><th>What happens</th><th>State</th></tr></thead>
+        <table className="tbl" style={{ minWidth: "720px" }}>
+          <thead><tr><th>Who</th><th>Kind</th><th>When</th><th>What happened</th></tr></thead>
           <tbody>
             <Rows ready={ready}>
               {jobs.map((d, i) => (
-                <Row key={d.id} sig={d.state} active={i === active} index={i} style={{ cursor: "pointer" }} onClick={() => { setActive(i); setOpen(d); }}>
+                <Row key={d.id} sig="done" active={i === active} index={i} onClick={() => setActive(i)}>
                   <td>{d.who}</td>
-                  <td>{d.kind}</td>
-                  <td>{d.asked}</td>
+                  <td>Customer account</td>
+                  <td>{now ? ago(d.at, now) : time(d.at)}</td>
                   <td>{d.what}</td>
-                  <td><span className={`chip ${DEL_CHIP[d.state].tone}`}>{DEL_CHIP[d.state].text}</span></td>
                 </Row>
               ))}
             </Rows>
           </tbody>
         </table>
+        {ready && !jobs.length && <p className="muted" style={{ marginTop: "12px" }}>No accounts deleted yet</p>}
       </div>
-      <p className="hint" style={{ marginTop: 8 }}>Open a job to run it now, cancel it, or send the confirmation again</p>
-      <Sheet open={!!current} onClose={() => setOpen(null)} label="Deletion job" dialog>
-        {current && (
-          <>
-            <p className="d" style={{ fontSize: 26 }}>{current.who}</p>
-            <p className="muted" style={{ fontSize: 15, marginTop: 4 }}>{current.kind} deletion, asked {current.asked}. {current.what}.</p>
-            <p style={{ marginTop: 10 }}><span className={`chip ${DEL_CHIP[current.state].tone}`}>{DEL_CHIP[current.state].text}</span></p>
-            {current.state === "waiting" && (
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 16 }}>
-                <button type="button" className="btn out" onClick={() => {
-                  setJob(current, { state: "cancelled", what: "Cancelled by Admin; the shop keeps its data" });
-                  audit("Cancelled deletion", current.who, "data");
-                  toast(`Deletion cancelled. ${current.who} keeps its data.`, { tone: "ok" });
-                  setOpen(null);
-                }}>Cancel deletion</button>
-                <button type="button" className="btn danger" onClick={() => { setConfirm(current); setOpen(null); }}>Delete now</button>
-              </div>
-            )}
-            {current.state === "unconfirmed" && (
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 16 }}>
-                <button type="button" className="btn out" onClick={() => {
-                  setJob(current, { state: "cancelled", what: "Not confirmed; request closed" });
-                  audit("Closed deletion request", current.who, "data");
-                  toast("Request closed. Nothing was deleted.", { tone: "ok" });
-                  setOpen(null);
-                }}>Close request</button>
-                <button type="button" className="btn ink" onClick={() => {
-                  audit("Sent deletion OTP again", current.who, "data");
-                  toast("A new OTP went to the customer's phone. It works for 10 minutes.", { tone: "ok" });
-                }}>Send OTP again</button>
-              </div>
-            )}
-            {(current.state === "done" || current.state === "cancelled") && <p className="hint" style={{ marginTop: 12 }}>Nothing left to do. The log keeps the record.</p>}
-            <button type="button" className="btn ghost" style={{ width: "100%", marginTop: 10 }} onClick={() => setOpen(null)}>Close</button>
-          </>
-        )}
-      </Sheet>
-      <Confirm
-        open={!!confirm}
-        onClose={() => setConfirm(null)}
-        title={`Delete ${confirm?.who ?? ""} now?`}
-        body="This skips the rest of the 30-day undo window. Shop data, menu and customers go for good; bills and credit notes stay for GST law."
-        confirm="Delete now"
-        reason={{ label: "Reason", placeholder: "For example: owner asked in writing to delete today" }}
-        onConfirm={(reason) => {
-          if (!confirm) return;
-          setJob(confirm, { state: "done", what: "Deleted early on request; bills kept for GST" });
-          audit("Deleted shop data early", `${confirm.who}: ${reason}`, "data");
-          toast(`${confirm.who} deleted. Bills stay for GST.`, { tone: "info" });
-        }}
-      />
+      <p className="hint" style={{ marginTop: 8 }}>Customers delete their own account from the app after a new sign-in code, and businesses close with support</p>
     </>
   );
 }

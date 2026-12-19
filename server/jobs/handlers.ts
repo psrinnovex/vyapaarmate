@@ -143,12 +143,19 @@ async function teamInvite(job: Job) {
   await sendWhatsAppTemplate(String(p.phone), "update", p.shop || "VyapaarMate", String(p.text));
 }
 
+/** The team's reply to a complaint from the public form, to the number typed on it. */
+async function supportContact(job: Job) {
+  const p = job.payload as { phone: string; text: string };
+  await sendWhatsAppTemplate(String(p.phone), "update", "VyapaarMate", String(p.text));
+}
+
 export const handlers: Record<string, (job: Job) => Promise<void>> = {
   "message.send": messageSend,
   "whatsapp.event": async (job) => (await import("@/server/notify/whatsapp-inbox")).whatsappEventJob(job.payload as { webhookId: string }),
   "whatsapp.answer": async (job) => (await import("@/server/notify/whatsapp-inbox")).answerJob(job.payload as { phone: string; text: string }),
   "team.invite": teamInvite,
   "support.alert": supportAlert,
+  "support.contact": supportContact,
   "push.send": pushSend,
   "webhook.cashfree": cashfreeWebhook,
   retention,
