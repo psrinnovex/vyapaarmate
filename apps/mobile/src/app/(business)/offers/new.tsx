@@ -1,9 +1,9 @@
 import { useRef, useState } from "react";
-import { Pressable, View, type TextInput } from "react-native";
-import { Button, color, ErrorText, Field, haptic, Panel, radius, Screen, Seg, Sheet, Text, toast } from "@/ui";
-import { useBusinessId, useClient, useClock, useSnapshot } from "@/sync";
+import { View, type TextInput } from "react-native";
+import { Button, DateField, Field, haptic, Panel, Screen, Seg, Text, toast } from "@/ui";
+import { useBusinessId, useClient, useSnapshot } from "@/sync";
 import { routes } from "@/routes";
-import { Choices, LeaveSheet, TitleBar, goBack, useLeaveGuard } from "@/screens/business/parts";
+import { LeaveSheet, TitleBar, goBack, useLeaveGuard } from "@/screens/business/parts";
 import { addDays, isoLabel, nextSaturday, offerErrors, offerFields, offerPreview, todayIso, type OfferField, type OfferForm } from "@/screens/business/ops";
 import { readOps } from "@/screens/business/ops-store";
 
@@ -16,7 +16,6 @@ export default function OfferEditor() {
   const shopId = useBusinessId();
   const { world } = useSnapshot();
   const client = useClient();
-  const now = useClock(60_000);
   const [today] = useState(() => todayIso(Date.now()));
   const [initial] = useState<OfferForm>(() => {
     const start = nextSaturday(Date.now());
@@ -25,7 +24,6 @@ export default function OfferEditor() {
   const [form, setForm] = useState<OfferForm>(initial);
   const [touched, setTouched] = useState<Partial<Record<OfferField, boolean>>>({});
   const [submitted, setSubmitted] = useState(false);
-  const [picking, setPicking] = useState<"starts" | "ends" | null>(null);
   const codeRef = useRef<TextInput>(null);
   const discountRef = useRef<TextInput>(null);
   const minRef = useRef<TextInput>(null);
@@ -63,24 +61,6 @@ export default function OfferEditor() {
     goBack(routes.business.offers as string);
     return true;
   };
-
-  const days = Array.from({ length: 60 }, (_, i) => addDays(todayIso(now), i));
-  const dateBox = (f: "starts" | "ends", label: string) => (
-    <View style={{ flex: 1, gap: 8 }}>
-      <Text size={15} weight={600} lh={1.4}>
-        {label}
-      </Text>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${label}: ${isoLabel(form[f], true)}. Change`}
-        onPress={() => setPicking(f)}
-        style={{ height: 48, borderRadius: radius.control, borderWidth: show(f) ? 2 : 1, borderColor: show(f) ? color.alert : color.rule, paddingHorizontal: 16, justifyContent: "center" }}
-      >
-        <Text>{isoLabel(form[f])}</Text>
-      </Pressable>
-      {show(f) ? <ErrorText>{show(f)}</ErrorText> : null}
-    </View>
-  );
 
   return (
     <Screen
@@ -135,9 +115,31 @@ export default function OfferEditor() {
           style={{ flex: 1 }}
         />
       </View>
-      <View style={{ flexDirection: "row", gap: 12, alignItems: "flex-start", marginTop: 12 }}>
-        {dateBox("starts", "Starts")}
-        {dateBox("ends", "Ends")}
+      <View style={{ gap: 12, marginTop: 12 }}>
+        <DateField
+          label="Starts"
+          value={form.starts}
+          min={today}
+          max={addDays(today, 59)}
+          onChange={(day) => {
+            setForm((v) => ({ ...v, starts: day, ...(v.ends < day ? { ends: day } : {}) }));
+            setTouched((t) => ({ ...t, starts: true }));
+          }}
+          error={show("starts")}
+          testID="offer-starts"
+        />
+        <DateField
+          label="Ends"
+          value={form.ends}
+          min={form.starts > today ? form.starts : today}
+          max={addDays(today, 59)}
+          onChange={(day) => {
+            setForm((v) => ({ ...v, ends: day }));
+            setTouched((t) => ({ ...t, ends: true }));
+          }}
+          error={show("ends")}
+          testID="offer-ends"
+        />
       </View>
       <Field
         ref={perRef}
@@ -166,19 +168,6 @@ export default function OfferEditor() {
         </Text>
       </Panel>
 
-      <Sheet open={picking !== null} onClose={() => setPicking(null)} label={picking === "starts" ? "Start day" : "End day"} title={picking === "starts" ? "Starts" : "Ends"}>
-        <Choices
-          items={days.map((d) => isoLabel(d, true))}
-          index={days.indexOf(picking ? form[picking] : "")}
-          onPick={(i) => {
-            const f = picking;
-            if (!f) return;
-            setForm((v) => ({ ...v, [f]: days[i], ...(f === "starts" && v.ends < days[i] ? { ends: days[i] } : {}) }));
-            setTouched((t) => ({ ...t, [f]: true }));
-            setPicking(null);
-          }}
-        />
-      </Sheet>
       <LeaveSheet
         open={guard.asking}
         count={changed}

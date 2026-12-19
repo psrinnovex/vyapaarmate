@@ -1,7 +1,7 @@
 import { emptyWorld, type Order, type SyncEvent, type World } from "@shared/sync/model";
 import { receivedWords, ringingOrder, spokenPayment } from "./alerts";
 import { billText, cancelReason, changeWords, filterPast, findOrder, matches, pastCsv, pastRows, pastTotals, sentToday, shortStep, stageIndex, stepWords, todaysOrders, waitingCount } from "./orders";
-import { bookingState, clinicToken, clock, dayError, feeFromRupees, offRange, queueOf, staffFor, summary, SALON_PEOPLE, type Clinic } from "./service-rules";
+import { bookingState, clinicToken, clock, dayError, daysOf, daysText, feeFromRupees, offRange, queueOf, queueTimesOf, queueTimesText, staffFor, summary, SALON_PEOPLE, type Clinic } from "./service-rules";
 
 const NOW = Date.parse("2026-12-01T06:30:00Z"); // 12:00 pm in India
 const H = 3_600_000;
@@ -180,5 +180,27 @@ describe("salon and clinic", () => {
     expect(clinicToken({ token: 112 })).toBe(12);
     expect(feeFromRupees("300")).toBe(30000);
     expect(feeFromRupees("20000")).toBeNull();
+  });
+});
+
+describe("a doctor's week and queue, chosen on pickers", () => {
+  it("reads and writes the days a doctor sees patients", () => {
+    expect(daysOf("Mon to Sat")).toEqual([true, true, true, true, true, true, false]);
+    expect(daysOf("Tue, Thu, Sat")).toEqual([false, true, false, true, false, true, false]);
+    expect(daysOf("Every day")).toEqual([true, true, true, true, true, true, true]);
+    expect(daysOf("Mon to Wed, Fri")).toEqual([true, true, true, false, true, false, false]);
+    expect(daysText([true, true, true, true, true, true, false])).toBe("Mon to Sat");
+    expect(daysText([false, true, false, true, false, true, false])).toBe("Tue, Thu, Sat");
+    expect(daysText([true, true, true, true, true, true, true])).toBe("Every day");
+    expect(daysText([true, true, false, false, false, false, false])).toBe("Mon, Tue");
+    expect(daysText([true, true, true, false, true, false, false])).toBe("Mon to Wed, Fri");
+    expect(daysText([false, false, false, false, false, false, false])).toBe("");
+  });
+
+  it("reads and writes when the queue opens and how many tokens it gives", () => {
+    expect(queueTimesOf("Opens 9:30 am, closes when 30 tokens are given")).toEqual({ opens: "09:30", tokens: 30 });
+    expect(queueTimesOf("Opens 4:30 pm, closes when 25 tokens are given")).toEqual({ opens: "16:30", tokens: 25 });
+    expect(queueTimesOf("")).toEqual({ opens: "", tokens: 0 });
+    expect(queueTimesText("16:30", 25)).toBe("Opens 4:30 pm, closes when 25 tokens are given");
   });
 });

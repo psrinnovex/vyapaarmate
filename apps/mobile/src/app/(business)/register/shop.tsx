@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Pressable, View, type TextInput } from "react-native";
-import { Chip, Field, FieldPrefix, Headline, haptic, Icon, Muted, Screen, ShopBoard, Text, toast } from "@/ui";
+import { Chip, Field, FieldPrefix, Headline, haptic, HoursPicker, hoursProblem, Icon, Muted, Screen, ShopBoard, Text, toast } from "@/ui";
 import { PinCard } from "@/screens/business/pin";
 import { routes } from "@/routes";
 import { CHECKS } from "@/screens/business/checks";
@@ -11,6 +11,7 @@ import { JoinLoading, useJoinLoaded } from "@/screens/business/join/parts";
 import { goStep, joinStore, useJoin } from "@/screens/business/join/store";
 import { transliterate, type SignScript } from "@shared/i18n/translit";
 import { addressOf } from "@shared/map-bridge";
+import { rangesOf } from "@shared/hours";
 
 const SIGN_SCRIPTS: { id: SignScript; label: string }[] = [
   { id: "te", label: "Telugu" },
@@ -30,7 +31,8 @@ export default function RegisterShop() {
   const addressRef = useRef<TextInput>(null);
   const pinRef = useRef<TextInput>(null);
   const phoneRef = useRef<TextInput>(null);
-  const hoursRef = useRef<TextInput>(null);
+  // What the hours picker says is missing (its half-chosen times aren't kept in the answers).
+  const [hoursIssue, setHoursIssue] = useState<string | null | undefined>(undefined);
   if (!loaded) return <JoinLoading />;
   const script: SignScript = d.signScript ?? (/[\u0C80-\u0CFF]/.test(d.shopLocal) ? "kn" : /[\u0900-\u097F]/.test(d.shopLocal) ? "hi" : "te");
   const askPhone = asksShopPhone(d);
@@ -40,10 +42,10 @@ export default function RegisterShop() {
     address: CHECKS.address(d.address),
     pincode: CHECKS.pincode(d.pincode),
     phone: askPhone ? CHECKS.mobile(d.phone) : null,
-    hours: CHECKS.required(d.hours),
+    hours: hoursIssue !== undefined ? hoursIssue : hoursProblem(rangesOf(d.hours)),
   };
   const show = (key: keyof typeof errors) => (tried ? errors[key] : null);
-  const refs = { shopName: null, address: addressRef, pincode: pinRef, phone: phoneRef, hours: hoursRef };
+  const refs = { shopName: null, address: addressRef, pincode: pinRef, phone: phoneRef, hours: null };
 
   const submit = () => {
     setTried(true);
@@ -170,8 +172,8 @@ export default function RegisterShop() {
           autoComplete="postal-code"
           textContentType="postalCode"
           maxLength={6}
-          next={askPhone ? phoneRef : hoursRef}
-          returnKeyType="next"
+          next={askPhone ? phoneRef : undefined}
+          returnKeyType={askPhone ? "next" : "done"}
           style={{ maxWidth: 200 }}
           error={show("pincode")}
         />
@@ -187,21 +189,22 @@ export default function RegisterShop() {
             textContentType="telephoneNumber"
             autoComplete="tel-national"
             maxLength={11}
-            next={hoursRef}
-            returnKeyType="next"
+            returnKeyType="done"
             hint="Customers call this number, and our team checks it before your shop goes live"
             error={show("phone")}
             testID="shop-phone"
           />
         )}
-        <Field
-          ref={hoursRef}
-          label="Opening hours" placeholder="6:30 am to 10:30 pm, every day"
+        <HoursPicker
+          label="Opening hours"
           value={d.hours}
-          onChangeText={(hours) => joinStore.set({ hours })}
-          returnKeyType="next"
-          onSubmitEditing={submit}
+          onChange={(hours, problem) => {
+            joinStore.set({ hours });
+            setHoursIssue(problem);
+          }}
           error={show("hours")}
+          hint="Customers can order only while you are open"
+          testID="hours"
         />
         <Text weight={600} style={{ marginTop: 4 }}>
           Shop pin

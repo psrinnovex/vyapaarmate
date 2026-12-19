@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { View } from "react-native";
-import { Button, Card, Chip, ErrorText, Field, FlashOnChange, haptic, Icon, Muted, Screen, Sheet, Slip, Text, toast } from "@/ui";
+import { Button, Card, Chip, ErrorText, Field, FlashOnChange, haptic, Icon, MonthField, monthWords, Muted, Screen, Sheet, Slip, Text, toast } from "@/ui";
 import { pickDocument, SYNC_MODE, uploadMedia, useClient, type Picked } from "@/sync";
 import { routes } from "@/routes";
 import { CHECKS } from "@/screens/business/checks";
@@ -145,7 +145,7 @@ function FssaiCard() {
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const number = remote ? shop?.fssai || "" : "10019022000123";
-  const validProblem = CHECKS.validTo(validTo);
+  const validProblem = validTo.trim() ? CHECKS.validTo(validTo) : "Choose the month and year it is valid till";
 
   const choose = async () => {
     try {
@@ -196,7 +196,7 @@ function FssaiCard() {
         </View>
         <Text size={14} style={{ marginTop: 4 }}>
           {number
-            ? `No. ${number}${renewed ? `, valid till ${renewed.validTo}` : remote ? "" : ", valid till 26 Dec 2026"}. It shows on your shop page and bills.`
+            ? `No. ${number}${renewed ? `, valid till ${monthWords(renewed.validTo) || renewed.validTo}` : remote ? "" : ", valid till 26 Dec 2026"}. It shows on your shop page and bills.`
             : "No FSSAI number on your shop yet. Food shops add it to go live."}
         </Text>
         <Button
@@ -221,16 +221,7 @@ function FssaiCard() {
               {file ? <Chip tone="ok">Added</Chip> : null}
             </Card>
             {fileError ? <ErrorText>{fileError}</ErrorText> : null}
-            <Field
-              label="Valid till (month/year)"
-              value={validTo}
-              onChangeText={setValidTo}
-              placeholder="12/2031"
-              keyboardType="numbers-and-punctuation"
-              returnKeyType="done"
-              onSubmitEditing={() => void save()}
-              error={tried ? validProblem : null}
-            />
+            <MonthField label="Valid till" name="Renewed licence valid till" value={validTo} onChange={setValidTo} error={tried ? validProblem : null} testID="fssai-valid-till" />
             <Button size="lg" full busy={busy} onPress={() => void save()} haptic="none">
               Add certificate
             </Button>

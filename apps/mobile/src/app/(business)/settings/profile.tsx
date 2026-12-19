@@ -1,12 +1,12 @@
 import { useRef, useState } from "react";
 import { addressLine } from "@shared/geo";
 import { Platform, Pressable, View, type TextInput } from "react-native";
-import { Act, Button, color, Field, haptic, Icon, Muted, Panel, Photo, Screen, Sheet, Text, toast, UploadVeil } from "@/ui";
+import { Act, Button, color, Field, haptic, HoursPicker, hoursProblem, Icon, Muted, Panel, Photo, Screen, Sheet, Text, toast, UploadVeil, usePicker, dateToDay, dayToDate } from "@/ui";
 import { pickPhoto, SYNC_MODE, useBusinessId, useClient, usePhotoUpload, useSnapshot } from "@/sync";
 import { PinCard } from "@/screens/business/pin";
 import { routes } from "@/routes";
 import { CHECKS } from "@/screens/business/checks";
-import { hoursText, rangesOf } from "@shared/hours";
+import { rangesOf } from "@shared/hours";
 import { transliterate } from "@shared/i18n/translit";
 import { SettingRow, TitleHead } from "@/screens/business/forms";
 import { LeaveGuard, useBoard, type Board } from "@/screens/business/settings/board";
@@ -208,17 +208,14 @@ function PhotoTiles({ board }: { board: Board }) {
 function HoursRow({ board, name, label, editable = true }: { board: Board; name: string; label: string; editable?: boolean }) {
   const value = board.get<string>(name);
   const [open, setOpen] = useState(false);
-  const [morning, setMorning] = useState("");
-  const [evening, setEvening] = useState("");
+  // Chosen on clock pickers, saved the way customers' screens read them ("6:30 am to 11:30 am").
+  const [draft, setDraft] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
-  const eveningRef = useRef<TextInput>(null);
-  // Saved the way customers' screens read them ("6:30 am to 11:30 am"), whatever the spelling typed
-  const ranges = rangesOf(evening.trim() ? `${morning}, ${evening}` : morning);
-  const problem = ranges.length < (evening.trim() ? 2 : 1) || ranges.some(([a, b]) => b <= a) ? "Write the times like 6:30 am to 11:30 am" : null;
   const done = () => {
     setTried(true);
     if (problem) return haptic.error();
-    board.set(name, hoursText(ranges));
+    board.set(name, draft);
     setOpen(false);
   };
   return (
@@ -232,9 +229,8 @@ function HoursRow({ board, name, label, editable = true }: { board: Board; name:
             <Text>
               <Act
                 onPress={() => {
-                  const [m, e] = value.split(", ");
-                  setMorning(m ?? "");
-                  setEvening(e ?? "");
+                  setDraft(value);
+                  setProblem(hoursProblem(rangesOf(value)));
                   setTried(false);
                   setOpen(true);
                 }}
@@ -247,8 +243,15 @@ function HoursRow({ board, name, label, editable = true }: { board: Board; name:
       />
       <Sheet open={open} onClose={() => setOpen(false)} label={`${label} hours`} title={label}>
         <View style={{ gap: 12 }}>
-          <Field label="Open" value={morning} onChangeText={setMorning} placeholder="6:30 am to 11:30 am" next={eveningRef} error={tried ? problem : null} />
-          <Field ref={eveningRef} label="Open again (optional)" value={evening} onChangeText={setEvening} placeholder="5:30 pm to 10:00 pm" returnKeyType="done" onSubmitEditing={done} />
+          <HoursPicker
+            label="Open"
+            value={draft}
+            onChange={(hours, issue) => {
+              setDraft(hours);
+              setProblem(issue);
+            }}
+            error={tried ? problem : null}
+          />
           <Button size="lg" full onPress={done}>
             Done
           </Button>
@@ -261,18 +264,22 @@ function HoursRow({ board, name, label, editable = true }: { board: Board; name:
 const shortDate = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
 const dayLabel = (day: string) => shortDate.format(new Date(`${day}T12:00:00+05:30`));
 
-/** The next 60 days, for picking a holiday (no date picker in the kit yet). */
-function nextDays(count = 60) {
-  const out: string[] = [];
-  const start = Date.now();
-  for (let i = 1; i <= count; i++) out.push(new Date(start + i * 86_400_000).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }));
-  return out;
-}
+/** A day `days` from now, in India ("YYYY-MM-DD"). */
+const dayFromNow = (days: number) => new Date(Date.now() + days * 86_400_000).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 
-/** Holidays: add a closed day; remove one by tapping it. */
+/** Holidays: add a closed day on the calendar, up to a year ahead; remove one by tapping it. */
 function HolidaysRow({ board }: { board: Board }) {
   const list = board.get<string[]>("holidays") ?? [];
-  const [open, setOpen] = useState(false);
+  const calendar = usePicker("date", "Add a holiday", (date) => {
+    const day = dateToDay(date);
+    if (list.includes(day)) return toast(`${dayLabel(day)} is already a holiday`);
+    board.set("holidays", [...list, day].sort());
+    toast(`Closed on ${dayLabel(day)}, customers can't order for that day`, { tone: "ok" });
+  });
+  const add = () => {
+    const tomorrow = dayFromNow(1);
+    calendar.open(dayToDate(tomorrow), { min: dayToDate(tomorrow), max: dayToDate(dayFromNow(365)) });
+  };
   return (
     <>
       <SettingRow
@@ -300,31 +307,13 @@ function HolidaysRow({ board }: { board: Board }) {
         }
         right={
           <Text>
-            <Act onPress={() => setOpen(true)}>Add</Act>
+            <Act onPress={add} accessibilityLabel="Add a holiday">
+              Add
+            </Act>
           </Text>
         }
       />
-      <Sheet open={open} onClose={() => setOpen(false)} label="Add a holiday" title="Add a holiday">
-        <Muted size={14}>Customers can&apos;t order for that day; your page says Closed</Muted>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
-          {nextDays().map((day) => {
-            const on = list.includes(day);
-            return (
-              <Button
-                key={day}
-                tone={on ? "ink" : "out"}
-                size="sm"
-                onPress={() => {
-                  board.set("holidays", on ? list.filter((x) => x !== day) : [...list, day].sort());
-                  if (!on) setOpen(false);
-                }}
-              >
-                {dayLabel(day)}
-              </Button>
-            );
-          })}
-        </View>
-      </Sheet>
+      {calendar.sheet}
     </>
   );
 }
