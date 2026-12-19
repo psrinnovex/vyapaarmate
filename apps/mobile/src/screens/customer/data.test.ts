@@ -1,6 +1,6 @@
 import { seedWorld } from "@shared/sync/seed";
 import { gstRateOf, runMutation, type Order, type World } from "@shared/sync/model";
-import { atIST, canCancel, checkDetails, clock, invoiceNo, istDayOf, laterOptions, openLine, orderByKey, parseHours, quote, readScan, shopBySlug, slotsFor, upiLink } from "./data";
+import { atIST, canCancel, checkDetails, clock, dishStatus, invoiceNo, istDayOf, laterOptions, openLine, orderByKey, parseHours, quote, readScan, shopBySlug, slotsFor, upiLink } from "./data";
 import { alertsFor, splitAlerts } from "./alerts";
 import { parseSaved, withQty } from "./store";
 
@@ -146,5 +146,32 @@ describe("saved state", () => {
     const s = parseSaved(JSON.stringify({ cart: { shopId: "s1", lines: [{ itemId: "a", qty: 1 }] } }));
     expect(s.cart.shopId).toBe("s1");
     expect(s.checkout.updates).toBe(true);
+  });
+});
+
+describe("dish cards in search", () => {
+  const anna = shopBySlug(world, "annapurna-kirana")!;
+  const glow = shopBySlug(world, "glow-salon")!;
+  const care = shopBySlug(world, "care-clinic")!;
+  const first = (shopId: string) => Object.values(world.items).find((i) => i.shopId === shopId && i.available && i.stock !== 0)!;
+
+  it("says when a dish is ready, or that a kirana packs it", () => {
+    expect(dishStatus(first(sai.id), { ...sai, open: true })).toEqual({ ok: true, text: `Ready in ${sai.prepMinutes} min` });
+    expect(dishStatus(first(anna.id), { ...anna, open: true })).toEqual({ ok: true, text: `Packs in ${anna.prepMinutes} min` });
+  });
+
+  it("says a salon service or a consultation is booked for a time", () => {
+    const cut = first(glow.id);
+    expect(dishStatus(cut, { ...glow, open: true })).toEqual({ ok: true, text: `${cut.minutes ?? 30} min, book a time` });
+    const visit = first(care.id);
+    expect(dishStatus(visit, { ...care, open: true })).toEqual({ ok: true, text: `About ${visit.minutes ?? 15} min, book a time` });
+  });
+
+  it("says not available when the item is off, sold out or the shop is closed", () => {
+    const dish = first(sai.id);
+    const no = { ok: false, text: "Not available now" };
+    expect(dishStatus({ ...dish, available: false }, { ...sai, open: true })).toEqual(no);
+    expect(dishStatus({ ...dish, stock: 0 }, { ...sai, open: true })).toEqual(no);
+    expect(dishStatus(dish, { ...sai, open: false })).toEqual(no);
   });
 });

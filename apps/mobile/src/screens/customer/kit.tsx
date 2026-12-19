@@ -2,7 +2,7 @@ import { useEffect, type ReactNode } from "react";
 import { Pressable, View, type StyleProp, type ViewStyle } from "react-native";
 import Animated, { FadeIn, FadeInDown, FadeOutUp, useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
 import { router, type Href } from "expo-router";
-import { Button, Clay, color, haptic, Headline, IconButton, LiveDot, motion, Num, radius, Skeleton, Text, useTheme, type ClayName } from "@/ui";
+import { Button, Clay, color, haptic, Headline, IconButton, LiveDot, motion, Num, Panel, radius, Skeleton, Text, useTheme, type ClayName } from "@/ui";
 import { useSnapshot } from "@/sync";
 import { routes } from "@/routes";
 
@@ -278,5 +278,35 @@ export function BarButton({ left, right, onPress, accessibilityLabel }: { left: 
         {right}
       </Text>
     </Pressable>
+  );
+}
+
+/** What a customer can look for from Home and Search: a kind of shop, or (tea) dishes by name. */
+export const NEEDS: { label: string; clay: ClayName; kind?: string; q?: string }[] = [
+  { label: "Tiffins", clay: "steaming_bowl", kind: "tiffin" },
+  { label: "Bakery", clay: "shortcake", kind: "bakery" },
+  { label: "Kirana", clay: "shopping_cart", kind: "kirana" },
+  { label: "Salons", clay: "barber_pole", kind: "salon" },
+  { label: "Clinics", clay: "stethoscope", kind: "clinic" },
+  { label: "Tea", clay: "hot_beverage", q: "tea" },
+];
+
+/** Home's "What do you need?" tiles, three to a row, the same on Search. */
+export function NeedTiles({ onPick, style }: { onPick: (need: (typeof NEEDS)[number]) => void; style?: StyleProp<ViewStyle> }) {
+  return (
+    <View style={[{ gap: 8 }, style]}>
+      {[NEEDS.slice(0, 3), NEEDS.slice(3)].map((row, r) => (
+        <View key={r} style={{ flexDirection: "row", gap: 8 }}>
+          {row.map((need) => (
+            <Panel key={need.label} onPress={() => onPick(need)} accessibilityLabel={need.label} style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, paddingTop: 10, paddingHorizontal: 8, paddingBottom: 8 }}>
+              <Clay name={need.clay} size={38} />
+              <Text size={14} weight={600} numberOfLines={1} style={{ flexShrink: 1 }}>
+                {need.label}
+              </Text>
+            </Panel>
+          ))}
+        </View>
+      ))}
+    </View>
   );
 }

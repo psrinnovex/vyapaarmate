@@ -1,11 +1,12 @@
 import { Fragment, useState, type ReactNode } from "react";
-import { FlatList, Pressable, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent, type StyleProp, type ViewStyle } from "react-native";
+import { FlatList, Pressable, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type StyleProp, type ViewStyle } from "react-native";
 import { router } from "expo-router";
-import { CARD_GAP, cardColumns, cardPhotos, placeLine, waysOf } from "@shared/shop-card";
-import type { Shop, ShopKind, World } from "@shared/sync/model";
-import { Clay, color, Flash, font, Photo, Skeleton, Text, type ClayName } from "@/ui";
+import { awayText, CARD_GAP, cardColumns, cardPhotos, placeLine, waysOf } from "@shared/shop-card";
+import { inr } from "@shared/sync/format";
+import type { Item, Shop, ShopKind, World } from "@shared/sync/model";
+import { Clay, color, Flash, FoodMark, font, Headline, LiveDot, Num, Photo, Skeleton, Text, type ClayName } from "@/ui";
 import { routes } from "@/routes";
-import { kindWord, openLine, queueOf } from "./data";
+import { dishStatus, kindWord, openLine, queueOf } from "./data";
 
 const RATIO = 4 / 3;
 const KIND_CLAY: Record<ShopKind, ClayName> = {
@@ -197,6 +198,138 @@ export function ShopPhotoCard({ shop, km, status, first = false, corner }: { sho
           </Text>
         ) : null}
       </Pressable>
+    </View>
+  );
+}
+
+/**
+ * A dish (or a salon service, or a consultation) in search, on Home's card: its photo, else the
+ * shop's logo or a picture of the kind, then its name and price, which shop and how far, and
+ * whether it can be had now.
+ */
+export function DishCard({ item, shop, km, first = false, onPress }: { item: Item; shop: Shop; km: number | null; first?: boolean; onPress: () => void }) {
+  const status = dishStatus(item, shop);
+  const place = km === null ? shop.area : awayText(km);
+  return (
+    <View style={CARD}>
+      <CardPhotos photos={item.photo ? [item.photo] : []} logo={shop.logo} kind={shop.kind} onPress={onPress} first={first} />
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="link"
+        accessibilityLabel={`${item.name}, ${inr(item.price)}, ${shop.name}, ${place}. ${status.text}`}
+        style={({ pressed }) => ({ flex: 1, paddingTop: 8, paddingHorizontal: 12, paddingBottom: 12, gap: 2, backgroundColor: pressed ? color.counter : color.paper })}
+      >
+        <View style={{ flexDirection: "row", gap: 6, alignItems: "flex-start" }}>
+          {item.food ? (
+            <View style={{ marginTop: 2 }}>
+              <FoodMark food={item.food} />
+            </View>
+          ) : null}
+          <Text size={15} weight={600} lh={1.35} muted={!status.ok} numberOfLines={2} style={{ flexShrink: 1 }}>
+            {item.name}
+          </Text>
+        </View>
+        <Num size={16} color={status.ok ? color.ink : color.smoke}>
+          {inr(item.price)}
+        </Num>
+        <Text size={13} lh={1.4} muted numberOfLines={1}>
+          {shop.name}
+        </Text>
+        <Text size={13} lh={1.4} muted numberOfLines={1}>
+          {place}
+        </Text>
+        <Flash id={item.id} style={{ alignSelf: "flex-start" }}>
+          <Text size={13} lh={1.4} weight={600} color={status.ok ? color.leaf : color.alert} numberOfLines={2}>
+            {status.text}
+          </Text>
+        </Flash>
+      </Pressable>
+    </View>
+  );
+}
+
+/**
+ * The top of a shop's page, the same for food, kirana, salons and clinics: its photos to swipe,
+ * then its logo with its name in English and its own script, what and where it is, and its line.
+ */
+export function ShopIntro({ shop, onNameLayout }: { shop: Shop; onNameLayout?: (e: LayoutChangeEvent) => void }) {
+  const gallery = cardPhotos(shop, 12);
+  return (
+    <>
+      {gallery.length ? (
+        <View style={{ aspectRatio: 16 / 9, borderRadius: 14, overflow: "hidden", backgroundColor: color.counter }}>
+          <PhotoPager
+            photos={gallery}
+            ratio={16 / 9}
+            priority
+            inset={12}
+            alt={(i) => (i === 0 && shop.cover ? `${shop.name}, from outside` : `${shop.name}, photo ${i + 1} of ${gallery.length}`)}
+          />
+        </View>
+      ) : null}
+      <View onLayout={onNameLayout} style={{ flexDirection: "row", alignItems: "center", gap: 12, marginTop: gallery.length ? 16 : 8 }}>
+        <ShopLogo shop={shop} size={56} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Headline size={22} numberOfLines={2}>
+            {shop.name}
+          </Headline>
+          {shop.local ? (
+            <Text size={15} lh={1.4} color={color.smoke} numberOfLines={1} style={{ fontFamily: SCRIPT_FONT[shop.script] }}>
+              {shop.local}
+            </Text>
+          ) : null}
+        </View>
+      </View>
+      <Text size={14} muted style={{ marginTop: 8 }}>
+        {kindWord[shop.kind]} in {shop.area}, {shop.city}
+      </Text>
+      {shop.tagline ? (
+        <Text size={15} style={{ marginTop: 4 }}>
+          {shop.tagline}
+        </Text>
+      ) : null}
+    </>
+  );
+}
+
+/** Whether the shop is open, as a pill: green with a live dot while open, red with when it opens. */
+export function OpenChip({ shop, open }: { shop: Shop; open: { open: boolean; text: string } }) {
+  return (
+    <Flash id={shop.id} style={{ borderRadius: 999 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, height: 28, paddingHorizontal: 12, borderRadius: 999, backgroundColor: open.open ? color.doneBg : color.alertBg }}>
+        {open.open && <LiveDot size={8} />}
+        <Text size={13} weight={600} lh={1} color={open.open ? color.done : color.alert}>
+          {open.text}
+        </Text>
+      </View>
+    </Flash>
+  );
+}
+
+/**
+ * An order or a booking in a list (Orders, Bookings, Home's Order again), on the card frame: the
+ * shop's logo, its name with a status pill, what was ordered, the total, and one button. The live
+ * order at the top of Orders has the slip's black border.
+ */
+export function OrderCard({ shop, line, total, chip, action, onPress, label, live = false }: { shop: Shop; line: string; total?: number; chip?: ReactNode; action?: ReactNode; onPress: () => void; label: string; live?: boolean }) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: 14, borderWidth: live ? 2 : 1, borderColor: live ? color.ink : color.rule, backgroundColor: color.paper }}>
+      <Pressable onPress={onPress} accessibilityRole="link" accessibilityLabel={label} style={({ pressed }) => ({ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 12, opacity: pressed ? 0.6 : 1 })}>
+        <ShopLogo shop={shop} size={48} />
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+            <Text size={15} weight={600} lh={1.35} numberOfLines={1} style={{ flexShrink: 1 }}>
+              {shop.name}
+            </Text>
+            {chip}
+          </View>
+          <Text size={13} lh={1.4} muted numberOfLines={2}>
+            {line}
+          </Text>
+          {total !== undefined ? <Num size={15}>{inr(total)}</Num> : null}
+        </View>
+      </Pressable>
+      {action}
     </View>
   );
 }

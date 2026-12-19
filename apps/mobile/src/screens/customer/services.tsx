@@ -8,6 +8,7 @@ import { refresh, useClock } from "@/sync";
 import { routes } from "@/routes";
 import { categoriesOf, itemByKey, itemsOf, openLine } from "./data";
 import { useShop } from "./hooks";
+import { OpenChip, ShopIntro } from "./shop-card";
 import { Choices, TitleBar } from "./kit";
 import { getShopState, setCart, startCart, useShopState } from "./store";
 
@@ -87,12 +88,16 @@ export function Services({ slug, preselect }: { slug: string; preselect?: string
         </>
       }
     >
-      <TitleBar title={shop.name} size={24} />
-      <Text size={14} muted style={{ marginTop: 4 }}>
-        {clinic ? `${shop.area}, ${shop.city}. Consultations only.` : `${shop.area}, ${open.open ? open.text.toLowerCase() : "closed now"}. Pick one or more.`}
+      <TitleBar />
+      <ShopIntro shop={shop} />
+      <View style={{ flexDirection: "row", marginTop: 12 }}>
+        <OpenChip shop={shop} open={open} />
+      </View>
+      <Text weight={700} accessibilityRole="header" style={{ marginTop: 24 }}>
+        {clinic ? "Choose a consultation" : "Pick one or more services"}
       </Text>
-      {!clinic && cats.length > 1 && <Seg label="Service type" items={cats.map((c) => c.name)} index={tab} onChange={setTab} style={{ marginTop: 16 }} />}
-      <Choices label={clinic ? "Consultation" : "Services"} multiple={!clinic} options={options} value={chosen} onChange={(id) => toggleService(shop, id, !clinic)} style={{ marginTop: clinic ? 16 : 12 }} />
+      {!clinic && cats.length > 1 && <Seg label="Service type" items={cats.map((c) => c.name)} index={tab} onChange={setTab} style={{ marginTop: 12 }} />}
+      <Choices label={clinic ? "Consultation" : "Services"} multiple={!clinic} options={options} value={chosen} onChange={(id) => toggleService(shop, id, !clinic)} style={{ marginTop: 12 }} />
       {clinic && (
         <>
           <Panel style={{ paddingVertical: 16, paddingHorizontal: 16, marginTop: 20, flexDirection: "row", gap: 12 }}>
