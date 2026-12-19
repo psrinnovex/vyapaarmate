@@ -105,6 +105,8 @@ describe("photo uploads", { skip: !enabled && "set VM_DATABASE_URL to a local da
     const forAdmin = await privateUrl(admin, id, null);
     assert.equal(forAdmin.pdf, true);
     assert.match(forAdmin.url, /sig=/);
+    const seen = await pool().query("SELECT kind, did FROM vm.audit WHERE account_id = $1 AND shop_id = 's_sai' ORDER BY id DESC LIMIT 1", [admin.accountId]);
+    assert.deepEqual(seen.rows[0], { kind: "document", did: "Opened the PAN card" }, "a teammate's look is in the audit log");
     await assert.rejects(privateUrl(other, id, null), /can't open/);
     const docs = await listDocuments(admin, "s_sai");
     assert.ok(docs.some((d) => d.id === id && d.label === "pan"));

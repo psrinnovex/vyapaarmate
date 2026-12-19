@@ -554,6 +554,7 @@ export async function syncShop(shopId: string) {
     addons: cleanAddons(sub.plan === "free" ? {} : sub.addons),
     planEnds: sub.plan === "free" ? null : ms(sub.period_end),
     planStatus: sub.status,
+    founding: sub.founding || undefined,
     autoConfirm: await autoConfirmOn(shopId),
     planClaim: await claimOnShop(shopId)
   };

@@ -2,20 +2,16 @@
 
 import Link, { useRouter } from "@/ui/link";
 import { useEffect, useRef, useState } from "react";
-import { Icon, Inp, Otp, Qr, Tick, toast } from "@/ui/vm";
+import { Icon, Inp, Otp, Qr, toast } from "@/ui/vm";
 import { ApiError, finishTwoStepSetup, passwordSignIn, requestReset, twoStep, twoStepSetup, useAccount } from "@/features/sync/account";
-import { syncMode } from "@/features/sync/runtime";
 import { download } from "@/screens/join/parts/pdf";
-import { ME_EMAIL } from "./data";
-import { audit, update, useAdmin } from "./store";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** A01: email and password, then the two-step code. */
 export function SignInForm() {
   const router = useRouter();
-  // The demo fills in the sample admin; real sign-in starts empty
-  const [email, setEmail] = useState(syncMode() === "remote" ? "" : ME_EMAIL);
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
@@ -34,18 +30,13 @@ export function SignInForm() {
     if (next.email) return emailRef.current?.focus();
     if (next.password) return passRef.current?.focus();
     setBusy(true);
-    update((s) => ({ ...s, session: { ...s.session, email: email.trim().toLowerCase() } }));
-    if (syncMode() === "remote") {
-      passwordSignIn(email.trim().toLowerCase(), password, "admin")
-        .then(() => router.push("/admin/sign-in/code", { transitionTypes: ["nav-forward"] }))
-        .catch((error: Error) => {
-          setBusy(false);
-          setErrors({ password: error.message });
-          passRef.current?.focus();
-        });
-      return;
-    }
-    window.setTimeout(() => router.push("/admin/sign-in/code", { transitionTypes: ["nav-forward"] }), 450);
+    passwordSignIn(email.trim().toLowerCase(), password, "admin")
+      .then(() => router.push("/admin/sign-in/code", { transitionTypes: ["nav-forward"] }))
+      .catch((error: Error) => {
+        setBusy(false);
+        setErrors({ password: error.message });
+        passRef.current?.focus();
+      });
   };
 
   return (
@@ -125,18 +116,16 @@ export function SignInForm() {
 type Setup = { secret: string; uri: string; ticket: string };
 
 /**
- * A01b: the authenticator code. Any 6 digits work in the demo. With real sign-in, an admin who has
- * no authenticator yet (a new admin account) adds one here first and saves their recovery codes.
+ * A01b: the authenticator code. An admin who has no authenticator yet (a new admin account) adds one
+ * here first and saves their recovery codes.
  */
 export function TwoStepForm() {
-  const remote = syncMode() === "remote";
-  const [setup, setSetup] = useState<Setup | false | null>(remote ? null : false);
+  const [setup, setSetup] = useState<Setup | false | null>(null);
   const [codes, setCodes] = useState<string[] | null>(null);
   // Why asking failed (no internet, server down), with a way to ask again; not signed in shows the code form
   const [failed, setFailed] = useState("");
   const [tries, setTries] = useState(0);
   useEffect(() => {
-    if (!remote) return;
     let live = true;
     twoStepSetup()
       .then((r) => live && setSetup(r.needed ? { secret: r.secret, uri: r.uri, ticket: r.ticket } : false))
@@ -148,7 +137,7 @@ export function TwoStepForm() {
     return () => {
       live = false;
     };
-  }, [remote, tries]);
+  }, [tries]);
   if (codes) return <RecoveryCodes codes={codes} />;
   if (setup) return <AddAuthenticator setup={setup} onDone={setCodes} />;
   if (failed) {
@@ -180,10 +169,8 @@ export function TwoStepForm() {
 
 function CodeForm() {
   const router = useRouter();
-  const admin = useAdmin();
   const { account } = useAccount();
   const [code, setCode] = useState("");
-  const [trust, setTrust] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -201,27 +188,16 @@ function CodeForm() {
     }
     setError("");
     setBusy(true);
-    if (syncMode() === "remote") {
-      twoStep(value)
-        .then(() => {
-          update((s) => ({ ...s, session: { ...s.session, trusted: trust, signedInAt: Date.now() } }));
-          audit("Signed in", "Two-step: authenticator", "sign-in");
-          toast("Signed in. Two-step is on.", { tone: "ok" });
-          router.push("/admin", { transitionTypes: ["nav-forward"] });
-        })
-        .catch((error: Error) => {
-          setBusy(false);
-          setError(error.message);
-          box.current?.querySelector<HTMLInputElement>(".otp-cell")?.focus();
-        });
-      return;
-    }
-    update((s) => ({ ...s, session: { ...s.session, trusted: trust, signedInAt: Date.now() } }));
-    audit("Signed in", "Two-step: authenticator", "sign-in");
-    window.setTimeout(() => {
-      toast(trust ? "Signed in. This computer is trusted for 12 hours." : "Signed in. Two-step is on.", { tone: "ok" });
-      router.push("/admin", { transitionTypes: ["nav-forward"] });
-    }, 450);
+    twoStep(value)
+      .then(() => {
+        toast("Signed in, two-step is on", { tone: "ok" });
+        router.push("/admin", { transitionTypes: ["nav-forward"] });
+      })
+      .catch((error: Error) => {
+        setBusy(false);
+        setError(error.message);
+        box.current?.querySelector<HTMLInputElement>(".otp-cell")?.focus();
+      });
   };
 
   return (
@@ -230,7 +206,7 @@ function CodeForm() {
         Enter the 6-digit code
       </h1>
       <p className="muted" style={{ fontSize: "15px", marginTop: "8px" }}>
-        From the authenticator app on your phone, for {syncMode() === "remote" ? (account?.email ?? "") : admin.base ? admin.session.email : ME_EMAIL}.
+        From the authenticator app on your phone, for {account?.email ?? ""}
       </p>
       <div ref={box}>
         <Otp
@@ -252,9 +228,9 @@ function CodeForm() {
           {error}
         </p>
       )}
-      <Tick style={{ marginTop: "16px" }} on={trust} onChange={setTrust}>
-        <span>Trust this computer for 12 hours</span>
-      </Tick>
+      <p className="muted" style={{ fontSize: "14px", marginTop: "16px" }}>
+        You stay signed in on this computer for 12 hours
+      </p>
       <button type="button" className={`btn signal lg${busy ? " busy" : ""}`} style={{ width: "100%", marginTop: "20px" }} onClick={() => submit()} aria-busy={busy}>
         Sign in
       </button>
@@ -284,11 +260,7 @@ function AddAuthenticator({ setup, onDone }: { setup: Setup; onDone: (codes: str
     setError("");
     setBusy(true);
     finishTwoStepSetup(setup.secret, setup.ticket, value)
-      .then((data) => {
-        update((s) => ({ ...s, session: { ...s.session, recoveryLeft: data.recoveryCodes.length, signedInAt: Date.now() } }));
-        audit("Signed in", "Two-step: authenticator added", "sign-in");
-        onDone(data.recoveryCodes);
-      })
+      .then((data) => onDone(data.recoveryCodes))
       .catch((error: Error) => {
         setBusy(false);
         setError(error.message);
@@ -396,10 +368,7 @@ function RecoveryCodes({ codes }: { codes: string[] }) {
 /** A23: reset link and recovery codes. */
 export function LostAccess() {
   const router = useRouter();
-  const admin = useAdmin();
   const { account } = useAccount();
-  const remote = syncMode() === "remote";
-  // Real sign-in asks for the address (the sample admin's is only for the demo)
   const [typed, setTyped] = useState<string | null>(null);
   const [emailError, setEmailError] = useState("");
   const [sentAt, setSentAt] = useState(0);
@@ -419,8 +388,8 @@ export function LostAccess() {
     };
   }, [sentAt]);
 
-  const remembered = account?.email ?? (admin.base && admin.session.email !== ME_EMAIL ? admin.session.email : "");
-  const email = remote ? (typed ?? remembered).trim().toLowerCase() : admin.base ? admin.session.email : ME_EMAIL;
+  const remembered = account?.email ?? "";
+  const email = (typed ?? remembered).trim().toLowerCase();
   const use = () => {
     const clean = code.trim().toUpperCase();
     if (!/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(clean)) {
@@ -428,64 +397,52 @@ export function LostAccess() {
       field.current?.focus();
       return;
     }
-    if (syncMode() === "remote") {
-      twoStep(clean, true)
-        .then((data) => {
-          const left = data.recoveryCodesLeft ?? 0;
-          update((s) => ({ ...s, session: { ...s.session, recoveryLeft: left, signedInAt: Date.now() } }));
-          audit("Signed in", `Recovery code, ${left} left`, "sign-in");
-          toast(`Signed in with a recovery code. ${left} left; make new ones in Settings soon.`, { tone: "ok", ms: 4200 });
-          router.push("/admin", { transitionTypes: ["nav-forward"] });
-        })
-        .catch((error: Error) => {
-          setError(error.message);
-          field.current?.focus();
-        });
-      return;
-    }
-    const leftOver = Math.max(0, admin.session.recoveryLeft - 1);
-    update((s) => ({ ...s, session: { ...s.session, recoveryLeft: leftOver, signedInAt: Date.now() } }));
-    audit("Signed in", `Recovery code, ${leftOver} left`, "sign-in");
-    toast(`Signed in with a recovery code. ${leftOver} left; make new ones in Settings soon.`, { tone: "ok", ms: 4200 });
-    router.push("/admin", { transitionTypes: ["nav-forward"] });
+    twoStep(clean, true)
+      .then((data) => {
+        const left = data.recoveryCodesLeft ?? 0;
+        toast(`Signed in with a recovery code, ${left} left, so make new ones in Settings soon`, { tone: "ok", ms: 4200 });
+        router.push("/admin", { transitionTypes: ["nav-forward"] });
+      })
+      .catch((error: Error) => {
+        setError(error.message);
+        field.current?.focus();
+      });
   };
 
   return (
     <>
-      {remote && (
-        <label className="lbl" style={{ marginTop: "10px" }}>
-          Email
-          <Inp
-            value={typed ?? remembered}
-            onChange={(e) => {
-              setTyped(e.target.value);
-              if (emailError) setEmailError("");
-            }}
-            invalid={!!emailError}
-            aria-describedby={emailError ? "lost-email-error" : undefined}
-            type="email"
-            inputMode="email"
-            autoComplete="email"
-            style={{ height: "48px", gap: "8px" }}
-          />
-          {emailError && (
-            <p id="lost-email-error" className="field-error" role="alert">
-              {emailError}
-            </p>
-          )}
-        </label>
-      )}
+      <label className="lbl" style={{ marginTop: "10px" }}>
+        Email
+        <Inp
+          value={typed ?? remembered}
+          onChange={(e) => {
+            setTyped(e.target.value);
+            if (emailError) setEmailError("");
+          }}
+          invalid={!!emailError}
+          aria-describedby={emailError ? "lost-email-error" : undefined}
+          type="email"
+          inputMode="email"
+          autoComplete="email"
+          style={{ height: "48px", gap: "8px" }}
+        />
+        {emailError && (
+          <p id="lost-email-error" className="field-error" role="alert">
+            {emailError}
+          </p>
+        )}
+      </label>
       <button
         className="btn out sm"
         style={{ width: "100%", marginTop: "10px" }}
         type="button"
         disabled={wait > 0}
         onClick={() => {
-          if (remote && !EMAIL.test(email)) return setEmailError("Enter the email you sign in with.");
+          if (!EMAIL.test(email)) return setEmailError("Enter the email you sign in with");
           setSentAt(Date.now());
           setWait(30);
-          if (syncMode() === "remote") void requestReset(email).catch(() => undefined);
-          toast(`Reset link sent to ${email}. It works for 30 minutes.`, { tone: "ok" });
+          void requestReset(email).catch(() => undefined);
+          toast(`Reset link sent to ${email}, it works for 30 minutes`, { tone: "ok" });
         }}
       >
         {wait > 0 ? `Link sent. Send again in ${wait} s` : sentAt ? "Send the link again" : "Email me a reset link"}

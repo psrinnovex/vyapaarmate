@@ -4,10 +4,14 @@ import Link from "@/ui/link";
 import { AnimatePresence } from "framer-motion";
 import { useMemo, type ReactNode } from "react";
 import { useNow, useSnapshot } from "@/features/sync/react";
-import { COMPLAINTS, HOUR, MIN, REPORT_HOURS, REPORTS } from "./data";
+import type { opsSummary } from "@/server/ops/admin";
+import { HOUR } from "./data";
 import { Arrive, left, Num, waited } from "./kit";
+import { legalTickets } from "./legal";
 import { foundingLeft, ordersToday, planCounts, useDirectory, useReady, useSyncDelay } from "./live";
-import { useAdmin } from "./store";
+import { useAdminGet } from "./team-live";
+
+type Ops = Awaited<ReturnType<typeof opsSummary>>;
 
 const weekdayIST = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "long" });
 const dayIST = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
@@ -65,28 +69,36 @@ interface Need {
 }
 
 export function NeedsYou() {
-  const admin = useAdmin();
+  const world = useSnapshot().world;
   const rows = useDirectory();
   const now = useNow(30_000);
   const ready = useReady();
   const needs = useMemo(() => {
     if (!ready || !now) return [] as Need[];
     const list: Need[] = [];
-    for (const r of REPORTS) {
-      const st = admin.reports[r.id];
-      if (st?.state !== "open") continue;
-      list.push({ key: r.id, chip: { text: `${left(st.at + REPORT_HOURS * HOUR - now)} left`, tone: "bad" }, body: <><b>Listing report</b>: {r.shop}, {r.reason.toLowerCase()}</>, href: "/admin/complaints" });
+    const tone = (ms: number) => (ms < 4 * HOUR ? "bad" : "wait");
+    // Public complaints, data requests and listing reports, each on its legal clock.
+    for (const { t, clock } of legalTickets(world)) {
+      if (!clock) continue;
+      const shop = t.aboutShop ? world.shops[t.aboutShop]?.name : null;
+      const word = t.type === "listing" ? "Listing report" : t.type === "data" ? "Data request" : "Complaint";
+      list.push({ key: t.id, chip: { text: `${left(clock.due - now)} ${clock.what}`, tone: tone(clock.due - now) }, body: <><b>{word}</b>: {shop ? `${shop}, ` : ""}{t.subject}</>, href: t.type === "listing" ? "/admin/listing-reports" : "/admin/complaints" });
     }
-    for (const c of COMPLAINTS) {
-      if (c.type !== "complaint" || c.acked || admin.complaints[c.id]?.ackAt) continue;
-      list.push({ key: c.id, chip: { text: `${left(admin.base - c.ago * MIN + c.clock * HOUR - now)} left`, tone: "wait" }, body: <><b>Complaint</b>: {c.brief ?? `${c.about} at ${c.shop}`}</>, href: c.href ?? "/admin/support" });
+    for (const i of Object.values(world.incidents)) {
+      if (i.closedAt) continue;
+      list.push({ key: i.id, chip: { text: `Open ${waited(now - i.startedAt)}`, tone: "bad" }, body: <><b>Data incident {i.no}</b>: {i.title}</>, href: "/admin/breach" });
     }
     for (const r of rows.filter((x) => x.shop.status === "PENDING").sort((a, b) => a.shop.createdAt - b.shop.createdAt)) {
       list.push({ key: r.shop.id, chip: { text: `Waiting ${waited(now - r.shop.createdAt)}`, tone: "new" }, body: <><b>Approval</b>: {r.shop.name}, {r.shop.area}</>, href: `/admin/approvals/${r.shop.id}` });
     }
-    list.push({ key: "fssai", chip: { text: "Today", tone: "wait" }, body: <><b>FSSAI expiring</b>: 3 food shops within 30 days</>, href: "/admin/shops" });
+    for (const r of rows.filter((x) => x.shop.pendingChange && !x.shop.pendingChange.declined)) {
+      list.push({ key: `change-${r.shop.id}`, chip: { text: `Asked ${waited(now - r.shop.pendingChange!.at)} ago`, tone: "new" }, body: <><b>New details to check</b>: {r.shop.name}</>, href: `/admin/shops/${r.shop.slug}` });
+    }
+    for (const r of rows.filter((x) => x.shop.planClaim?.status === "open")) {
+      list.push({ key: `claim-${r.shop.id}`, chip: { text: `Sent ${waited(now - r.shop.planClaim!.at)} ago`, tone: "new" }, body: <><b>Payment to check</b>: {r.shop.name} paid VyapaarMate directly</>, href: "/admin/plans" });
+    }
     return list;
-  }, [admin, rows, now, ready]);
+  }, [world, rows, now, ready]);
   return (
     <>
       <p style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -148,13 +160,19 @@ export function PlanBars() {
 
 export function useHealthLines() {
   const snap = useSnapshot();
-  const admin = useAdmin();
+  const { data: ops } = useAdminGet<Ops>("/api/v2/admin/ops", 30_000);
   const queued = Object.values(snap.world.messages).filter((m) => m.status === "QUEUED" || m.status === "SENT").length;
   const failed = Object.values(snap.world.messages).filter((m) => m.status === "FAILED").length;
   const stream =
     snap.status === "live" ? { text: "Working", tone: "ok" } : snap.status === "syncing" ? { text: "Catching up", tone: "wait" } : snap.status === "offline" ? { text: "Offline", tone: "bad" } : { text: "Connecting", tone: "wait" };
   const whatsapp = failed ? { text: `${failed} failed`, tone: "bad" } : queued > 5 ? { text: `${queued} waiting`, tone: "wait" } : { text: "Working", tone: "ok" };
-  const jobs = admin.base && !admin.webhookFixedAt ? { text: "1 retrying", tone: "wait" } : { text: "Working", tone: "ok" };
+  const jobs = !ops
+    ? { text: "Checking", tone: "" }
+    : ops.jobs.dead
+      ? { text: `${ops.jobs.dead} failed today`, tone: "bad" }
+      : ops.jobs.late || ops.webhooks.waiting
+        ? { text: `${ops.jobs.late + ops.webhooks.waiting} late`, tone: "wait" }
+        : { text: "Working", tone: "ok" };
   return { stream, whatsapp, jobs, queued };
 }
 

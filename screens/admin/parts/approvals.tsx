@@ -4,15 +4,14 @@ import Link, { useRouter } from "@/ui/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon, Inp, Pager, Sheet, toast, usePaged, useShortcuts } from "@/ui/vm";
 import { useClient, useNow, useSnapshot } from "@/features/sync/react";
-import { ago, phone as fmtPhone } from "@/features/sync/format";
+import { ago } from "@/features/sync/format";
 import type { Shop } from "@/features/sync/model";
-import { DAY, KIND_LABEL } from "./data";
+import { KIND_LABEL } from "./data";
 import { Chip, ChoiceSheet, Num, Row, Rows, useRowNav, waited } from "./kit";
 import { checksFor, missing, useDirectory, useReady } from "./live";
-import { audit, update, useAdmin } from "./store";
+import { useAuditLog } from "./team-live";
 import { api } from "@/features/sync/account";
 import { documentUrl } from "@/features/media/upload";
-import { syncMode } from "@/features/sync/runtime";
 import { PinEditor } from "@/screens/console/parts/shop-pin";
 import { SeeOnMap } from "@/ui/map";
 import { addressLine } from "@/features/geo";
@@ -20,14 +19,11 @@ import { addressLine } from "@/features/geo";
 const DOC_NAMES: Record<string, string> = { pan: "PAN card", bank: "Bank proof", fssai: "FSSAI certificate", gst: "GST certificate", clinic: "Clinic registration", renewal: "Renewed certificate" };
 /** The uploaded document each check row opens. */
 const CHECK_DOC: Record<string, string> = { PAN: "pan", "Bank proof": "bank", GST: "gst", FSSAI: "fssai" };
-/** The demo's sample documents, by check row. */
-const DEMO_DOC: Record<string, string> = { PAN: "PAN card", FSSAI: "FSSAI certificate" };
 
-/** Real data: the documents the business uploaded (private), opened through five-minute links. */
+/** The documents the business uploaded (private), opened through five-minute links. */
 function useShopDocuments(shopId: string) {
   const [docs, setDocs] = useState<{ id: string; label: string | null; pdf: boolean }[] | null>(null);
   useEffect(() => {
-    if (syncMode() !== "remote") return;
     let live = true;
     api<{ documents: { id: string; label: string | null; pdf: boolean }[] }>(`/api/v2/shops/${shopId}/documents`)
       .then((data) => live && setDocs(data.documents))
@@ -39,11 +35,10 @@ function useShopDocuments(shopId: string) {
   return docs;
 }
 
-/** Real data: the other businesses this business's owner runs or has sent, each checked on its own. */
+/** The other businesses this business's owner runs or has sent, each checked on its own. */
 function useSameOwner(shopId: string) {
   const [others, setOthers] = useState<{ id: string; name: string; area: string; city: string; status: string }[]>([]);
   useEffect(() => {
-    if (syncMode() !== "remote") return;
     let live = true;
     api<{ businesses: { id: string; name: string; area: string; city: string; status: string }[] }>(`/api/v2/shops/${shopId}/same-owner`)
       .then((data) => live && setOthers(data.businesses))
@@ -57,12 +52,12 @@ function useSameOwner(shopId: string) {
 
 const STATUS_CHIP: Record<string, { text: string; tone: string }> = { APPROVED: { text: "Approved", tone: "ok" }, PENDING: { text: "Waiting", tone: "new" }, REJECTED: { text: "Sent back", tone: "bad" } };
 
-const SHORT: Record<string, string> = { FSSAI: "FSSAI expiry date", Doctors: "Doctors' registrations", Menu: "Menu items", Owner: "Phone check", "UPI ID": "UPI name check" };
+const SHORT: Record<string, string> = { FSSAI: "FSSAI number", Doctors: "Doctors' registrations", Menu: "Menu items", Owner: "Owner's phone", "UPI ID": "UPI ID", "Shop pin": "Shop pin" };
 
 export function ApprovalsBoard() {
   const router = useRouter();
   const world = useSnapshot().world;
-  const admin = useAdmin();
+  const week = useAuditLog(7).entries;
   const dir = useDirectory();
   const ready = useReady();
   const now = useNow(30_000);
@@ -101,7 +96,8 @@ export function ApprovalsBoard() {
 
   const waiting = queue.filter((r) => r.shop.status === "PENDING");
   const oldest = waiting.reduce<Shop | null>((o, r) => (!o || r.shop.createdAt < o.createdAt ? r.shop : o), null);
-  const approvedWeek = admin.audit.filter((a) => a.did === "Approved shop" && now && now - a.at < 7 * DAY).length;
+  // From the server's audit log: each approval a teammate made in the last 7 days, one per business.
+  const approvedWeek = week ? new Set(week.filter((a) => a.kind === "approval" && a.did.endsWith("approved and listed")).map((a) => a.shopId ?? a.on)).size : null;
 
   return (
     <>
@@ -135,7 +131,7 @@ export function ApprovalsBoard() {
         </div>
         <div className="panel" style={{ flex: "1 1 170px", padding: "14px" }}>
           <p className="muted" style={{ fontSize: "13px" }}>Approved this week</p>
-          <p style={{ fontSize: "32px", lineHeight: "1.1" }}><Num value={ready && now ? approvedWeek : null} /></p>
+          <p style={{ fontSize: "32px", lineHeight: "1.1" }}><Num value={approvedWeek} /></p>
         </div>
       </div>
       <div role="toolbar" aria-label="Sort and filter" style={{ display: "flex", gap: "8px", marginTop: "12px", flexWrap: "wrap" }}>
@@ -195,11 +191,6 @@ export function ApprovalsBoard() {
   );
 }
 
-const DOC_TEXT: Record<string, (shop: Shop) => [string, string][]> = {
-  "PAN card": (s) => [["Name", s.legalName], ["PAN", "XXXXX1234X (masked in the demo)"], ["Matches legal name", "Yes"]],
-  "FSSAI certificate": (s) => [["Registration", s.fssai], ["Business", s.legalName], ["Valid to", "Not readable on the upload"]]
-};
-
 function ReviewFor({ shop }: { shop: Shop }) {
   const router = useRouter();
   const client = useClient();
@@ -207,12 +198,9 @@ function ReviewFor({ shop }: { shop: Shop }) {
   const now = useNow(30_000);
   const items = useMemo(() => Object.values(world.items).filter((i) => i.shopId === shop.id), [world.items, shop.id]);
   const checks = checksFor(shop, items);
-  const fssaiMissing = checks.some((c) => c.name === "FSSAI" && c.result.tone === "wait");
-  const [note, setNote] = useState(fssaiMissing ? "Please add the FSSAI registration's valid-to date shown on the certificate." : "");
+  const [note, setNote] = useState("");
   const [error, setError] = useState("");
-  const [doc, setDoc] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const remote = syncMode() === "remote";
   const realDocs = useShopDocuments(shop.id);
   const sameOwner = useSameOwner(shop.id);
   const [viewer, setViewer] = useState<{ title: string; url: string; pdf: boolean } | null>(null);
@@ -225,8 +213,8 @@ function ReviewFor({ shop }: { shop: Shop }) {
     if (tab) tab.opener = null;
     setOpening(d.id);
     try {
+      // The server writes this view in the audit log when it makes the link.
       const link = await documentUrl(d.id);
-      audit("Viewed document", `${shop.name}: ${title}`, "document");
       if (link.pdf && tab) tab.location.href = link.url;
       else if (link.pdf) window.location.assign(link.url);
       else {
@@ -241,8 +229,8 @@ function ReviewFor({ shop }: { shop: Shop }) {
     }
   };
   const noteRef = useRef<HTMLTextAreaElement>(null);
-  // The server gives Founding 100 places on registering, to shops in the launch regions while seats last.
-  const founding = shop.planStatus === "trialing" || (shop.status === "PENDING" && (/bengaluru|bangalore/i.test(shop.city) || /andhra/i.test(shop.state)));
+  // The server gives Founding 100 places on registering, to shops in the launch regions while places last.
+  const founding = shop.founding === true;
   const decided = shop.status === "APPROVED";
 
   const decide = (decision: "APPROVED" | "REJECTED") => {
@@ -258,14 +246,8 @@ function ReviewFor({ shop }: { shop: Shop }) {
       return;
     }
     setBusy(true);
-    if (decision === "APPROVED") {
-      update((s) => ({ ...s, approved: { ...s.approved, [shop.id]: Date.now() } }));
-      audit("Approved shop", shop.name, "approval");
-      toast(`${shop.name} approved and listed.`, { tone: "ok" });
-    } else {
-      audit("Sent back shop", `${shop.name}: ${note.trim()}`, "approval");
-      toast(`${shop.name} sent back. The owner sees your note on their joining screen.`, { tone: "info" });
-    }
+    if (decision === "APPROVED") toast(`${shop.name} approved and listed`, { tone: "ok" });
+    else toast(`${shop.name} sent back, and the owner sees your note on their joining screen`, { tone: "info" });
     router.push("/admin/approvals", { transitionTypes: ["nav-back"] });
   };
 
@@ -273,7 +255,7 @@ function ReviewFor({ shop }: { shop: Shop }) {
   useEffect(() => {
     decideRef.current = decide;
   });
-  useShortcuts(useMemo(() => ({ a: () => decideRef.current("APPROVED") }), []), !doc);
+  useShortcuts(useMemo(() => ({ a: () => decideRef.current("APPROVED") }), []), !viewer && !seeing);
   const chip = shop.status === "PENDING" ? { text: "Waiting for review", tone: "new" } : shop.status === "REJECTED" ? { text: "Sent back", tone: "bad" } : { text: "Approved", tone: "ok" };
   const address = addressLine(shop.address, shop.city);
   const openButton = (d: { id: string; pdf: boolean }, title: string) => (
@@ -283,16 +265,17 @@ function ReviewFor({ shop }: { shop: Shop }) {
   );
   const realDoc = (label: string) => (realDocs ?? []).find((d) => d.label === label);
   // Each check, with what the team does about it: open the document it rests on, or view the pin.
+  // Joining asks every business for a bank proof, so its row sits with the owner's payment details.
   const rows = [
     ...checks.slice(0, 2),
-    ...(remote ? [{ name: "Bank proof", gave: "Cancelled cheque or a statement page", result: { text: "Passed", tone: "ok" } }] : []),
+    { name: "Bank proof", gave: "Cancelled cheque or a statement page", result: { text: "Open to check", tone: "ok" } },
     ...checks.slice(2)
   ].map((c) => {
-    const gave = c.name === "Owner" ? `${shop.owner}, ${fmtPhone(shop.phone)}, phone verified` : c.gave;
+    const gave = c.gave;
     let result: { text: string; tone: string } | null = c.result;
     let action: React.ReactNode = null;
     const label = CHECK_DOC[c.name];
-    if (label && remote && c.result.text !== "Nothing to check") {
+    if (label && c.result.text !== "Nothing to check") {
       const d = realDoc(label);
       if (realDocs === null) result = c.result.tone === "ok" ? { text: "Loading", tone: "" } : c.result;
       else if (d) {
@@ -300,22 +283,6 @@ function ReviewFor({ shop }: { shop: Shop }) {
         // An uploaded document is checked by opening it: its row shows the button, not a verdict.
         if (c.result.tone === "ok") result = null;
       } else result = { text: "Not uploaded", tone: "bad" };
-    } else if (!remote && DEMO_DOC[c.name] && (c.name !== "FSSAI" || shop.fssai)) {
-      const title = DEMO_DOC[c.name];
-      action = (
-        <button
-          type="button"
-          className="tbtn"
-          aria-label={`Open ${title}`}
-          onClick={() => {
-            setDoc(title);
-            audit("Viewed document", `${shop.name}: ${title}`, "document");
-          }}
-        >
-          Open
-        </button>
-      );
-      if (c.result.tone === "ok") result = null;
     }
     if (c.name === "Shop pin" && shop.geo) {
       action = (
@@ -329,13 +296,11 @@ function ReviewFor({ shop }: { shop: Shop }) {
     return { name: c.name, gave, result, action };
   });
   // Documents no row asks for (a renewal, an unlabelled upload) still open from a row of their own.
-  if (remote) {
-    const used = new Set(Object.values(CHECK_DOC));
-    for (const d of realDocs ?? []) {
-      if (d.label && used.has(d.label)) continue;
-      const title = DOC_NAMES[d.label ?? ""] ?? "Document";
-      rows.push({ name: title, gave: "Uploaded by the shop", result: null, action: openButton(d, title) });
-    }
+  const used = new Set(Object.values(CHECK_DOC));
+  for (const d of realDocs ?? []) {
+    if (d.label && used.has(d.label)) continue;
+    const title = DOC_NAMES[d.label ?? ""] ?? "Document";
+    rows.push({ name: title, gave: "Uploaded by the shop", result: null, action: openButton(d, title) });
   }
   return (
     <>
@@ -381,7 +346,6 @@ function ReviewFor({ shop }: { shop: Shop }) {
               onPin={(geo) => {
                 const r = client.mutate("shop.update", { shopId: shop.id, patch: { geo } });
                 if (!r.ok) return toast(r.error, { tone: "bad" });
-                audit("Set shop pin", `${shop.name}: ${geo.lat}, ${geo.lng}`, "approval");
                 toast("Pin saved and marked as checked", { tone: "ok" });
               }}
               onReach={(reachKm) => {
@@ -436,7 +400,7 @@ function ReviewFor({ shop }: { shop: Shop }) {
             ) : founding ? (
               "Approving lists the shop, whose Founding 100 free months began the day it registered"
             ) : (
-              "Approving lists the shop on the directory at once."
+              "Approving lists the shop on the directory at once"
             )}
           </p>
         </aside>
@@ -452,41 +416,21 @@ function ReviewFor({ shop }: { shop: Shop }) {
           </>
         )}
       </Sheet>
-      <Sheet open={!!doc} onClose={() => setDoc(null)} label={doc ?? "Document"} dialog>
-        {doc && (
-          <>
-            <p className="d" style={{ fontSize: 24 }}>{doc}</p>
-            <p className="muted" style={{ fontSize: 14, marginTop: 4 }}>{shop.name}. Demo copy: the real file opens in the secure viewer.</p>
-            <div className="panel" style={{ marginTop: 14, padding: 18, display: "grid", gap: 6, fontSize: 15 }}>
-              <Icon name="doc" size={40} />
-              {DOC_TEXT[doc](shop).map(([k, v]) => (
-                <p key={k} style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span className="muted">{k}</span><span style={{ textAlign: "right" }}>{v}</span></p>
-              ))}
-            </div>
-            <button type="button" className="btn out" style={{ width: "100%", marginTop: 16 }} onClick={() => setDoc(null)}>Close</button>
-          </>
-        )}
-      </Sheet>
     </>
   );
 }
 
-/** A04: picks the shop from the address; the design's sample address opens the oldest waiting shop. */
+/** A04: the business named in the address. */
 export function ReviewBoard({ id }: { id: string }) {
   const world = useSnapshot().world;
   const ready = useReady();
-  const shop =
-    world.shops[id] ??
-    Object.values(world.shops)
-      .filter((s) => s.status === "PENDING")
-      .sort((a, b) => a.createdAt - b.createdAt)[0] ??
-    null;
+  const shop = world.shops[id] ?? Object.values(world.shops).find((s) => s.slug === id) ?? null;
   if (!ready) return <p className="muted" style={{ padding: "12px 0" }}>Loading the application…</p>;
   if (!shop)
     return (
       <div style={{ padding: "12px 0" }}>
-        <h1 className="d" style={{ fontSize: 32 }}>Nothing to review</h1>
-        <p className="muted" style={{ marginTop: 8 }}>No shop is waiting for approval right now</p>
+        <h1 className="d" style={{ fontSize: 32 }}>No such application</h1>
+        <p className="muted" style={{ marginTop: 8 }}>It may have been withdrawn, or the link is wrong</p>
         <Link className="btn out sm" style={{ marginTop: 14 }} href="/admin/approvals" transitionTypes={["nav-back"]}>Back to approvals</Link>
       </div>
     );

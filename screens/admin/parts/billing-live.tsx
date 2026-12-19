@@ -455,7 +455,7 @@ export function LiveBillingAdmin() {
                   {s.plan !== "Free" ? `, ${s.cycle}` : ""}
                   {s.founding ? ", Founding" : ""}
                 </td>
-                <td>{s.status === "trialing" ? "Free months" : s.status === "past_due" ? "Renewal late" : s.cancelAtEnd ? "Ends at period end" : "Active"}</td>
+                <td>{s.status === "trialing" ? (s.founding ? "Free months" : "Free days") : s.status === "past_due" ? "Renewal late" : s.cancelAtEnd ? "Ends at period end" : "Active"}</td>
                 <td>{s.periodEnd ? dateFmt.format(s.periodEnd) : "–"}</td>
                 <td style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
                   <button type="button" className="btn out sm" onClick={() => startRecord(s.shopId, s.plan === "Growth" ? "growth" : "pro", s.cycle === "year" ? "year" : "month")}>

@@ -98,6 +98,11 @@ describe("The VyapaarMate team", { skip: !enabled && "set VM_DATABASE_URL to a l
     const fromSync = entries.find((e) => e.kind === "ticket" && e.did.includes("added a note"));
     assert.ok(fromSync, `a change through sync is logged too:\n${said.join("\n")}`);
     assert.equal(fromSync.from, "Web, 10.1.1.1");
+    // A note is kept with the team's records, but the entry names the business it is about, and the shop's history has it.
+    assert.equal(fromSync.on, "Sri Sai Tiffins");
+    assert.ok((await listAudit(admin, 1, "s_sai")).some((e) => e.id === fromSync.id));
+    const assignedTo = entries.find((e) => e.did.endsWith("assigned"));
+    assert.ok(assignedTo && assignedTo.on !== "VyapaarMate", `a case names its ticket's business:\n${said.join("\n")}`);
     await assert.rejects(listAudit(owner, 1), refused(403));
   });
 });

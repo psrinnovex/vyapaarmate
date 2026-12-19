@@ -53,6 +53,8 @@ export interface Shop {
   /** When the current paid or free-months period ends (null on Free). */
   planEnds?: number | null;
   planStatus?: "active" | "trialing" | "past_due";
+  /** One of the Founding 100: it holds a place, with Pro free for its first months (from billing). */
+  founding?: boolean;
   /** Customers can pay online through the shop's own gateway (Pro), verified automatically. */
   autoConfirm?: boolean;
   /** A plan payment the owner made straight to VyapaarMate, while the team checks it (server/billing/direct). */

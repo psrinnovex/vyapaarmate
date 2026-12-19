@@ -36,7 +36,7 @@ export async function adminBilling(grant: Grant) {
   );
   const count = (plan: PlanId) => shops.filter((s) => s.plan === plan && s.status !== "trialing").length;
   return {
-    totals: { free: count("free"), growth: count("growth"), pro: count("pro"), founding: shops.filter((s) => s.status === "trialing").length, pastDue: shops.filter((s) => s.status === "past_due").length },
+    totals: { free: count("free"), growth: count("growth"), pro: count("pro"), founding: shops.filter((s) => s.founding && s.status === "trialing").length, pastDue: shops.filter((s) => s.status === "past_due").length },
     mrr: mrr[0]?.mrr ?? 0,
     thisMonth: month,
     shops: shops.map((s) => ({ shopId: s.shop_id, name: s.name ?? s.shop_id, plan: PLAN_NAMES[s.plan], cycle: s.cycle, status: s.status, founding: s.founding, periodEnd: s.period_end ? new Date(s.period_end).getTime() : null, renewal: s.renewal, cancelAtEnd: s.cancel_at_end })),

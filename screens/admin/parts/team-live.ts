@@ -45,8 +45,8 @@ export function useTeam() {
  * The audit log for the last `days` days. Teammates' changes through sync arrive as live events,
  * so the log reloads a moment after each one; other entries show within 15 seconds.
  */
-export function useAuditLog(days: number) {
-  const { data, error, reload } = useLoaded<AuditEntry[]>(`/api/v2/admin/audit?days=${days}`, (d: { entries: AuditEntry[] }) => d.entries, 15_000);
+export function useAuditLog(days: number, shopId?: string) {
+  const { data, error, reload } = useLoaded<AuditEntry[]>(`/api/v2/admin/audit?days=${days}${shopId ? `&shop=${encodeURIComponent(shopId)}` : ""}`, (d: { entries: AuditEntry[] }) => d.entries, 15_000);
   useReloadOnSync(reload);
   return { entries: data, error, reload };
 }

@@ -195,6 +195,8 @@ describe("plans and payments", { skip: !enabled && "set VM_DATABASE_URL to a loc
     assert.equal(sub.status, "trialing");
     assert.equal(sub.plan, "pro");
     assert.equal((await foundingLeft())["andhra-pradesh"], before - 1);
+    // The shop row says so, for the team console's counts (kept from customers like the plan).
+    assert.equal((await shopRow(owner.shopId!)).founding, true);
     assert.equal(await grantFounding(owner.shopId!), false, "only once");
     const end = new Date(sub.period_end!).getTime();
     assert.equal(end, monthsLater(new Date(sub.period_start!).getTime(), 3), "Pro is free for three calendar months");

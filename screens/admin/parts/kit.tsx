@@ -17,17 +17,22 @@ export function flashEl(el: Element | null) {
 /** A number that counts to its new value and flashes when it changes. Null shows a dash. */
 export function Num({ value, format = fmtCount, className = "num", style }: { value: number | null; format?: (n: number) => string; className?: string; style?: CSSProperties }) {
   const ref = useRef<HTMLSpanElement>(null);
-  const last = useRef<number | null>(null);
+  // What is on screen now, set only as it is drawn: an effect that runs again (React's development
+  // check, or a value that changes mid-count) starts from there instead of thinking it is done.
+  const drawn = useRef<number | null>(null);
   const [shown, setShown] = useState<number | null>(null);
   useEffect(() => {
     if (value === null) return;
-    const from = last.current;
-    last.current = value;
+    const from = drawn.current;
     if (from === value) return;
     if (from !== null) flashEl(ref.current);
     const start = from ?? 0;
+    const draw = (n: number) => {
+      drawn.current = n;
+      setShown(n);
+    };
     if (reduced() || start === value) {
-      const raf = requestAnimationFrame(() => setShown(value));
+      const raf = requestAnimationFrame(() => draw(value));
       return () => cancelAnimationFrame(raf);
     }
     const t0 = performance.now();
@@ -36,7 +41,7 @@ export function Num({ value, format = fmtCount, className = "num", style }: { va
     const tick = (t: number) => {
       const k = Math.min(1, (t - t0) / ms);
       const eased = 1 - Math.pow(1 - k, 3);
-      setShown(k >= 1 ? value : start + (value - start) * eased);
+      draw(k >= 1 ? value : start + (value - start) * eased);
       if (k < 1) raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
@@ -312,7 +317,7 @@ export function enterSends(send: () => void) {
   };
 }
 
-/** Saves rows as a CSV file (demo exports never leave the browser). */
+/** Saves rows as a CSV file, made in the browser from what the screen shows. */
 export function downloadCsv(name: string, rows: (string | number)[][]) {
   const csv = rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
   const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));

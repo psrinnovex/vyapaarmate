@@ -260,9 +260,10 @@ node --import tsx --test server/sync/service.test.ts           # the server agai
 node --import tsx --test server/sync/team-records.test.ts      # the team's records and powers, local Postgres
 node --import tsx --test server/intake.test.ts                 # complaints, listing reports and contact messages, local Postgres
 node --import tsx --test server/admin/team.test.ts             # the team (invites, roles, removal) and the audit log, local Postgres
+node --import tsx --test server/admin/console.test.ts          # the console's settings facts and gateway events, local Postgres
 node --import tsx --test server/media/*.test.ts                # uploads, S3 signing
 node --import tsx --test server/jobs/jobs.test.ts              # messages, notifications, retries, clean-up
-node --import tsx --test server/billing/billing.test.ts        # plans, payments, renewals, invoices (docs/billing.md)
+node --import tsx --test server/billing/billing.test.ts        # plans, payments, renewals, invoices, codes (docs/billing.md)
 node --import tsx --test server/auth/two-step.test.ts         # the admin's sealed authenticator and first-time setup
 node --import tsx --test server/reseal.test.ts                 # stored keys sealed again after a key change (docs/secrets.md)
 node --import tsx --test server/migrations.test.ts             # every v2 table closed to Supabase's API roles

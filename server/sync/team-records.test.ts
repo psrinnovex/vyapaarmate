@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { isLocalDatabase, seedLocal } from "../dev/seed";
-import { pool } from "../db";
+import { pool, query } from "../db";
 import { pull, push, snapshot } from "./service";
 import type { Grant } from "./visibility";
 
@@ -82,6 +82,9 @@ describe("The team's records and powers", { skip: !enabled && "set VM_DATABASE_U
   test("a suspension holds on the server until the team lifts it", async () => {
     const [suspended] = await push(admin, [m("shop.suspend", { shopId: "s_sai", reason: "Food safety complaint" })]);
     assert.equal(suspended.ok, true, suspended.error);
+    const told = await query<{ payload: { title: string; body: string } }>("SELECT payload FROM vm.job WHERE kind = 'billing.notify' AND dedupe LIKE 'shop.suspended:s_sai:%'");
+    assert.equal(told.length, 1, "the owner hears of the suspension");
+    assert.match(told[0].payload.body, /^Food safety complaint\. Customers can't order/);
     const [reopen] = await push(owner, [m("shop.open", { shopId: "s_sai", open: true })]);
     assert.equal(reopen.ok, false);
     assert.match(reopen.error ?? "", /VyapaarMate suspended/);
@@ -91,6 +94,7 @@ describe("The team's records and powers", { skip: !enabled && "set VM_DATABASE_U
     assert.equal(publicView.world.shops.s_sai.suspended, undefined, "customers don't see the reason");
     const [lifted] = await push(admin, [m("shop.unsuspend", { shopId: "s_sai" })]);
     assert.equal(lifted.ok, true, lifted.error);
+    assert.equal((await query("SELECT 1 FROM vm.job WHERE kind = 'billing.notify' AND dedupe LIKE 'shop.unsuspended:s_sai:%'")).length, 1, "and of its lifting");
     const [open] = await push(owner, [m("shop.open", { shopId: "s_sai", open: true })]);
     assert.equal(open.ok, true, open.error);
   });

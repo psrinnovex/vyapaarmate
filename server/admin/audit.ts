@@ -45,11 +45,11 @@ export async function recordShopAudit(grant: AuditInput["grant"], kind: AuditKin
 }
 
 /** The newest entries first, for the Audit log page; `days` reaches back at most a year. */
-export async function listAudit(grant: Grant, days: number) {
+export async function listAudit(grant: Grant, days: number, shopId?: string | null) {
   if (grant.role !== "admin") throw new HttpError(403, "Only the VyapaarMate team can see this.");
   const rows = await query<{ id: string; at: Date; who: string; kind: AuditKind; did: string; on_what: string; shop_id: string | null; ip: string | null }>(
-    "SELECT id, at, who, kind, did, on_what, shop_id, ip FROM vm.audit WHERE at > now() - make_interval(days => $1) ORDER BY at DESC, id DESC LIMIT 2000",
-    [Math.min(Math.max(1, Math.round(days)), 366)]
+    `SELECT id, at, who, kind, did, on_what, shop_id, ip FROM vm.audit WHERE at > now() - make_interval(days => $1)${shopId ? " AND shop_id = $2" : ""} ORDER BY at DESC, id DESC LIMIT 2000`,
+    shopId ? [Math.min(Math.max(1, Math.round(days)), 366), shopId] : [Math.min(Math.max(1, Math.round(days)), 366)]
   );
   return rows.map<AuditEntry>((r) => ({ id: String(r.id), at: r.at.getTime(), who: r.who, did: r.did, on: r.on_what, from: r.ip ? `Web, ${r.ip}` : "Server", kind: r.kind, shopId: r.shop_id }));
 }

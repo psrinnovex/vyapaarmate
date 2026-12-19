@@ -175,8 +175,10 @@ export async function pushOne(grant: Grant, mutation: Mutation): Promise<PushRes
         }
         // Everything someone on the team changes goes in the audit log, in the same transaction.
         if (grant.role === "admin") {
-          const on = shopId === PLATFORM ? (mutation.name === "switch.set" ? "Every business" : "VyapaarMate") : (after.shops[shopId]?.name ?? before.shops[shopId]?.name ?? shopId);
-          await recordAudit({ grant, kind: auditKind(mutation.name), did: draft.summary, on, shopId: shopId === PLATFORM ? null : shopId }, db);
+          // The team's own records (notes, cases) live with the platform, but most are about one business: the entry names it.
+          const about = shopId === PLATFORM ? await platformSubject(db, mutation.args) : null;
+          const on = about ? about.name : shopId === PLATFORM ? (mutation.name === "switch.set" ? "Every business" : "VyapaarMate") : (after.shops[shopId]?.name ?? before.shops[shopId]?.name ?? shopId);
+          await recordAudit({ grant, kind: auditKind(mutation.name), did: draft.summary, on, shopId: about ? about.id : shopId === PLATFORM ? null : shopId }, db);
         }
         await db.query("SELECT pg_notify('vm_event', $1)", [notifyPayload(shopId, seq, draft.changes)]);
         const result: PushResult = { mutationId: mutation.id, ok: true, shopId, seq };
@@ -237,6 +239,20 @@ const CUSTOMER_WORDS: Record<string, string> = {
  * Work that follows a change (WhatsApp messages, push notifications), saved in the same
  * transaction so none is lost; the job runner sends it (server/jobs).
  */
+/** The business a team action on the platform's records is about: a note on a shop, or a ticket's business. */
+async function platformSubject(db: PoolClient, args: unknown): Promise<{ id: string; name: string } | null> {
+  const a = (args ?? {}) as Record<string, unknown>;
+  const ticketId = typeof a.ticketId === "string" ? a.ticketId : a.on === "ticket" && typeof a.ref === "string" ? a.ref : null;
+  let id = a.on === "shop" && typeof a.ref === "string" ? a.ref : null;
+  if (!id && ticketId) {
+    const { rows } = await db.query<{ shop: string | null }>("SELECT COALESCE(data->>'aboutShop', data->>'shopId') AS shop FROM vm.row WHERE tbl = 'tickets' AND id = $1 LIMIT 1", [ticketId]);
+    id = rows[0]?.shop ?? null;
+  }
+  if (!id || id === PLATFORM) return null;
+  const { rows } = await db.query<{ name: string | null }>("SELECT data->>'name' AS name FROM vm.row WHERE tbl = 'shops' AND id = $1", [id]);
+  return rows[0]?.name ? { id, name: rows[0].name } : null;
+}
+
 async function queueFollowUps(db: PoolClient, draft: { kind: string; summary: string; changes: Change[] }, before: World, after: World, shopId: string): Promise<number> {
   let queued = 0;
   const job = (kind: string, payload: unknown, dedupe: string) => {
@@ -280,6 +296,16 @@ async function queueFollowUps(db: PoolClient, draft: { kind: string; summary: st
         await job("support.contact", { phone: ticket.contact, text: `Reply on your ticket ${ticket.id}: ${said}` }, `support.contact:${ticket.id}:${at}`);
       }
     }
+  }
+  // A suspension and its lifting reach the owner by push, WhatsApp and email, with the team's reason.
+  if (draft.kind === "shop.suspended" || draft.kind === "shop.unsuspended") {
+    const shop = after.shops[shopId];
+    const at = shop?.suspended?.at ?? Date.now();
+    const payload =
+      draft.kind === "shop.suspended"
+        ? { shopId, title: "VyapaarMate paused your shop", body: `${(shop?.suspended?.reason ?? "").replace(/[.\s]+$/, "")}. Customers can't order until the team reopens it; write to support to ask.`, url: "/console" }
+        : { shopId, title: "Your shop can take orders again", body: "VyapaarMate lifted the pause. Open the shop from the counter when you are ready.", url: "/console" };
+    await job("billing.notify", payload, `${draft.kind}:${shopId}:${at}`);
   }
   // A complaint the team acknowledged: the number typed on the form hears it on WhatsApp, with its ticket number.
   if (draft.kind === "case.acknowledged") {

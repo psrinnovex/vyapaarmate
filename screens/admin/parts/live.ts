@@ -5,14 +5,11 @@ import { useEffect, useMemo, useState } from "react";
 import { useNow, useSnapshot, useSyncEvents } from "@/features/sync/react";
 import { istDay, isFood, phonePattern, upiPattern, type Item, type Shop, type Ticket, type TicketMessage, type World } from "@/features/sync/model";
 import { TITLE as REASON_TITLE } from "@/features/support/mitra";
-import { billingOf, FOUNDING_LIMIT, KIND_LABEL, LOCAL_TICKETS, SYNC_TICKET_META, type Billing, type PlanKey, type TicketMeta, type TicketStatus } from "./data";
-import { useAdmin, type AdminState } from "./store";
+import { billingOf, FOUNDING_LIMIT, KIND_LABEL, type Billing, type PlanKey, type TicketMeta, type TicketStatus } from "./data";
 
-/** Both stores are ready (the browser has loaded the demo world and the console's own state). */
+/** The synced world has loaded (the platform's log and every business's). */
 export function useReady() {
-  const snap = useSnapshot();
-  const admin = useAdmin();
-  return snap.ready && admin.base > 0;
+  return useSnapshot().ready;
 }
 
 export type ShopState = "trading" | "waiting" | "sentback" | "paused" | "suspended";
@@ -32,29 +29,28 @@ export interface ShopRow {
   suspended: { at: number; reason: string } | null;
 }
 
-export function shopState(shop: Shop, admin: AdminState): ShopState {
-  if (admin.suspended[shop.id]) return "suspended";
+export function shopState(shop: Shop): ShopState {
+  if (shop.suspended) return "suspended";
   if (shop.status === "PENDING") return "waiting";
   if (shop.status === "REJECTED") return "sentback";
   return shop.open ? "trading" : "paused";
 }
 
-export function directory(world: World, admin: AdminState): ShopRow[] {
+export function directory(world: World): ShopRow[] {
   const last: Record<string, number> = {};
   for (const o of Object.values(world.orders)) if (!last[o.shopId] || o.createdAt > last[o.shopId]) last[o.shopId] = o.createdAt;
   return Object.values(world.shops).map((shop) => ({
     shop,
-    state: shopState(shop, admin),
-    billing: billingOf(shop, !!admin.suspended[shop.id]),
+    state: shopState(shop),
+    billing: billingOf(shop),
     lastOrderAt: last[shop.id] ?? null,
-    suspended: admin.suspended[shop.id] ?? null
+    suspended: shop.suspended ?? null
   }));
 }
 
 export function useDirectory() {
   const world = useSnapshot().world;
-  const admin = useAdmin();
-  return useMemo(() => directory(world, admin), [world, admin]);
+  return useMemo(() => directory(world), [world]);
 }
 
 export function planCounts(rows: ShopRow[]) {
@@ -63,8 +59,9 @@ export function planCounts(rows: ShopRow[]) {
   return counts;
 }
 
+/** A place is taken on registering and kept after the free months, as the server counts them. */
 export function foundingLeft(rows: ShopRow[]) {
-  return FOUNDING_LIMIT - planCounts(rows).founding;
+  return Math.max(0, FOUNDING_LIMIT - rows.filter((r) => r.shop.founding).length);
 }
 
 export function ordersToday(world: World, now: number) {
@@ -84,23 +81,24 @@ export function checksFor(shop: Shop, items: Item[]): Check[] {
   const food = isFood(shop.kind);
   const marked = items.filter((i) => i.food).length;
   const checks: Check[] = [
+    // What the shop typed is checked for its form here; documents are checked by opening them (A04).
     {
       name: "Owner",
-      gave: `${shop.owner}, +91 ${shop.phone.slice(0, 5)} ${shop.phone.slice(5)}, phone verified`,
-      result: phonePattern.test(shop.phone) ? { text: "Passed", tone: "ok" } : { text: "Phone not verified", tone: "bad" }
+      gave: `${shop.owner}, +91 ${shop.phone.slice(0, 5)} ${shop.phone.slice(5)}`,
+      result: phonePattern.test(shop.phone) ? { text: "Given", tone: "ok" } : { text: "Phone not valid", tone: "bad" }
     },
     {
       name: "UPI ID",
-      gave: `${shop.upi}, ₹1 name check: ${shop.name}`,
-      result: upiPattern.test(shop.upi) ? { text: "Passed", tone: "ok" } : { text: "UPI ID not valid", tone: "bad" }
+      gave: shop.upi || "Not given",
+      result: upiPattern.test(shop.upi) ? { text: "Given", tone: "ok" } : { text: "UPI ID not valid", tone: "bad" }
     },
-    { name: "PAN", gave: "Document uploaded; name matches the legal name", result: { text: "Passed", tone: "ok" } },
+    { name: "PAN", gave: `Card for ${shop.legalName || shop.name}`, result: { text: "Open to check", tone: "ok" } },
     shop.gstin
-      ? { name: "GST", gave: `Regular, ${shop.gstin}`, result: { text: "Passed", tone: "ok" } }
+      ? { name: "GST", gave: `Regular, ${shop.gstin}`, result: { text: "Open to check", tone: "ok" } }
       : { name: "GST", gave: "Not registered (declared)", result: { text: "Nothing to check", tone: "" } },
     // FSSAI is checked only where it applies: food shops, or a shop that gave a number (a kirana).
     ...(food
-      ? [{ name: "FSSAI", gave: `${shop.fssai}, registration certificate uploaded`, result: { text: "Expiry date missing", tone: "wait" } }]
+      ? [{ name: "FSSAI", gave: shop.fssai || "Not given", result: shop.fssai ? { text: "Open to check", tone: "ok" } : { text: "Number missing", tone: "bad" } }]
       : shop.fssai
         ? [{ name: "FSSAI", gave: `${shop.fssai}, given by the shop`, result: { text: "Given", tone: "ok" } }]
         : []),
@@ -135,6 +133,7 @@ export const missing = (checks: Check[]) => checks.filter((c) => c.result.tone =
 // ---------- Tickets ----------
 export interface TicketRow {
   id: string;
+  /** The business the ticket is about (the asker's, an order's, or the one a complaint names). */
   shopId: string | null;
   shopName: string;
   from: string;
@@ -143,79 +142,69 @@ export interface TicketRow {
   status: TicketStatus;
   at: number;
   meta: TicketMeta;
+  /** The teammate's account id (world.cases), or null. */
   assignee: string | null;
   linkedOrder: string | null;
-  local: boolean;
-  /** The real conversation (synced tickets); null for the design's sample tickets. */
-  thread: TicketMessage[] | null;
+  /** From a customer (an order report, a public form) rather than a business owner. */
+  customer: boolean;
+  /** What the asker wrote when opening it, and the conversation since. */
+  detail: string;
+  thread: TicketMessage[];
   /** The asker's device report, attached when the ticket was opened. */
   device: string;
 }
 
-/** Where a synced ticket came from and what it is about, for the inbox. */
-function syncMeta(t: Ticket): TicketMeta {
-  const customer = !!(t.phone || t.account);
-  const how = t.via === "mitra" ? "handed over by Mitra" : customer && t.shopId ? "order report" : "chat";
+/**
+ * What the team and the customer call a ticket: the public forms' own VM-2701-XXXXX reference, or for
+ * a ticket opened in the apps (id tk_ and the change id) a short one from the end of its id.
+ */
+export function ticketRefOf(id: string) {
+  return /^VM-/i.test(id) ? id.toUpperCase() : `#${id.replace(/[^a-z0-9]/gi, "").slice(-5).toUpperCase()}`;
+}
+
+/** Where a ticket came from and what it is about, for the inbox. */
+function metaOf(t: Ticket): TicketMeta {
+  const customer = !!(t.phone || t.account || t.contact);
+  const how = t.type === "complaint" ? "complaint form" : t.type === "data" ? "data request" : t.type === "listing" ? "listing report" : t.via === "mitra" ? "handed over by Mitra" : customer && t.shopId ? "order report" : "chat";
   return {
-    ref: t.id.toUpperCase(),
-    channel: `${customer ? "Customer" : "Shop owner"}, ${how}`,
-    kind: t.reason ? REASON_TITLE[t.reason] : customer && t.shopId ? "Order problem" : "Question",
+    ref: ticketRefOf(t.id),
+    channel: `${customer || t.type ? "Customer" : "Shop owner"}, ${how}`,
+    kind: t.type === "complaint" ? "Complaint" : t.type === "data" ? "Data request" : t.type === "listing" ? "Listing report" : t.reason ? REASON_TITLE[t.reason] : customer && t.shopId ? "Order problem" : "Question",
     dueHours: t.priority === "HIGH" ? 4 : t.priority === "MEDIUM" ? 24 : 72,
-    assignee: null,
     language: t.reason === "language" ? "Not English, ask which" : "English"
   };
 }
 
+export function ticketRows(world: World): TicketRow[] {
+  const rows: TicketRow[] = [];
+  for (const t of Object.values(world.tickets)) {
+    const c = world.cases[t.id];
+    // A customer's chat about an order belongs with that order's shop; a complaint with the shop it names.
+    const shopId = t.shopId ?? (t.orderId ? (world.orders[t.orderId]?.shopId ?? null) : null) ?? t.aboutShop ?? null;
+    rows.push({
+      id: t.id,
+      shopId,
+      shopName: (shopId && world.shops[shopId]?.name) || "VyapaarMate",
+      from: t.from,
+      subject: t.subject,
+      priority: t.priority,
+      status: t.status,
+      at: t.at,
+      meta: metaOf(t),
+      assignee: c?.assignee ?? null,
+      linkedOrder: c?.orderId ?? t.orderId ?? null,
+      customer: !!(t.phone || t.account || t.contact || t.type),
+      detail: t.detail ?? "",
+      thread: t.thread ?? [],
+      device: t.device ?? ""
+    });
+  }
+  return rows.sort((a, b) => a.at + a.meta.dueHours * 3_600_000 - (b.at + b.meta.dueHours * 3_600_000));
+}
+
 export function useTickets(): TicketRow[] {
   const world = useSnapshot().world;
-  const admin = useAdmin();
-  return useMemo(() => {
-    const rows: TicketRow[] = [];
-    for (const t of Object.values(world.tickets)) {
-      const meta = SYNC_TICKET_META[t.id] ?? syncMeta(t);
-      const over = admin.tickets[t.id] ?? {};
-      // A customer's chat about an order belongs with that order's shop.
-      const shopId = t.shopId ?? (t.orderId ? (world.orders[t.orderId]?.shopId ?? null) : null);
-      rows.push({
-        id: t.id,
-        shopId: t.shopId,
-        shopName: (shopId && world.shops[shopId]?.name) || "VyapaarMate",
-        from: t.from,
-        subject: t.subject,
-        priority: t.priority,
-        status: t.status,
-        at: t.at,
-        meta,
-        assignee: over.assignee !== undefined ? over.assignee : meta.assignee,
-        linkedOrder: over.linkedOrder ?? t.orderId ?? null,
-        local: false,
-        thread: t.thread ?? null,
-        device: t.device ?? ""
-      });
-    }
-    if (admin.base) {
-      for (const t of LOCAL_TICKETS) {
-        const over = admin.tickets[t.id] ?? {};
-        rows.push({
-          id: t.id,
-          shopId: t.shopId,
-          shopName: t.shopName,
-          from: t.from,
-          subject: t.subject,
-          priority: t.priority,
-          status: over.status ?? t.status,
-          at: admin.base - t.ago,
-          meta: t.meta,
-          assignee: over.assignee !== undefined ? over.assignee : t.meta.assignee,
-          linkedOrder: over.linkedOrder ?? null,
-          local: true,
-          thread: null,
-          device: ""
-        });
-      }
-    }
-    return rows.sort((a, b) => a.at + a.meta.dueHours * 3_600_000 - (b.at + b.meta.dueHours * 3_600_000));
-  }, [world, admin]);
+  return useMemo(() => ticketRows(world), [world]);
 }
 
 // ---------- Sync delay ----------
