@@ -20,8 +20,8 @@ const TILES: { label: string; icon: IconName; to: Href }[] = [
 
 /**
  * B63 More: the shop's signboard and Switch shop, the tools grid (bookings, customers, offers,
- * WhatsApp, reports, QR, Mitra, alerts, bills), settings (with Your businesses for owners), help and
- * Sign out.
+ * WhatsApp, reports, QR, Mitra, alerts, bills), settings (with Your businesses for owners), help,
+ * Sign out and Delete my account.
  */
 export default function MoreTab() {
   const shopId = useBusinessId();
@@ -79,9 +79,14 @@ export default function MoreTab() {
           <Row key={s.title} left={<Icon name={s.icon} size={22} />} title={<Text lh={1.35}>{s.title}</Text>} sub={s.sub || undefined} onPress={() => router.push(s.to)} chevron={false} pad={12} divider={i < settings.length - 1} />
         ))}
       </View>
-      <Text size={15} style={{ marginTop: 12, marginBottom: 8 }}>
+      <Text size={15} style={{ marginTop: 12 }}>
         <Act weight={600} color={color.alert} onPress={() => !leaving && void leave()}>
           {leaving ? "Signing out" : "Sign out"}
+        </Act>
+      </Text>
+      <Text size={14} style={{ marginTop: 16, marginBottom: 8 }}>
+        <Act color={color.alert} onPress={() => router.push(routes.business.settings.deleteAccount)}>
+          Delete my account
         </Act>
       </Text>
     </Screen>

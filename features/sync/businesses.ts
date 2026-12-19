@@ -57,6 +57,7 @@ export function limitLine(limit: { used: number; allowed: number; plan: PlanId }
 export function reviewWords(status: ShopStatus): { text: string; tone: "ok" | "wait" | "bad" } {
   if (status === "APPROVED") return { text: "Taking orders", tone: "ok" };
   if (status === "REJECTED") return { text: "Needs changes", tone: "bad" };
+  if (status === "CLOSED") return { text: "Closed", tone: "bad" };
   return { text: "Waiting for approval", tone: "wait" };
 }
 

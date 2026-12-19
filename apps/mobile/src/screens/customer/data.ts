@@ -153,6 +153,7 @@ export function clock(minutes: number, withPeriod = true) {
 
 /** "Open till 10:30 pm", or "Closed now" when the owner has paused orders. */
 export function openLine(shop: Shop, now: number) {
+  if (shop.status === "CLOSED") return { open: false, text: "Closed on VyapaarMate" };
   if (shop.status !== "APPROVED") return { open: false, text: "Not taking orders yet" };
   if (!shop.open) return { open: false, text: "Closed now" };
   const today = now ? dayHours(shop, now) : shop.hours;

@@ -41,6 +41,13 @@ test("a suspended business takes no orders, and its owner can't reopen it until 
   assert.ok(run(world, "order.place", order(idli(world).id), customer));
 });
 
+test("a business closed with its owner's account takes no orders and can't be opened or approved again", () => {
+  const world = applyChanges(seedWorld(NOW), [{ table: "shops", op: "patch", id: "s_sai", patch: { status: "CLOSED", open: false } }]);
+  assert.throws(() => run(world, "order.place", order(idli(world).id), customer), /Sri Sai Tiffins has closed on VyapaarMate/);
+  assert.throws(() => run(world, "shop.open", { shopId: "s_sai", open: true }, owner), /closed when its owner deleted their account/);
+  assert.throws(() => run(world, "shop.review", { shopId: "s_sai", decision: "APPROVED" }), /closed when its owner deleted their account/);
+});
+
 test("a hidden item leaves the menu until the team puts it back", () => {
   let world = seedWorld(NOW);
   const item = idli(world);
