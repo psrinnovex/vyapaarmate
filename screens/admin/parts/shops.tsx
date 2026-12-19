@@ -22,7 +22,8 @@ const STATUS_CHIPS: { key: ShopState | "all"; label: string }[] = [
   { key: "trading", label: "Trading" },
   { key: "waiting", label: "Waiting approval" },
   { key: "paused", label: "Paused" },
-  { key: "suspended", label: "Suspended" }
+  { key: "suspended", label: "Suspended" },
+  { key: "closed", label: "Closed" }
 ];
 
 export function ShopsBoard() {
@@ -174,7 +175,9 @@ function ShopFor({ row }: { row: ShopRow }) {
     <>
       <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", alignItems: "center" }}>
         <h1 className="d" style={{ fontSize: "32px", flex: "1" }}>{shop.name}</h1>
-        {suspended ? (
+        {shop.status === "CLOSED" ? (
+          <span className="chip bad">Closed: the owner deleted their account</span>
+        ) : suspended ? (
           can("shop.unsuspend") && <button type="button" className="btn signal sm" onClick={() => setConfirm("lift")}>Lift suspension</button>
         ) : shop.status === "APPROVED" ? (
           can("shop.suspend") && <button type="button" className="btn danger sm" onClick={() => setConfirm("suspend")}>Suspend shop</button>

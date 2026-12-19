@@ -152,8 +152,8 @@ export const routes = {
       bank: href("/(business)/register/bank"),
       documents: href("/(business)/register/documents"),
       plan: href("/(business)/register/plan"),
-      /** B08 pay for a plan; from the console's plan pages with `plan` and `from: "plan"`. */
-      pay: (q?: { plan?: "growth" | "pro"; from?: "plan"; cycle?: "year" }) =>
+      /** B08 pay for a plan; from the console's plan pages with `plan` and `from: "plan"`, and a plan coupon's `coupon`. */
+      pay: (q?: { plan?: "growth" | "pro"; from?: "plan"; cycle?: "year"; coupon?: string }) =>
         href(`/(business)/register/pay${q ? `?${Object.entries(q).filter(([, v]) => v).map(([k, v]) => `${k}=${seg(String(v))}`).join("&")}` : ""}`),
       paid: href("/(business)/register/paid"),
       failed: href("/(business)/register/failed"),
@@ -178,6 +178,8 @@ export const routes = {
       changePlan: href("/(business)/settings/plan-change"),
       cancelPlan: href("/(business)/settings/plan-cancel"),
       privacy: href("/(business)/settings/privacy"),
+      /** Delete my account: an owner's businesses close with it (server/deletion.ts). */
+      deleteAccount: href("/(business)/settings/delete-account"),
       language: href("/(business)/settings/language"),
     },
     /** Mitra, the shop's assistant, AI1 to AI11. `today` opens AI10 for a clinic and AI11 for a salon. */

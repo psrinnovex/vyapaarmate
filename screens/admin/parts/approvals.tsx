@@ -256,7 +256,7 @@ function ReviewFor({ shop }: { shop: Shop }) {
     decideRef.current = decide;
   });
   useShortcuts(useMemo(() => ({ a: () => decideRef.current("APPROVED") }), []), !viewer && !seeing);
-  const chip = shop.status === "PENDING" ? { text: "Waiting for review", tone: "new" } : shop.status === "REJECTED" ? { text: "Sent back", tone: "bad" } : { text: "Approved", tone: "ok" };
+  const chip = shop.status === "PENDING" ? { text: "Waiting for review", tone: "new" } : shop.status === "REJECTED" ? { text: "Sent back", tone: "bad" } : shop.status === "CLOSED" ? { text: "Closed by its owner", tone: "bad" } : { text: "Approved", tone: "ok" };
   const address = addressLine(shop.address, shop.city);
   const openButton = (d: { id: string; pdf: boolean }, title: string) => (
     <button type="button" className="tbtn" aria-busy={opening === d.id} aria-label={`Open ${title}`} onClick={() => void openReal(d, title)}>

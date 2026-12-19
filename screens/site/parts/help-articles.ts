@@ -153,8 +153,9 @@ export const ARTICLES: Article[] = [
     for: ["customer", "shop"],
     words: "delete account remove data close",
     body: [
-      { p: "You can delete your account from the app, or on the website without installing anything. We confirm by SMS and email within 30 days." },
-      { p: "Shops keep bills for your past orders as long as tax law requires, without your login." }
+      { p: "You can delete your account from the app, or on the website without installing anything. After a code to your number or email, it is deleted at once on every device." },
+      { p: "Shops keep bills for your past orders as long as tax law requires, without your login." },
+      { p: "A business owner's businesses close with the account: they leave the apps and website, and the plan and UPI AutoPay stop. Finish or cancel open orders first. Bills and GST invoices stay as tax law requires." }
     ],
     related: [{ label: "Delete your account now", href: "/delete-account" }]
   },

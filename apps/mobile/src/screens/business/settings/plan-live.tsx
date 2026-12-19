@@ -3,7 +3,7 @@ import { View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { inr } from "@shared/sync/format";
 import { FOUNDING_PRO_MONTHLY, MONTHLY_PRICE, PLAN_NAMES, PLAN_RANK, type PaidPlan, type PlanId } from "@shared/billing/plans";
-import { Act, Arrive, Button, Card, Chip, color, Headline, Muted, Night, Num, Panel, Screen, Seg, Sheet, Slip, Text, toast } from "@/ui";
+import { Act, Arrive, Button, Card, Chip, color, ErrorText, Field, Headline, Muted, Night, Num, Panel, Screen, Seg, Sheet, Slip, Text, toast } from "@/ui";
 import { billing, billingDate, openPage, openPayment, useBillingSummary, type BillingSummary, type Quote } from "@/sync/billing";
 import { routes } from "@/routes";
 import { Bullet } from "../join/parts";
@@ -157,6 +157,7 @@ export function LivePlanScreen({ cancel = false }: { cancel?: boolean }) {
               </Card>
             </>
           )}
+          <CouponField planName={s.planName} reload={reload} />
           <Text weight={600} style={{ marginTop: 16 }}>
             Invoices
           </Text>
@@ -197,6 +198,71 @@ export function LivePlanScreen({ cancel = false }: { cancel?: boolean }) {
         </>
       )}
     </Screen>
+  );
+}
+
+/** A code from VyapaarMate (as on the website): free days start at once; a percentage goes to the payment step for its plan. */
+function CouponField({ planName, reload }: { planName: string; reload: () => void }) {
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const use = async () => {
+    const typed = code.trim();
+    if (busy) return;
+    if (!typed) {
+      setError("Type the code first");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await billing.redeem(typed);
+      if (r.kind === "days") {
+        toast(`${PLAN_NAMES[r.plan]} is free until ${billingDate(r.until)}`, { tone: "ok" });
+        setCode("");
+        reload();
+      } else {
+        setCode("");
+        router.push(routes.business.join.pay({ plan: r.plan, from: "plan", coupon: r.code }));
+      }
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <View style={{ marginTop: 16 }}>
+      <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-end" }}>
+        <Field
+          label="Have a code from VyapaarMate"
+          value={code}
+          onChangeText={(v) => {
+            setCode(v.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 20));
+            if (error) setError(null);
+          }}
+          autoCapitalize="characters"
+          autoCorrect={false}
+          autoComplete="off"
+          maxLength={20}
+          placeholder="Like GROW20"
+          invalid={Boolean(error)}
+          onSubmitEditing={() => void use()}
+          style={{ flex: 1 }}
+          testID="coupon-code"
+        />
+        <Button tone="out" busy={busy} onPress={() => void use()} style={{ height: 48 }} testID="coupon-use">
+          Use code
+        </Button>
+      </View>
+      {error ? (
+        <ErrorText style={{ marginTop: 6 }}>{error}</ErrorText>
+      ) : (
+        <Muted size={14} style={{ marginTop: 6 }}>
+          {planName === "Free" ? "Free days start now; a discount applies when you pay" : "A discount applies when you start or move up to a plan"}
+        </Muted>
+      )}
+    </View>
   );
 }
 
@@ -316,9 +382,11 @@ export function LiveChangePlan() {
 
 /** B08 on real data: the server's quote, AutoPay or a one-time payment, then the gateway's page. */
 export function LivePay() {
-  const params = useLocalSearchParams<{ plan?: string; cycle?: string; from?: string }>();
+  const params = useLocalSearchParams<{ plan?: string; cycle?: string; from?: string; coupon?: string }>();
   const plan: PaidPlan = params.plan === "pro" ? "pro" : "growth";
   const fromPlan = params.from === "plan";
+  // A plan coupon checked on Plan and billing; the owner can still choose to pay without it.
+  const [coupon, setCoupon] = useState<string | null>(params.coupon || null);
   const [cycle, setCycle] = useState(params.cycle === "year" ? 1 : 0);
   const [method, setMethod] = useState<"autopay" | "once">("autopay");
   const [quote, setQuote] = useState<Quote | null>(null);
@@ -330,7 +398,7 @@ export function LivePay() {
   useEffect(() => {
     let live = true;
     billing
-      .quote(plan, cycle === 1 ? "year" : "month")
+      .quote(plan, cycle === 1 ? "year" : "month", undefined, coupon ?? undefined)
       .then((q) => {
         if (!live) return;
         setQuote(q);
@@ -338,14 +406,16 @@ export function LivePay() {
       })
       .catch((e: Error) => {
         if (!live) return;
+        setQuote(null);
         setError(e.message);
         // Just after registering, the server may not know the owner yet: try again shortly.
-        if (tries < 5) setTimeout(() => setTries((t) => t + 1), 2000);
+        // A code's refusal is final: the owner chooses to pay without it.
+        if (tries < 5 && !coupon) setTimeout(() => setTries((t) => t + 1), 2000);
       });
     return () => {
       live = false;
     };
-  }, [plan, cycle, tries]);
+  }, [plan, cycle, tries, coupon]);
   const pay = async () => {
     if (busy || !quote) return;
     setBusy(true);
@@ -355,6 +425,7 @@ export function LivePay() {
         plan,
         cycle: cycle === 1 ? "year" : "month",
         method: quote.kind === "addons" ? "once" : method,
+        coupon: quote.coupon ?? undefined,
         billing: { address: join.billingAddress || undefined, gstin: join.billingGstin || null }
       });
       await openPayment(started.url);
@@ -407,7 +478,14 @@ export function LivePay() {
             </Muted>
           </>
         ) : (
-          <Muted>{error ?? "Getting the price"}</Muted>
+          <>
+            <Muted>{error ?? "Getting the price"}</Muted>
+            {error && coupon ? (
+              <Button tone="out" size="sm" onPress={() => setCoupon(null)} style={{ marginTop: 8, alignSelf: "flex-start" }}>
+                Pay without the code
+              </Button>
+            ) : null}
+          </>
         )}
       </Slip>
       {quote && quote.kind !== "addons" ? (

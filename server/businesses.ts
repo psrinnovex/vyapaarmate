@@ -4,6 +4,7 @@ import { publicAccount, type Session } from "@/server/auth/session";
 import { businessLimit, planOf } from "@/features/sync/businesses";
 import { cardPhotos } from "@/features/shop-card";
 import type { PlanId } from "@/features/billing/plans";
+import type { ShopStatus } from "@/features/sync/model";
 import type { Grant } from "@/server/sync/visibility";
 
 /**
@@ -20,7 +21,7 @@ export interface BusinessEntry {
   kind: string;
   area: string;
   city: string;
-  status: "APPROVED" | "PENDING" | "REJECTED";
+  status: ShopStatus;
   reviewNote: string;
   role: "owner" | "staff";
   current: boolean;
@@ -58,7 +59,7 @@ export async function listBusinesses(session: Session): Promise<BusinessEntry[]>
       kind: text(data.kind),
       area: text(data.area),
       city: text(data.city),
-      status: (["APPROVED", "PENDING", "REJECTED"].includes(text(data.status)) ? data.status : "PENDING") as BusinessEntry["status"],
+      status: (["APPROVED", "PENDING", "REJECTED", "CLOSED"].includes(text(data.status)) ? data.status : "PENDING") as BusinessEntry["status"],
       reviewNote: text(data.reviewNote),
       role: account.role === "owner" ? "owner" : "staff",
       current: id === account.shop_id,

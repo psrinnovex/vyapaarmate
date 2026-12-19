@@ -531,7 +531,7 @@ const SHARED: Entry[] = [
     title: "Delete the account",
     test: any(/\b(delete|remove|close|deactivate)\b.*\b(account|profile|my data)\b/),
     answer:
-      "You can delete your account from the app, or on the website without installing anything; we confirm by SMS and email within 30 days. Shops keep bills for past orders as long as tax law requires, without your login",
+      "You can delete your account from the app, or on the website without installing anything; after a code, it is deleted at once. Shops keep bills for past orders as long as tax law requires, without your login. A business closes with its owner's account, once its open orders are done",
     href: "/delete-account",
     link: "Delete your account"
   },

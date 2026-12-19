@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useFocusEffect } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import type { BillingSummary, GatewayAccount, Quote } from "@shared/billing/client";
+import type { BillingSummary, GatewayAccount, Quote, Redeemed } from "@shared/billing/client";
 import type { Addons, Cycle, PaidPlan, PlanId, Renewal } from "@shared/billing/plans";
 import { api, ApiError } from "./account";
 import { API_URL, VARIANT } from "./config";
 import { appFetch, authHeaders } from "./runtime";
 
-export type { BillingSummary, GatewayAccount, Quote };
+export type { BillingSummary, GatewayAccount, Quote, Redeemed };
 
 /**
  * The apps' calls to the billing API (server/billing): the plan, quotes, checkout through the
@@ -32,9 +32,11 @@ async function send<T>(path: string, method: "DELETE"): Promise<T> {
 
 export const billing = {
   summary: () => api<BillingSummary>("/api/v2/billing"),
-  quote: (plan: PaidPlan, cycle: Cycle, addons?: Addons) => api<Quote>("/api/v2/billing/quote", { plan, cycle, addons }),
-  checkout: (input: { plan: PaidPlan; cycle: Cycle; method: Renewal; addons?: Addons; billing?: { address?: string; gstin?: string | null } }) =>
+  quote: (plan: PaidPlan, cycle: Cycle, addons?: Addons, coupon?: string) => api<Quote>("/api/v2/billing/quote", { plan, cycle, addons, coupon }),
+  checkout: (input: { plan: PaidPlan; cycle: Cycle; method: Renewal; addons?: Addons; coupon?: string; billing?: { address?: string; gstin?: string | null } }) =>
     api<{ id: string; url: string; total: number }>("/api/v2/billing/checkout", { ...input, returnTo: RETURN_URL }),
+  /** A plan coupon from VyapaarMate: free days start now; a percentage is for the payment step. */
+  redeem: (code: string) => api<Redeemed>("/api/v2/billing/coupon", { code }),
   order: (id: string) => api<{ status: string; total: number; planName: string; failure: string | null }>(`/api/v2/billing/orders/${id}`),
   change: (plan: PlanId, cycle?: Cycle) => api<BillingSummary>("/api/v2/billing/change", { plan, cycle }),
   cancel: () => api<BillingSummary>("/api/v2/billing/cancel", {}),

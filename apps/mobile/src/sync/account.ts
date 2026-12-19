@@ -240,6 +240,34 @@ export async function deleteAccount() {
   restartSync({});
 }
 
+/** What deleting this account does (server/deletion.ts): businesses that close, a team left, or what to finish first. */
+export type DeletionPlan = { role: "customer" | "owner" | "staff"; name: string; businesses: { id: string; name: string }[]; team: string | null; blocked: string | null };
+
+export function deletionPlan(): Promise<DeletionPlan> {
+  if (demo) return wait(300).then(() => ({ role: "owner" as const, name: DEMO_OWNER.name, businesses: [{ id: DEMO_OWNER_SHOP, name: "Sri Sai Tiffins" }], team: null, blocked: null }));
+  return api<DeletionPlan>("/api/v2/account/delete");
+}
+
+/** A code to the account's phone or email, only for deleting it. */
+export function sendDeletionCode(to: string) {
+  if (demo) return wait(350).then(() => ({ otpId: "demo", resendIn: 30, devCode: undefined as string | undefined }));
+  return api<{ otpId: string; resendIn: number; devCode?: string }>("/api/v2/account/delete/code", to.includes("@") ? { email: to } : { phone: to });
+}
+
+/** Checks the code: the plan again, with a 10-minute ticket to delete. */
+export function checkDeletionCode(otpId: string, to: string, code: string) {
+  if (demo) return deletionPlan().then((plan) => ({ ...plan, ticket: "demo" }));
+  return api<DeletionPlan & { ticket: string }>("/api/v2/account/delete/check", { otpId, code, ...(to.includes("@") ? { email: to } : { phone: to }) });
+}
+
+/** Deletes the account now, then forgets it on this phone. */
+export async function confirmDeletion(ticket: string) {
+  if (!demo) await api("/api/v2/account/delete/confirm", { ticket });
+  await session.clear();
+  set({ loaded: true, account: null });
+  restartSync({});
+}
+
 /**
  * Waits until the server says the signed-in person runs `shopId` (just after registering it), then
  * reloads as them. An owner adding another business switches this phone to it.

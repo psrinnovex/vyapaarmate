@@ -18,7 +18,8 @@ import { CAMPAIGN_MAX, campaignAudience, quietHours, type CampaignAudience } fro
 
 export type Paise = number;
 export type ShopKind = "tiffin" | "kitchen" | "bakery" | "kirana" | "salon" | "clinic";
-export type ShopStatus = "APPROVED" | "PENDING" | "REJECTED";
+/** CLOSED: its owner deleted their account (server/deletion.ts); it never takes orders again. */
+export type ShopStatus = "APPROVED" | "PENDING" | "REJECTED" | "CLOSED";
 /** The shop's effective plan, kept by the server's billing (features/billing/plans.ts). */
 export type Plan = "FREE" | "GROWTH" | "PRO";
 export type OrderStatus = "NEW" | "ACCEPTED" | "PREPARING" | "READY" | "DELIVERED" | "CANCELLED";
@@ -1049,6 +1050,7 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
     // Another business's owner ordering here is a customer like anyone else.
     const asCustomer = actsAsCustomer(ctx, shop.id);
     if (!asCustomer && ctx.actor.role !== "system") requireOwner(ctx, shop.id);
+    if (shop.status === "CLOSED") fail(`${shop.name} has closed on VyapaarMate.`);
     if (shop.status !== "APPROVED") fail(`${shop.name} is not taking orders yet.`);
     if (shop.suspended) fail(`${shop.name} isn't taking orders through VyapaarMate right now. Call or visit the shop.`);
     if (!shop.open) fail(`${shop.name} is closed right now. Try again when it opens (${shop.hours}).`);
@@ -1636,6 +1638,7 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
   "shop.open"(ctx, args) {
     const shop = requireShop(ctx, args.shopId);
     requireOwner(ctx, shop.id);
+    if (args.open && shop.status === "CLOSED") fail(`${shop.name} closed when its owner deleted their account.`);
     if (args.open && shop.suspended) {
       fail(ctx.actor.role === "owner" ? `VyapaarMate suspended ${shop.name}: ${shop.suspended.reason}. Write to support from Help.` : `${shop.name} is suspended. Lift the suspension first.`);
     }
@@ -1815,6 +1818,7 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
   "shop.review"(ctx, args) {
     if (ctx.actor.role !== "admin" && ctx.actor.role !== "system") fail("Only the VyapaarMate team can review shops.");
     const shop = requireShop(ctx, args.shopId);
+    if (shop.status === "CLOSED") fail(`${shop.name} closed when its owner deleted their account.`);
     if (shop.status === args.decision) fail(`${shop.name} is already ${args.decision === "APPROVED" ? "approved" : "rejected"}.`);
     if (args.decision === "REJECTED" && !(args.note ?? "").trim()) fail("Say what the shop needs to fix.");
     // Customers find a shop by its pin: the team checks it against the address before listing.

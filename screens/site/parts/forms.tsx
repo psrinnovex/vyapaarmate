@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "@/ui/link";
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { cleanPhone, phonePattern } from "@/features/sync/model";
 import { COMPLAINT_ABOUT, type ComplaintAbout } from "@/features/support/intake";
 import { Icon, Inp, Otp, Tick } from "@/ui/vm";
@@ -92,18 +92,6 @@ function useSend() {
     }
   };
   return { busy, error, send };
-}
-
-function useBusy() {
-  const [busy, setBusy] = useState(false);
-  const run = (fn: () => void) => {
-    setBusy(true);
-    window.setTimeout(() => {
-      setBusy(false);
-      fn();
-    }, 700);
-  };
-  return { busy, run };
 }
 
 function Done({ title, children, again }: { title: string; children: ReactNode; again: () => void }) {
@@ -321,176 +309,229 @@ export function ComplaintForm() {
 }
 
 /* ---------------------------------------------------------------- W19 delete account */
-const STORE = "vm.deleteRequest";
-const day = (at: number) => new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" }).format(at);
 
-type Request = { phone: string; at: number };
+type Plan = { ticket: string; role: "customer" | "owner" | "staff"; name: string; businesses: { id: string; name: string }[]; team: string | null; blocked: string | null };
 
-const requestListeners = new Set<() => void>();
-function readRequest() {
+const emailRule = (v: string) => (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim()) ? null : "Enter an email like name@example.com");
+
+/** Posts to the deletion API; answers the body, or throws the server's reason. */
+async function ask<T>(path: string, payload: unknown): Promise<T> {
+  let res: Response;
   try {
-    return localStorage.getItem(STORE);
+    res = await fetch(`/api/v2/account/delete${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
   } catch {
-    return null;
+    throw new Error("That didn't go through, so check your internet and try again");
   }
+  const data = (await res.json().catch(() => ({}))) as T & { error?: string };
+  if (!res.ok) throw new Error(data.error ?? "That didn't work, so try again in a moment");
+  return data;
 }
-function writeRequest(r: Request | null) {
-  try {
-    if (r) localStorage.setItem(STORE, JSON.stringify(r));
-    else localStorage.removeItem(STORE);
-  } catch {
-    // Storage blocked: nothing is kept.
-  }
-  requestListeners.forEach((l) => l());
-}
-/** The deletion request saved in this browser, so "Track a request" still shows it on the next visit. */
-function useRequest(): Request | null {
-  const raw = useSyncExternalStore(
-    (l) => {
-      requestListeners.add(l);
-      return () => requestListeners.delete(l);
-    },
-    readRequest,
-    () => null
+
+/** What deleting does for this account, as the server worked it out. */
+function Consequences({ plan }: { plan: Plan }) {
+  const items =
+    plan.role === "owner"
+      ? [
+          plan.businesses.length ? `${plan.businesses.map((b) => b.name).join(", ")} ${plan.businesses.length === 1 ? "closes" : "close"} and ${plan.businesses.length === 1 ? "leaves" : "leave"} the VyapaarMate apps and website` : "You have no open business, so only your sign-in goes",
+          "Your plan and UPI AutoPay stop, with no charge after today",
+          "Payment keys are removed, and your staff leave the team",
+          "Bills, payments and GST invoices stay as tax law requires"
+        ]
+      : plan.role === "staff"
+        ? [`You leave ${plan.team ?? "your business"}'s team`, "Your sign-in is deleted on every device", "Bills you made stay with the business"]
+        : ["Your profile, saved shops and consent choices are deleted", "Shops stop sending you updates and offers", "Bills for past orders stay with the shops, without your login"];
+  return (
+    <ul style={{ fontSize: 16, margin: "10px 0 0", paddingLeft: 20, display: "grid", gap: 4 }}>
+      {items.map((item) => (
+        <li key={item}>{item}</li>
+      ))}
+    </ul>
   );
-  if (!raw) return null;
-  try {
-    return JSON.parse(raw) as Request;
-  } catch {
-    return null;
-  }
 }
 
+/** W19: a code to the phone or email on the account, what deleting does, then deletion at once. */
 export function DeleteAccount() {
-  const f = useFields({ phone: "" }, { phone: phoneRule });
-  const [step, setStep] = useState<"phone" | "code" | "confirm">("phone");
-  const [codeError, setCodeError] = useState(false);
-  const request = useRequest();
-  const { busy, run } = useBusy();
-  const phone = f.field("phone");
-  const confirm = () =>
-    run(() => {
-      writeRequest({ phone: pretty(f.values.phone), at: Date.now() });
-    });
-  const cancel = () => {
-    writeRequest(null);
-    setStep("phone");
-    f.reset();
+  const [routes, setRoutes] = useState<{ phone: boolean; email: boolean } | null>(null);
+  const [byEmail, setByEmail] = useState(false);
+  const f = useFields({ to: "" }, { to: (v) => (byEmail ? emailRule(v) : phoneRule(v)) });
+  const [step, setStep] = useState<"to" | "code" | "confirm" | "done">("to");
+  const [sent, setSent] = useState<{ otpId: string; devCode?: string } | null>(null);
+  const [plan, setPlan] = useState<Plan | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [codeKey, setCodeKey] = useState(0);
+
+  useEffect(() => {
+    let live = true;
+    fetch("/api/v2/auth/code")
+      .then((res) => res.json() as Promise<{ phone: boolean; email: boolean }>)
+      .then((r) => {
+        if (!live) return;
+        setRoutes(r);
+        setByEmail(!r.phone && r.email);
+      })
+      .catch(() => live && setRoutes({ phone: true, email: false }));
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  const contact = () => (byEmail ? { email: f.values.to.trim().toLowerCase() } : { phone: cleanPhone(f.values.to).replace(/^0/, "") });
+  const shown = byEmail ? f.values.to.trim().toLowerCase() : pretty(f.values.to);
+  const run = async (fn: () => Promise<void>) => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "That didn't work, so try again in a moment");
+    } finally {
+      setBusy(false);
+    }
   };
+  const sendCode = () => {
+    if (!f.check()) return;
+    void run(async () => {
+      setSent(await ask<{ otpId: string; devCode?: string }>("/code", contact()));
+      setCodeKey((k) => k + 1);
+      setStep("code");
+    });
+  };
+  const checkCode = (code: string) =>
+    void run(async () => {
+      if (!sent) return;
+      setPlan(await ask<Plan>("/check", { ...contact(), otpId: sent.otpId, code }));
+      setStep("confirm");
+    });
+  const remove = () =>
+    void run(async () => {
+      if (!plan) return;
+      await ask("/confirm", { ticket: plan.ticket });
+      setStep("done");
+    });
+  const startAgain = () => {
+    f.reset();
+    setSent(null);
+    setPlan(null);
+    setError(null);
+    setStep("to");
+  };
+  const to = f.field("to");
+  const errorLine = error && (
+    <p className="field-error" role="alert" style={{ marginTop: 10 }}>
+      {error}
+    </p>
+  );
+
+  if (step === "done" && plan)
+    return (
+      <Done title="Your account is deleted" again={startAgain}>
+        <p>{plan.role === "owner" && plan.businesses.length ? `${plan.businesses.map((b) => b.name).join(", ")} closed on VyapaarMate, and your sign-in is gone` : "Your sign-in is gone on every device"}</p>
+        <p>You can make a new account later with the same {byEmail ? "email" : "number"}</p>
+      </Done>
+    );
 
   return (
     <>
-      {request ? (
-        <div className="panel s-success" style={{ padding: 20, marginTop: 24 }} role="status">
-          <p className="d" style={{ fontSize: 22 }}>
-            Deletion requested for {request.phone}
-          </p>
-          <p style={{ fontSize: 16, marginTop: 8 }}>We confirm by SMS and email when it is done. Changed your mind? Cancel before then and nothing is deleted.</p>
-          <p className="hint" style={{ marginTop: 8 }}>
-            Demo mode: no account was changed.
-          </p>
-          <button type="button" className="btn out" style={{ marginTop: 14 }} onClick={cancel}>
-            Cancel the request
-          </button>
-        </div>
-      ) : step === "phone" ? (
+      {step === "to" ? (
         <div data-form>
           <label className="lbl" style={{ marginTop: 24 }}>
-            Mobile number on the account
-            <Inp {...phone.props}
-              onChange={(e) => f.set("phone", typedMobile(e.target.value))}
-              placeholder="98765 43210"
-              type="tel"
-              inputMode="tel"
-              autoComplete="tel-national"
-              required
-              style={{ height: 48, gap: 8 }}
-              pre={<span style={{ fontWeight: 600, paddingRight: 10, borderRight: "1px solid #dfe3dc" }}>+91</span>}
-            />
-            <FieldError id="phone" error={phone.error} />
+            {byEmail ? "Email on the account" : "Mobile number on the account"}
+            {byEmail ? (
+              <Inp {...to.props} placeholder="name@example.com" type="email" inputMode="email" autoComplete="email" required style={{ height: 48, gap: 8 }} />
+            ) : (
+              <Inp
+                {...to.props}
+                onChange={(e) => f.set("to", typedMobile(e.target.value))}
+                placeholder="98765 43210"
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel-national"
+                required
+                style={{ height: 48, gap: 8 }}
+                pre={<span style={{ fontWeight: 600, paddingRight: 10, borderRight: "1px solid #dfe3dc" }}>+91</span>}
+              />
+            )}
+            <FieldError id="to" error={to.error} />
           </label>
-          <button
-            className={`btn ink lg${busy ? " busy" : ""}`}
-            style={{ width: "100%", marginTop: 14 }}
-            type="button"
-            data-submit
-            aria-busy={busy}
-            onClick={() => {
-              if (f.check()) run(() => setStep("code"));
-            }}
-          >
+          {routes?.phone && routes.email && (
+            <button
+              type="button"
+              className="btn ghost sm"
+              style={{ marginTop: 8 }}
+              onClick={() => {
+                f.reset();
+                setError(null);
+                setByEmail((v) => !v);
+              }}
+            >
+              {byEmail ? "Use my mobile number" : "Use my email"}
+            </button>
+          )}
+          {routes && !routes.phone && <p className="hint" style={{ marginTop: 8 }}>Codes go by email for now, so use the email on your account</p>}
+          {errorLine}
+          <button className={`btn ink lg${busy ? " busy" : ""}`} style={{ width: "100%", marginTop: 14 }} type="button" data-submit aria-busy={busy} disabled={!routes} onClick={sendCode}>
             Send code
           </button>
         </div>
       ) : step === "code" ? (
         <div className="s-success" style={{ marginTop: 24 }}>
           <p className="lbl" id="code-label">
-            Code sent to {pretty(f.values.phone)}
+            Code sent to {shown}
           </p>
-          <Otp
-            label="Six-digit code"
-            error={codeError}
-            style={{ marginTop: 8 }}
-            onChange={() => setCodeError(false)}
-            onComplete={(code) => {
-              if (code === "000000") setCodeError(true);
-              else setStep("confirm");
-            }}
-          />
-          {codeError ? (
-            <p className="field-error" role="alert" style={{ marginTop: 8 }}>
-              That code is not right. Check the SMS and try again.
-            </p>
-          ) : (
-            <p className="hint" style={{ marginTop: 8 }}>
-              Demo: any 6 digits work.
-            </p>
-          )}
-          <button type="button" className="btn ghost sm" style={{ marginTop: 10 }} onClick={() => setStep("phone")}>
-            Change number
-          </button>
-        </div>
-      ) : (
-        <div className="card s-success" style={{ padding: 20, marginTop: 24, borderColor: "#c21f1f" }}>
-          <p className="d" style={{ fontSize: 22 }}>
-            Delete the account for {pretty(f.values.phone)}?
-          </p>
-          <ul style={{ fontSize: 16, margin: "10px 0 0", paddingLeft: 20, display: "grid", gap: 4 }}>
-            <li>Your profile, saved shops and consent choices are deleted</li>
-            <li>Shops stop sending you updates and offers</li>
-            <li>Bills for past orders stay with the shops, without your login</li>
-          </ul>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 16 }}>
-            <button type="button" className={`btn danger lg${busy ? " busy" : ""}`} aria-busy={busy} onClick={confirm}>
-              Delete my account
+          <Otp key={codeKey} label="Six-digit code" error={Boolean(error)} style={{ marginTop: 8 }} onChange={() => setError(null)} onComplete={checkCode} />
+          {errorLine}
+          {sent?.devCode && <p className="hint" style={{ marginTop: 8 }}>Test code {sent.devCode}</p>}
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
+            <button type="button" className="btn ghost sm" onClick={startAgain}>
+              {byEmail ? "Change email" : "Change number"}
             </button>
-            <button type="button" className="btn out lg" onClick={cancel}>
-              Keep my account
+            <button type="button" className="btn ghost sm" disabled={busy} onClick={sendCode}>
+              Send a new code
             </button>
           </div>
         </div>
-      )}
-      <Track request={request} />
+      ) : plan ? (
+        <div className="card s-success" style={{ padding: 20, marginTop: 24, borderColor: "#c21f1f" }}>
+          <p className="d" style={{ fontSize: 22 }}>
+            {plan.blocked ? "Not yet" : `Delete the account for ${shown}?`}
+          </p>
+          {plan.blocked ? (
+            <p className="field-error" role="alert" style={{ fontSize: 16, marginTop: 10 }}>
+              {plan.blocked}
+            </p>
+          ) : (
+            <Consequences plan={plan} />
+          )}
+          {errorLine}
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 16 }}>
+            {!plan.blocked && (
+              <button type="button" className={`btn danger lg${busy ? " busy" : ""}`} aria-busy={busy} onClick={remove}>
+                Delete my account
+              </button>
+            )}
+            <button type="button" className="btn out lg" onClick={startAgain}>
+              {plan.blocked ? "Start again later" : "Keep my account"}
+            </button>
+          </div>
+        </div>
+      ) : null}
+      <Steps />
     </>
   );
 }
 
-function Track({ request }: { request: Request | null }) {
-  const steps = request
-    ? [
-        [<span key="c" className="chip ok"><Icon name="check" size={14} />Done</span>, `Code confirmed, ${day(request.at)}`],
-        [<span key="c" className="chip new">Now</span>, "Deleting profile and consent choices"],
-        [<span key="c" className="chip">By {day(request.at + 30 * 86_400_000)}</span>, "Confirmation by SMS and email"]
-      ]
-    : [
-        [<span key="c" className="chip">First</span>, "Confirm the code we send to your number"],
-        [<span key="c" className="chip">Then</span>, "Deleting profile and consent choices"],
-        [<span key="c" className="chip">Within 30 days</span>, "Confirmation by SMS and email"]
-      ];
+function Steps() {
+  const steps: [ReactNode, string][] = [
+    [<span key="c" className="chip">First</span>, "Confirm the code we send to the number or email on your account"],
+    [<span key="c" className="chip">Then</span>, "See what goes with it, and delete"],
+    [<span key="c" className="chip">At once</span>, "Your sign-in is deleted on every device; a business closes with its owner"]
+  ];
   return (
     <div className="card" style={{ padding: 20, marginTop: 24 }}>
       <p className="d" style={{ fontSize: 20 }}>
-        Track a request
+        How it works
       </p>
       <ol style={{ listStyle: "none", padding: 0, margin: "12px 0 0", display: "grid", gap: 10, fontSize: 15 }}>
         {steps.map(([chip, text], i) => (

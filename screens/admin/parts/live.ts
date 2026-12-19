@@ -12,13 +12,14 @@ export function useReady() {
   return useSnapshot().ready;
 }
 
-export type ShopState = "trading" | "waiting" | "sentback" | "paused" | "suspended";
+export type ShopState = "trading" | "waiting" | "sentback" | "paused" | "suspended" | "closed";
 export const SHOP_STATE: Record<ShopState, { text: string; tone: string }> = {
   trading: { text: "Trading", tone: "ok" },
   waiting: { text: "Waiting approval", tone: "wait" },
   sentback: { text: "Sent back", tone: "bad" },
   paused: { text: "Paused by owner", tone: "" },
-  suspended: { text: "Suspended", tone: "bad" }
+  suspended: { text: "Suspended", tone: "bad" },
+  closed: { text: "Closed by owner", tone: "" }
 };
 
 export interface ShopRow {
@@ -30,6 +31,7 @@ export interface ShopRow {
 }
 
 export function shopState(shop: Shop): ShopState {
+  if (shop.status === "CLOSED") return "closed";
   if (shop.suspended) return "suspended";
   if (shop.status === "PENDING") return "waiting";
   if (shop.status === "REJECTED") return "sentback";
