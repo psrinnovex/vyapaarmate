@@ -157,9 +157,16 @@ export const sandbox: PaymentProvider = {
     if (!mandate) throw new Error("No such test mandate.");
     if (input.amountPaise > Number(mandate.detail.max ?? 0)) throw new Error("The charge is more than the mandate allows.");
     const ref = `sbx_chg_${input.id}`;
-    await save("charge", input.id, ref, input.amountPaise, "pending", { mandateRef: input.mandateRef, note: input.note });
+    // The day a real gateway would take it is kept for a look; the test gateway settles in seconds.
+    await save("charge", input.id, ref, input.amountPaise, "pending", { mandateRef: input.mandateRef, note: input.note, scheduleAt: input.scheduleAt.getTime() });
     await enqueue("sandbox.settle", { kind: "charge", id: input.id }, { delaySeconds: settleSeconds() });
     return { ref };
+  },
+
+  async cancelCharge(id) {
+    const found = await session("charge", id);
+    if (found && found.status !== "pending") throw new Error(`The test charge is already ${found.status}.`);
+    if (found) await save("charge", id, found.ref, found.amount, "cancelled", found.detail);
   },
 
   async chargeStatus(id) {

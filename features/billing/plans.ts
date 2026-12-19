@@ -40,6 +40,11 @@ export const FOUNDING = {
 
 /** Reminders before a paid period ends (pay-once renewals), in days. */
 export const RENEWAL_REMINDERS = [7, 3, 1] as const;
+/**
+ * An AutoPay renewal is raised this many days before the period ends, for the bank to take on the
+ * day it ends: the gateway must tell the payer at least 24 hours before the debit.
+ */
+export const AUTOPAY_LEAD_DAYS = 3;
 /** Days a shop keeps its paid plan after a missed renewal, before it moves to Free. */
 export const GRACE_DAYS = 7;
 /** A checkout link stays open this long. */
