@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { COMPANY } from "@/features/company";
 import { PLAN_NAMES, SAC, periodEnd, rupees, type Cycle, type PaidPlan } from "@/features/billing/plans";
 import type { PlanClaim } from "@/features/sync/model";
+import type { PoolClient } from "pg";
 import { query, tx } from "@/server/db";
 import { HttpError } from "@/server/http";
 import { recordShopAudit } from "@/server/admin/audit";
@@ -11,7 +12,7 @@ import type { Grant } from "@/server/sync/visibility";
 import { MIN_TOPUP } from "@/features/billing/fees";
 import { addToBalance } from "./fees";
 import { financialYear, splitGst, stateCode } from "./gst";
-import { billingDetails, cleanAddons, longDate, notifyOwner, onPayment, periodBase, requireBilling, subscriptionOf, syncShop, type Sub } from "./service";
+import { billingDetails, cleanAddons, type Billing, longDate, notifyOwner, onPayment, periodBase, requireBilling, subscriptionOf, syncShop, type Sub } from "./service";
 import { istDay } from "@/features/sync/model";
 
 /**
@@ -262,33 +263,36 @@ async function recordTopup(grant: Grant, input: RecordInput & { ref: string }, n
 /** A GST invoice for prepaid order fees (series VMF), numbered without gaps like plan invoices. */
 async function feeInvoice(shopId: string, total: number, ref: string, at: number) {
   const buyer = await billingDetails(shopId, null);
-  return tx(async (db) => {
-    const fy = financialYear(at);
-    const series = `VMF/${fy.slice(2)}`;
-    const { rows } = await db.query<{ last: number }>("INSERT INTO vm.invoice_counter (series, last) VALUES ($1, 1) ON CONFLICT (series) DO UPDATE SET last = vm.invoice_counter.last + 1 RETURNING last", [series]);
-    const number = `${series}/${String(rows[0].last).padStart(6, "0")}`;
-    const taxable = Math.round(total / 1.18);
-    const gst = total - taxable;
-    const sellerState = (process.env.VM_COMPANY_STATE_CODE || "").trim() || stateCode(null, COMPANY.gstin);
-    const split = splitGst(gst, sellerState, buyer.stateCode);
-    const id = `inv_${randomBytes(8).toString("hex")}`;
-    await db.query(
-      `INSERT INTO vm.invoice (id, number, kind, shop_id, seller, buyer, lines, taxable_paise, cgst_paise, sgst_paise, igst_paise, total_paise)
-       VALUES ($1,$2,'invoice',$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-      [
-        id,
-        number,
-        shopId,
-        JSON.stringify({ name: COMPANY.legalName, gstin: COMPANY.gstin, address: COMPANY.office, stateCode: sellerState }),
-        JSON.stringify(buyer),
-        JSON.stringify([{ text: `VyapaarMate order fees, prepaid${ref ? ` (payment ${ref})` : ""} (SAC ${SAC})`, amount: taxable }]),
-        taxable,
-        split.cgst,
-        split.sgst,
-        split.igst,
-        total
-      ]
-    );
-    return { id, number };
-  });
+  return tx((db) => writeFeeInvoice(db, shopId, buyer, total, ref, at, false));
+}
+
+/** Writes the order fees invoice in the caller's transaction. Test payments get their own series (VMFT). */
+export async function writeFeeInvoice(db: PoolClient, shopId: string, buyer: Billing, total: number, ref: string, at: number, test: boolean) {
+  const fy = financialYear(at);
+  const series = `${test ? "VMFT" : "VMF"}/${fy.slice(2)}`;
+  const { rows } = await db.query<{ last: number }>("INSERT INTO vm.invoice_counter (series, last) VALUES ($1, 1) ON CONFLICT (series) DO UPDATE SET last = vm.invoice_counter.last + 1 RETURNING last", [series]);
+  const number = `${series}/${String(rows[0].last).padStart(6, "0")}`;
+  const taxable = Math.round(total / 1.18);
+  const gst = total - taxable;
+  const sellerState = (process.env.VM_COMPANY_STATE_CODE || "").trim() || stateCode(null, COMPANY.gstin);
+  const split = splitGst(gst, sellerState, buyer.stateCode);
+  const id = `inv_${randomBytes(8).toString("hex")}`;
+  await db.query(
+    `INSERT INTO vm.invoice (id, number, kind, shop_id, seller, buyer, lines, taxable_paise, cgst_paise, sgst_paise, igst_paise, total_paise)
+     VALUES ($1,$2,'invoice',$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+    [
+      id,
+      number,
+      shopId,
+      JSON.stringify({ name: COMPANY.legalName, gstin: COMPANY.gstin, address: COMPANY.office, stateCode: sellerState }),
+      JSON.stringify(buyer),
+      JSON.stringify([{ text: `VyapaarMate order fees, prepaid${ref ? ` (payment ${ref})` : ""} (SAC ${SAC})`, amount: taxable }]),
+      taxable,
+      split.cgst,
+      split.sgst,
+      split.igst,
+      total
+    ]
+  );
+  return { id, number };
 }

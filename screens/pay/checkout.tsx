@@ -75,7 +75,7 @@ export function TestCheckout(props: { id: string; payee: string; what: string; a
         payee={props.payee}
         what={props.what}
         amount={props.amount}
-        sub={autopay && props.recurring ? `Then ${rupees(props.recurring)} every ${props.cycle === "year" ? "year" : "month"}, after a reminder the day before. Stop it any time from Plan and billing.` : undefined}
+        sub={autopay && props.recurring ? `Then ${rupees(props.recurring)} every ${props.cycle === "year" ? "year" : "month"}, with a reminder a few days before each one. Stop it any time from Plan and billing.` : undefined}
       />
       {props.closed ? (
         <p className="panel" style={{ padding: "14px 16px" }}>

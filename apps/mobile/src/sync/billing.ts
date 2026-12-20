@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useFocusEffect } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import type { BillingSummary, GatewayAccount, Quote, Redeemed } from "@shared/billing/client";
+import type { BillingSummary, FeeSummary, GatewayAccount, Quote, Redeemed } from "@shared/billing/client";
 import type { Addons, Cycle, PaidPlan, PlanId, Renewal } from "@shared/billing/plans";
 import { api, ApiError } from "./account";
 import { API_URL, VARIANT } from "./config";
@@ -48,7 +48,12 @@ export const billing = {
   connect: (keys: { appId: string; secret: string }) => api<GatewayAccount>("/api/v2/payments/account", keys),
   disconnect: () => send<GatewayAccount>("/api/v2/payments/account", "DELETE"),
   payOrder: (orderId: string, key?: string | null) => api<{ id: string; url: string }>("/api/v2/payments/order", { orderId, key, returnTo: RETURN_URL }),
-  orderPayment: (id: string) => api<{ status: string; total: number }>(`/api/v2/payments/order/${id}`)
+  orderPayment: (id: string) => api<{ status: string; total: number }>(`/api/v2/payments/order/${id}`),
+  /** The order fees balance, and whether top-ups can be paid online here. */
+  fees: () => api<FeeSummary>("/api/v2/billing/fees"),
+  /** A balance top-up paid on the gateway's page, then back into the app. */
+  topUp: (amountPaise: number) => api<{ id: string; url: string; amount: number }>("/api/v2/billing/fees", { amountPaise, returnTo: RETURN_URL }),
+  topup: (id: string) => api<{ status: string; total: number; failure: string | null; balance: number | null }>(`/api/v2/billing/topups/${id}`)
 };
 
 /**

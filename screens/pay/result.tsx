@@ -15,6 +15,8 @@ interface Seen {
   cycle?: string;
   failure?: string | null;
   periodEnd?: number;
+  /** A balance top-up: the balance after it. */
+  balance?: number | null;
 }
 
 const dateFmt = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "long", year: "numeric" });
@@ -25,7 +27,7 @@ export function PayResult({ id, to }: { id: string; to: string }) {
   useEffect(() => {
     let live = true;
     let tries = 0;
-    const url = id.startsWith("bo_") ? `/api/v2/billing/orders/${id}` : `/api/v2/payments/order/${id}`;
+    const url = id.startsWith("bo_") ? `/api/v2/billing/orders/${id}` : id.startsWith("ft_") ? `/api/v2/billing/topups/${id}` : `/api/v2/payments/order/${id}`;
     const look = async () => {
       tries += 1;
       try {
@@ -68,12 +70,17 @@ export function PayResult({ id, to }: { id: string; to: string }) {
           </h1>
           <div className="slip" style={{ padding: "20px" }}>
             <p style={{ display: "flex", justifyContent: "space-between" }}>
-              <span>{seen?.planName ? `${seen.planName}, 1 ${seen.cycle}` : "Paid"}</span>
+              <span>{seen?.planName ? `${seen.planName}, 1 ${seen.cycle}` : id.startsWith("ft_") ? "Added to your balance" : "Paid"}</span>
               <b className="num">{rupees(seen?.total ?? 0)}</b>
             </p>
             {seen?.periodEnd ? (
               <p className="muted" style={{ fontSize: "14px", marginTop: "8px" }}>
                 Paid until {dateFmt.format(seen.periodEnd)}. Your GST invoice is in Plan and billing.
+              </p>
+            ) : null}
+            {typeof seen?.balance === "number" ? (
+              <p className="muted" style={{ fontSize: "14px", marginTop: "8px" }}>
+                Your VyapaarMate balance is {rupees(seen.balance)}. Your GST invoice is in Money
               </p>
             ) : null}
           </div>

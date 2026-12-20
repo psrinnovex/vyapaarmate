@@ -127,6 +127,16 @@ export function assertPaymentsOpen() {
   assertInvoicesReady();
 }
 
+/** Whether money can be paid to VyapaarMate online here (assertPaymentsOpen would let it through). */
+export function paymentsOpen() {
+  try {
+    assertPaymentsOpen();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Money paid to VyapaarMate (plans, fee top-ups) is billed with 18% GST on a tax invoice, which must
  * carry VyapaarMate's GSTIN: until NEXT_PUBLIC_COMPANY_GSTIN is set, production takes no such payment.

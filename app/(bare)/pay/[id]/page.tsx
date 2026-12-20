@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { PLAN_NAMES } from "@/features/billing/plans";
 import { createMetadata } from "@/lib/seo";
 import { billingOrder } from "@/server/billing/service";
+import { topupOf } from "@/server/billing/topup";
 import { query } from "@/server/db";
 import { orderPayment } from "@/server/payments/orders";
 import { sandboxView } from "@/server/payments/sandbox";
@@ -17,7 +18,7 @@ export const metadata: Metadata = createMetadata({ title: "Pay", description: "S
  */
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  if (!/^(bo|op)_[a-f0-9]{16}$/.test(id)) notFound();
+  if (!/^(bo|op|ft)_[a-f0-9]{16}$/.test(id)) notFound();
   let payee = "VyapaarMate";
   let what = "";
   let amount = 0;
@@ -35,6 +36,15 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
     providerName = order.provider;
     ref = order.provider_ref;
     method = order.method;
+    payee = "PSHR INNOVEX PRIVATE LIMITED (VyapaarMate)";
+  } else if (id.startsWith("ft_")) {
+    const topup = await topupOf(id);
+    if (!topup) notFound();
+    what = "Order fees balance, GST included";
+    amount = topup.amount_paise;
+    status = topup.status;
+    providerName = topup.provider;
+    ref = topup.provider_ref;
     payee = "PSHR INNOVEX PRIVATE LIMITED (VyapaarMate)";
   } else {
     const p = await orderPayment(id);

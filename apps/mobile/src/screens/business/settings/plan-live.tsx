@@ -139,7 +139,7 @@ export function LivePlanScreen({ cancel = false }: { cancel?: boolean }) {
                   </>
                 ) : s.renewal.method === "autopay" && s.renewal.mandate === "active" ? (
                   <>
-                    <Text>UPI AutoPay is on. We message you the day before each charge.</Text>
+                    <Text>UPI AutoPay is on. We message you a few days before each charge.</Text>
                     <Text>
                       <Act onPress={() => void run(billing.stopAutopay, "AutoPay is off. We'll remind you to renew.")}>Turn off AutoPay</Act>
                     </Text>
@@ -498,7 +498,7 @@ export function LivePay() {
           </Text>
           {(
             [
-              ["autopay", "UPI AutoPay", "Approve once in your UPI app. We message you the day before each charge; turn it off any time."],
+              ["autopay", "UPI AutoPay", "Approve once in your UPI app. We message you a few days before each charge; turn it off any time."],
               ["once", "Pay once by UPI", `We remind you 7, 3 and 1 day before the next ${cycle === 1 ? "year" : "month"}`]
             ] as const
           ).map(([value, title, sub]) => {

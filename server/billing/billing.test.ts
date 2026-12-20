@@ -19,6 +19,8 @@ import type { Grant } from "../sync/visibility";
 import type { Session } from "../auth/session";
 import { advance, billingDetails, cancel, foundingLeft, grantFounding, invoice, longDate, quoteFor, scheduleChange, startCheckout, stopAutopay, subscriptionOf, summary, syncShop, type Invoice } from "./service";
 import { couponFor, redeemCoupon } from "./coupons";
+import { feeSummary, syncOrderFees } from "./fees";
+import { onTopupPayment, startTopup, topupOf } from "./topup";
 import { splitGst, stateCode, validGstin } from "./gst";
 
 process.env.VM_SANDBOX_DELIVERY = "inline";
@@ -414,6 +416,47 @@ describe("plans and payments", { skip: !enabled && "set VM_DATABASE_URL to a loc
     assert.equal(sub.renewal, "once");
     await advance(other.shopId!, oEnd - DAY);
     assert.equal((await raised(other.shopId!)).length, 1, "nothing more is raised once AutoPay is off");
+  });
+
+  test("Order fee top-ups paid online: the balance grows once, with a GST invoice, and paused orders start again; a decline adds nothing", async () => {
+    const owner = await newShop("Guntur Mess", "Chennai", "Tamil Nadu", "9876511052");
+    const shopId = owner.shopId!;
+    await feeSummary(owner, shopId);
+    // Used up: online orders pause.
+    await query("UPDATE vm.fee_account SET balance_paise = 0 WHERE shop_id = $1", [shopId]);
+    assert.equal((await syncOrderFees(shopId, null)).paused, true);
+
+    await assert.rejects(startTopup(owner, { shopId, amountPaise: 5_000 }), /smallest top-up/);
+    const staff: Grant = { ...owner, role: "staff", accountId: "a_staff_guntur" };
+    await assert.rejects(startTopup(staff, { shopId, amountPaise: 60_000 }), /Only the owner/);
+    const started = await startTopup(owner, { shopId, amountPaise: 60_000 });
+    assert.match(started.id, /^ft_[a-f0-9]{16}$/);
+    assert.ok(started.url.endsWith(`/pay/${started.id}`));
+    await sandboxAct(started.id, "paid");
+    await settle();
+    let fees = await feeSummary(owner, shopId);
+    assert.equal(fees.balance, 60_000);
+    assert.equal(fees.paused, false, "online orders start again");
+    assert.equal(fees.entries[0].kind, "topup");
+    const top = (await topupOf(started.id))!;
+    assert.equal(top.status, "paid");
+    const [inv] = await query<{ number: string; total_paise: number }>("SELECT number, total_paise FROM vm.invoice WHERE id = $1", [top.invoice_id]);
+    assert.match(inv.number, /^VMFT\//, "test payments keep their own invoice series");
+    assert.equal(inv.total_paise, 60_000);
+    assert.equal((await shopRow(shopId)).fees && ((await shopRow(shopId)).fees as { balance: number }).balance, 60_000, "the shop row moves live");
+
+    // The same webhook again, or a wrong amount, changes nothing.
+    await onTopupPayment(started.id, "paid", "SBX1", 60_000);
+    const wrong = await startTopup(owner, { shopId, amountPaise: 30_000 });
+    await onTopupPayment(wrong.id, "paid", "SBX2", 100);
+    assert.equal((await topupOf(wrong.id))!.status, "failed");
+    const declined = await startTopup(owner, { shopId, amountPaise: 30_000 });
+    await sandboxAct(declined.id, "failed");
+    await settle();
+    assert.equal((await topupOf(declined.id))!.status, "failed");
+    fees = await feeSummary(owner, shopId);
+    assert.equal(fees.balance, 60_000);
+    assert.equal(fees.entries.filter((e) => e.kind === "topup").length, 1);
   });
 
   test("Own Cashfree keys on any plan: a customer pays online, a cancel refunds it", async () => {

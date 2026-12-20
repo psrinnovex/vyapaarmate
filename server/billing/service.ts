@@ -938,7 +938,8 @@ export async function tick(now = Date.now()) {
   for (const { shop_id } of subs) await advance(shop_id, now).catch((e: Error) => console.error(`[billing] advance ${shop_id}: ${e.message}`));
   const open = await query<{ id: string }>("SELECT id FROM vm.billing_order WHERE status = 'created' AND created_at < now() - interval '10 minutes' LIMIT 200");
   for (const { id } of open) await checkOrder(id, null).catch(() => undefined);
-  return { shops: subs.length, checked: open.length };
+  const topups = await (await import("./topup")).checkOpenTopups().catch(() => 0);
+  return { shops: subs.length, checked: open.length + topups };
 }
 
 // ---------------------------------------------------------------- telling the owner
