@@ -31,9 +31,14 @@ the same transaction that updates the balance. New businesses start with ₹150 
   progress plus one more. Customers see "isn't taking orders through VyapaarMate right now, call or
   visit"; the counter keeps billing. Owners get a push and WhatsApp at 10 orders left and when paused,
   and a banner on every console page.
-- Top-ups: the owner pays our UPI ID (QR for the exact amount) or bank and sends the reference; the
-  team checks the bank and records it (Plans and payments, Order fees). Recording adds it to the
-  balance at once, issues a GST invoice (series VMF) and unpauses orders. ₹100 minimum.
+- Top-ups, ₹100 minimum, on the website's Money page and in the Business app's Money tab:
+  - **Online** (once our Cashfree account is live): the owner picks an amount and pays on Cashfree's
+    page by UPI, card or net banking (`server/billing/topup.ts`, `vm.fee_topup`, ids `ft_…`). The
+    webhook, or the next look at Cashfree, adds it to the balance, issues the GST invoice (series VMF;
+    VMFT on the test gateway) and unpauses orders, all in one transaction. Nobody has to check a bank
+    statement, and a repeated webhook adds nothing.
+  - **By hand**: the owner pays our UPI ID (QR for the exact amount) or bank and sends the reference;
+    the team checks the bank and records it (Plans and payments, Order fees), with the same result.
 - The team can correct a balance with a reason (after a dispute, goodwill); every entry keeps who
   made it.
 

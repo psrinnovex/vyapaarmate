@@ -51,14 +51,14 @@ Every shop has one row in `vm.subscription`: plan, cycle, status, the paid perio
 | `free` | On Free. |
 
 - **Buying.** The owner picks a plan and how to pay: UPI AutoPay (a mandate, approved once) or a one-time UPI payment. The server makes a quote, opens a `billing_order` (`bo_…`) and sends the owner to the gateway's page. The plan changes only when the gateway confirms the full amount.
-- **Renewing.** With AutoPay, the shop is told 24 hours before the charge (as UPI AutoPay rules require), then charged. A failed charge is tried up to 3 times; then the shop goes `past_due`. Without AutoPay, reminders go 7, 3 and 1 day before the end, and the owner pays from Plan and billing.
+- **Renewing.** With AutoPay, the charge for the next period is raised 3 days before the end (`AUTOPAY_LEAD_DAYS`), for the bank to take on the day the period ends (`payment_schedule_date`; never sooner than 2 days after it is raised). Cashfree sends the UPI pre-debit notice at least 24 hours before the debit, as RBI requires, and we tell the owner when it is raised. One charge at a time: a change of plan, a payment by hand or stopping AutoPay calls off a charge already raised, so a period is never paid twice. A declined charge is tried again, up to 3 tries a day or more apart, within the 7-day grace; until it is decided the shop keeps its plan. Without AutoPay, reminders go 7, 3 and 1 day before the end, and the owner pays from Plan and billing.
 - **Grace.** `past_due` lasts 7 days. Paying in that time continues the plan; after it the shop moves to Free.
 - **Moving up** starts now. Days already paid count as credit against the new price.
 - **Moving down** (or to a shorter cycle) waits for the end of the paid period. It can be undone until then.
 - **Cancelling** keeps the plan to the end of the paid period, then Free, with no refund for the days left. The AutoPay mandate is cancelled. Undo is one tap.
 - **Paying ahead.** A Founding shop can pay for Pro before its free months end; the paid period starts when they end.
 
-Time moves in `advance(shopId, now)`: period changes, reminders, AutoPay notices and charges, grace and the move to Free. It runs for all shops from the job scheduler (job `billing.tick`, at most once an hour: hourly with the worker or a frequent cron, daily with the cron in `vercel.json`), and for one shop whenever its owner opens Plan and billing. Each reminder is sent once per period (`subscription.reminded`).
+Time moves in `advance(shopId, now)`: period changes, reminders, AutoPay notices and charges, grace and the move to Free. It runs for all shops from the job scheduler (job `billing.tick`, at most once an hour: hourly with the worker or a frequent cron, daily with the cron in `vercel.json`), and for one shop whenever its owner opens Plan and billing. Once a day is enough: the AutoPay window is 3 days, retries are a day apart and grace is 7 days, while payments themselves are handled the moment their webhook arrives. Each reminder is sent once per period (`subscription.reminded`).
 
 The shop's own row (`vm.shops`) gets `plan`, `addons`, `planEnds`, `planStatus` and `autoConfirm` through a system change (`syncShop`), so every screen updates live. The plan fields other than `plan` are hidden from customers.
 
@@ -145,19 +145,25 @@ On a local server with real data (`docs/backend-v2.md`, Run it locally):
 
 ## Switching to Cashfree
 
-1. In Cashfree, get production access for the company account (PSHR INNOVEX PRIVATE LIMITED): Payment Gateway and Subscriptions (UPI AutoPay), for plan payments only. Shops use their own accounts.
-2. Set `CASHFREE_ENV=sandbox`, the sandbox keys and `VM_PAYMENT_PROVIDER=cashfree` on a staging site first.
-3. In the company's Cashfree dashboard, add the webhook address `https://<site>/api/v2/webhooks/cashfree` for payments and subscriptions. Shops need no webhook set-up: each of their payments names its own address.
-4. Check each call against Cashfree's current API reference for the version in `CASHFREE_API_VERSION`. The request and response fields in `server/payments/cashfree.ts` follow Cashfree's published API but have not yet been run against Cashfree itself:
-   - `POST /pg/orders`, `GET /pg/orders/{id}`, `GET /pg/orders/{id}/payments`
-   - `POST /pg/subscriptions`, `GET /pg/subscriptions/{id}`, `POST /pg/subscriptions/pay`, `GET /pg/subscriptions/{id}/payments/{paymentId}`, `POST /pg/subscriptions/{id}/manage`
-   - `POST /pg/orders/{id}/refunds`, `GET /pg/orders/{id}/refunds/{refundId}`
-   - Webhooks: `PAYMENT_*`, `REFUND*`, `SUBSCRIPTION_STATUS_CHANGED`, `SUBSCRIPTION_PAYMENT*`; signature is base64 HMAC-SHA256 of timestamp and body with the secret key (the shop's own for its payments).
-5. On staging, walk the steps in [Trying it](#trying-it) with Cashfree's test UPI IDs and cards, including a declined payment, an AutoPay renewal and a refund.
-6. Run background jobs at least hourly in production (`scripts/jobs/worker.ts`, or `/api/v2/jobs/run` on a cron every few minutes): AutoPay notices and charges, reminders, grace, missed-webhook checks and refund follow-ups depend on them. The cron in `vercel.json` runs once a day.
-7. Then set `CASHFREE_ENV=production` and the production keys on the live site, and leave `VM_ALLOW_TEST_PAYMENTS` unset. Invoices from then on use the `VM/` series.
+One Cashfree account, PSHR INNOVEX PRIVATE LIMITED's, takes every payment to VyapaarMate: plans paid once, UPI AutoPay renewals and order fee top-ups. Shops' customers never pay it (each shop uses its own account). Cashfree charges nothing to open or keep the account; it takes a fee per payment.
+
+1. **Open the account.** Sign up at cashfree.com as the company and finish KYC: the company's PAN, certificate of incorporation, GST certificate, a director's PAN and Aadhaar, and the current account's cancelled cheque. Payment Gateway is activated after KYC.
+2. **Ask for Subscriptions.** UPI AutoPay (Cashfree Subscriptions) is switched on by Cashfree's team: ask your account manager or support to enable Subscriptions with UPI AutoPay on the account. Plans paid once and top-ups work without it; AutoPay waits for it.
+3. **Whitelist the site.** Developers, Whitelisting: add `www.vyapaarmate.com` for Payment Gateway and for Subscriptions, or Cashfree's checkout refuses to open.
+4. **Add the webhooks.** The address is on the team console, Settings (`https://www.vyapaarmate.com/api/v2/webhooks/cashfree`). Add it twice: Payment Gateway webhooks (payment success, failed, user dropped; refunds), and Subscriptions webhooks (subscription status changed, auth status, payment success, failed, cancelled, notification initiated). Choose the latest webhook version offered (2025-01-01 or newer).
+5. **Try it on Cashfree's test environment first.** In Developers, API keys, make test keys. On a preview or staging site set `VM_PAYMENT_PROVIDER=cashfree`, `CASHFREE_ENV=sandbox`, `CASHFREE_APP_ID`, `CASHFREE_SECRET_KEY`, and walk [Trying it](#trying-it) with Cashfree's test UPI IDs and cards: a plan paid once, a declined payment, an AutoPay mandate and one renewal charge, and a top-up.
+6. **Go live.** In Vercel, Production, set `VM_PAYMENT_PROVIDER=cashfree`, `CASHFREE_ENV=production`, the production `CASHFREE_APP_ID` and `CASHFREE_SECRET_KEY` (Sensitive), `NEXT_PUBLIC_COMPANY_GSTIN` and `VM_COMPANY_STATE_CODE` (the first two digits of the GSTIN), leave `VM_ALLOW_TEST_PAYMENTS` unset, and redeploy. The team console's Settings page then says Cashfree, live, and Tax invoices, Ready. Invoices from then on use the `VM/` and `VMF/` series.
+
+What the code sends was checked against the request and response models of Cashfree's own SDK (`cashfree-pg`, generated from its API) in `server/payments/cashfree.test.ts`:
+
+- The AutoPay mandate is `ON_DEMAND` with `plan_max_amount` (Cashfree never debits on its own schedule; we raise each renewal), UPI only, and its authorisation is the first period's payment (`authorization_amount`, not refunded).
+- A renewal is `POST /pg/subscriptions/pay` with `payment_type: CHARGE` and `payment_schedule_date`; a raised charge is called off with `POST /pg/subscriptions/{id}/payments/{paymentId}/manage` (`CANCEL`).
+- The first payment arrives as `SUBSCRIPTION_AUTH_STATUS` (or a `SUBSCRIPTION_PAYMENT_*` with `payment_type: AUTH`) and pays the plan order the subscription is named after; when no webhook came, the status check reads `authorisation_details` on the subscription.
+- Plans paid once and top-ups are Payment Gateway orders (`POST /pg/orders`), with refunds on the shops' own accounts.
+- Webhook signatures are base64 HMAC-SHA256 of the timestamp and the raw body with the secret key (the shop's own for its payments).
 
 ## Not done yet
 
 - WhatsApp updates on Free: the plan says they come with Growth, but sending is not yet gated by plan.
-- The company's GSTIN and state must be set before the first real invoice (`NEXT_PUBLIC_COMPANY_GSTIN`, `VM_COMPANY_STATE_CODE`).
+- The company's GSTIN and state must be set before the first real invoice (`NEXT_PUBLIC_COMPANY_GSTIN`, `VM_COMPANY_STATE_CODE`). Until then the live site takes no payment to VyapaarMate, by design.
+- No call has yet reached Cashfree itself from this code: step 5 of [Switching to Cashfree](#switching-to-cashfree) is that test.

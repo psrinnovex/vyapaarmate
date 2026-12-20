@@ -1,7 +1,7 @@
 import { query } from "@/server/db";
 import { HttpError } from "@/server/http";
 import { codeRoutes } from "@/server/notify/senders";
-import { invoicesReady, providerName, shopProviderName } from "@/server/payments/provider";
+import { appUrl, invoicesReady, providerName, shopProviderName } from "@/server/payments/provider";
 import type { Grant } from "@/server/sync/visibility";
 
 /**
@@ -28,6 +28,8 @@ export async function consoleSettings(grant: Grant) {
       gateway: providerName(),
       live: providerName() === "cashfree" && process.env.CASHFREE_ENV === "production",
       keys: set("CASHFREE_APP_ID") && set("CASHFREE_SECRET_KEY"),
+      // Pasted into Cashfree twice: Payment Gateway webhooks (plans paid once, top-ups) and Subscriptions webhooks (AutoPay).
+      webhook: `${appUrl()}/api/v2/webhooks/cashfree`,
       lastWebhook: at(hooks?.plans)
     },
     shops: { gateway: shopProviderName(), active: gateways?.active ?? 0, onboarding: gateways?.onboarding ?? 0, lastWebhook: at(hooks?.shops) },
