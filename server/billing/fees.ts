@@ -7,6 +7,7 @@ import { query, tx } from "@/server/db";
 import { HttpError } from "@/server/http";
 import { recordShopAudit } from "@/server/admin/audit";
 import { requireTeamAction } from "@/server/admin/roles";
+import { paymentsOpen } from "@/server/payments/provider";
 import { commitSystem } from "@/server/sync/service";
 import type { Grant } from "@/server/sync/visibility";
 
@@ -56,7 +57,7 @@ async function openOrders(db: PoolClient, shopId: string) {
 }
 
 /** Puts the account on the shop row (live for the owner) and tells the owner when it runs low. */
-async function publish(shopId: string) {
+export async function publish(shopId: string) {
   // Read the account as it is now, so two jobs finishing out of order never show an older balance.
   const [acc] = await query<Account>("SELECT * FROM vm.fee_account WHERE shop_id = $1", [shopId]);
   if (!acc) return;
@@ -124,17 +125,20 @@ export async function syncOrderFees(shopId: string, orderId: string | null) {
 
 /** Money added to a balance (a top-up the team recorded, or an adjustment). */
 export async function addToBalance(shopId: string, amountPaise: number, kind: "topup" | "adjust", note: string | null, ref: string | null, by: string | null) {
-  const result = await tx(async (db) => {
-    const acc = await account(db, shopId);
-    await db.query("INSERT INTO vm.fee_ledger (id, shop_id, kind, amount_paise, note, ref, by_account) VALUES ($1,$2,$3,$4,$5,$6,$7)", [newId(), shopId, kind, amountPaise, note, ref, by]);
-    const balance = acc.balance_paise + amountPaise;
-    const open = await openOrders(db, shopId);
-    const state: FeeState = { balance, open, paused: shouldPause({ balance, open }) };
-    await db.query("UPDATE vm.fee_account SET balance_paise = $2, open_orders = $3, paused = $4, warned = CASE WHEN $4 THEN warned ELSE NULL END, updated_at = now() WHERE shop_id = $1", [shopId, balance, open, state.paused]);
-    return state;
-  });
+  const result = await tx((db) => credit(db, shopId, amountPaise, kind, note, ref, by));
   await publish(shopId);
   return result;
+}
+
+/** Adds to a balance inside the caller's transaction (a top-up paid online is marked paid in the same one). Call publish after. */
+export async function credit(db: PoolClient, shopId: string, amountPaise: number, kind: "topup" | "adjust", note: string | null, ref: string | null, by: string | null) {
+  const acc = await account(db, shopId);
+  await db.query("INSERT INTO vm.fee_ledger (id, shop_id, kind, amount_paise, note, ref, by_account) VALUES ($1,$2,$3,$4,$5,$6,$7)", [newId(), shopId, kind, amountPaise, note, ref, by]);
+  const balance = acc.balance_paise + amountPaise;
+  const open = await openOrders(db, shopId);
+  const state: FeeState = { balance, open, paused: shouldPause({ balance, open }) };
+  await db.query("UPDATE vm.fee_account SET balance_paise = $2, open_orders = $3, paused = $4, warned = CASE WHEN $4 THEN warned ELSE NULL END, updated_at = now() WHERE shop_id = $1", [shopId, balance, open, state.paused]);
+  return state;
 }
 
 /** The team corrects a balance (a wrongly charged order after a dispute, goodwill). Logged with who did it. */
@@ -167,6 +171,8 @@ export async function feeSummary(grant: Grant, shopId: string) {
   return {
     ...state,
     payee: ownerPayee(),
+    // Top-ups by UPI or card on the gateway's page, added the moment the payment goes through (only the owner pays).
+    online: grant.role === "owner" && paymentsOpen(),
     claim: await claimOnShop(shopId),
     ordersLeft: ordersLeft(state),
     thisMonth: month ?? { orders: 0, customer: 0, business: 0 },

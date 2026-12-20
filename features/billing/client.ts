@@ -53,6 +53,8 @@ export interface FeeSummary {
   entries: { kind: "order" | "reversal" | "topup" | "welcome" | "adjust"; amount: number; customer: number; business: number; token: number | null; note: string | null; ref: string | null; at: number }[];
   payee?: { name: string; upi: string | null; bank: { account: string; ifsc: string; bank: string } | null; phone: string | null };
   claim?: { amount: number; via: string; ref: string; at: number; status: "open" | "confirmed" | "rejected"; purpose?: "plan" | "fees"; reason?: string } | null;
+  /** Top-ups can be paid online here (the owner, with the gateway switched on). */
+  online?: boolean;
 }
 
 export interface Quote {
@@ -107,6 +109,8 @@ export const billing = {
   claim: (input: { purpose?: "plan" | "fees"; plan?: PaidPlan; cycle?: Cycle; periods?: number; amountPaise: number; via: "upi" | "bank" | "cheque"; ref: string; note?: string }) =>
     call<{ id: string; status: "open" }>("/api/v2/billing/claim", { body: input }),
   fees: () => call<FeeSummary>("/api/v2/billing/fees"),
+  /** A balance top-up paid online: opens /pay/<id>, then comes back to returnTo. */
+  topUp: (amountPaise: number, returnTo?: string) => call<{ id: string; url: string; amount: number }>("/api/v2/billing/fees", { body: { amountPaise, returnTo } }),
   payOrder: (orderId: string, key?: string | null, returnTo?: string) => call<{ id: string; url: string }>("/api/v2/payments/order", { body: { orderId, key, returnTo } })
 };
 

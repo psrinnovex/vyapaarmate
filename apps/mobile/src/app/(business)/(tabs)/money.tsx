@@ -11,12 +11,14 @@ import { moneySums, shopRows, waitingOrders } from "@/screens/business/ops";
 import { setOps, useOps } from "@/screens/business/ops-store";
 import { useReceive } from "@/screens/business/receive";
 import { Stat } from "@/screens/business/parts";
+import { FeeCard } from "@/screens/business/fee-balance";
 
 const dayChip = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
 
 /**
- * B26 Money: today's confirmed money (UPI to the bank and cash), the payments waiting for the
- * owner's Received or Cash taken tap, and the confirmed list. Live: a payment confirmed on another
+ * B26 Money: today's confirmed money (UPI to the bank and cash), the VyapaarMate balance for order
+ * fees with its top-up, the payments waiting for the owner's Received or Cash taken tap, and the
+ * confirmed list. Live: a payment confirmed on another
  * device moves here at once.
  */
 export default function MoneyTab() {
@@ -82,6 +84,7 @@ export default function MoneyTab() {
           <CountUp to={data.cash} format={(n) => inr(Math.round(n))} size={24} />
         </Stat>
       </View>
+      <FeeCard fees={shop.fees} />
 
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 20 }}>
         <Headline size={20}>Waiting for your tap</Headline>

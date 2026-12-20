@@ -17,8 +17,10 @@ import { addPerson } from "../team";
 import { push } from "../sync/service";
 import type { Grant } from "../sync/visibility";
 import type { Session } from "../auth/session";
-import { advance, billingDetails, cancel, foundingLeft, grantFounding, invoice, longDate, quoteFor, scheduleChange, startCheckout, subscriptionOf, summary, syncShop, type Invoice } from "./service";
+import { advance, billingDetails, cancel, foundingLeft, grantFounding, invoice, longDate, quoteFor, scheduleChange, startCheckout, stopAutopay, subscriptionOf, summary, syncShop, type Invoice } from "./service";
 import { couponFor, redeemCoupon } from "./coupons";
+import { feeSummary, syncOrderFees } from "./fees";
+import { onTopupPayment, startTopup, topupOf } from "./topup";
 import { splitGst, stateCode, validGstin } from "./gst";
 
 process.env.VM_SANDBOX_DELIVERY = "inline";
@@ -310,7 +312,7 @@ describe("plans and payments", { skip: !enabled && "set VM_DATABASE_URL to a loc
     assert.equal(new Date(order.period_start).getTime(), end, "the order's own dates follow");
   });
 
-  test("UPI AutoPay: notice a day ahead, then the charge renews the plan; a declined charge leaves it past due", async () => {
+  test("UPI AutoPay: the charge raised before the end renews the plan; a declined charge leaves it past due", async () => {
     const owner = await newShop("Tirupati Sweets", "Chennai", "Tamil Nadu", "9876511008");
     await pay(owner, { shopId: owner.shopId!, plan: "growth", cycle: "month", method: "autopay" });
     let sub = await subscriptionOf(owner.shopId!);
@@ -338,9 +340,123 @@ describe("plans and payments", { skip: !enabled && "set VM_DATABASE_URL to a loc
     await advance(failing.shopId!, fEnd - 20 * 3_600_000);
     await advance(failing.shopId!, fEnd + DAY);
     await settle();
+    await advance(failing.shopId!, fEnd + DAY + 1000);
     const f = await subscriptionOf(failing.shopId!);
     assert.equal(f.status, "past_due");
     assert.equal(f.plan, "growth");
+  });
+
+  test("UPI AutoPay is raised three days before the end, for the day it ends; a change, a payment by hand or a stop calls it off", async () => {
+    const HOUR = 3_600_000;
+    const owner = await newShop("Nellore Biryani", "Chennai", "Tamil Nadu", "9876511050");
+    const shopId = owner.shopId!;
+    const raised = (id = shopId) => query<{ id: string; status: string; plan: string; total_paise: number }>("SELECT id, status, plan, total_paise FROM vm.billing_order WHERE shop_id = $1 AND kind = 'renew' AND method = 'autopay' ORDER BY created_at", [id]);
+    const charge = async (id: string) => (await query<{ status: string; detail: Record<string, unknown> }>("SELECT status, detail FROM vm.sandbox_session WHERE id = $1", [`charge:${id}`]))[0];
+    await pay(owner, { shopId, plan: "pro", cycle: "month", method: "autopay" });
+    const end = new Date((await subscriptionOf(shopId)).period_end!).getTime();
+
+    await advance(shopId, end - 4 * DAY);
+    assert.equal((await raised()).length, 0, "nothing is raised four days ahead");
+    await advance(shopId, end - 3 * DAY + HOUR);
+    let r = await raised();
+    assert.equal(r.length, 1);
+    assert.equal(r[0].status, "created");
+    assert.equal(Number((await charge(r[0].id)).detail.scheduleAt), end, "the bank takes it on the day the plan ends");
+    assert.ok((await subscriptionOf(shopId)).reminded.some((k) => k.startsWith("notice@")), "the owner is told when it is raised");
+    await advance(shopId, end - 3 * DAY + 2 * HOUR);
+    assert.equal((await raised()).length, 1, "one charge at a time");
+
+    // Moving down to Growth calls the Pro charge off; the next look raises Growth's.
+    await scheduleChange(owner, shopId, { plan: "growth" });
+    r = await raised();
+    assert.equal(r[0].status, "cancelled");
+    assert.equal((await charge(r[0].id)).status, "cancelled");
+    await advance(shopId, end - 3 * DAY + 3 * HOUR);
+    r = await raised();
+    assert.equal(r.length, 2);
+    assert.equal(r[1].plan, "growth");
+    assert.ok(r[1].total_paise < r[0].total_paise);
+
+    // At the end, a charge on its way keeps the plan as it is rather than past due.
+    await advance(shopId, end + HOUR);
+    assert.equal((await subscriptionOf(shopId)).status, "active");
+    await settle();
+    await advance(shopId, end + 2 * HOUR);
+    let sub = await subscriptionOf(shopId);
+    assert.equal(sub.plan, "growth");
+    assert.equal(sub.status, "active");
+    assert.equal(new Date(sub.period_start!).getTime(), end);
+
+    // Paying the next period by hand calls the raised charge off, so it is never paid twice.
+    const end2 = new Date(sub.period_end!).getTime();
+    await advance(shopId, end2 - 2 * DAY);
+    r = await raised();
+    assert.equal(r.length, 3);
+    assert.equal(r[2].status, "created");
+    assert.ok(Number((await charge(r[2].id)).detail.scheduleAt) >= end2, "never sooner than two days after it is raised");
+    await pay(owner, { shopId, plan: "growth", cycle: "month", method: "once" }, "paid", end2 - 2 * DAY + HOUR);
+    r = await raised();
+    assert.equal(r[2].status, "cancelled");
+    assert.equal((await charge(r[2].id)).status, "cancelled");
+    await advance(shopId, end2 - DAY);
+    assert.equal((await raised()).length, 3, "the period paid by hand is not raised again");
+
+    // Stopping AutoPay after a charge is raised calls it off, and nothing is taken.
+    const other = await newShop("Ongole Tiffins", "Chennai", "Tamil Nadu", "9876511051");
+    await pay(other, { shopId: other.shopId!, plan: "growth", cycle: "month", method: "autopay" });
+    const oEnd = new Date((await subscriptionOf(other.shopId!)).period_end!).getTime();
+    await advance(other.shopId!, oEnd - 2 * DAY);
+    const [o] = await raised(other.shopId!);
+    assert.equal(o.status, "created");
+    await stopAutopay(other, other.shopId!);
+    await settle();
+    assert.equal((await raised(other.shopId!))[0].status, "cancelled");
+    assert.equal((await charge(o.id)).status, "cancelled");
+    sub = await subscriptionOf(other.shopId!);
+    assert.equal(sub.renewal, "once");
+    await advance(other.shopId!, oEnd - DAY);
+    assert.equal((await raised(other.shopId!)).length, 1, "nothing more is raised once AutoPay is off");
+  });
+
+  test("Order fee top-ups paid online: the balance grows once, with a GST invoice, and paused orders start again; a decline adds nothing", async () => {
+    const owner = await newShop("Guntur Mess", "Chennai", "Tamil Nadu", "9876511052");
+    const shopId = owner.shopId!;
+    await feeSummary(owner, shopId);
+    // Used up: online orders pause.
+    await query("UPDATE vm.fee_account SET balance_paise = 0 WHERE shop_id = $1", [shopId]);
+    assert.equal((await syncOrderFees(shopId, null)).paused, true);
+
+    await assert.rejects(startTopup(owner, { shopId, amountPaise: 5_000 }), /smallest top-up/);
+    const staff: Grant = { ...owner, role: "staff", accountId: "a_staff_guntur" };
+    await assert.rejects(startTopup(staff, { shopId, amountPaise: 60_000 }), /Only the owner/);
+    const started = await startTopup(owner, { shopId, amountPaise: 60_000 });
+    assert.match(started.id, /^ft_[a-f0-9]{16}$/);
+    assert.ok(started.url.endsWith(`/pay/${started.id}`));
+    await sandboxAct(started.id, "paid");
+    await settle();
+    let fees = await feeSummary(owner, shopId);
+    assert.equal(fees.balance, 60_000);
+    assert.equal(fees.paused, false, "online orders start again");
+    assert.equal(fees.entries[0].kind, "topup");
+    const top = (await topupOf(started.id))!;
+    assert.equal(top.status, "paid");
+    const [inv] = await query<{ number: string; total_paise: number }>("SELECT number, total_paise FROM vm.invoice WHERE id = $1", [top.invoice_id]);
+    assert.match(inv.number, /^VMFT\//, "test payments keep their own invoice series");
+    assert.equal(inv.total_paise, 60_000);
+    assert.equal((await shopRow(shopId)).fees && ((await shopRow(shopId)).fees as { balance: number }).balance, 60_000, "the shop row moves live");
+
+    // The same webhook again, or a wrong amount, changes nothing.
+    await onTopupPayment(started.id, "paid", "SBX1", 60_000);
+    const wrong = await startTopup(owner, { shopId, amountPaise: 30_000 });
+    await onTopupPayment(wrong.id, "paid", "SBX2", 100);
+    assert.equal((await topupOf(wrong.id))!.status, "failed");
+    const declined = await startTopup(owner, { shopId, amountPaise: 30_000 });
+    await sandboxAct(declined.id, "failed");
+    await settle();
+    assert.equal((await topupOf(declined.id))!.status, "failed");
+    fees = await feeSummary(owner, shopId);
+    assert.equal(fees.balance, 60_000);
+    assert.equal(fees.entries.filter((e) => e.kind === "topup").length, 1);
   });
 
   test("Own Cashfree keys on any plan: a customer pays online, a cancel refunds it", async () => {

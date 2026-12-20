@@ -12,8 +12,8 @@ import { COUNTER_SHOP, OwnerSync } from "./live";
 
 /**
  * The business's VyapaarMate balance for per-order fees (features/billing/fees): what is left, how
- * many online orders it covers, this month's fees, top-ups by UPI or bank with the reference, and
- * every entry. Live: the shop row carries the balance, so it changes the moment an order completes
+ * many online orders it covers, this month's fees, top-ups paid online (added the moment the payment
+ * goes through) or by UPI or bank with the reference, and every entry. Live: the shop row carries the balance, so it changes the moment an order completes
  * or the team records a top-up.
  */
 const dateFmt = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
@@ -94,7 +94,7 @@ function Balance() {
           Top up
         </button>
       ) : (
-        <TopUp payee={data?.payee ?? null} onDone={() => (setTopping(false), load())} onCancel={() => setTopping(false)} />
+        <TopUp payee={data?.payee ?? null} online={!!data?.online} onDone={() => (setTopping(false), load())} onCancel={() => setTopping(false)} />
       )}
       {data && data.entries.length > 0 && (
         <details>
@@ -122,14 +122,64 @@ function Balance() {
   );
 }
 
-function TopUp({ payee, onDone, onCancel }: { payee: FeeSummary["payee"] | null; onDone: () => void; onCancel: () => void }) {
+function TopUp({ payee, online, onDone, onCancel }: { payee: FeeSummary["payee"] | null; online: boolean; onDone: () => void; onCancel: () => void }) {
   const [amount, setAmount] = useState(TOPUP_CHOICES[1]);
+  const [paying, setPaying] = useState(false);
+  const direct = !!(payee?.upi || payee?.bank);
+  if (!online && !direct) {
+    return <p className="muted" style={{ fontSize: 14 }}>Top-ups open once VyapaarMate adds its payment details. Call us meanwhile{payee?.phone ? ` on ${payee.phone}` : ""}</p>;
+  }
+  const payOnline = async () => {
+    if (paying) return;
+    setPaying(true);
+    try {
+      const started = await billing.topUp(amount, "/console/money#balance");
+      window.location.href = started.url;
+    } catch (e) {
+      toast((e as Error).message, { tone: "bad", ms: 6000 });
+      setPaying(false);
+    }
+  };
+  return (
+    <div style={{ display: "grid", gap: 12 }}>
+      <Seg items={TOPUP_CHOICES.map((a) => rupees(a))} index={TOPUP_CHOICES.indexOf(amount)} onChange={(i) => setAmount(TOPUP_CHOICES[i])} label="Top-up amount" {...SEG_STYLE} />
+      <p className="muted" style={{ fontSize: 13 }}>
+        About {Math.floor(amount / FEE_PER_ORDER)} online orders. GST invoice included
+      </p>
+      {online ? (
+        <>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: 8 }}>
+            <button type="button" className={`btn signal${paying ? " busy" : ""}`} onClick={() => void payOnline()}>
+              Pay {rupees(amount)} online
+            </button>
+            <button type="button" className="btn out" onClick={onCancel}>
+              Cancel
+            </button>
+          </div>
+          <p className="muted" style={{ fontSize: 13 }}>
+            UPI, card or net banking. Added the moment the payment goes through
+          </p>
+          {direct && (
+            <details>
+              <summary style={{ cursor: "pointer", fontSize: 14 }}>Paid our UPI ID or bank account instead</summary>
+              <div style={{ marginTop: 12 }}>
+                <DirectTopUp payee={payee!} amount={amount} onDone={onDone} />
+              </div>
+            </details>
+          )}
+        </>
+      ) : (
+        <DirectTopUp payee={payee!} amount={amount} onDone={onDone} onCancel={onCancel} />
+      )}
+    </div>
+  );
+}
+
+/** Paid straight to VyapaarMate's UPI ID or bank account: the owner sends the reference and the team checks it. */
+function DirectTopUp({ payee, amount, onDone, onCancel }: { payee: NonNullable<FeeSummary["payee"]>; amount: number; onDone: () => void; onCancel?: () => void }) {
   const [via, setVia] = useState<"upi" | "bank">("upi");
   const [ref, setRef] = useState("");
   const [busy, setBusy] = useState(false);
-  if (!payee?.upi && !payee?.bank) {
-    return <p className="muted" style={{ fontSize: 14 }}>Top-ups open once VyapaarMate adds its payment details. Call us meanwhile{payee?.phone ? ` on ${payee.phone}` : ""}</p>;
-  }
   const link = payee.upi ? `upi://pay?${new URLSearchParams({ pa: payee.upi, pn: payee.name, am: (amount / 100).toFixed(2), cu: "INR", tn: "VyapaarMate balance" }).toString()}` : null;
   const send = async () => {
     const clean = ref.replace(/\s/g, "");
@@ -149,10 +199,6 @@ function TopUp({ payee, onDone, onCancel }: { payee: FeeSummary["payee"] | null;
   };
   return (
     <div style={{ display: "grid", gap: 12 }}>
-      <Seg items={TOPUP_CHOICES.map((a) => rupees(a))} index={TOPUP_CHOICES.indexOf(amount)} onChange={(i) => setAmount(TOPUP_CHOICES[i])} label="Top-up amount" {...SEG_STYLE} />
-      <p className="muted" style={{ fontSize: 13 }}>
-        About {Math.floor(amount / FEE_PER_ORDER)} online orders. GST invoice included
-      </p>
       {link && (
         <div style={{ display: "flex", gap: 14, alignItems: "center" }}>
           <div style={{ width: 120, flexShrink: 0 }} role="img" aria-label={`UPI QR for ${rupees(amount)}`}>
@@ -180,13 +226,15 @@ function TopUp({ payee, onDone, onCancel }: { payee: FeeSummary["payee"] | null;
         {via === "upi" ? "UPI reference" : "Bank reference (UTR)"}
         <Inp value={ref} inputMode={via === "upi" ? "numeric" : "text"} placeholder={via === "upi" ? "12 digits" : ""} onChange={(e) => setRef(e.target.value)} />
       </label>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-        <button type="button" className={`btn signal${busy ? " busy" : ""}`} onClick={() => void send()}>
+      <div style={{ display: "grid", gridTemplateColumns: onCancel ? "1fr 1fr" : "1fr", gap: 8 }}>
+        <button type="button" className={`btn ${onCancel ? "signal" : "out"}${busy ? " busy" : ""}`} onClick={() => void send()}>
           I&apos;ve paid
         </button>
-        <button type="button" className="btn out" onClick={onCancel}>
-          Cancel
-        </button>
+        {onCancel && (
+          <button type="button" className="btn out" onClick={onCancel}>
+            Cancel
+          </button>
+        )}
       </div>
     </div>
   );

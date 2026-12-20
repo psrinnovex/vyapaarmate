@@ -4,6 +4,7 @@ import { COMPANY } from "@/features/company";
 import {
   ADDON_NAMES,
   ADDON_PRICE,
+  AUTOPAY_LEAD_DAYS,
   CHECKOUT_MINUTES,
   DAY,
   FOUNDING,
@@ -310,6 +311,8 @@ export async function startCheckout(
   const billing = await billingDetails(input.shopId, grant.accountId, input.billing);
   const id = newId("bo");
   const expires = new Date(now + CHECKOUT_MINUTES * 60_000);
+  // An AutoPay charge already raised is called off first, so the same period is never paid twice.
+  await dropRaisedCharge(input.shopId, true);
   await query("UPDATE vm.billing_order SET status = 'cancelled' WHERE shop_id = $1 AND status = 'created'", [input.shopId]);
   await query(
     `INSERT INTO vm.billing_order (id, shop_id, account_id, kind, plan, cycle, addons, lines, base_paise, credit_paise, gst_paise, total_paise, method, provider, billing, period_start, period_end, expires_at, coupon)
@@ -349,15 +352,26 @@ export async function checkOrder(id: string, grant: Grant | null): Promise<Billi
   if (!order) throw new HttpError(404, "This payment doesn't exist.");
   if (grant) requireBilling(grant, order.shop_id);
   if (order.status === "created") {
+    const gateway = await provider(order.provider as "sandbox" | "cashfree");
+    const renewal = order.kind === "renew" && order.method === "autopay" && order.provider_ref;
     try {
-      const gateway = await provider(order.provider as "sandbox" | "cashfree");
-      const seen = await gateway.status(order.id);
-      if (seen.status === "paid") await onPayment(order.id, "paid", seen.paymentRef, seen.amountPaise);
-      else if (seen.status === "failed" || seen.status === "expired") await onPayment(order.id, seen.status);
+      if (renewal) {
+        const seen = await gateway.chargeStatus(order.id, order.provider_ref!);
+        if (seen === "paid") await onPayment(order.id, "paid");
+        else if (seen === "failed" || seen === "expired") await onPayment(order.id, seen);
+      } else {
+        const seen = await gateway.status(order.id);
+        if (seen.status === "paid") await onPayment(order.id, "paid", seen.paymentRef, seen.amountPaise);
+        else if (seen.status === "failed" || seen.status === "expired") await onPayment(order.id, seen.status);
+      }
     } catch (error) {
       console.error(`[billing] status ${id}: ${(error as Error).message}`);
     }
-    if (order.status === "created" && Date.now() > ms(order.expires_at)! + 10 * 60_000) await onPayment(order.id, "expired");
+    if (order.status === "created" && Date.now() > ms(order.expires_at)! + 10 * 60_000) {
+      // A raised AutoPay charge could still be taken: it expires only once the gateway has called it off.
+      const off = renewal ? await gateway.cancelCharge(order.id, order.provider_ref!).then(() => true, () => false) : true;
+      if (off) await onPayment(order.id, "expired");
+    }
     order = (await billingOrder(id))!;
   }
   return order;
@@ -408,7 +422,9 @@ export async function onPayment(id: string, status: string, paymentRef?: string,
     await notifyOwner(order.shop_id, "Payment received", `${rupees(order.total_paise)} for VyapaarMate ${PLAN_NAMES[order.plan]}. Your GST invoice is in Plan and billing.`);
   } else if (order.kind === "renew" && order.method === "autopay") {
     await markPastDue(order.shop_id);
-    await notifyOwner(order.shop_id, "AutoPay didn't go through", `${rupees(order.total_paise)} for ${PLAN_NAMES[order.plan]} was declined. We'll try again tomorrow, or pay now from Plan and billing.`);
+    const [tries] = await query<{ n: number }>("SELECT count(*)::int AS n FROM vm.billing_order WHERE shop_id = $1 AND kind = 'renew' AND method = 'autopay' AND period_start = $2 AND status <> 'cancelled'", [order.shop_id, order.period_start]);
+    const next = tries.n < AUTOPAY_TRIES ? "We'll try again in a few days, or pay now from Plan and billing." : "Pay from Plan and billing to keep it.";
+    await notifyOwner(order.shop_id, "AutoPay didn't go through", `${rupees(order.total_paise)} for ${PLAN_NAMES[order.plan]} was declined. ${next}`);
   }
 }
 
@@ -627,6 +643,8 @@ export async function scheduleChange(grant: Grant, shopId: string, want: { plan:
   const cycle = want.cycle ?? sub.cycle;
   const bigger = PLAN_RANK[want.plan] > PLAN_RANK[sub.plan] || (want.plan === sub.plan && sub.cycle === "month" && cycle === "year");
   if (bigger && sub.status !== "trialing") throw new HttpError(409, `Moving up to ${PLAN_NAMES[want.plan]} is paid now: choose it to pay.`);
+  // The AutoPay charge already raised is for the old plan: it is called off and raised again at the new price.
+  await dropRaisedCharge(shopId, true);
   await query("UPDATE vm.subscription SET next_plan = $2, next_cycle = $3, next_addons = $4, cancel_at_end = false, updated_at = now() WHERE shop_id = $1", [
     shopId,
     want.plan,
@@ -643,6 +661,7 @@ export async function cancel(grant: Grant, shopId: string) {
   if (sub.plan === "free") throw new HttpError(409, "You're already on Free.");
   const ahead = await query("SELECT id FROM vm.billing_order WHERE shop_id = $1 AND status = 'paid' AND period_start > now() LIMIT 1", [shopId]);
   if (ahead.length) throw new HttpError(409, "Your next period is already paid. Write to support to cancel it and get a refund.");
+  await dropRaisedCharge(shopId, false);
   if (sub.mandate_ref && sub.mandate_status !== "cancelled") {
     await (await provider()).cancelMandate(sub.mandate_ref).catch((e: Error) => console.error(`[billing] cancel mandate ${sub.mandate_ref}: ${e.message}`));
   }
@@ -661,6 +680,7 @@ export async function resume(grant: Grant, shopId: string) {
 export async function stopAutopay(grant: Grant, shopId: string) {
   requireBilling(grant, shopId);
   const sub = await subscriptionOf(shopId);
+  await dropRaisedCharge(shopId, false);
   if (sub.mandate_ref && sub.mandate_status !== "cancelled") await (await provider()).cancelMandate(sub.mandate_ref);
   await query("UPDATE vm.subscription SET renewal = 'once', mandate_status = CASE WHEN mandate_ref IS NULL THEN NULL ELSE 'cancelled' END, updated_at = now() WHERE shop_id = $1", [shopId]);
   return summary(grant, shopId);
@@ -758,8 +778,8 @@ async function foundingInvoiceOwed(shopId: string, sub: Sub) {
 // ---------------------------------------------------------------- time passing
 
 /**
- * Moves a shop's subscription along: starts paid periods, sends reminders, charges AutoPay after
- * its 24-hour notice, gives late renewals a grace period and moves shops to Free at the end.
+ * Moves a shop's subscription along: starts paid periods, sends reminders, raises the AutoPay charge
+ * a few days before the end, gives late renewals a grace period and moves shops to Free at the end.
  * Runs for every shop each hour (billing.tick) and for one shop whenever its owner opens billing.
  */
 export async function advance(shopId: string, now = Date.now()) {
@@ -809,6 +829,9 @@ export async function advance(shopId: string, now = Date.now()) {
             : ["You're on Free now", "Your plan ended as you asked. Your data and link are safe."];
         return out;
       }
+      // An AutoPay charge on its way (the bank takes it on the day the period ends) keeps the plan as it is.
+      const onItsWay = await db.query("SELECT 1 FROM vm.billing_order WHERE shop_id = $1 AND kind = 'renew' AND method = 'autopay' AND status = 'created' AND period_start = to_timestamp($2/1000.0)", [shopId, end]);
+      if (onItsWay.rows.length && sub.status !== "past_due") return out;
       if (sub.status !== "past_due") {
         await db.query("UPDATE vm.subscription SET status = 'past_due', grace_until = period_end + make_interval(days => $2), updated_at = now() WHERE shop_id = $1", [shopId, GRACE_DAYS]);
         out.sync = true;
@@ -819,10 +842,12 @@ export async function advance(shopId: string, now = Date.now()) {
       if (sub.renewal === "autopay" && sub.mandate_status === "active") out.charge = true;
       return out;
     }
-    // Before the end: reminders and the AutoPay notice.
+    // Before the end: reminders, and the AutoPay charge for the next period.
     const daysLeft = Math.ceil((end - now) / DAY);
     const ahead = await db.query("SELECT 1 FROM vm.billing_order WHERE shop_id = $1 AND status = 'paid' AND period_start >= to_timestamp($2/1000.0) LIMIT 1", [shopId, end - 1000]);
-    const list: readonly number[] = sub.status === "trialing" ? FOUNDING.reminders : sub.cancel_at_end ? [3] : sub.renewal === "autopay" && sub.mandate_status === "active" ? [1] : ahead.rows.length ? [] : RENEWAL_REMINDERS;
+    const autopay = sub.status !== "trialing" && !sub.cancel_at_end && sub.renewal === "autopay" && sub.mandate_status === "active";
+    if (autopay && !ahead.rows.length && sub.next_plan !== "free" && now >= end - AUTOPAY_LEAD_DAYS * DAY) out.charge = true;
+    const list: readonly number[] = sub.status === "trialing" ? FOUNDING.reminders : sub.cancel_at_end ? [3] : autopay || ahead.rows.length ? [] : RENEWAL_REMINDERS;
     const due = list.filter((d) => daysLeft <= d && !sub.reminded.includes(`end-${d}`));
     if (due.length) {
       const d = Math.min(...due);
@@ -830,12 +855,7 @@ export async function advance(shopId: string, now = Date.now()) {
       const when = longDate(end);
       if (sub.status === "trialing") out.notify = [`Free Pro ends in ${d} days`, `On ${when} you move to Free with all your data, unless you choose to stay. Pro is ${rupees(29_900)} a month for Founding shops, locked for 12 months.`];
       else if (sub.cancel_at_end) out.notify = [`${PLAN_NAMES[sub.plan]} ends on ${when}`, "Then your shop moves to Free. Changed your mind? Keep your plan from Plan and billing."];
-      else if (sub.renewal === "autopay") {
-        const nextPlan = (sub.next_plan ?? sub.plan) as PaidPlan;
-        const base = periodBase(nextPlan, sub.next_cycle ?? sub.cycle, cleanAddons(sub.next_addons ?? sub.addons), sub, end);
-        await db.query("UPDATE vm.subscription SET reminded = reminded || $2::jsonb WHERE shop_id = $1", [shopId, JSON.stringify([`notice@${now}`])]);
-        out.notify = ["AutoPay tomorrow", `${rupees(base + Math.round(base * 0.18))} for ${PLAN_NAMES[nextPlan]} will be taken on ${when} by UPI AutoPay. To stop it, open Plan and billing.`];
-      } else out.notify = [`Renew ${PLAN_NAMES[sub.plan]} by ${when}`, `Pay from Plan and billing to keep it. After ${when} you have ${GRACE_DAYS} days before your shop moves to Free.`];
+      else out.notify = [`Renew ${PLAN_NAMES[sub.plan]} by ${when}`, `Pay from Plan and billing to keep it. After ${when} you have ${GRACE_DAYS} days before your shop moves to Free.`];
     }
     return out;
   });
@@ -844,20 +864,23 @@ export async function advance(shopId: string, now = Date.now()) {
   if (actions.charge) await chargeRenewal(shopId, now);
 }
 
-/** Takes the next period by AutoPay, at most once a day and three times per period. */
+/** AutoPay tries for one period: the first, then two more after a declined debit. */
+const AUTOPAY_TRIES = 3;
+
+/**
+ * Raises the AutoPay charge for the next period, for the bank to take on the day this one ends (or two
+ * days after it is raised, for a late one). The gateway tells the payer at least 24 hours before the
+ * debit, as RBI asks, and we tell the owner too. One charge at a time, one try a day, three per period.
+ */
 export async function chargeRenewal(shopId: string, now = Date.now()) {
   const sub = await subscriptionOf(shopId);
   const end = ms(sub.period_end);
-  if (!end || sub.renewal !== "autopay" || sub.mandate_status !== "active" || !sub.mandate_ref) return null;
-  // RBI: the payer is told at least 24 hours before a debit.
-  const notice = sub.reminded.map((k) => /^notice@(\d+)$/.exec(k)?.[1]).filter(Boolean).map(Number).pop();
-  if (!notice || now < notice + DAY) {
-    if (!notice) await advanceNotice(shopId, sub, end, now);
-    return null;
-  }
-  const tries = await query<{ status: string; created_at: Date }>("SELECT status, created_at FROM vm.billing_order WHERE shop_id = $1 AND kind = 'renew' AND method = 'autopay' AND period_start = to_timestamp($2/1000.0) ORDER BY created_at DESC", [shopId, end]);
+  if (!end || sub.renewal !== "autopay" || sub.mandate_status !== "active" || !sub.mandate_ref || sub.cancel_at_end || sub.next_plan === "free") return null;
+  const ahead = await query("SELECT 1 FROM vm.billing_order WHERE shop_id = $1 AND status = 'paid' AND kind <> 'addons' AND period_start >= to_timestamp($2/1000.0) LIMIT 1", [shopId, end - 1000]);
+  if (ahead.length) return null;
+  const tries = await query<{ status: string; created_at: Date }>("SELECT status, created_at FROM vm.billing_order WHERE shop_id = $1 AND kind = 'renew' AND method = 'autopay' AND status <> 'cancelled' AND period_start = to_timestamp($2/1000.0) ORDER BY created_at DESC", [shopId, end]);
   if (tries.some((t) => t.status === "created" || t.status === "paid")) return null;
-  if (tries.length >= 3 || (tries[0] && now - ms(tries[0].created_at)! < DAY)) return null;
+  if (tries.length >= AUTOPAY_TRIES || (tries[0] && now - ms(tries[0].created_at)! < DAY)) return null;
   const plan = (sub.next_plan ?? sub.plan) as PaidPlan;
   const cycle = sub.next_cycle ?? sub.cycle;
   const addons = cleanAddons(sub.next_addons ?? sub.addons);
@@ -866,27 +889,44 @@ export async function chargeRenewal(shopId: string, now = Date.now()) {
   const lines: Line[] = [{ text: `${PLAN_NAMES[plan]} plan, 1 ${cycle}${foundingPrice(sub, end) && plan === "pro" ? ", Founding price" : ""} (SAC ${SAC})`, amount: planPrice(plan, cycle, { foundingLocked: foundingPrice(sub, end) }) }];
   for (const key of Object.keys(addons) as Addon[]) lines.push({ text: `${ADDON_NAMES[key]} × ${addons[key]}, 1 ${cycle}`, amount: addonsPrice({ [key]: addons[key] }, cycle) });
   const id = newId("bo");
+  const scheduleAt = Math.max(end, now + 2 * DAY);
   const [last] = await query<BillingOrder>("SELECT * FROM vm.billing_order WHERE shop_id = $1 AND status = 'paid' ORDER BY paid_at DESC LIMIT 1", [shopId]);
   const billing = last?.billing ?? (await billingDetails(shopId, null));
   await query(
     `INSERT INTO vm.billing_order (id, shop_id, kind, plan, cycle, addons, lines, base_paise, gst_paise, total_paise, method, provider, provider_ref, billing, period_start, period_end, expires_at)
-     VALUES ($1,$2,'renew',$3,$4,$5,$6,$7,$8,$9,'autopay',$10,$11,$12,to_timestamp($13/1000.0),to_timestamp($14/1000.0), now() + interval '3 days')`,
-    [id, shopId, plan, cycle, JSON.stringify(addons), JSON.stringify(lines), base, gst, base + gst, providerName(), sub.mandate_ref, JSON.stringify(billing), end, periodEnd(end, cycle)]
+     VALUES ($1,$2,'renew',$3,$4,$5,$6,$7,$8,$9,'autopay',$10,$11,$12,to_timestamp($13/1000.0),to_timestamp($14/1000.0),to_timestamp($15/1000.0))`,
+    [id, shopId, plan, cycle, JSON.stringify(addons), JSON.stringify(lines), base, gst, base + gst, providerName(), sub.mandate_ref, JSON.stringify(billing), end, periodEnd(end, cycle), scheduleAt + 3 * DAY]
   );
+  const gateway = await provider();
   try {
-    await (await provider()).charge({ mandateRef: sub.mandate_ref, id, amountPaise: base + gst, note: `VyapaarMate ${PLAN_NAMES[plan]}` });
+    await gateway.charge({ mandateRef: sub.mandate_ref, id, amountPaise: base + gst, note: `VyapaarMate ${PLAN_NAMES[plan]}`, scheduleAt: new Date(scheduleAt) });
   } catch (error) {
-    await onPayment(id, "failed");
     console.error(`[billing] charge ${id}: ${(error as Error).message}`);
+    // The gateway may have raised it before the error: it is called off, or it stays to be looked up.
+    if (await gateway.cancelCharge(id, sub.mandate_ref).then(() => true, () => false)) await onPayment(id, "failed");
+    return id;
   }
+  await query("UPDATE vm.subscription SET reminded = reminded || $2::jsonb WHERE shop_id = $1", [shopId, JSON.stringify([`notice@${now}`])]);
+  await notifyOwner(shopId, `AutoPay on ${longDate(scheduleAt)}`, `${rupees(base + gst)} for ${PLAN_NAMES[plan]} will be taken by UPI AutoPay on ${longDate(scheduleAt)}. To stop it, open Plan and billing.`);
   return id;
 }
 
-async function advanceNotice(shopId: string, sub: Sub, end: number, now: number) {
-  const plan = (sub.next_plan ?? sub.plan) as PaidPlan;
-  const base = periodBase(plan, sub.next_cycle ?? sub.cycle, cleanAddons(sub.next_addons ?? sub.addons), sub, end);
-  await query("UPDATE vm.subscription SET reminded = reminded || $2::jsonb WHERE shop_id = $1", [shopId, JSON.stringify([`notice@${now}`, "end-1"])]);
-  await notifyOwner(shopId, "AutoPay tomorrow", `${rupees(base + Math.round(base * 0.18))} for ${PLAN_NAMES[plan]} will be taken by UPI AutoPay after ${longDate(now + DAY)}. To stop it, open Plan and billing.`);
+/**
+ * Calls off AutoPay charges raised and not yet taken. `strict`: when the gateway refuses (the bank may
+ * already be taking it), stop with an answer for the owner; otherwise leave that charge as it is.
+ */
+async function dropRaisedCharge(shopId: string, strict: boolean) {
+  const raised = await query<BillingOrder>("SELECT * FROM vm.billing_order WHERE shop_id = $1 AND kind = 'renew' AND method = 'autopay' AND status = 'created'", [shopId]);
+  for (const order of raised) {
+    try {
+      if (order.provider_ref) await (await provider(order.provider as "sandbox" | "cashfree")).cancelCharge(order.id, order.provider_ref);
+    } catch (error) {
+      console.error(`[billing] cancel charge ${order.id}: ${(error as Error).message}`);
+      if (strict) throw new HttpError(409, "Your AutoPay payment for the next period is already on its way. Try again once it's done.");
+      continue;
+    }
+    await query("UPDATE vm.billing_order SET status = 'cancelled', failure = 'Called off before it was taken' WHERE id = $1 AND status = 'created'", [order.id]);
+  }
 }
 
 /** Every shop with a paid or free-months plan, plus checkouts nobody finished. */
@@ -898,7 +938,8 @@ export async function tick(now = Date.now()) {
   for (const { shop_id } of subs) await advance(shop_id, now).catch((e: Error) => console.error(`[billing] advance ${shop_id}: ${e.message}`));
   const open = await query<{ id: string }>("SELECT id FROM vm.billing_order WHERE status = 'created' AND created_at < now() - interval '10 minutes' LIMIT 200");
   for (const { id } of open) await checkOrder(id, null).catch(() => undefined);
-  return { shops: subs.length, checked: open.length };
+  const topups = await (await import("./topup")).checkOpenTopups().catch(() => 0);
+  return { shops: subs.length, checked: open.length + topups };
 }
 
 // ---------------------------------------------------------------- telling the owner

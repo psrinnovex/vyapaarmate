@@ -172,7 +172,7 @@ export function LivePlanBilling() {
               </>
             ) : s.renewal.method === "autopay" && s.renewal.mandate === "active" ? (
               <>
-                <span>UPI AutoPay is on. We message you the day before each charge.</span>
+                <span>UPI AutoPay is on. We message you a few days before each charge.</span>
                 <Act style={{ fontWeight: 600 }} onClick={() => void run(billing.stopAutopay, "AutoPay is off. We'll remind you to renew.")}>
                   Turn off AutoPay
                 </Act>

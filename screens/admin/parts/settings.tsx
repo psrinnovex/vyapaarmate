@@ -12,7 +12,7 @@ function Fact({ k, v, muted }: { k: string; v: string; muted?: boolean }) {
   return (
     <p style={{ display: "flex", justifyContent: "space-between", gap: "12px", padding: "4px 0" }}>
       <span className="muted">{k}</span>
-      <span style={{ textAlign: "right" }} className={muted ? "muted" : undefined}>{v}</span>
+      <span style={{ textAlign: "right", overflowWrap: "anywhere" }} className={muted ? "muted" : undefined}>{v}</span>
     </p>
   );
 }
@@ -31,6 +31,7 @@ export function SetupFacts() {
     <div style={{ marginTop: "8px", fontSize: "15px" }}>
       <Fact k="Plan billing" v={plans} />
       <Fact k="Renewals" v="Pay each period, or UPI AutoPay" />
+      <Fact k="Cashfree webhook address" v={data.plans.webhook} />
       <Fact k="Last plan webhook" v={when(data.plans.lastWebhook)} muted={!data.plans.lastWebhook} />
       <Fact k="Shop payments" v={`Direct UPI to shops${own}`} />
       <Fact k="Last shop webhook" v={when(data.shops.lastWebhook)} muted={!data.shops.lastWebhook} />

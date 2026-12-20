@@ -77,9 +77,14 @@ export interface PaymentProvider {
   status(id: string, merchant?: ShopKeys | null): Promise<{ status: PayStatus; paymentRef?: string; amountPaise?: number }>;
   mandate(input: MandateInput): Promise<{ ref: string; launch: Launch }>;
   mandateStatus(ref: string): Promise<MandateStatus>;
-  /** Debits a mandate. The result arrives later (webhook or chargeStatus). */
-  charge(input: { mandateRef: string; id: string; amountPaise: number; note: string }): Promise<{ ref: string }>;
+  /**
+   * Debits a mandate on the day of `scheduleAt` (India's date). The gateway tells the payer first, at
+   * least 24 hours ahead, as RBI asks. The result arrives later (webhook or chargeStatus).
+   */
+  charge(input: { mandateRef: string; id: string; amountPaise: number; note: string; scheduleAt: Date }): Promise<{ ref: string }>;
   chargeStatus(id: string, mandateRef: string): Promise<PayStatus>;
+  /** Calls off a charge that was raised and not yet taken. Throws when the gateway refuses. */
+  cancelCharge(id: string, mandateRef: string): Promise<void>;
   cancelMandate(ref: string): Promise<void>;
   refund(input: { paymentId: string; refundId: string; amountPaise: number; reason: string; merchant?: ShopKeys | null }): Promise<{ ref: string }>;
   refundStatus(input: { paymentId: string; refundId: string; merchant?: ShopKeys | null }): Promise<"pending" | "done" | "failed">;
@@ -120,6 +125,16 @@ export function assertPaymentsOpen() {
     throw new HttpError(503, "Online payments aren't switched on yet. Your plan stays as it is; try again later.");
   }
   assertInvoicesReady();
+}
+
+/** Whether money can be paid to VyapaarMate online here (assertPaymentsOpen would let it through). */
+export function paymentsOpen() {
+  try {
+    assertPaymentsOpen();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**

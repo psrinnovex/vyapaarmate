@@ -31,9 +31,9 @@ describe("The team console's settings and payments", { skip: !enabled && "set VM
   test("settings say what is set up, never a key", async () => {
     const saved = { ...process.env };
     try {
-      Object.assign(process.env, { VM_PAYMENT_PROVIDER: "cashfree", CASHFREE_ENV: "production", CASHFREE_APP_ID: "app-id-secret-1", CASHFREE_SECRET_KEY: "cf-secret-2", VM_MSG_DRIVER: "log" });
+      Object.assign(process.env, { VM_PAYMENT_PROVIDER: "cashfree", CASHFREE_ENV: "production", CASHFREE_APP_ID: "app-id-secret-1", CASHFREE_SECRET_KEY: "cf-secret-2", VM_MSG_DRIVER: "log", NEXT_PUBLIC_APP_URL: "https://www.vyapaarmate.com" });
       const s = await consoleSettings(admin);
-      assert.deepEqual(s.plans, { gateway: "cashfree", live: true, keys: true, lastWebhook: null });
+      assert.deepEqual(s.plans, { gateway: "cashfree", live: true, keys: true, webhook: "https://www.vyapaarmate.com/api/v2/webhooks/cashfree", lastWebhook: null });
       assert.equal(s.whatsapp, false);
       const text = JSON.stringify(s);
       assert.ok(!text.includes("app-id-secret-1") && !text.includes("cf-secret-2"), "no key leaves the server");

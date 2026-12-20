@@ -56,6 +56,9 @@ async function call<T>(url: string, init: { method?: string; body?: unknown; mer
 const rupees = (paise: number) => Number((paise / 100).toFixed(2));
 const toPaise = (amount: unknown) => Math.round(Number(amount ?? 0) * 100);
 const phone10 = (phone: string) => phone.replace(/\D/g, "").slice(-10);
+/** The day in India: Cashfree reads only the date of a debit's schedule. */
+const istDay = (at: Date) => `${new Date(at.getTime() + 330 * 60_000).toISOString().slice(0, 10)}T00:00:00+05:30`;
+const SUB_STATUS: Record<string, MandateStatus> = { ACTIVE: "active", ON_HOLD: "paused", PAUSED: "paused", CUSTOMER_PAUSED: "paused", CANCELLED: "cancelled", CUSTOMER_CANCELLED: "cancelled", EXPIRED: "cancelled", COMPLETED: "cancelled", LINK_EXPIRED: "failed" };
 
 export const cashfree: PaymentProvider = {
   name: "cashfree",
@@ -81,7 +84,14 @@ export const cashfree: PaymentProvider = {
   },
 
   async status(id, merchant) {
-    const order = await call<{ order_status?: string; order_amount?: number }>(`${pgBase(merchant)}/orders/${encodeURIComponent(id)}`, { merchant });
+    let order: { order_status?: string; order_amount?: number };
+    try {
+      order = await call(`${pgBase(merchant)}/orders/${encodeURIComponent(id)}`, { merchant });
+    } catch (error) {
+      // A plan bought with AutoPay is a subscription, not an order: its first debit is the authorisation.
+      if (merchant || !(error instanceof CashfreeError) || error.status !== 404) throw error;
+      return subscriptionPaid(id);
+    }
     if (order.order_status === "PAID") {
       const payments = await call<{ cf_payment_id?: string | number; payment_status?: string; payment_amount?: number }[]>(`${pgBase(merchant)}/orders/${encodeURIComponent(id)}/payments`, { merchant });
       const ok = payments.find((p) => p.payment_status === "SUCCESS");
@@ -97,16 +107,11 @@ export const cashfree: PaymentProvider = {
       body: {
         subscription_id: input.id,
         customer_details: { customer_name: input.payer.name.slice(0, 99), customer_phone: phone10(input.payer.phone), customer_email: input.payer.email ?? `${phone10(input.payer.phone)}@customers.vyapaarmate.com` },
-        plan_details: {
-          plan_name: input.note.slice(0, 40),
-          plan_type: "PERIODIC",
-          plan_currency: "INR",
-          plan_amount: rupees(input.recurringPaise),
-          plan_max_amount: rupees(input.maxPaise),
-          plan_intervals: 1,
-          plan_interval_type: input.cycle === "year" ? "YEAR" : "MONTH"
-        },
-        authorization_details: { authorization_amount: rupees(input.firstPaise), authorization_amount_refund: false, payment_methods: ["upi", "enach"] },
+        // ON_DEMAND: Cashfree debits only when we raise a charge (chargeRenewal), never on its own
+        // schedule, so a period is never taken twice. The authorisation is the first period's payment,
+        // so UPI only: eNACH always authorises 0.
+        plan_details: { plan_name: input.note.slice(0, 40), plan_type: "ON_DEMAND", plan_currency: "INR", plan_max_amount: rupees(input.maxPaise), plan_note: `Renews each ${input.cycle} at ${rupees(input.recurringPaise)}` },
+        authorization_details: { authorization_amount: rupees(input.firstPaise), authorization_amount_refund: false, payment_methods: ["upi"] },
         subscription_meta: { return_url: input.returnUrl, notification_channel: ["SMS", "EMAIL"] },
         subscription_expiry_time: new Date(Date.now() + 10 * 365 * 86_400_000).toISOString()
       }
@@ -117,14 +122,13 @@ export const cashfree: PaymentProvider = {
 
   async mandateStatus(ref) {
     const data = await call<{ subscription_status?: string }>(`${pgBase()}/subscriptions/${encodeURIComponent(ref)}`);
-    const map: Record<string, MandateStatus> = { ACTIVE: "active", ON_HOLD: "paused", PAUSED: "paused", CANCELLED: "cancelled", CUSTOMER_CANCELLED: "cancelled", EXPIRED: "cancelled", COMPLETED: "cancelled", LINK_EXPIRED: "failed", CUSTOMER_PAUSED: "paused" };
-    return map[data.subscription_status ?? ""] ?? "pending";
+    return SUB_STATUS[data.subscription_status ?? ""] ?? "pending";
   },
 
   async charge(input) {
     await call(`${pgBase()}/subscriptions/pay`, {
       idempotency: input.id,
-      body: { subscription_id: input.mandateRef, payment_id: input.id, payment_amount: rupees(input.amountPaise), payment_type: "CHARGE", payment_remarks: input.note.slice(0, 50) }
+      body: { subscription_id: input.mandateRef, payment_id: input.id, payment_amount: rupees(input.amountPaise), payment_type: "CHARGE", payment_remarks: input.note.slice(0, 50), payment_schedule_date: istDay(input.scheduleAt) }
     });
     return { ref: input.id };
   },
@@ -132,6 +136,10 @@ export const cashfree: PaymentProvider = {
   async chargeStatus(id, mandateRef) {
     const data = await call<{ payment_status?: string }>(`${pgBase()}/subscriptions/${encodeURIComponent(mandateRef)}/payments/${encodeURIComponent(id)}`);
     return data.payment_status === "SUCCESS" ? "paid" : data.payment_status === "FAILED" || data.payment_status === "CANCELLED" ? "failed" : "pending";
+  },
+
+  async cancelCharge(id, mandateRef) {
+    await call(`${pgBase()}/subscriptions/${encodeURIComponent(mandateRef)}/payments/${encodeURIComponent(id)}/manage`, { body: { subscription_id: mandateRef, payment_id: id, action: "CANCEL" } });
   },
 
   async cancelMandate(ref) {
@@ -203,13 +211,29 @@ export const cashfree: PaymentProvider = {
     } else if (type === "SUBSCRIPTION_STATUS_CHANGED") {
       const sub = (data.subscription_details ?? {}) as Record<string, unknown>;
       const s = String(sub.subscription_status ?? "");
-      const status = s === "ACTIVE" ? "active" : s.includes("CANCEL") || s === "EXPIRED" ? "cancelled" : s.includes("PAUSE") || s === "ON_HOLD" ? "paused" : s === "LINK_EXPIRED" ? "failed" : "pending";
-      out.push({ kind: "mandate", id: id(sub.subscription_id), status, ref: id(sub.subscription_id), eventId: `${type}:${id(sub.subscription_id)}:${s}:${id(payload.event_time)}` });
-    } else if (type.startsWith("SUBSCRIPTION_PAYMENT")) {
+      out.push({ kind: "mandate", id: id(sub.subscription_id), status: SUB_STATUS[s] ?? "pending", ref: id(sub.subscription_id), eventId: `${type}:${id(sub.subscription_id)}:${s}:${id(payload.event_time)}` });
+    } else if (type === "SUBSCRIPTION_AUTH_STATUS" || type.startsWith("SUBSCRIPTION_PAYMENT")) {
       const p = (data.payment_details ?? data) as Record<string, unknown>;
       const s = String(p.payment_status ?? "");
-      out.push({ kind: "charge", id: id(p.payment_id), status: s === "SUCCESS" ? "paid" : s === "FAILED" ? "failed" : "pending", ref: id(p.cf_payment_id ?? p.payment_id), amountPaise: toPaise(p.payment_amount), eventId: `${type}:${id(p.cf_payment_id ?? p.payment_id)}:${s}` });
+      const status = s === "SUCCESS" ? "paid" : s === "FAILED" || s === "CANCELLED" ? "failed" : "pending";
+      const ref = id(p.cf_payment_id ?? p.payment_id);
+      if (type === "SUBSCRIPTION_AUTH_STATUS" || p.payment_type === "AUTH") {
+        // The approval's debit is the first period: it pays the plan order the subscription is named after.
+        out.push({ kind: "payment", id: id(p.subscription_id ?? data.subscription_id), status, ref, amountPaise: toPaise(p.payment_amount), eventId: `${type}:${ref}:${s}` });
+      } else {
+        out.push({ kind: "charge", id: id(p.payment_id), status, ref, amountPaise: toPaise(p.payment_amount), eventId: `${type}:${ref}:${s}` });
+      }
     }
     return out.filter((e) => e.id);
   }
 };
+
+/** A plan order paid by AutoPay: paid once the subscription's first debit (its authorisation) went through. */
+async function subscriptionPaid(id: string): Promise<{ status: PayStatus; paymentRef?: string; amountPaise?: number }> {
+  const sub = await call<{ subscription_status?: string; authorisation_details?: Record<string, unknown>; authorization_details?: Record<string, unknown> }>(`${pgBase()}/subscriptions/${encodeURIComponent(id)}`);
+  const auth = sub.authorisation_details ?? sub.authorization_details ?? {};
+  const s = String(auth.authorization_status ?? "");
+  if (s === "ACTIVE" || s === "SUCCESS") return { status: "paid", paymentRef: String(auth.payment_id ?? auth.authorization_reference ?? id), amountPaise: toPaise(auth.authorization_amount) };
+  const mandate = SUB_STATUS[sub.subscription_status ?? ""];
+  return { status: s === "FAILED" ? "failed" : mandate === "failed" || mandate === "cancelled" ? "expired" : "pending" };
+}

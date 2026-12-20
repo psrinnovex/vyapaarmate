@@ -76,6 +76,7 @@ export async function handle(event: ProviderEvent) {
     case "payment":
     case "charge":
       if (event.id.startsWith("bo_")) return billing.onPayment(event.id, event.status, event.ref, event.amountPaise);
+      if (event.id.startsWith("ft_")) return (await import("@/server/billing/topup")).onTopupPayment(event.id, event.status, event.ref, event.amountPaise);
       if (event.id.startsWith("op_")) return orders.onOrderPayment(event.id, event.status, event.ref, event.amountPaise);
       return;
     case "mandate":

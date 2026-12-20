@@ -515,7 +515,7 @@ function LivePayStep() {
           <p style={{ fontWeight: "600", marginTop: "16px" }}>How to pay</p>
           {(
             [
-              ["autopay", "UPI AutoPay", "Approve once in your UPI app. We message you the day before each charge; turn it off any time."],
+              ["autopay", "UPI AutoPay", "Approve once in your UPI app. We message you a few days before each charge; turn it off any time."],
               ["once", "Pay once by UPI", `We remind you 7, 3 and 1 day before the next ${cycle === 1 ? "year" : "month"}`]
             ] as const
           ).map(([value, title, sub]) => (
