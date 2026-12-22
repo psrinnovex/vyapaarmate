@@ -3,6 +3,7 @@ import { createMetadata } from "@/lib/seo";
 import Home from "@/screens/site/W01-home";
 import { QUESTIONS } from "@/screens/site/parts/questions";
 import { faqNode, JsonLd, softwareNode } from "@/screens/site/parts/structured";
+import { platformForPage } from "@/server/platform-page";
 
 export const metadata: Metadata = {
   ...createMetadata({
@@ -13,7 +14,8 @@ export const metadata: Metadata = {
 };
 
 /** W01 Home: one responsive page (the desktop board from 900px, the phone board below). */
-export default function Page() {
+export default async function Page() {
+  await platformForPage();
   return (
     <>
       <JsonLd nodes={[softwareNode(), faqNode("/", QUESTIONS)]} />

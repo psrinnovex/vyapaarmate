@@ -5,6 +5,7 @@ import { useUpdateRequired } from "@/sync";
 import { routes } from "@/routes";
 import { useOfflinePage } from "@/screens/customer/offline";
 import { useWelcomed } from "@/screens/customer/onboarding";
+import { UnderNotices } from "@/screens/notice-bar";
 import { CrashScreen, guardScreen } from "@/screens/crash";
 
 /** Each screen has its own boundary (guardScreen); this one catches a failure in the layout itself. */
@@ -27,11 +28,13 @@ export default function CustomerLayout() {
   // Only a plain launch (Home) goes to the welcome pages; links and notification taps open what they point at.
   if (welcomed === false && (pathname === "/home" || pathname === "/")) return <Redirect href={routes.customer.welcome} />;
   return (
-    <Stack screenLayout={guardScreen} screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.paper } }}>
-      <Stack.Screen name="intro" options={{ animation: "fade", gestureEnabled: false }} />
-      <Stack.Screen name="shop/[slug]/item/[item]" options={{ presentation: "transparentModal", animation: "none", contentStyle: { backgroundColor: "transparent" } }} />
-      <Stack.Screen name="track/[key]/cancel" options={{ presentation: "transparentModal", animation: "none", contentStyle: { backgroundColor: "transparent" } }} />
-      <Stack.Screen name="offline" options={{ animation: "fade", gestureEnabled: true }} />
-    </Stack>
+    <UnderNotices>
+      <Stack screenLayout={guardScreen} screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.paper } }}>
+        <Stack.Screen name="intro" options={{ animation: "fade", gestureEnabled: false }} />
+        <Stack.Screen name="shop/[slug]/item/[item]" options={{ presentation: "transparentModal", animation: "none", contentStyle: { backgroundColor: "transparent" } }} />
+        <Stack.Screen name="track/[key]/cancel" options={{ presentation: "transparentModal", animation: "none", contentStyle: { backgroundColor: "transparent" } }} />
+        <Stack.Screen name="offline" options={{ animation: "fade", gestureEnabled: true }} />
+      </Stack>
+    </UnderNotices>
   );
 }

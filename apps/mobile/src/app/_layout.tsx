@@ -6,7 +6,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { FONTS, Toaster, color } from "@/ui";
-import { SyncRoot, VARIANT, registerPushToken, useAccount, useNotificationTaps } from "@/sync";
+import { SyncRoot, VARIANT, registerPushToken, useAccount, useNotificationTaps, usePlatformUpdates } from "@/sync";
 import { Splash } from "@/screens/splash";
 import { markAppStarted, setScreen } from "@/sync/report";
 import { CrashScreen } from "@/screens/crash";
@@ -46,6 +46,7 @@ function Navigation() {
   const { loaded, account } = useAccount();
   const path = usePathname();
   useNotificationTaps(loaded);
+  usePlatformUpdates();
   // Problems the app reports say which screen they happened on.
   useEffect(() => setScreen(path), [path]);
   // A screen is up: a failed tap or timer from now on keeps the app open (sync/crash-guard.ts).

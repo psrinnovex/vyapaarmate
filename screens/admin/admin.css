@@ -1,6 +1,7 @@
 /* Team console (screens/admin): interaction styles on top of the boards. */
 .console-main.admin tr[data-active] > td { background: #f2f4f0; }
-.console-main.admin tr[data-active] > td:first-child { box-shadow: inset 3px 0 0 #000; }
+.console-main.admin .tbl:not([data-cards]) tr[data-active] > td:first-child { box-shadow: inset 3px 0 0 #000; }
+.console-main.admin .tbl[data-cards] tr[data-active] { border-left: 3px solid #000; padding-left: 12px; }
 .console-main.admin tbody tr { transition: background-color var(--t2) var(--ease); }
 .console-main.admin [data-row] { scroll-margin: 80px; }
 .console-main.admin div[data-active] > a,
@@ -16,7 +17,41 @@
 .adm-line { transition: d var(--t3) var(--ease); }
 .adm-pw { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; margin-right: -6px; border: 0; background: none; color: #5b6259; border-radius: 6px; }
 .adm-pw:hover { color: #000; }
+/* Settings (A20): cards in two columns when there is room, each with its facts and an Edit button. */
+.set-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 20px; align-items: start; }
+.set-cols > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+@media (min-width: 1200px) { .set-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.set-card { padding: 20px; scroll-margin-top: 80px; }
+.set-card > header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.set-card > header h2 { font-size: 22px; flex: 1 1 auto; }
+.set-actions { display: flex; gap: 8px; }
+.set-note { margin-top: 8px; font-size: 14px; line-height: 1.5; }
+.set-card dl { margin: 12px 0 0; font-size: 15px; }
+.set-fact { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 16px; padding: 8px 0; border-top: 1px solid #ebeee9; line-height: 1.45; }
+.set-fact dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.set-copy { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.set-row { display: flex; align-items: center; gap: 16px; padding: 12px 0; border-top: 1px solid #ebeee9; margin-top: 12px; }
+.set-row + .set-row { margin-top: 0; }
+.set-row > div { flex: 1; min-width: 0; font-size: 16px; line-height: 1.45; }
+.set-row p { font-size: 14px; }
+.set-form { display: grid; gap: 16px; }
+.set-form fieldset { display: grid; gap: 12px; border: 0; margin: 0; padding: 0; min-width: 0; }
+.set-form legend { padding: 0; margin-bottom: 12px; font-size: 18px; }
+.set-form .hint { font-weight: 400; line-height: 1.45; }
+.set-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+@media (max-width: 479px) { .set-pair { grid-template-columns: minmax(0, 1fr); } .set-card { padding: 16px; } }
+.set-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+/* The last cell of a row that holds its buttons: one line in a table, wrapping only in a card. */
+.console-main.admin .tbl:not([data-cards]) td:has(> .btn) { white-space: nowrap; flex-wrap: nowrap !important; }
+/* Figures at the top of a page: equal tiles that never stretch when the last row is short. */
+.adm-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--tile, 160px)), 1fr)); gap: 12px; }
+/* Support under 988 px: no room for the list beside the ticket (320 and 420 px, support.tsx). */
+@media (max-width: 987px) {
+  .adm-split { border-right: 0 !important; border-bottom: 1px solid #dfe3dc; }
+  /* The list and the open ticket sit one under the other at their own heights, on the same margins. */
+  .console-main.admin:has(> .adm-split) { align-content: flex-start; }
+  .console-main.admin > .adm-split ~ section { padding: 20px 16px !important; }
+}
 @media (max-width: 899px) {
   .console-main.admin h1.d { font-size: clamp(26px, 7vw, 32px) !important; }
-  .adm-split { border-right: 0 !important; border-bottom: 1px solid #dfe3dc; }
 }

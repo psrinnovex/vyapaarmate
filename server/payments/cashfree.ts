@@ -1,11 +1,12 @@
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { HttpError } from "@/server/http";
 import { appUrl, type MandateStatus, type PaymentProvider, type PayStatus, type ProviderEvent, type ShopKeys } from "./provider";
+import { gatewayKeys, gatewayMode as mode } from "./settings";
 
 /**
  * Cashfree: Payment Gateway orders and refunds, and Subscriptions (UPI AutoPay) for our plans.
- * - Our plan payments use our own account: VM_PAYMENT_PROVIDER=cashfree, CASHFREE_ENV=sandbox|production,
- *   CASHFREE_APP_ID, CASHFREE_SECRET_KEY.
+ * - Our plan payments use our own account: the keys saved in the team console (Settings), else
+ *   VM_PAYMENT_PROVIDER=cashfree, CASHFREE_ENV=sandbox|production, CASHFREE_APP_ID, CASHFREE_SECRET_KEY.
  * - A shop's customers pay the shop's own account, with the App ID and secret key its owner pasted in
  *   Getting paid. We hold no account or key of ours for that money, and refunds go back the same way.
  * Before the first live payment, check each call below against Cashfree's current API reference
@@ -13,21 +14,14 @@ import { appUrl, type MandateStatus, type PaymentProvider, type PayStatus, type 
  */
 
 const API_VERSION = process.env.CASHFREE_API_VERSION ?? "2025-01-01";
-const mode = (): "sandbox" | "production" => (process.env.CASHFREE_ENV === "production" ? "production" : "sandbox");
 const base = (m: "sandbox" | "production") => (m === "production" ? "https://api.cashfree.com/pg" : "https://sandbox.cashfree.com/pg");
 const pgBase = (merchant?: ShopKeys | null) => base(merchant ? merchant.mode : mode());
 
-function need(name: string) {
-  const value = process.env[name]?.trim();
-  if (!value) throw new Error(`Cashfree is not set up: add ${name}.`);
-  return value;
-}
-
 /** The shop's own keys, or (for our plan payments) ours. */
 function headers(merchant?: ShopKeys | null): Record<string, string> {
-  const id = merchant ? merchant.appId : need("CASHFREE_APP_ID");
-  const secret = merchant ? merchant.secret : need("CASHFREE_SECRET_KEY");
-  return { "content-type": "application/json", "x-api-version": API_VERSION, "x-request-id": randomUUID(), "x-client-id": id, "x-client-secret": secret };
+  const keys = merchant ?? gatewayKeys();
+  if (!keys) throw new Error("Cashfree is not set up: add its keys in the team console, Settings.");
+  return { "content-type": "application/json", "x-api-version": API_VERSION, "x-request-id": randomUUID(), "x-client-id": keys.appId, "x-client-secret": keys.secret };
 }
 
 /** A gateway answer that is not a success. `status` lets callers tell refused keys (401) apart. */
@@ -180,7 +174,7 @@ export const cashfree: PaymentProvider = {
   verify(raw, h, shopSecret) {
     const timestamp = h.get("x-webhook-timestamp") ?? "";
     const signature = h.get("x-webhook-signature") ?? "";
-    const secret = shopSecret ?? process.env.CASHFREE_SECRET_KEY?.trim();
+    const secret = shopSecret ?? gatewayKeys()?.secret;
     if (!secret || !timestamp || !signature) throw new HttpError(401, "Invalid signature.");
     const expected = Buffer.from(createHmac("sha256", secret).update(timestamp + raw).digest("base64"));
     const given = Buffer.from(signature);

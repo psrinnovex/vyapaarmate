@@ -49,5 +49,6 @@ export {
 export { pickPhoto, pickDocument, shrinkPhoto, uploadMedia, sendMedia, usePhotoUpload, UploadError, type Picked, type Purpose, type PhotoUploadState, type Uploaded } from "./upload";
 export { askForNotifications, registerPushToken, unregisterPushToken, notificationsAllowed, notificationHref, useNotificationTaps } from "./push";
 export { prefs } from "./storage";
-export { APP_VERSION, compareVersions, updateRequired, useUpdateRequired } from "./version";
+export { APP_VERSION, useUpdateLink, useUpdateRequired } from "./version";
+export { hideNotice, useBars, usePlatform, usePlatformUpdates } from "./platform";
 export { billing, billingDate, openPage, openPayment, RETURN_URL, useBillingSummary, type BillingSummary, type Quote } from "./billing";

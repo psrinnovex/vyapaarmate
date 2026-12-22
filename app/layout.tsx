@@ -9,6 +9,8 @@ import { KeyboardManager, TableFit, Toaster } from "@/ui/vm";
 import { IssueWatch } from "@/features/ops/watch";
 import { LangWatch } from "@/features/i18n/watch";
 import { DemoBoundary } from "@/features/shell/demo-boundary";
+import { PlatformProvider } from "@/features/platform-live";
+import { platformForPage } from "@/server/platform-page";
 import "./globals.css";
 import "./vm.css";
 
@@ -105,7 +107,11 @@ export const viewport: Viewport = {
 
 const LANG_WAIT = `try{var l=localStorage.getItem("vm.lang");if(/^(hi|te|ta|kn|ml|mr|bn|gu)$/.test(l||"")){document.documentElement.setAttribute("data-lang-wait","");document.documentElement.lang=l}}catch(e){}`;
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+/** Pages are made again at least hourly, so a price change shows on its day (an Admin's change shows at once). */
+export const revalidate = 3600;
+
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const facts = await platformForPage();
   return (
     <html lang={siteConfig.language} className={fontVariables} suppressHydrationWarning>
       <head>
@@ -114,7 +120,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body>
         <MarketingTags />
-        {children}
+        <PlatformProvider facts={facts}>{children}</PlatformProvider>
         <Toaster />
         <KeyboardManager />
         <TableFit />

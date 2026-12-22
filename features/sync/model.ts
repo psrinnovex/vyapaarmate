@@ -409,13 +409,17 @@ export interface Switches {
   registrations: boolean;
   offers: boolean;
   mitra: boolean;
+  /** Customers' own orders and bookings; a shop's counter bills always work. */
+  orders: boolean;
+  /** New customer accounts; people who have one still sign in. */
+  signups: boolean;
   /** Why Mitra was paused, shown to the team. */
   mitraNote?: string;
   at: number;
   by: string;
 }
 export const SWITCHES_ID = "switches";
-export const SWITCHES_ON: Switches = { id: "switches", registrations: true, offers: true, mitra: true, at: 0, by: "" };
+export const SWITCHES_ON: Switches = { id: "switches", registrations: true, offers: true, mitra: true, orders: true, signups: true, at: 0, by: "" };
 export const switchesOf = (world: Pick<World, "settings">): Switches => ({ ...SWITCHES_ON, ...world.settings[SWITCHES_ID] });
 
 export type CouponPlan = "growth" | "pro";
@@ -813,7 +817,7 @@ export interface MutationArgs {
   "incident.step": { incidentId: string; step: number; done: boolean };
   "incident.note": { incidentId: string; note: string };
   "incident.close": { incidentId: string; note: string };
-  "switch.set": { key: "registrations" | "offers" | "mitra"; on: boolean; note?: string };
+  "switch.set": { key: "registrations" | "offers" | "mitra" | "orders" | "signups"; on: boolean; note?: string };
   "coupon.add": { code: string; kind: "percent" | "days"; value: number; plan: CouponPlan; limit: number | null; ends: string | null };
   "coupon.active": { code: string; active: boolean };
 }
@@ -2307,11 +2311,11 @@ export const mutators: { [N in MutationName]: Mutator<N> } = {
 
   "switch.set"(ctx, args) {
     const by = requireTeam(ctx);
-    if (!["registrations", "offers", "mitra"].includes(args.key)) fail("This switch doesn't exist.");
+    if (!["registrations", "offers", "mitra", "orders", "signups"].includes(args.key)) fail("This switch doesn't exist.");
     const note = said(args.note, 200);
     if (args.key === "mitra" && !args.on && note.length < 3) fail("Say why Mitra is paused.");
     const row: Switches = { ...switchesOf(ctx.world), [args.key]: Boolean(args.on), ...(args.key === "mitra" ? { mitraNote: args.on ? "" : note } : {}), at: ctx.now, by };
-    const name = { registrations: "New business registrations", offers: "WhatsApp offers", mitra: "Mitra's answers" }[args.key];
+    const name = { registrations: "New business registrations", offers: "WhatsApp offers", mitra: "Mitra's answers", orders: "Orders and bookings from customers", signups: "New customer accounts" }[args.key];
     return { shopId: "platform", kind: "switch.set", summary: `${name} switched ${args.on ? "on" : "off"}${note ? `: ${note}` : ""}`, changes: [{ table: "settings", op: "put", id: SWITCHES_ID, row }] };
   },
 

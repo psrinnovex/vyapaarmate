@@ -1,4 +1,5 @@
 import { query } from "@/server/db";
+import { GATEWAY_APP_CONTEXT, GATEWAY_SECRET_CONTEXT } from "@/server/payments/settings";
 import { isSealed, reseal } from "@/server/secrets";
 
 /**
@@ -25,6 +26,12 @@ const kinds: Kind[] = [
     context: (shopId) => shopId,
     update: "UPDATE vm.gateway_account g SET secret_sealed = u.fresh FROM unnest($1::text[], $2::text[], $3::text[]) AS u(id, old, fresh) WHERE g.shop_id = u.id AND g.secret_sealed = u.old",
   },
+  ...(["appId", "secret"] as const).map<Kind>((field) => ({
+    name: `VyapaarMate's Cashfree ${field === "appId" ? "App ID" : "secret"}`,
+    select: `SELECT key AS id, value->>'${field}' AS value FROM vm.platform_setting WHERE key = 'gateway' AND key > $1 ORDER BY key LIMIT $2`,
+    context: () => (field === "appId" ? GATEWAY_APP_CONTEXT : GATEWAY_SECRET_CONTEXT),
+    update: `UPDATE vm.platform_setting p SET value = jsonb_set(p.value, '{${field}}', to_jsonb(u.fresh)) FROM unnest($1::text[], $2::text[], $3::text[]) AS u(id, old, fresh) WHERE p.key = u.id AND p.value->>'${field}' = u.old`,
+  })),
   {
     name: "admin authenticator",
     select: "SELECT id, totp_secret AS value FROM vm.account WHERE totp_secret IS NOT NULL AND id > $1 ORDER BY id LIMIT $2",

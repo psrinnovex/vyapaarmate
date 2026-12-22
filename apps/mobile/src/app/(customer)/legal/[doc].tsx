@@ -1,15 +1,18 @@
 import { View } from "react-native";
 import { Redirect, useLocalSearchParams } from "expo-router";
 import { Headline, Muted, Panel, Screen, Text } from "@/ui";
+import { usePlatform } from "@/sync";
 import { routes } from "@/routes";
 import { Bullets, PageHead } from "@/screens/customer/account-kit";
-import { isLegalDoc, LEGAL } from "@/screens/customer/legal";
+import { isLegalDoc, legalPage } from "@/screens/customer/legal";
 
 /** W21 in-app legal pages: privacy notice (W14), terms (W15), refunds (W17), complaints (W18). */
 export default function LegalPage() {
+  "use no memo"; // Reads what the team set, which the compiler can't see change.
+  usePlatform();
   const { doc } = useLocalSearchParams<{ doc: string }>();
   if (!isLegalDoc(doc)) return <Redirect href={routes.customer.legal} />;
-  const page = LEGAL[doc];
+  const page = legalPage(doc);
   return (
     <Screen>
       <PageHead title={page.title} backTo={routes.customer.legal} />

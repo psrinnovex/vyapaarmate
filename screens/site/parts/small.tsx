@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { toast } from "@/ui/vm";
+import { usePlatform } from "@/features/platform-live";
 import { LangMenu } from "@/features/i18n/picker";
 
 /** The language on legal pages: the site's own choice, so the page reads in it (the English applies; LegalPage says so). */
@@ -13,8 +14,16 @@ export function LangChips() {
   );
 }
 
-/** "Get it on Google Play": the apps are not listed yet, so the button says what to use meanwhile. */
+/** Where to get an app: the link the team set (Settings, Phone apps), or a word on what to use until there is one. */
 export function StoreButton({ app }: { app: "customer" | "business" }) {
+  const { link } = usePlatform().apps[app];
+  if (link) {
+    return (
+      <a className="btn ink lg" href={link}>
+        {link.startsWith("https://play.google.com/") ? "Get it on Google Play" : "Download for Android"}
+      </a>
+    );
+  }
   return (
     <button
       type="button"

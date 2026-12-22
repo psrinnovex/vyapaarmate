@@ -194,6 +194,18 @@ export function consoleInviteEmail(input: { name: string; by: string; role: stri
   });
 }
 
+/** Tells every Admin that our payment keys or payout account were changed, so a wrong change is seen at once. */
+export function adminAlertEmail(input: { title: string; body: string; url: string }): Email {
+  return renderEmail({
+    subject: input.title,
+    preview: input.body,
+    heading: input.title,
+    body: [input.body, "If you don't expect this change, open Settings, put the right values back and tell the other Admins."],
+    action: { label: "Open Settings", url: input.url },
+    note: "Every Admin on the VyapaarMate team gets this email when payment settings change."
+  });
+}
+
 /** A notice to a shop owner (plan, payments, refunds), with a button to the right screen. */
 export function ownerNoticeEmail(input: { name?: string | null; title: string; body: string; url: string }): Email {
   return renderEmail({

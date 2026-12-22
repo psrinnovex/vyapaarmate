@@ -4,6 +4,8 @@ import Link from "@/ui/link";
 import { useMemo, useState, type ReactNode } from "react";
 import { Sheet, toast } from "@/ui/vm";
 import { useNow, useSnapshot } from "@/features/sync/react";
+import { grievanceLine } from "@/features/company";
+import { usePlatform } from "@/features/platform-live";
 import { ago, time } from "@/features/sync/format";
 import { istDay, type Case, type Deletion, type Ticket, type World } from "@/features/sync/model";
 import { ACK_WITHIN_MS, REPORT_CHECK_MS, RESOLVE_WITHIN_MS, SERIOUS_CHECK_MS } from "@/features/support/intake";
@@ -36,6 +38,13 @@ export function legalTickets(world: World) {
 }
 
 const shopName = (world: World, id: string | null | undefined) => (id ? (world.shops[id]?.name ?? "A business no longer listed") : null);
+
+/** Who the law's grievance officer is, or a way to name one. */
+export function OfficerLine() {
+  usePlatform();
+  const officer = grievanceLine(false);
+  return officer ? <>Grievance officer: {officer}</> : <Link href="/admin/settings#company">Name the grievance officer in Settings</Link>;
+}
 
 /** A14: complaints, data requests and listing reports, each with its legal clock. */
 export function ComplaintsBoard() {
@@ -71,7 +80,7 @@ export function ComplaintsBoard() {
   };
 
   const kpi = (label: string, value: number, note: string) => (
-    <div className="panel" style={{ flex: "1 1 160px", padding: "12px 14px" }}>
+    <div className="panel" style={{ padding: "12px 14px" }}>
       <p className="muted" style={{ fontSize: "13px" }}>{label}</p>
       <p style={{ fontSize: "28px" }}><Num value={ready ? value : null} /></p>
       <p style={{ fontSize: "12px" }} className="muted">{note}</p>
@@ -80,7 +89,7 @@ export function ComplaintsBoard() {
 
   return (
     <>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", marginTop: "16px" }}>
+      <div className="adm-tiles" style={{ marginTop: "16px" }}>
         {kpi("Listing reports", counts.listing, "Serious ones within 3 hours")}
         {kpi("Complaints", counts.complaints, counts.unacked ? `${counts.unacked} to acknowledge in 24 hours` : "Acknowledge in 24 hours")}
         {kpi("Data requests", counts.data, "Resolve within 15 days")}

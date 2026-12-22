@@ -1,4 +1,5 @@
 import Link from "@/ui/link";
+import { MONTHLY_PRICE, planPrice, rupees, type PaidPlan } from "@/features/billing/plans";
 import { Icon, Qr, SitePage } from "@/ui/vm";
 import { DayStory } from "./parts/day-story";
 import { Billing, BillingSeg, Per, Price, Questions, StreetWalk } from "./parts/home-bits";
@@ -8,10 +9,14 @@ import { FoundingTotal } from "./parts/founding-left";
 import { STREET, StreetCards } from "./parts/street-cards";
 import { QUESTIONS } from "./parts/questions";
 
-const PLANS = [
+const paid = (plan: PaidPlan) => {
+  const [month, year] = [MONTHLY_PRICE[plan], planPrice(plan, "year")];
+  return { monthly: month / 100, yearly: year / 100, per: [`a month, ${rupees(year)} a year`, "a year, 2 months free"] };
+};
+const plans = (): { name: string; monthly: number; yearly: number; per: string[]; long: string; short: string; cta: string; pro?: boolean }[] => [
   { name: "Free", monthly: 0, yearly: 0, per: ["forever", "forever"], long: "100 orders or bookings a month, your link and QR, UPI to your bank, one counter screen, Mitra's weekly summary.", short: "100 orders a month", cta: "Start free" },
-  { name: "Growth", monthly: 199, yearly: 1990, per: ["a month, ₹1,990 a year", "a year, 2 months free"], long: "1,500 orders, 3 staff phones, automatic WhatsApp updates, GST invoices, offers, Mitra's daily plan and forecasts.", short: "1,500 orders, 3 staff phones", cta: "Choose Growth" },
-  { name: "Pro", monthly: 499, yearly: 4990, per: ["a month, ₹4,990 a year", "a year, 2 months free"], long: "Unlimited orders, 10 staff phones, 3 counter screens, payments confirmed automatically, the full Mitra with price tests and regulars to remind.", short: "Unlimited, auto-confirmed payments", cta: "Choose Pro", pro: true }
+  { name: "Growth", ...paid("growth"), long: "1,500 orders, 3 staff phones, automatic WhatsApp updates, GST invoices, offers, Mitra's daily plan and forecasts.", short: "1,500 orders, 3 staff phones", cta: "Choose Growth" },
+  { name: "Pro", ...paid("pro"), long: "Unlimited orders, 10 staff phones, 3 counter screens, payments confirmed automatically, the full Mitra with price tests and regulars to remind.", short: "Unlimited, auto-confirmed payments", cta: "Choose Pro", pro: true }
 ];
 
 /** W01 Home: one responsive page, the desktop board from 900px and the phone board below. */
@@ -126,7 +131,7 @@ export default function ScreenW01Home() {
               </p>
             </div>
             <div className="s-plans">
-              {PLANS.map((p) => (
+              {plans().map((p) => (
                 <div key={p.name} className="s-plan" data-pro={p.pro ? "true" : undefined}>
                   <p className="d s-plan-name" style={{ fontSize: 32 }}>
                     {p.name}

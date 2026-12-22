@@ -527,9 +527,11 @@ describe("plans and payments", { skip: !enabled && "set VM_DATABASE_URL to a loc
     const crossShop = cashfreeHook(op.id, "cfsk_ma_test_kaja_secret");
     assert.equal(await receiveWebhook("cashfree", crossShop.raw, crossShop.headers, other.shopId!), 0, "another shop's key can't mark this shop's payment");
     // Our own account's webhook never carries a shop's payment.
+    process.env.CASHFREE_APP_ID = "OUR0000000001";
     process.env.CASHFREE_SECRET_KEY = "our-own-secret";
     const platform = cashfreeHook(op.id, "our-own-secret");
     assert.equal(await receiveWebhook("cashfree", platform.raw, platform.headers), 0);
+    delete process.env.CASHFREE_APP_ID;
     delete process.env.CASHFREE_SECRET_KEY;
 
     // Removing the keys wipes the secret and turns online payments off.

@@ -1,7 +1,6 @@
 import Link from "@/ui/link";
 import { ConsoleMain } from "@/ui/vm";
-import { grievanceLine } from "@/features/site/company";
-import { ComplaintsBoard } from "./parts/legal";
+import { ComplaintsBoard, OfficerLine } from "./parts/legal";
 
 /** A14 Complaints and data requests */
 export default function ScreenA14Complaints() {
@@ -16,7 +15,7 @@ export default function ScreenA14Complaints() {
         </Link>
       </div>
       <p className="muted" style={{ fontSize: "14px", marginTop: "4px" }}>
-        Each item carries its legal clock. Grievance officer: {grievanceLine(false) ?? "not set yet (NEXT_PUBLIC_GRIEVANCE_NAME and _EMAIL)"}.
+        Each item carries its legal clock. <OfficerLine />
       </p>
       <ComplaintsBoard />
       <p className="hint" style={{ marginTop: "10px" }}>

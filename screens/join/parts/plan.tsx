@@ -10,6 +10,8 @@ import { addPeriod, dayMonth, planStore, priceFor } from "./plan-store";
 import { syncMode } from "@/features/sync/runtime";
 import { launchRegion, stateOf } from "@/features/billing/place";
 import { billing, when, type Quote } from "@/features/billing/client";
+import { MONTHLY_PRICE, rupees } from "@/features/billing/plans";
+import { usePlatform } from "@/features/platform-live";
 import { Seg } from "@/ui/vm";
 import { SEG_STYLE } from "./form";
 
@@ -19,6 +21,8 @@ const PLAN_LABEL = { growth: "Growth", pro: "Pro" } as const;
 export function PlanStep() {
   const { data, form } = useJoinForm();
   const go = useStepNav();
+  usePlatform();
+  const prices = { growth: MONTHLY_PRICE.growth, pro: MONTHLY_PRICE.pro };
   const remote = syncMode() === "remote";
   const [left, setLeft] = useState<Record<string, number> | null>(null);
   useEffect(() => {
@@ -94,7 +98,7 @@ export function PlanStep() {
                 <b>Pro, free for three months</b>
               ) : (
                 <>
-                  <b>Pro</b>, ₹499 a month
+                  <b>Pro</b>, {rupees(prices.pro)} a month
                 </>
               ),
               sub: "Unlimited orders, 10 staff phones, auto-confirmed payments, full Mitra"
@@ -112,7 +116,7 @@ export function PlanStep() {
               value: "growth",
               title: (
                 <>
-                  <b>Growth</b>, ₹199 a month
+                  <b>Growth</b>, {rupees(prices.growth)} a month
                 </>
               ),
               sub: "1,500 orders, 3 staff phones, Mitra daily plan"

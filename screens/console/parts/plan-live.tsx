@@ -3,7 +3,7 @@
 import Link, { useRouter } from "@/ui/link";
 import { Fragment, useState } from "react";
 import { billing, useBillingSummary, when, type BillingSummary } from "@/features/billing/client";
-import { FOUNDING_PRO_MONTHLY, MONTHLY_PRICE, PLAN_NAMES, PLAN_RANK, RENEWAL_REMINDERS, type PlanId } from "@/features/billing/plans";
+import { FOUNDING_PRO_MONTHLY, MONTHLY_PRICE, monthlyPrice, nextPricesLine, PLAN_NAMES, PLAN_RANK, RENEWAL_REMINDERS, type PlanId } from "@/features/billing/plans";
 import { Act, Inp, Seg, toast } from "@/ui/vm";
 import { inr } from "@/screens/join/parts/checks";
 import { SEG_STYLE } from "@/screens/join/parts/form";
@@ -117,7 +117,7 @@ export function LivePlanBilling() {
     }
   };
   const renewSoon = s.periodEnd && (s.status === "past_due" || s.periodEnd - now <= 7 * 86_400_000);
-  const proMonthly = s.foundingPrice ? FOUNDING_PRO_MONTHLY : MONTHLY_PRICE.pro;
+  const proMonthly = s.foundingPrice ? FOUNDING_PRO_MONTHLY : monthlyPrice("pro", s.periodEnd ?? undefined);
   return (
     <>
       <PayDirect s={s} reload={reload} />
@@ -346,6 +346,11 @@ export function LiveChangePlan() {
       {card("pro", `Unlimited orders, 10 staff phones, up to 10 businesses, payments checked automatically${s.foundingPrice ? ". Founding price, locked for 12 months" : ""}`)}
       {card("growth", "1,500 orders a month, 3 staff phones, up to 3 businesses, offer codes, GST invoices, the Mitra daily plan")}
       {card("free", "100 orders a month, 1 business, owner plus 1 counter screen, Mitra weekly. Staff phones stop working")}
+      {nextPricesLine() && (
+        <p className="muted" style={{ fontSize: "14px", marginTop: "12px" }}>
+          {nextPricesLine()}
+        </p>
+      )}
     </>
   );
 }

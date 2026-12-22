@@ -8,6 +8,7 @@ import { HttpError } from "@/server/http";
 import { recordShopAudit } from "@/server/admin/audit";
 import { requireTeamAction } from "@/server/admin/roles";
 import { assertInvoicesReady, invoicesReady } from "@/server/payments/provider";
+import { payeeSettings } from "@/server/payments/settings";
 import type { Grant } from "@/server/sync/visibility";
 import { MIN_TOPUP } from "@/features/billing/fees";
 import { addToBalance } from "./fees";
@@ -29,14 +30,14 @@ export const VIA_NAMES: Record<Via, string> = { upi: "UPI", bank: "Bank transfer
 const ms = (d: Date | null | undefined) => (d ? new Date(d).getTime() : null);
 const newId = (prefix: string) => `${prefix}_${randomBytes(8).toString("hex")}`;
 
-/** Where owners pay us directly. Set in the environment; anything not set is left off the page. */
+/** Where owners pay us directly (Settings in the team console); anything not set is left off the page. */
 export function payee() {
-  const env = (name: string) => process.env[name]?.trim() || null;
+  const set = payeeSettings();
   return {
-    name: env("VM_PAY_NAME") ?? COMPANY.legalName,
-    upi: env("VM_PAY_UPI_ID"),
-    bank: env("VM_PAY_BANK_ACCOUNT") && env("VM_PAY_BANK_IFSC") ? { account: env("VM_PAY_BANK_ACCOUNT")!, ifsc: env("VM_PAY_BANK_IFSC")!, bank: env("VM_PAY_BANK_NAME") ?? "" } : null,
-    phone: env("VM_PAY_PHONE") ?? COMPANY.supportPhone
+    name: set.name ?? COMPANY.legalName,
+    upi: set.upi,
+    bank: set.bankAccount && set.ifsc ? { account: set.bankAccount, ifsc: set.ifsc, bank: set.bankName ?? "" } : null,
+    phone: set.phone ?? COMPANY.supportPhone
   };
 }
 
@@ -274,7 +275,7 @@ export async function writeFeeInvoice(db: PoolClient, shopId: string, buyer: Bil
   const number = `${series}/${String(rows[0].last).padStart(6, "0")}`;
   const taxable = Math.round(total / 1.18);
   const gst = total - taxable;
-  const sellerState = (process.env.VM_COMPANY_STATE_CODE || "").trim() || stateCode(null, COMPANY.gstin);
+  const sellerState = stateCode(null, COMPANY.gstin) || (process.env.VM_COMPANY_STATE_CODE || "").trim();
   const split = splitGst(gst, sellerState, buyer.stateCode);
   const id = `inv_${randomBytes(8).toString("hex")}`;
   await db.query(

@@ -2,7 +2,7 @@
 
 import Link from "@/ui/link";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Act, Icon, Inp, Sheet, toast } from "@/ui/vm";
 import { api } from "@/features/sync/account";
 import { ago, count, date, time } from "@/features/sync/format";
@@ -98,7 +98,7 @@ function usePolled<T>(path: string, every: number) {
 
 function Card({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: { text: string; cls: string } }) {
   return (
-    <div className="card" style={{ flex: "1 1 210px", padding: 14, minWidth: 0 }}>
+    <div className="card" style={{ padding: 14, minWidth: 0 }}>
       <p style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
         <span className="muted" style={{ fontSize: 13 }}>
           {label}
@@ -434,7 +434,7 @@ export function HealthLive() {
           Numbers start once the server has counted its first minute. If this stays, apply the database update 0009 (scripts/db/migrate.ts).
         </p>
       )}
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginTop: 14 }}>
+      <div className="adm-tiles" style={{ "--tile": "210px", marginTop: 16 } as CSSProperties}>
         <Card label="Apps open right now" value={s ? count(s.live.devices) : "…"} sub={s ? `Live on ${s.live.instances} ${s.live.instances === 1 ? "server" : "servers"}` : undefined} tone={{ text: "Live", cls: "ok" }} />
         <Card
           label="Requests, last hour"
@@ -454,8 +454,6 @@ export function HealthLive() {
           sub={s ? `${s.jobs.late} late, ${s.jobs.dead} gave up today` : undefined}
           tone={s ? (s.jobs.dead || s.jobs.late > 10 ? { text: "Look", cls: "bad" } : s.jobs.late ? { text: "Busy", cls: "wait" } : { text: "Normal", cls: "ok" }) : undefined}
         />
-      </div>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginTop: 12 }}>
         <Card label="Open problems" value={s ? count(s.issues.open) : "…"} sub={s ? `${s.issues.fresh} seen this hour, by ${s.issues.people} ${s.issues.people === 1 ? "person" : "people"}` : undefined} tone={s && s.issues.fresh ? { text: "Look", cls: "wait" } : { text: "Quiet", cls: "ok" }} />
         <Card label="Payment callbacks waiting" value={s ? count(s.webhooks.waiting) : "…"} sub="Older than 5 minutes" tone={s && s.webhooks.waiting ? { text: "Look", cls: "bad" } : { text: "Normal", cls: "ok" }} />
         <Card label="Changes refused, last hour" value={s ? count(s.sync.rejected) : "…"} sub="By the rules, like a sold-out item; a jump means something changed" />

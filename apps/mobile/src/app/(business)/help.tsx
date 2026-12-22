@@ -4,7 +4,7 @@ import { useLocalSearchParams } from "expo-router";
 import { date, time } from "@shared/sync/format";
 import { answerQuestion } from "@shared/mitra/answer";
 import { Act, Button, Chip, color, Field, Flash, Icon, Muted, Night, Screen, Sheet, Text, toast } from "@/ui";
-import { SYNC_MODE, useBusinessId, useClient, useSnapshot } from "@/sync";
+import { SYNC_MODE, useBusinessId, useClient, usePlatform, useSnapshot } from "@/sync";
 import { TitleBar } from "@/screens/business/parts";
 import { MitraChat, type Handoff } from "@/screens/support/mitra-chat";
 import { TicketSheet, ticketStatus } from "@/screens/support/ticket-sheet";
@@ -54,6 +54,8 @@ const WHO: Record<string, string> = { team: "Support", mitra: "Mitra", shop: "Yo
  * guides, and the shop's chats with support, live, with replies. As on the website's Help.
  */
 export default function Help() {
+  "use no memo"; // Reads what the team set, which the compiler can't see change.
+  usePlatform();
   const shopId = useBusinessId();
   const { world } = useSnapshot();
   const client = useClient();

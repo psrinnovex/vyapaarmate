@@ -6,6 +6,7 @@ import { pool, query, tx, type Db } from "@/server/db";
 import { parseMutation } from "./args";
 import { dayTotals } from "./history";
 import { mergeHistory } from "@/features/mitra/days";
+import { ORDERS_PAUSED } from "@/features/platform";
 import { checkRefs } from "@/server/media/service";
 import { audienceOf, BUSINESS, isStaffOf, orderAudience, PUBLIC, shapeChange, shapeRow, ticketAudience, type Grant } from "./visibility";
 import { loadFor, PLATFORM, TEAM_TABLES, targetShop, writeRows } from "./store";
@@ -136,6 +137,8 @@ export async function pushOne(grant: Grant, mutation: Mutation): Promise<PushRes
             const off = await switchedOff(db, mutation.name === "shop.register" ? "registrations" : "offers");
             if (off) throw new MutationError(mutation.name === "shop.register" ? "New businesses can't register right now. Try again later, or write to support" : "WhatsApp offers are paused for every business right now. Try again later");
           }
+          // Only what customers send: a shop still takes orders by phone and at the counter.
+          if (mutation.name === "order.place" && (grant.role === "customer" || grant.shopId !== shopId) && (await switchedOff(db, "orders"))) throw new MutationError(ORDERS_PAUSED);
           // How many businesses an owner may run follows their best plan (features/sync/businesses).
           if (mutation.name === "shop.register" && grant.accountId) {
             const note = await moreBusinessesNote(db, grant.accountId);
@@ -204,7 +207,7 @@ export async function pushOne(grant: Grant, mutation: Mutation): Promise<PushRes
 }
 
 /** Whether the team switched something off for every business (features/sync/model.ts Switches). */
-export async function switchedOff(db: Db, key: "registrations" | "offers" | "mitra") {
+export async function switchedOff(db: Db, key: "registrations" | "offers" | "mitra" | "orders" | "signups") {
   const { rows } = await db.query("SELECT data FROM vm.row WHERE tbl = 'settings' AND id = $1", [SWITCHES_ID]);
   return rows[0]?.data?.[key] === false;
 }

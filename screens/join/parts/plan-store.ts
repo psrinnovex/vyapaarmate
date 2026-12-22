@@ -1,7 +1,7 @@
 "use client";
 
 import { createStore } from "./store";
-import { periodEnd } from "@/features/billing/plans";
+import { FOUNDING_PRO_MONTHLY, MONTHLY_PRICE, periodEnd } from "@/features/billing/plans";
 
 /** The demo shop's plan, shared by Plan and billing, Change plan, Cancel and the payment screens. */
 export interface PlanState {
@@ -27,10 +27,10 @@ export const planStore = createStore<PlanState>("vm.plan.v1", {
 export const PLAN_NAMES: Record<PlanState["current"], string> = { "pro-founding": "Pro", pro: "Pro", growth: "Growth", free: "Free" };
 
 /** Monthly price before GST, in paise; yearly is ten months (two free). */
-export const PLAN_PRICE = { growth: 19_900, pro: 29_900 } as const;
+const planPrice = (plan: "growth" | "pro") => (plan === "growth" ? MONTHLY_PRICE.growth : FOUNDING_PRO_MONTHLY);
 
 export function priceFor(plan: "growth" | "pro", cycle: number) {
-  const base = PLAN_PRICE[plan] * (cycle === 1 ? 10 : 1);
+  const base = planPrice(plan) * (cycle === 1 ? 10 : 1);
   const gst = Math.round(base * 0.18);
   return { base, gst, total: base + gst };
 }

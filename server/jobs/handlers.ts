@@ -1,5 +1,5 @@
 import { query } from "@/server/db";
-import { supportAlertEmail, teamInviteEmail } from "@/server/notify/email";
+import { adminAlertEmail, supportAlertEmail, teamInviteEmail } from "@/server/notify/email";
 import { sendEmail, sendWhatsAppTemplate } from "@/server/notify/senders";
 import { OFFERS_TURNED_OFF, templateKind, WhatsAppRefused } from "@/server/notify/whatsapp";
 import { nextSendWindow, quietHours } from "@/features/sync/campaigns";
@@ -150,6 +150,15 @@ async function supportContact(job: Job) {
   await sendWhatsAppTemplate(String(p.phone), "update", "VyapaarMate", String(p.text));
 }
 
+/** An Admin is told that payment settings changed (server/admin/platform.ts queues one job per Admin). */
+async function adminAlert(job: Job) {
+  const p = job.payload as { accountId: string; title: string; body: string };
+  const [admin] = await query<{ email: string | null }>("SELECT email FROM vm.account WHERE id = $1 AND role = 'admin' AND disabled_at IS NULL", [p.accountId]);
+  if (!admin?.email) return;
+  const { appUrl } = await import("@/server/payments/provider");
+  await sendEmail(admin.email, adminAlertEmail({ title: p.title, body: p.body, url: `${appUrl()}/admin/settings` }));
+}
+
 export const handlers: Record<string, (job: Job) => Promise<void>> = {
   "message.send": messageSend,
   "whatsapp.event": async (job) => (await import("@/server/notify/whatsapp-inbox")).whatsappEventJob(job.payload as { webhookId: string }),
@@ -157,6 +166,7 @@ export const handlers: Record<string, (job: Job) => Promise<void>> = {
   "team.invite": teamInvite,
   "support.alert": supportAlert,
   "support.contact": supportContact,
+  "admin.alert": adminAlert,
   "push.send": pushSend,
   "webhook.cashfree": cashfreeWebhook,
   retention,

@@ -181,7 +181,7 @@ export const argSchemas: { [N in MutationName]: z.ZodType } = {
   "incident.step": z.object({ incidentId: id, step: z.number().int().min(0).max(20), done: z.boolean() }).strict(),
   "incident.note": z.object({ incidentId: id, note: text(4000) }).strict(),
   "incident.close": z.object({ incidentId: id, note: text(4000) }).strict(),
-  "switch.set": z.object({ key: z.enum(["registrations", "offers", "mitra"]), on: z.boolean(), note: text(200).optional() }).strict(),
+  "switch.set": z.object({ key: z.enum(["registrations", "offers", "mitra", "orders", "signups"]), on: z.boolean(), note: text(200).optional() }).strict(),
   "coupon.add": z
     .object({
       code: text(20),
