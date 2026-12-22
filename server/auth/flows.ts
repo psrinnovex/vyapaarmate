@@ -6,6 +6,7 @@ import { cleanPhone, phonePattern } from "@/features/sync/model";
 import { pool, query, tx } from "@/server/db";
 import { body, clientIp, HttpError, json } from "@/server/http";
 import { recordAudit } from "@/server/admin/audit";
+import { requireInvited } from "@/server/launch";
 import { resetEmail } from "@/server/notify/email";
 import { codeRoutes, sendEmail } from "@/server/notify/senders";
 import { isSealed, open, seal } from "@/server/secrets";
@@ -72,6 +73,7 @@ function deviceOf(request: Request) {
 /** Answers with the signed-in account; web gets a cookie, the apps get the token in the body. */
 async function signedIn(request: Request, account: Account, sessionKind: "web" | "app", twoStepOk = true) {
   if (account.disabled_at) throw new HttpError(403, "This account is switched off. Contact VyapaarMate support.");
+  await requireInvited(account);
   const device = deviceOf(request);
   const { token, maxAge } = await createSession(account, device, sessionKind, twoStepOk);
   const next = account.role === "admin" && !twoStepOk ? "two-step" : null;
@@ -88,6 +90,8 @@ export async function codeOptions() {
 
 export async function requestCode(request: Request) {
   const input = await body(request, z.union([z.object({ phone, purpose }), z.object({ email, purpose })]));
+  // Before launch, no code goes to someone who couldn't come in with it.
+  await requireInvited("email" in input ? { phone: null, email: input.email } : { phone: input.phone, email: null });
   if ("email" in input) return requestEmailSignInCode(request, input.email, input.purpose);
   if (input.purpose === "business") {
     const account = await accountByPhone(input.phone);

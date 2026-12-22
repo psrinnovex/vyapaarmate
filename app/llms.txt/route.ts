@@ -2,7 +2,7 @@ import { LIMITS, MONTHLY_PRICE, rupees } from "@/features/billing/plans";
 import { absoluteUrl, company } from "@/lib/site";
 import { ARTICLES } from "@/screens/site/parts/help-articles";
 import { KINDS } from "@/screens/site/parts/kinds";
-import { QUESTIONS } from "@/screens/site/parts/questions";
+import { questions } from "@/screens/site/parts/questions";
 import { loadPlatform } from "@/server/platform";
 
 /**
@@ -15,13 +15,13 @@ export const revalidate = 3600;
 const orders = (n: number) => (Number.isFinite(n) ? `${n.toLocaleString("en-IN")} orders or bookings a month` : "unlimited orders and bookings");
 
 export async function GET() {
-  await loadPlatform({ fresh: true });
+  const { open } = (await loadPlatform({ fresh: true })).launch;
   const lines = [
     "# VyapaarMate",
     "",
     "> VyapaarMate gives small Indian shops (tiffin centres, kirana stores, bakeries, cloud kitchens, salons and clinics) their own order and booking link, UPI payments straight to the shop's own bank account, WhatsApp updates and GST bills. It takes 0% commission: customers pay the shop's UPI ID directly.",
     "",
-    `VyapaarMate is made by ${company.name}, India, and is launching in Bengaluru first. Customers order in the browser or the VyapaarMate app; shops run on the VyapaarMate Business app and a counter screen that stay in sync live.`,
+    `VyapaarMate is made by ${company.name}, India, and is launching in Bengaluru first. ${open ? "" : "It is not open to the public yet: shops and customers can pre-register. "} Customers order in the browser or the VyapaarMate app; shops run on the VyapaarMate Business app and a counter screen that stay in sync live.`,
     "",
     "## Plans",
     "",
@@ -33,15 +33,14 @@ export async function GET() {
     "",
     "## Questions",
     "",
-    ...QUESTIONS.flatMap((item) => [`### ${item.q}`, "", item.a, ""]),
+    ...questions().flatMap((item) => [`### ${item.q}`, "", item.a, ""]),
     "## Pages",
     "",
     `- [Home](${absoluteUrl("/")})`,
     `- [Pricing](${absoluteUrl("/pricing")})`,
-    `- [Find a shop](${absoluteUrl("/shops")})`,
-    `- [Register your shop](${absoluteUrl("/join")})`,
-    `- [Try the demo](${absoluteUrl("/demo")})`,
-    `- [Install the apps](${absoluteUrl("/install")})`,
+    ...(open
+      ? [`- [Find a shop](${absoluteUrl("/shops")})`, `- [Register your shop](${absoluteUrl("/join")})`, `- [Try the demo](${absoluteUrl("/demo")})`, `- [Install the apps](${absoluteUrl("/install")})`]
+      : [`- [Pre-register](${absoluteUrl("/pre-register")})`]),
     ...KINDS.map((k) => `- [VyapaarMate for ${k.chip.toLowerCase()}](${absoluteUrl(`/for/${k.slug}`)}): ${k.description}`),
     "",
     "## Help",

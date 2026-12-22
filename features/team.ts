@@ -40,6 +40,8 @@ const NEEDS: Record<string, TeamRole> = {
   "shop.review": "Support lead",
   "shop.change": "Support lead",
   "shop.update": "Support lead",
+  // Outside sync: Pre-registrations
+  "prereg.contacted": "Support agent",
   // Outside sync: System health
   "ops.issue": "Support lead"
   // Everything else needs an Admin, among them team.invite, team.role, team.remove, billing.record,

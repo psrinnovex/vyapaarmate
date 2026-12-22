@@ -1,5 +1,7 @@
+import { StartLink, WhenOpen } from "@/features/launch-live";
 import Link from "@/ui/link";
 import { MONTHLY_PRICE, planPrice, rupees, type PaidPlan } from "@/features/billing/plans";
+import { absoluteUrl } from "@/lib/site";
 import { Icon, Qr, SitePage } from "@/ui/vm";
 import { DayStory } from "./parts/day-story";
 import { Billing, BillingSeg, Per, Price, Questions, StreetWalk } from "./parts/home-bits";
@@ -7,7 +9,7 @@ import { Hero } from "./parts/home-hero";
 import { HomeSync } from "./parts/home-sync";
 import { FoundingTotal } from "./parts/founding-left";
 import { STREET, StreetCards } from "./parts/street-cards";
-import { QUESTIONS } from "./parts/questions";
+import { questions } from "./parts/questions";
 
 const paid = (plan: PaidPlan) => {
   const [month, year] = [MONTHLY_PRICE[plan], planPrice(plan, "year")];
@@ -80,9 +82,11 @@ export default function ScreenW01Home() {
               <Link className="btn out lg" href="/ai">
                 See how it works
               </Link>
-              <Link className="btn signal lg" href="/demo/console/mitra">
-                Try it in the demo
-              </Link>
+              <WhenOpen>
+                <Link className="btn signal lg" href="/demo/console/mitra">
+                  Try it in the demo
+                </Link>
+              </WhenOpen>
             </div>
           </div>
           <div style={{ flex: "1 1 340px", display: "flex", justifyContent: "center", position: "relative" }}>
@@ -146,9 +150,9 @@ export default function ScreenW01Home() {
                   <p className="s-plan-long" style={{ fontSize: 16, marginTop: 14 }}>
                     {p.long}
                   </p>
-                  <Link className={`btn ${p.pro ? "signal" : "out"} s-plan-cta`} style={{ marginTop: 18 }} href="/join">
+                  <StartLink className={`btn ${p.pro ? "signal" : "out"} s-plan-cta`} style={{ marginTop: 18 }} href="/join">
                     {p.cta}
-                  </Link>
+                  </StartLink>
                 </div>
               ))}
             </div>
@@ -170,7 +174,7 @@ export default function ScreenW01Home() {
           <h2 id="questions-title" className="d" style={{ flex: "1 1 320px", fontSize: "clamp(40px, 4.5vw, 64px)" }}>
             Questions owners ask
           </h2>
-          <Questions items={QUESTIONS} />
+          <Questions items={questions()} />
         </div>
       </section>
 
@@ -181,33 +185,51 @@ export default function ScreenW01Home() {
               <img src="/clay/bellhop_bell.png" alt="" width={72} height={72} style={{ display: "block", flexShrink: 0, width: 72, height: 72 }} />
             </div>
             <h2 id="open-title" className="d" style={{ fontSize: "clamp(44px, 6vw, 88px)", fontWeight: 790 }}>
-              Open your counter today.
+              <WhenOpen before="Be ready when we open">Open your counter today.</WhenOpen>
             </h2>
             <p className="s-close-lead" style={{ fontSize: 19, marginTop: 20, maxWidth: 560 }}>
-              Register in about five minutes. Our team checks your details, sets up your menu with you, and your link goes live.
+              <WhenOpen before="Pre-register in about a minute. We message you when VyapaarMate opens in your area, and our team helps you set up your menu and link.">
+                Register in about five minutes. Our team checks your details, sets up your menu with you, and your link goes live.
+              </WhenOpen>
             </p>
             <div className="s-close-ctas" style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 28 }}>
-              <Link className="btn signal lg" href="/join">
+              <StartLink className="btn signal lg" href="/join" before="Pre-register your shop">
                 Register your shop
-              </Link>
-              <Link className="btn out lg" href="/demo">
+              </StartLink>
+              <StartLink className="btn out lg" href="/demo" who="customer" before="I'm a customer">
                 Try the live demo
-              </Link>
+              </StartLink>
             </div>
           </div>
           <figure style={{ flex: "0 0 248px", margin: 0, background: "#fff", border: "3px solid #000", borderRadius: "64px 64px 18px 18px", padding: "28px 24px 20px", textAlign: "center" }}>
-            <p className="muted d" style={{ fontSize: 15, fontWeight: 600, fontStretch: "100%" }}>
-              Scan to order from
-            </p>
-            <p className="d" style={{ fontSize: 24, marginTop: 4 }}>
-              Sri Sai Tiffins
-            </p>
-            <Link href="/demo/s/sri-sai-tiffins" aria-label="Open Sri Sai Tiffins, the sample shop" style={{ display: "block", width: 176, height: 176, margin: "14px auto 0" }}>
-              <Qr kind="shop" />
-            </Link>
-            <figcaption className="muted" style={{ fontSize: 13, marginTop: 10 }}>
-              Opens the sample shop. Yours opens your shop.
-            </figcaption>
+            <WhenOpen
+              before={
+                <>
+                  <p className="d" style={{ fontSize: 24 }}>
+                    Scan to <span style={{ whiteSpace: "nowrap" }}>pre-register</span>
+                  </p>
+                  <Link href="/pre-register" aria-label="Pre-register" style={{ display: "block", width: 176, height: 176, margin: "14px auto 0" }}>
+                    <Qr kind="shop" value={absoluteUrl("/pre-register?from=site")} />
+                  </Link>
+                  <figcaption className="muted" style={{ fontSize: 13, marginTop: 10 }}>
+                    Free, for shops and customers
+                  </figcaption>
+                </>
+              }
+            >
+              <p className="muted d" style={{ fontSize: 15, fontWeight: 600, fontStretch: "100%" }}>
+                Scan to order from
+              </p>
+              <p className="d" style={{ fontSize: 24, marginTop: 4 }}>
+                Sri Sai Tiffins
+              </p>
+              <Link href="/demo/s/sri-sai-tiffins" aria-label="Open Sri Sai Tiffins, the sample shop" style={{ display: "block", width: 176, height: 176, margin: "14px auto 0" }}>
+                <Qr kind="shop" />
+              </Link>
+              <figcaption className="muted" style={{ fontSize: 13, marginTop: 10 }}>
+                Opens the sample shop. Yours opens your shop.
+              </figcaption>
+            </WhenOpen>
           </figure>
         </div>
       </section>

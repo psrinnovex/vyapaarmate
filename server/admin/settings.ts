@@ -30,7 +30,7 @@ export async function consoleSettings(grant: Grant) {
   const routes = codeRoutes();
   const at = (d: Date | null | undefined) => (d ? new Date(d).getTime() : null);
   const facts = await loadPlatform({ fresh: true });
-  const { gateway } = await savedParts();
+  const { gateway, launch } = await savedParts();
   const changes = await query<{ key: string; updated_at: Date; updated_by: string }>("SELECT key, updated_at, updated_by FROM vm.platform_setting");
   return {
     plans: {
@@ -55,6 +55,8 @@ export async function consoleSettings(grant: Grant) {
       notice: facts.notice && facts.notice.until > Date.now() ? facts.notice : null,
       gateway: gateway ? { end: gateway.end, mode: gateway.mode } : null,
       payee: payeeSettings(),
+      /** The guest list holds people's numbers: only this page and the server read it (server/launch-state.ts). */
+      launch: { ...facts.launch, guests: launch?.guests ?? [] },
       /** Who changed each part last, and when. */
       changed: Object.fromEntries(changes.map((c) => [c.key, { at: c.updated_at.getTime(), by: c.updated_by }])) as Record<string, { at: number; by: string } | undefined>
     }

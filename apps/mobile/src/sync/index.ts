@@ -51,4 +51,5 @@ export { askForNotifications, registerPushToken, unregisterPushToken, notificati
 export { prefs } from "./storage";
 export { APP_VERSION, useUpdateLink, useUpdateRequired } from "./version";
 export { hideNotice, useBars, usePlatform, usePlatformUpdates } from "./platform";
+export { useEntry, type Entry } from "./launch";
 export { billing, billingDate, openPage, openPayment, RETURN_URL, useBillingSummary, type BillingSummary, type Quote } from "./billing";

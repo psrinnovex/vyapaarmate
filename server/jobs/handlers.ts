@@ -2,6 +2,7 @@ import { query } from "@/server/db";
 import { adminAlertEmail, supportAlertEmail, teamInviteEmail } from "@/server/notify/email";
 import { sendEmail, sendWhatsAppTemplate } from "@/server/notify/senders";
 import { OFFERS_TURNED_OFF, templateKind, WhatsAppRefused } from "@/server/notify/whatsapp";
+import { PRE_MONTHS } from "@/features/launch";
 import { nextSendWindow, quietHours } from "@/features/sync/campaigns";
 import { sendPush, type PushMessage } from "@/server/notify/push";
 import { storage } from "@/server/media/storage";
@@ -100,6 +101,8 @@ async function retention() {
   await query("DELETE FROM vm.attempt WHERE at < now() - interval '1 day'");
   await query("DELETE FROM vm.mitra_use WHERE at < now() - interval '62 days'").catch(() => undefined);
   await query("DELETE FROM vm.audit WHERE at < now() - interval '1 year'").catch(() => undefined);
+  // Pre-registrations go after the months the privacy notice promises.
+  await query("DELETE FROM vm.preregistration WHERE created_at < now() - make_interval(months => $1)", [PRE_MONTHS]).catch(() => undefined);
   await query("DELETE FROM vm.reset_token WHERE expires_at < now() - interval '1 day'");
   await query("DELETE FROM vm.job WHERE status = 'done' AND done_at < now() - interval '7 days'");
   // WhatsApp receipts and replies hold customers' numbers: kept only as long as they are needed.

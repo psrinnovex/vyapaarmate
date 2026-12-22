@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { createMetadata } from "@/lib/seo";
 import Home from "@/screens/site/W01-home";
-import { QUESTIONS } from "@/screens/site/parts/questions";
+import { questions } from "@/screens/site/parts/questions";
 import { faqNode, JsonLd, softwareNode } from "@/screens/site/parts/structured";
 import { platformForPage } from "@/server/platform-page";
 
@@ -18,7 +18,7 @@ export default async function Page() {
   await platformForPage();
   return (
     <>
-      <JsonLd nodes={[softwareNode(), faqNode("/", QUESTIONS)]} />
+      <JsonLd nodes={[softwareNode(), faqNode("/", questions())]} />
       <Home />
     </>
   );

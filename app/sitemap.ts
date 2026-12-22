@@ -1,13 +1,18 @@
 import type { MetadataRoute } from "next";
+import { closedPage, PRE_REGISTER } from "@/features/launch";
 import { absoluteUrl, siteConfig } from "@/lib/site";
 import { ARTICLES } from "@/screens/site/parts/help-articles";
 import { KINDS } from "@/screens/site/parts/kinds";
+import { loadPlatform } from "@/server/platform";
+
+export const revalidate = 3600;
 
 type Freq = NonNullable<MetadataRoute.Sitemap[number]["changeFrequency"]>;
 
 /** The public website (W01 to W28). Shop pages join this list once real shops are live. */
 const pages: [path: string, priority: number, changeFrequency: Freq][] = [
   ["/", 1, "weekly"],
+  [PRE_REGISTER, 0.9, "monthly"],
   ["/pricing", 0.9, "monthly"],
   ["/demo", 0.8, "monthly"],
   ["/sync-lab", 0.6, "monthly"],
@@ -32,10 +37,13 @@ const pages: [path: string, priority: number, changeFrequency: Freq][] = [
   ...ARTICLES.map((a): [string, number, Freq] => [`/help/${a.slug}`, 0.5, "monthly"])
 ];
 
-export default function sitemap(): MetadataRoute.Sitemap {
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const { open } = (await loadPlatform({ fresh: true })).launch;
   const lastModified = new Date();
   const image = absoluteUrl("/opengraph-image");
-  return pages.map(([path, priority, changeFrequency]) => {
+  // Before launch the product's own pages are closed; once open, pre-registration is over.
+  const shown = pages.filter(([path]) => (open ? path !== PRE_REGISTER : !closedPage(path)));
+  return shown.map(([path, priority, changeFrequency]) => {
     const url = absoluteUrl(path);
     return {
       url,

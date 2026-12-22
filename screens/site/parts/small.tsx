@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { toast } from "@/ui/vm";
+import { WhenOpen } from "@/features/launch-live";
 import { usePlatform } from "@/features/platform-live";
 import { LangMenu } from "@/features/i18n/picker";
 
@@ -60,9 +61,17 @@ export function Feedback() {
       ) : (
         <span className="s-success" style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", flex: 1 }}>
           <b style={{ flex: "1 1 220px" }}>Sorry about that. A person can help.</b>
-          <a className="btn signal sm" href="/me/help">
-            Chat with support
-          </a>
+          <WhenOpen
+            before={
+              <a className="btn signal sm" href="/contact">
+                Write to us
+              </a>
+            }
+          >
+            <a className="btn signal sm" href="/me/help">
+              Chat with support
+            </a>
+          </WhenOpen>
           <a className="btn out sm" href="/complaints">
             Raise a ticket
           </a>

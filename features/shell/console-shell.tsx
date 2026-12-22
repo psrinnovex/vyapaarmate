@@ -34,6 +34,7 @@ const shopItems = (books: boolean) => (books ? SHOP_ITEMS : SHOP_ITEMS.filter((i
 
 const ADMIN_ITEMS: Item[] = [
   { key: "overview", icon: "chart", label: "Overview", href: "/admin", match: ["/admin$"], keys: "g h" },
+  { key: "prereg", icon: "flag", label: "Pre-registrations", href: "/admin/pre-registrations", match: ["/admin/pre-registrations"] },
   { key: "approvals", icon: "shield", label: "Approvals", href: "/admin/approvals", match: ["/admin/approvals"], keys: "g a" },
   { key: "shops", icon: "store", label: "Shops", href: "/admin/shops", match: ["/admin/shops"], keys: "g s" },
   { key: "orders", icon: "orders", label: "Orders lookup", href: "/admin/orders", match: ["/admin/orders"], keys: "g o" },

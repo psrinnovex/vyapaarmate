@@ -3,15 +3,17 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { FOUNDING, FOUNDING_PRO_MONTHLY, LIMITS, PLAN_NAMES, rupees, type PlanId } from "@/features/billing/plans";
 import { COMPANY } from "@/features/company";
+import { guestKey, launchDay } from "@/features/launch";
 import { appRuleProblem, earliestPriceDay, NOTICE_MAX, noticeProblem, PRICE_NOTICE_DAYS, priceProblem, type AppName, type CompanyFacts } from "@/features/platform";
 import { refreshPlatform } from "@/features/platform-live";
 import { ago, time } from "@/features/sync/format";
 import { istDay } from "@/features/sync/model";
 import { useNow } from "@/features/sync/react";
 import type { ConsoleSettings } from "@/server/admin/settings";
+import Link from "@/ui/link";
 import { Inp, Seg, SEG_STYLE, Sheet, toast } from "@/ui/vm";
 import { useCan } from "./can";
-import { dm } from "./kit";
+import { Confirm, dm } from "./kit";
 import { FeatureSwitches } from "./ops";
 import { adminCall, useAdminGet } from "./team-live";
 
@@ -23,7 +25,7 @@ import { adminCall, useAdminGet } from "./team-live";
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 type Edit = ConsoleSettings["edit"];
-type Open = "company" | "prices" | "unplan" | "notice" | "unnotice" | "gateway" | "ungateway" | "payee" | AppName | null;
+type Open = "launch" | "launch-day" | "guest" | "company" | "prices" | "unplan" | "notice" | "unnotice" | "gateway" | "ungateway" | "payee" | AppName | null;
 
 const longDay = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "long", year: "numeric" });
 const at = (day: string, clock = "00:00") => Date.parse(`${day}T${clock}:00+05:30`);
@@ -121,6 +123,30 @@ interface FormProps {
   edit: Edit;
   send: Send;
   onClose: () => void;
+}
+
+// ---------------------------------------------------------------- launch
+
+function GuestForm({ send, onClose, codes }: FormProps & { codes: ConsoleSettings["codes"] }) {
+  const [who, setWho] = useState("");
+  const [name, setName] = useState("");
+  return (
+    <Form title="Let someone in" lead="They can use the whole website and both apps before you open. A shop owner's staff come in with them" save="Let in" problem={guestKey(who) ? null : "Enter a 10-digit mobile number or an email address"} onClose={onClose} onSave={() => send({ part: "guest", value: { who, name } }, "They can sign in now")}>
+      <Field label="Mobile number or email" value={who} onChange={setWho} autoComplete="off" autoCapitalize="none" spellCheck={false} hint={codes.phone ? "The one they sign in with" : "Sign-in codes go by email until WhatsApp is connected, so add their email"} />
+      <Field label="Name" value={name} onChange={setName} placeholder="Sri Sai Tiffins, test shop" maxLength={80} />
+    </Form>
+  );
+}
+
+function LaunchDayForm({ edit, send, onClose }: FormProps) {
+  const [opened] = useState(() => Date.now());
+  const [day, setDay] = useState(edit.launch.day && edit.launch.day > opened ? istDay(edit.launch.day) : "");
+  return (
+    <Form title="Launch day" lead="Shown on the home page and the pre-registration page. VyapaarMate doesn't open by itself: you open it here on the day" save="Save" onClose={onClose} onSave={() => send({ part: "launch-day", value: day ? at(day) : null }, day ? "Launch day saved" : "No launch day is shown")}>
+      <Field label="Day" type="date" min={istDay(opened + DAY)} max={istDay(opened + 365 * DAY)} value={day} onChange={setDay} hint="Leave it empty to say only that it opens soon" />
+      {day && <button type="button" className="btn ghost sm" style={{ justifySelf: "start" }} onClick={() => setDay("")}>Clear the day</button>}
+    </Form>
+  );
 }
 
 // ---------------------------------------------------------------- company details
@@ -330,12 +356,63 @@ export function SettingsBoard() {
     </Sheet>
   );
   const props = { edit, send, onClose: close };
+  const flip = (to: boolean) => {
+    close();
+    void send({ part: "launch", open: to }, to ? "VyapaarMate is open to everyone" : "VyapaarMate is closed to the public").catch((e: Error) => toast(e.message, { tone: "bad" }));
+  };
 
   return (
     <>
       {!allowed && <p className="muted" style={{ marginTop: 8 }}>Only an Admin changes these</p>}
       <div className="set-cols">
         <div>
+          <Card
+            id="launch"
+            title="Launch"
+            note={edit.launch.open ? "Open: everyone can use the website and both apps" : "Closed: visitors see the landing pages, the legal pages and pre-registration. Your team and the people below use everything"}
+            changed={changed.launch}
+            action={allowed && (edit.launch.open ? <EditButton onClick={() => setOpen("launch")} danger>Close to the public</EditButton> : <button type="button" className="btn signal sm" onClick={() => setOpen("launch")}>Open to everyone</button>)}
+          >
+            {!edit.launch.open && (
+              <>
+                <div className="set-row">
+                  <div>
+                    <b>Launch day</b>
+                    <p className="muted">{(now && launchDay(edit.launch.day, now)) || "Not told, pages say it opens soon"}</p>
+                  </div>
+                  {allowed && <EditButton onClick={() => setOpen("launch-day")} label="Edit the launch day" />}
+                </div>
+                <div className="set-row">
+                  <div>
+                    <b>Let in before launch</b>
+                    <p className="muted">{edit.launch.guests.length ? "They sign in at vyapaarmate.com/invited or in the apps" : "Only your team. Add yourself and your test shops to use the apps"}</p>
+                  </div>
+                  {allowed && <EditButton onClick={() => setOpen("guest")}>Let someone in</EditButton>}
+                </div>
+                {edit.launch.guests.length > 0 && (
+                  <ul className="set-guests">
+                    {edit.launch.guests.map((guest) => (
+                      <li key={guest.who}>
+                        <span>
+                          <span className="num" translate="no">{pretty(guest.who)}</span>
+                          {guest.name && <span className="muted">{guest.name}</span>}
+                        </span>
+                        {allowed && (
+                          <EditButton danger label={`Remove ${guest.who}`} onClick={() => void send({ part: "unguest", who: guest.who }, `${guest.name || pretty(guest.who)} can't come in any more`).catch((e: Error) => toast(e.message, { tone: "bad" }))}>
+                            Remove
+                          </EditButton>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </>
+            )}
+            <p style={{ marginTop: 12, fontSize: 15 }}>
+              <Link href="/admin/pre-registrations">See who pre-registered</Link>
+            </p>
+          </Card>
+
           <Card id="switches" title="On and off" note="For every shop and customer at once, in the apps and on the web">
             <FeatureSwitches />
           </Card>
@@ -464,6 +541,21 @@ export function SettingsBoard() {
         </div>
       </div>
 
+      <Confirm
+        open={open === "launch"}
+        onClose={close}
+        title={edit.launch.open ? "Close VyapaarMate to the public" : "Open VyapaarMate to everyone"}
+        body={
+          edit.launch.open
+            ? "Shops and customers can't sign in, order or use the apps until you open again, except the people you let in. Orders already placed stay saved"
+            : "The whole website and both apps work for everyone from now, and pre-registration ends. The people who pre-registered are not told by themselves: message them from Pre-registrations"
+        }
+        confirm={edit.launch.open ? "Close" : "Open"}
+        tone={edit.launch.open ? "danger" : "signal"}
+        onConfirm={() => flip(!edit.launch.open)}
+      />
+      {sheet("launch-day", "Launch day", <LaunchDayForm {...props} />)}
+      {sheet("guest", "Let someone in", <GuestForm {...props} codes={data.codes} />)}
       {sheet("company", "Company details", <CompanyForm {...props} />)}
       {sheet("prices", "Change plan prices", <PricesForm {...props} />)}
       {sheet("unplan", "Call off the price change", <Form title="Call off the price change?" lead="Prices stay as they are now, and shops on a paid plan are told" save="Call it off" danger onClose={close} onSave={() => send({ part: "prices", value: null }, "Price change called off")} />)}

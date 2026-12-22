@@ -2,14 +2,17 @@ import { APP_RELEASE, appRuleProblem, istStart, noticeProblem, priceProblem, typ
 import { FOUNDING_PRO_MONTHLY, monthlyPrice, nextPrices, rupees } from "@/features/billing/plans";
 import { cleanPhone, phonePattern, upiPattern } from "@/features/sync/model";
 import { gstinError } from "@/features/tax-ids";
+import { guestKey } from "@/features/launch";
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import { requireFreshCode } from "@/server/auth/flows";
 import { tx } from "@/server/db";
 import { HttpError } from "@/server/http";
 import { kickJobs } from "@/server/jobs/kick";
+import { hidden } from "@/server/notify/senders";
 import { cashfree } from "@/server/payments/cashfree";
 import { GATEWAY_APP_CONTEXT, GATEWAY_SECRET_CONTEXT, type SavedGateway, type SavedPayee } from "@/server/payments/settings";
+import type { SavedLaunch } from "@/server/launch-state";
 import { loadPlatform, savedParts } from "@/server/platform";
 import { seal } from "@/server/secrets";
 import type { Grant } from "@/server/sync/visibility";
@@ -166,6 +169,54 @@ export async function saveNotice(grant: Grant, input: Pick<AppNotice, "text" | "
   const to = { both: "customers and businesses", customer: "customers", business: "businesses" }[notice.to];
   await save(grant, "notice", notice, `Notice for ${to} until ${longDate(notice.until)}: ${notice.text}`);
 }
+
+// ---------------------------------------------------------------- launch
+
+const GUESTS_MOST = 500;
+
+/** Changes the launch settings from what is saved now, one change at a time, so two Admins don't undo each other. */
+async function changeLaunch(grant: Grant, change: (now: SavedLaunch) => { next: SavedLaunch; did: string }) {
+  requireTeamAction(grant, "platform.launch");
+  await tx(async (db) => {
+    const { rows } = await db.query<{ value: SavedLaunch }>("SELECT value FROM vm.platform_setting WHERE key = 'launch' FOR UPDATE");
+    const { next, did } = change(rows[0]?.value ?? { open: true, day: null, guests: [] });
+    await db.query(
+      "INSERT INTO vm.platform_setting (key, value, updated_by) VALUES ('launch', $1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now(), updated_by = EXCLUDED.updated_by",
+      [JSON.stringify(next), grant.name || "VyapaarMate team"]
+    );
+    await recordAudit({ grant, kind: "settings", did, on: "VyapaarMate" }, db);
+  });
+  await loadPlatform({ fresh: true });
+}
+
+/** Opens VyapaarMate to everyone, or closes it to all but the team and its guests. */
+export const openLaunch = (grant: Grant, open: boolean) =>
+  changeLaunch(grant, (now) => ({ next: { ...now, open }, did: open ? "VyapaarMate opened to everyone" : "VyapaarMate closed to the public" }));
+
+/** The day it opens, shown to visitors; null: no day is told. It does not open by itself. */
+export async function planLaunch(grant: Grant, day: number | null) {
+  if (day !== null && (!Number.isFinite(day) || day <= Date.now())) throw bad("Choose a day still to come");
+  if (day !== null && day > Date.now() + 366 * 86_400_000) throw bad("Choose a day within a year");
+  await changeLaunch(grant, (now) => ({ next: { ...now, day: day === null ? null : istStart(day) }, did: day === null ? "Launch day removed" : `Launch day set to ${longDate(day)}` }));
+}
+
+/** Lets someone use everything before launch, by the number or email they sign in with. */
+export async function inviteGuest(grant: Grant, input: { who: string; name: string }) {
+  const who = guestKey(input.who);
+  if (!who) throw bad("Enter a 10-digit mobile number or an email address");
+  const name = line(input.name, 80) ?? "";
+  await changeLaunch(grant, (now) => {
+    if (now.guests.length >= GUESTS_MOST && !now.guests.some((guest) => guest.who === who)) throw bad(`At most ${GUESTS_MOST} people can be let in before launch`);
+    return { next: { ...now, guests: [...now.guests.filter((guest) => guest.who !== who), { who, name }] }, did: `Let in before launch: ${name || "someone"} (${hidden(who)})` };
+  });
+}
+
+export const removeGuest = (grant: Grant, who: string) =>
+  changeLaunch(grant, (now) => {
+    const guest = now.guests.find((one) => one.who === who);
+    if (!guest) throw new HttpError(404, "They are no longer on the list");
+    return { next: { ...now, guests: now.guests.filter((one) => one !== guest) }, did: `No longer let in before launch: ${guest.name || "someone"} (${hidden(who)})` };
+  });
 
 // ---------------------------------------------------------------- our payment keys and payout account
 

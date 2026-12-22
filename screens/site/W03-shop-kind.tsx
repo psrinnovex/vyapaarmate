@@ -1,3 +1,4 @@
+import { WhenOpen } from "@/features/launch-live";
 import Link from "@/ui/link";
 import { SitePage } from "@/ui/vm";
 import { KINDS, kindBySlug, type Kind } from "./parts/kinds";
@@ -29,12 +30,20 @@ export default function ScreenW03ShopKind({ kind }: { kind: Kind }) {
               </h1>
               <p style={{ fontSize: 20, marginTop: 18, maxWidth: "60ch" }}>{kind.intro}</p>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginTop: 26 }}>
-                <Link className="btn signal lg" href={kind.sample.href}>
-                  {kind.sample.label}
-                </Link>
-                <Link className="btn out lg" href="/join">
-                  Register your shop
-                </Link>
+                <WhenOpen
+                  before={
+                    <Link className="btn signal lg" href="/pre-register?for=shop">
+                      Pre-register your shop
+                    </Link>
+                  }
+                >
+                  <Link className="btn signal lg" href={kind.sample.href}>
+                    {kind.sample.label}
+                  </Link>
+                  <Link className="btn out lg" href="/join">
+                    Register your shop
+                  </Link>
+                </WhenOpen>
               </div>
             </div>
             <div style={{ flex: "1 1 320px", display: "flex", flexDirection: "column", alignItems: "center" }}>

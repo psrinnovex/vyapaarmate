@@ -2,6 +2,8 @@ import { after, NextResponse } from "next/server";
 import type { z, ZodTypeAny } from "zod";
 import { captureServer } from "@/server/ops/issues";
 import { flushDue, flushMetrics, routeName, track } from "@/server/ops/metrics";
+import { openApi } from "@/features/launch";
+import { requireEntry } from "@/server/launch";
 import { loadPlatform } from "@/server/platform";
 
 /** Small helpers shared by the v2 API routes. */
@@ -50,7 +52,8 @@ function flushLater() {
 /**
  * Wraps a route so thrown HttpErrors become JSON answers and anything else a logged 500. Every
  * request is counted (vm.metric), and a 500 is recorded as an issue the team sees in System health.
- * The team's settings (company, prices, payment keys, pauses) are loaded first.
+ * The team's settings (company, prices, payment keys, pauses) are loaded first, and before launch only
+ * the team and the people it invited get past the public parts (features/launch.ts).
  */
 export function route<A extends unknown[]>(handler: (...args: A) => Promise<Response>) {
   return async (...args: A): Promise<Response> => {
@@ -59,6 +62,7 @@ export function route<A extends unknown[]>(handler: (...args: A) => Promise<Resp
     const name = request ? routeName(request.method, new URL(request.url).pathname) : "api.unknown";
     try {
       await loadPlatform();
+      if (request && !openApi(new URL(request.url).pathname)) await requireEntry(request);
       const response = await handler(...args);
       track(name, Date.now() - started, response.status >= 500);
       return response;

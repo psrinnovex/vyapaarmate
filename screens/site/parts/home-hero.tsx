@@ -1,6 +1,7 @@
 "use client";
 
 import { AnimatePresence, animate, motion, useReducedMotion } from "framer-motion";
+import { Opening, StartLink, WhenOpen } from "@/features/launch-live";
 import Link from "@/ui/link";
 import { useEffect, useState } from "react";
 
@@ -59,9 +60,17 @@ export function Hero() {
     <section className="s-hero">
       <div className="s-hero-copy">
         <p className="s-hero-eyebrow">
-          <span className="live still" />
-          <span className="only-wide">Now onboarding shops in Bengaluru and Andhra Pradesh</span>
-          <span className="only-narrow">Now onboarding in Bengaluru and Andhra Pradesh</span>
+          <WhenOpen
+            before={
+              <span>
+                <Opening place=" in Bengaluru and Andhra Pradesh" />
+              </span>
+            }
+          >
+            <span className="live still" />
+            <span className="only-wide">Now onboarding shops in Bengaluru and Andhra Pradesh</span>
+            <span className="only-narrow">Now onboarding in Bengaluru and Andhra Pradesh</span>
+          </WhenOpen>
         </p>
         <h1 className="d">
           {LINES.map((l) => (
@@ -75,15 +84,15 @@ export function Hero() {
           <span className="only-narrow">Your shop&apos;s own order link, UPI payments and WhatsApp updates, live on your phone and counter screen</span>
         </p>
         <div className="s-hero-ctas">
-          <Link className="btn signal lg" href="/demo">
+          <StartLink className="btn signal lg" href="/demo" before="Pre-register your shop">
             Try the live demo
-          </Link>
-          <Link className="btn out lg" href="/join">
+          </StartLink>
+          <StartLink className="btn out lg" href="/join" who="customer" before="I'm a customer">
             Register your shop
-          </Link>
+          </StartLink>
         </div>
         <p className="muted only-wide" style={{ fontSize: 15, marginTop: 16 }}>
-          Free demo with a sample tiffin centre. No card needed.
+          <WhenOpen before="Pre-registering is free and takes about a minute">Free demo with a sample tiffin centre. No card needed.</WhenOpen>
         </p>
       </div>
       <HeroStage phase={phase} reduce={!!reduce} />
@@ -245,9 +254,11 @@ function HeroStage({ phase, reduce }: { phase: number; reduce: boolean }) {
           </div>
         </div>
       </div>
-      <Link className="s-hero-test" style={{ fontWeight: 600, fontSize: 15, textUnderlineOffset: 4 }} href="/demo/s/sri-sai-tiffins">
-        Send a test order
-      </Link>
+      <WhenOpen>
+        <Link className="s-hero-test" style={{ fontWeight: 600, fontSize: 15, textUnderlineOffset: 4 }} href="/demo/s/sri-sai-tiffins">
+          Send a test order
+        </Link>
+      </WhenOpen>
     </div>
   );
 }

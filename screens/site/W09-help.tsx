@@ -1,3 +1,4 @@
+import { WhenOpen } from "@/features/launch-live";
 import Link from "@/ui/link";
 import { SitePage } from "@/ui/vm";
 import { HelpSearch } from "./parts/help-search";
@@ -15,11 +16,21 @@ export default function ScreenW09Help() {
                 Still stuck?
               </b>
               <br />
-              <span style={{ color: "#a6ada3" }}>Chat in Telugu, Kannada, Hindi or English. A person joins when you ask.</span>
+              <span style={{ color: "#a6ada3" }}>
+                <WhenOpen before="Write to us in Telugu, Kannada, Hindi or English. A person replies.">Chat in Telugu, Kannada, Hindi or English. A person joins when you ask.</WhenOpen>
+              </span>
             </span>
-            <Link className="btn signal lg" href="/me/help">
-              Chat with support
-            </Link>
+            <WhenOpen
+              before={
+                <Link className="btn signal lg" href="/contact">
+                  Write to us
+                </Link>
+              }
+            >
+              <Link className="btn signal lg" href="/me/help">
+                Chat with support
+              </Link>
+            </WhenOpen>
             <Link className="btn night lg" href="/complaints">
               Raise a ticket
             </Link>

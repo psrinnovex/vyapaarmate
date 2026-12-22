@@ -1,6 +1,7 @@
 import { ADDON_NAMES, ADDON_PRICE, FOUNDING, FOUNDING_PRO_MONTHLY, LIMITS, MONTHLY_PRICE, PLAN_NAMES, type PlanId } from "@/features/billing/plans";
+import { platformFacts, type PlatformFacts } from "@/features/platform";
 import { ARTICLES } from "@/screens/site/parts/help-articles";
-import { QUESTIONS } from "@/screens/site/parts/questions";
+import { questions } from "@/screens/site/parts/questions";
 
 /**
  * What Mitra knows about VyapaarMate itself: the help centre articles and the home page questions
@@ -27,17 +28,19 @@ function plans() {
   ].join("\n");
 }
 
-let cached: string | null = null;
+let cached: { from: PlatformFacts; text: string } | null = null;
 
 export function vyapaarmateKnowledge() {
-  if (cached) return cached;
+  // Prices and the launch can change while the server runs.
+  if (cached?.from === platformFacts()) return cached.text;
   const help = ARTICLES.map((a) => {
     const body = a.body
       .map((b) => ("p" in b ? plain(b.p) : "h" in b ? `${plain(b.h)}:` : b.ol.map((step, i) => `${i + 1}. ${plain(step)}`).join(" ")))
       .join(" ");
     return `${a.title} (for ${a.for.join(" and ")}): ${body}`;
   });
-  const faq = QUESTIONS.map((q) => `${q.q} ${q.a}`);
-  cached = [`Plans and prices:\n${plans()}`, `Help centre:\n${help.join("\n")}`, `Common questions:\n${faq.join("\n")}`].join("\n\n");
-  return cached;
+  const faq = questions().map((q) => `${q.q} ${q.a}`);
+  const text = [`Plans and prices:\n${plans()}`, `Help centre:\n${help.join("\n")}`, `Common questions:\n${faq.join("\n")}`].join("\n\n");
+  cached = { from: platformFacts(), text };
+  return text;
 }
