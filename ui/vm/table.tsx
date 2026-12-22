@@ -3,11 +3,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 /**
- * Tables on phones, mounted once in the root layout.
+ * Tables that don't fit, mounted once in the root layout.
  *
- * Every `.tbl` gets each cell's column name as `data-label`, so on a narrow screen (vm.css) a row
- * becomes a small card: the first cell as its title, every other cell as "label  value" under it.
- * Nothing runs off the right edge and nothing needs sideways scrolling. Wide screens are unchanged.
+ * Every `.tbl` gets each cell's column name as `data-label`. On a phone, or wherever a table is wider
+ * than the room it has (a tablet, a console beside its menu, longer words in another language), it is
+ * marked `data-cards` and vm.css makes each row a small card: the first cell as its title, every other
+ * cell as "label  value" under it. Nothing runs off the right edge or needs sideways scrolling.
  */
 export function TableFit() {
   useEffect(() => {
@@ -25,20 +26,39 @@ export function TableFit() {
             col += cell.colSpan;
           }
         }
-      if (!table.dataset.fit) table.dataset.fit = "";
+      table.dataset.fit = "";
+      const box = table.parentElement;
+      if (!box) return;
+      sizes.observe(box);
+      if (window.innerWidth < 600) return table.setAttribute("data-cards", "");
+      // Measured as a table, before the browser draws: too wide for its box means cards.
+      table.removeAttribute("data-cards");
+      const { paddingLeft, paddingRight } = getComputedStyle(box);
+      table.toggleAttribute("data-cards", table.offsetWidth > box.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight) + 1);
     };
     const all = () => document.querySelectorAll<HTMLTableElement>("table.tbl").forEach(label);
-    all();
     let queued = 0;
-    const observer = new MutationObserver(() => {
+    const later = () => {
       if (queued) return;
       queued = requestAnimationFrame(() => {
         queued = 0;
         all();
       });
+    };
+    const widths = new WeakMap<Element, number>();
+    const sizes = new ResizeObserver((entries) => {
+      let changed = false;
+      for (const { target, contentRect } of entries) {
+        changed ||= widths.get(target) !== contentRect.width;
+        widths.set(target, contentRect.width);
+      }
+      if (changed) later();
     });
+    all();
+    const observer = new MutationObserver(later);
     observer.observe(document.body, { childList: true, subtree: true });
     return () => {
+      sizes.disconnect();
       observer.disconnect();
       cancelAnimationFrame(queued);
     };

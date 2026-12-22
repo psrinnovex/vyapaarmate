@@ -6,6 +6,7 @@ import { FOUNDING, FOUNDING_PRO_MONTHLY, rupees } from "@/features/billing/plans
 export default function ScreenA09Subscriptions() {
   return (
     <ConsoleMain admin style={{ padding: "20px 24px 32px" }}>
+      <h1 className="d" style={{ fontSize: "32px" }}>Plans and invoices</h1>
       <PlansScreen />
       <div style={{ display: "flex", flexWrap: "wrap", gap: "20px", marginTop: "16px" }}>
         <section style={{ flex: "1 1 360px", minWidth: "0" }}>

@@ -1,13 +1,15 @@
+import { platformFacts, type CompanyFacts } from "./platform";
+
 /**
  * The company's legal facts, shared by the website (features/site/company.tsx) and the phone apps
- * (in-app legal pages). Set them before launch: NEXT_PUBLIC_* in Vercel for the website, the same names
- * with EXPO_PUBLIC_* in the EAS build for the apps. A fact that is not set is null, and the screens
- * leave it out instead of showing a blank.
+ * (in-app legal pages). The team sets them in the team console (Settings, Company details); one that is
+ * not set there comes from NEXT_PUBLIC_* in Vercel (EXPO_PUBLIC_* in an app build). A fact set in
+ * neither is null, and the screens leave it out instead of showing a blank. Read them when they are
+ * shown, not once at load: they can change while the server or the app runs.
  */
 const fact = (...values: (string | undefined)[]) => values.map((v) => v?.trim()).find((v) => v) ?? null;
 
-export const COMPANY = {
-  legalName: "PSHR INNOVEX PRIVATE LIMITED",
+const BUILT: CompanyFacts = {
   cin: fact(process.env.NEXT_PUBLIC_COMPANY_CIN, process.env.EXPO_PUBLIC_COMPANY_CIN),
   gstin: fact(process.env.NEXT_PUBLIC_COMPANY_GSTIN, process.env.EXPO_PUBLIC_COMPANY_GSTIN),
   office: fact(process.env.NEXT_PUBLIC_COMPANY_ADDRESS, process.env.EXPO_PUBLIC_COMPANY_ADDRESS),
@@ -17,8 +19,44 @@ export const COMPANY = {
   grievanceEmail: fact(process.env.NEXT_PUBLIC_GRIEVANCE_EMAIL, process.env.EXPO_PUBLIC_GRIEVANCE_EMAIL),
   grievancePhone: fact(process.env.NEXT_PUBLIC_GRIEVANCE_PHONE, process.env.EXPO_PUBLIC_GRIEVANCE_PHONE),
   courtsCity: fact(process.env.NEXT_PUBLIC_COURTS_CITY, process.env.EXPO_PUBLIC_COURTS_CITY),
+  supportPhone: fact(process.env.NEXT_PUBLIC_SUPPORT_PHONE, process.env.EXPO_PUBLIC_SUPPORT_PHONE)
+};
+
+const set = (key: keyof CompanyFacts) => platformFacts().company[key] || BUILT[key];
+
+export const COMPANY = {
+  legalName: "PSHR INNOVEX PRIVATE LIMITED",
+  get cin() {
+    return set("cin");
+  },
+  get gstin() {
+    return set("gstin");
+  },
+  get office() {
+    return set("office");
+  },
+  get email() {
+    return set("email");
+  },
+  get phone() {
+    return set("phone");
+  },
+  get grievanceName() {
+    return set("grievanceName");
+  },
+  get grievanceEmail() {
+    return set("grievanceEmail");
+  },
+  get grievancePhone() {
+    return set("grievancePhone");
+  },
+  get courtsCity() {
+    return set("courtsCity");
+  },
   /** The support line for shops (help pages), with its hours. */
-  supportPhone: fact(process.env.NEXT_PUBLIC_SUPPORT_PHONE, process.env.EXPO_PUBLIC_SUPPORT_PHONE),
+  get supportPhone() {
+    return set("supportPhone");
+  },
   /** The team on the about page: "Name: Role; Name: Role". */
   team: (fact(process.env.NEXT_PUBLIC_TEAM) ?? "")
     .split(";")
@@ -27,7 +65,7 @@ export const COMPANY = {
     .map(([name, role]) => ({ name, role })),
   /** When the legal drafts were last changed. Update it with the text. */
   legalUpdated: "18 December 2026",
-} as const;
+};
 
 /** "Name, email, phone" for the grievance officer, from whatever is set. */
 export const grievanceLine = (withPhone = true) =>

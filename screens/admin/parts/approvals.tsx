@@ -116,20 +116,20 @@ export function ApprovalsBoard() {
           pre={<Icon name="search" size={18} />}
         />
       </div>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", marginTop: "16px" }}>
-        <div className="panel" style={{ flex: "1 1 170px", padding: "14px" }}>
+      <div className="adm-tiles" style={{ marginTop: "16px" }}>
+        <div className="panel" style={{ padding: "14px" }}>
           <p className="muted" style={{ fontSize: "13px" }}>Waiting</p>
           <p style={{ fontSize: "32px", lineHeight: "1.1" }}><Num value={ready ? waiting.length : null} /></p>
         </div>
-        <div className="panel" style={{ flex: "1 1 170px", padding: "14px" }}>
+        <div className="panel" style={{ padding: "14px" }}>
           <p className="muted" style={{ fontSize: "13px" }}>Oldest</p>
           <p className="num" style={{ fontSize: "32px", lineHeight: "1.1" }}>{!ready || !now ? "—" : oldest ? waited(now - oldest.createdAt) : "None"}</p>
         </div>
-        <div className="panel" style={{ flex: "1 1 170px", padding: "14px" }}>
+        <div className="panel" style={{ padding: "14px" }}>
           <p className="muted" style={{ fontSize: "13px" }}>Sent back, waiting on shop</p>
           <p style={{ fontSize: "32px", lineHeight: "1.1" }}><Num value={ready ? queue.length - waiting.length : null} /></p>
         </div>
-        <div className="panel" style={{ flex: "1 1 170px", padding: "14px" }}>
+        <div className="panel" style={{ padding: "14px" }}>
           <p className="muted" style={{ fontSize: "13px" }}>Approved this week</p>
           <p style={{ fontSize: "32px", lineHeight: "1.1" }}><Num value={approvedWeek} /></p>
         </div>

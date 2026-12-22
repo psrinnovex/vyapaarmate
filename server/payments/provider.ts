@@ -1,6 +1,7 @@
 import type { Cycle } from "@/features/billing/plans";
 import { COMPANY } from "@/features/company";
 import { HttpError } from "@/server/http";
+import { gatewayOn } from "./settings";
 
 /**
  * One interface for every payment gateway VyapaarMate talks to (docs/billing.md):
@@ -101,9 +102,9 @@ export function appUrl() {
   return (process.env.NEXT_PUBLIC_APP_URL || process.env.VM_APP_URL || "http://localhost:3000").replace(/\/$/, "");
 }
 
-/** Which gateway takes payments: VM_PAYMENT_PROVIDER, "sandbox" until Cashfree keys are added. */
+/** Which gateway takes payments: "sandbox" until Cashfree keys are added (Settings, or VM_PAYMENT_PROVIDER). */
 export function providerName(): "sandbox" | "cashfree" {
-  return process.env.VM_PAYMENT_PROVIDER === "cashfree" ? "cashfree" : "sandbox";
+  return gatewayOn() ? "cashfree" : "sandbox";
 }
 
 /**
@@ -139,7 +140,7 @@ export function paymentsOpen() {
 
 /**
  * Money paid to VyapaarMate (plans, fee top-ups) is billed with 18% GST on a tax invoice, which must
- * carry VyapaarMate's GSTIN: until NEXT_PUBLIC_COMPANY_GSTIN is set, production takes no such payment.
+ * carry VyapaarMate's GSTIN: until it is set (Settings, Company details), production takes no such payment.
  */
 /** Whether our invoices can carry our GSTIN: always outside production, and in production once it is set. */
 export function invoicesReady() {

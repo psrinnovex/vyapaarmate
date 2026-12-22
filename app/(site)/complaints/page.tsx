@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { createMetadata } from "@/lib/seo";
 import Screen from "@/screens/site/W18-complaints";
+import { platformForPage } from "@/server/platform-page";
 
 export const metadata: Metadata = createMetadata({
   title: "Raise a complaint",
@@ -8,6 +9,7 @@ export const metadata: Metadata = createMetadata({
   path: "/complaints"
 });
 
-export default function Page() {
+export default async function Page() {
+  await platformForPage();
   return <Screen />;
 }

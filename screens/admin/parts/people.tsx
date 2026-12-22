@@ -290,7 +290,7 @@ export function AuditBoard() {
             <Rows ready={ready}>
               {rows.slice(0, 200).map((a, i) => (
                 <Row key={a.id} sig={a.id} active={i === active} index={i} style={{ cursor: "pointer" }} onClick={() => { setActive(i); setEntry(a); }}>
-                  <td>{dm(a.at)}, {time(a.at)}</td>
+                  <td style={{ whiteSpace: "nowrap" }}>{dm(a.at)}, {time(a.at)}</td>
                   <td><b>{a.who}</b></td>
                   <td>{a.did}</td>
                   <td>{a.on}</td>

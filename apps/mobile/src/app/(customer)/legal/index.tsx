@@ -3,7 +3,7 @@ import { router } from "expo-router";
 import { color, haptic, Muted, Screen, Text } from "@/ui";
 import { routes } from "@/routes";
 import { PageHead } from "@/screens/customer/account-kit";
-import { LEGAL, type LegalDoc } from "@/screens/customer/legal";
+import { COMPLAINTS_TITLE, type LegalDoc } from "@/screens/customer/legal";
 import { COMPANY } from "@shared/company";
 
 const SHORT: [string, string][] = [
@@ -17,7 +17,7 @@ const DOCS: { doc: LegalDoc; label: string }[] = [
   { doc: "privacy", label: "Full privacy notice" },
   { doc: "terms", label: "Terms of service" },
   { doc: "refunds", label: "Refunds and cancellations" },
-  { doc: "complaints", label: LEGAL.complaints.title },
+  { doc: "complaints", label: COMPLAINTS_TITLE },
 ];
 
 /** W21 Privacy, in short, with the legal pages inside the app. */

@@ -160,9 +160,9 @@ export function requireBilling(grant: Grant, shopId: string) {
 
 const foundingPrice = (sub: Sub, now: number) => Boolean(sub.founding && sub.price_lock_until && now < ms(sub.price_lock_until)!);
 
-/** What one period of a plan costs, before GST. */
-export function periodBase(plan: PaidPlan, cycle: Cycle, addons: Addons, sub: Sub, now: number) {
-  return planPrice(plan, cycle, { foundingLocked: foundingPrice(sub, now) }) + addonsPrice(addons, cycle);
+/** What one period of a plan costs at a moment, before GST. */
+export function periodBase(plan: PaidPlan, cycle: Cycle, addons: Addons, sub: Sub, at: number) {
+  return planPrice(plan, cycle, { foundingLocked: foundingPrice(sub, at), at }) + addonsPrice(addons, cycle);
 }
 
 // ---------------------------------------------------------------- quotes
@@ -231,14 +231,14 @@ export function quoteFor(sub: Sub, want: { plan: PaidPlan; cycle: Cycle; addons?
   } else if (PLAN_RANK[plan] > PLAN_RANK[sub.plan] || (plan === sub.plan && sub.cycle === "month" && cycle === "year")) {
     kind = "upgrade";
     if (sub.status !== "past_due" && start && end > now) {
-      const paid = periodBase(sub.plan as PaidPlan, sub.cycle, cleanAddons(sub.addons), sub, now);
+      const paid = periodBase(sub.plan as PaidPlan, sub.cycle, cleanAddons(sub.addons), sub, start); // the price when this period began
       credit = Math.floor((paid * (end - now)) / (end - start));
     }
   } else {
     throw new HttpError(409, `To move to ${PLAN_NAMES[plan]}${plan === sub.plan ? " monthly" : ""}, use Change plan. It starts when this period ends, on ${longDate(end)}.`);
   }
 
-  const planAmount = planPrice(plan, cycle, { foundingLocked: founding });
+  const planAmount = planPrice(plan, cycle, { foundingLocked: founding, at: now });
   const lines: Line[] = [{ text: `${PLAN_NAMES[plan]} plan, 1 ${cycle}${founding ? ", Founding price" : ""} (SAC ${SAC})`, amount: planAmount }];
   for (const key of Object.keys(addons) as Addon[]) lines.push({ text: `${ADDON_NAMES[key]} × ${addons[key]}, 1 ${cycle}`, amount: addonsPrice({ [key]: addons[key] }, cycle) });
   credit = Math.min(credit, base - 100); // something is always paid on an upgrade
@@ -484,7 +484,7 @@ async function writeInvoice(db: PoolClient, inv: { shopId: string; orderId: stri
   const series = `${inv.test ? "VMT" : "VM"}/${fy.slice(2)}`;
   const { rows } = await db.query<{ last: number }>("INSERT INTO vm.invoice_counter (series, last) VALUES ($1, 1) ON CONFLICT (series) DO UPDATE SET last = vm.invoice_counter.last + 1 RETURNING last", [series]);
   const number = `${series}/${String(rows[0].last).padStart(6, "0")}`;
-  const sellerState = (process.env.VM_COMPANY_STATE_CODE || "").trim() || stateCode(null, COMPANY.gstin);
+  const sellerState = stateCode(null, COMPANY.gstin) || (process.env.VM_COMPANY_STATE_CODE || "").trim();
   const split = splitGst(inv.gst, sellerState, inv.buyer.stateCode);
   const id = newId("inv");
   await db.query(
@@ -886,7 +886,7 @@ export async function chargeRenewal(shopId: string, now = Date.now()) {
   const addons = cleanAddons(sub.next_addons ?? sub.addons);
   const base = periodBase(plan, cycle, addons, sub, end);
   const gst = Math.round(base * 0.18);
-  const lines: Line[] = [{ text: `${PLAN_NAMES[plan]} plan, 1 ${cycle}${foundingPrice(sub, end) && plan === "pro" ? ", Founding price" : ""} (SAC ${SAC})`, amount: planPrice(plan, cycle, { foundingLocked: foundingPrice(sub, end) }) }];
+  const lines: Line[] = [{ text: `${PLAN_NAMES[plan]} plan, 1 ${cycle}${foundingPrice(sub, end) && plan === "pro" ? ", Founding price" : ""} (SAC ${SAC})`, amount: planPrice(plan, cycle, { foundingLocked: foundingPrice(sub, end), at: end }) }];
   for (const key of Object.keys(addons) as Addon[]) lines.push({ text: `${ADDON_NAMES[key]} × ${addons[key]}, 1 ${cycle}`, amount: addonsPrice({ [key]: addons[key] }, cycle) });
   const id = newId("bo");
   const scheduleAt = Math.max(end, now + 2 * DAY);

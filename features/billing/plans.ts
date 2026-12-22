@@ -3,6 +3,8 @@
  * the website and the phone apps. Prices are in paise, before 18% GST. A year costs ten months.
  */
 
+import { platformFacts } from "../platform";
+
 export type PlanId = "free" | "growth" | "pro";
 export type PaidPlan = Exclude<PlanId, "free">;
 export type Cycle = "month" | "year";
@@ -12,8 +14,34 @@ export type Renewal = "once" | "autopay";
 export const PLAN_NAMES: Record<PlanId, string> = { free: "Free", growth: "Growth", pro: "Pro" };
 export const PLAN_RANK: Record<PlanId, number> = { free: 0, growth: 1, pro: 2 };
 
-/** List price a month, before GST. */
-export const MONTHLY_PRICE: Record<PaidPlan, number> = { growth: 19_900, pro: 49_900 };
+/** The prices VyapaarMate started with; the team can change them (team console, Settings). */
+const FIRST_PRICE: Record<PaidPlan, number> = { growth: 19_900, pro: 49_900 };
+
+/** List price a month before GST at a moment: the newest change that has started. */
+export function monthlyPrice(plan: PaidPlan, at = Date.now()): number {
+  return platformFacts().prices.findLast((change) => change.from <= at)?.[plan] ?? FIRST_PRICE[plan];
+}
+
+/** The change of prices still to start, if one is planned. */
+export const nextPrices = (now = Date.now()) => platformFacts().prices.find((change) => change.from > now) ?? null;
+
+/** "From 21 January 2027: Growth ₹249 and Pro ₹599 a month, before GST", while a change of prices is planned. */
+export function nextPricesLine(now = Date.now()): string | null {
+  const next = nextPrices(now);
+  if (!next) return null;
+  const day = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "long", year: "numeric" }).format(next.from);
+  return `From ${day}: Growth ${rupees(next.growth)} and Pro ${rupees(next.pro)} a month, before GST`;
+}
+
+/** List price a month right now, before GST. */
+export const MONTHLY_PRICE: Record<PaidPlan, number> = {
+  get growth() {
+    return monthlyPrice("growth");
+  },
+  get pro() {
+    return monthlyPrice("pro");
+  }
+};
 /** Founding 100 shops that stay on Pro after their free three months pay this, locked for 12 months. */
 export const FOUNDING_PRO_MONTHLY = 29_900;
 export const GST_RATE = 0.18;
@@ -103,8 +131,8 @@ export const withGst = (base: number): Price => {
 };
 
 /** The plan's own price for one period, before extras (founding shops keep their locked Pro price). */
-export function planPrice(plan: PaidPlan, cycle: Cycle, opts: { foundingLocked?: boolean } = {}): number {
-  const monthly = plan === "pro" && opts.foundingLocked ? FOUNDING_PRO_MONTHLY : MONTHLY_PRICE[plan];
+export function planPrice(plan: PaidPlan, cycle: Cycle, opts: { foundingLocked?: boolean; at?: number } = {}): number {
+  const monthly = plan === "pro" && opts.foundingLocked ? FOUNDING_PRO_MONTHLY : monthlyPrice(plan, opts.at);
   return cycle === "year" ? monthly * 10 : monthly;
 }
 

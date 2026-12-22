@@ -315,7 +315,7 @@ export function PaymentsBoard() {
             setActive(-1);
           }}
           label="Which payments"
-          style={{ display: "inline-flex", padding: "4px", background: "#f2f4f0", borderRadius: "10px", marginTop: "0px", fontSize: "15px" }}
+          style={{ display: "inline-flex", padding: "4px", background: "#f2f4f0", borderRadius: "10px", marginTop: "0px", fontSize: "15px", whiteSpace: "nowrap" }}
           onStyle={{ flex: "1", textAlign: "center", padding: "8px 12px", borderRadius: "7px", textDecoration: "none", fontWeight: "600", background: "#fff" }}
           offStyle={{ flex: "1", textAlign: "center", padding: "8px 12px", borderRadius: "7px", textDecoration: "none", fontWeight: "600", color: "#5b6259" }}
           items={[<Fragment key={0}>All</Fragment>, <Fragment key={1}>Needs a look</Fragment>]}
@@ -323,14 +323,14 @@ export function PaymentsBoard() {
       </div>
       <p className="muted" style={{ fontSize: "15px", marginTop: "4px" }}>Shop payments go from customers straight to each shop. We only see confirmations and gateway events, to help with tickets.</p>
       {gateway.error && <p className="muted" style={{ fontSize: 14, marginTop: 4 }}>Gateway events didn&apos;t load: {gateway.error}</p>}
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", marginTop: "16px" }}>
+      <div className="adm-tiles" style={{ marginTop: "16px" }}>
         {[
           ["Confirmed today", kpi.confirmed],
           ["Waiting for a Received tap over 15 min", kpi.late],
           ["Webhook failures today", kpi.webhooks],
           ["Refunds in progress", kpi.refunds]
         ].map(([label, n]) => (
-          <div key={label} className="panel" style={{ flex: "1 1 170px", padding: "14px" }}>
+          <div key={label} className="panel" style={{ padding: "14px" }}>
             <p className="muted" style={{ fontSize: "13px" }}>{label}</p>
             <p style={{ fontSize: "32px", lineHeight: "1.1" }}><Num value={ready && now ? (n as number | null) : null} /></p>
           </div>
@@ -343,7 +343,7 @@ export function PaymentsBoard() {
             <Rows ready={ready && !!now}>
               {shown.map((r, i) => (
                 <Row key={r.id} sig={r.state.text} active={i === active} index={i} onClick={() => setActive(i)}>
-                  <td>{time(r.at)}</td>
+                  <td style={{ whiteSpace: "nowrap" }}>{time(r.at)}</td>
                   <td>{r.shop}</td>
                   <td>{r.event}</td>
                   <td style={{ textAlign: "right" }}>{r.amount !== null && <b className="num" style={{ fontSize: "16px" }}>{inr(r.amount)}</b>}</td>

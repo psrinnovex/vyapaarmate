@@ -84,9 +84,9 @@ export function PilotBoard() {
         <button className="btn out sm" type="button" onClick={report}><Icon name="download" size={18} />Weekly report</button>
       </div>
       <p className="muted" style={{ fontSize: "15px", marginTop: "4px" }}><WeekOf /></p>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", marginTop: "16px" }}>
+      <div className="adm-tiles" style={{ marginTop: "16px" }}>
         {([["Pilot shops", kpi.shops, undefined], ["Ordered at least once this week", kpi.active, undefined], ["Orders through VyapaarMate", kpi.orders, undefined], ["Repeat customers", kpi.repeat, (n: number) => `${n}%`]] as const).map(([label, v, f]) => (
-          <div key={label} className="panel" style={{ flex: "1 1 170px", padding: "14px" }}>
+          <div key={label} className="panel" style={{ padding: "14px" }}>
             <p className="muted" style={{ fontSize: "13px" }}>{label}</p>
             <p style={{ fontSize: "32px", lineHeight: "1.1" }}><Num value={live ? v : null} format={f} /></p>
           </div>
@@ -220,6 +220,8 @@ function SwitchRow({ label, sub, on, last, onChange, disabled }: { label: string
 }
 
 const FEATURES = [
+  { key: "orders", label: "Orders from customers", sub: "Off: nobody can order or book in the apps or on the web; counter bills still work" },
+  { key: "signups", label: "New customer accounts", sub: "Off: new people can't make an account; everyone who has one still signs in" },
   { key: "registrations", label: "New business registrations", sub: "Off: the Register a business form says to try later" },
   { key: "offers", label: "WhatsApp offers from shops", sub: "Off: shops can't send offers or reminders; order updates still go" }
 ] as const;
@@ -246,7 +248,7 @@ export function FeatureSwitches() {
         open={!!off}
         onClose={() => setOff(null)}
         title={`Switch off ${off?.label.toLowerCase() ?? ""}?`}
-        body="It stops for every business at once. Nothing is deleted; switching it back on restores it."
+        body={`${off?.sub.replace(/^Off: (.)/, (_, c: string) => c.toUpperCase()) ?? ""}. Nothing is deleted, and switching it back on restores it`}
         confirm="Switch off"
         reason={{ label: "Reason, for the audit log", placeholder: "For example: WhatsApp account under review" }}
         onConfirm={(note) => off && set(off, false, note)}
@@ -490,14 +492,14 @@ export function AiBoard() {
         ))}
       </div>
       {paused && <div className="panel" style={{ padding: "12px 16px", marginTop: 12, background: "#fde7e7", color: "#7a1212" }}><b>Mitra is paused</b> by {sw.by}{sw.mitraNote ? `: ${sw.mitraNote}` : ""}. Owners get no model answers until you resume.</div>}
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", marginTop: "16px" }}>
+      <div className="adm-tiles" style={{ marginTop: "16px" }}>
         {([
           ["Shops with forecasts", ready ? liveShops.length : null, "7 or more days of sales", undefined],
           ["Shops still learning", ready ? learning : null, "under 7 days, or salons", undefined],
           ["Median gain over baseline", ready && all.median !== null ? Math.round(all.median * 100) : null, "error vs same as yesterday", (n: number) => `${n}%`],
           ["Mitra questions this month", use ? use.month : null, use ? `${use.shops} ${use.shops === 1 ? "business" : "businesses"} asked` : "", undefined]
         ] as const).map(([label, v, sub, f]) => (
-          <div key={label} className="panel" style={{ flex: "1 1 170px", padding: "14px" }}>
+          <div key={label} className="panel" style={{ padding: "14px" }}>
             <p className="muted" style={{ fontSize: "13px" }}>{label}</p>
             <p style={{ fontSize: "32px", lineHeight: "1.1" }}><Num value={v} format={f} /></p>
             <p className="muted" style={{ fontSize: "13px", marginTop: "2px" }}>{sub}</p>

@@ -9,6 +9,7 @@ sent back to a screen, printed in a live-site log, or sent to Mitra's model.
 | What | How it is kept | Code |
 | --- | --- | --- |
 | A shop's Cashfree App ID and secret key | Sealed, bound to the shop; the screen shows the App ID masked (TEST••••7890); removing the keys wipes both | `server/payments/orders.ts` |
+| The company's Cashfree App ID and secret key, when saved in Settings | Sealed; the screen shows only the last four characters of the App ID; saving or removing them needs a fresh authenticator code and emails every Admin | `server/admin/platform.ts`, `server/payments/settings.ts` |
 | Admin authenticator (two-step) secret | Sealed, bound to the account; an older plain one is sealed the first time it is used. A new admin adds theirs at first sign-in (`/api/v2/auth/two-step/setup`): the server makes the secret, saves it only after a code from the app checks out, and never replaces one already set | `server/auth/flows.ts` |
 | Phones' push tokens | Sealed; the row is found by a SHA-256 of the token | `server/notify/push.ts`, migration 0017 |
 | Passwords | bcrypt hash (cost 12) | `server/auth/passwords.ts` |
@@ -39,7 +40,7 @@ nobody can read it back, not in the dashboard and not through the API; only the 
 2. Set `VM_SECRETS_KEY` to a new value of 32 or more random characters (Sensitive), and redeploy.
 
 Values sealed with the old key still open; new ones use the new key. The daily clean-up (4 AM
-IST, `server/reseal.ts`) seals every stored key again with the new one: shop Cashfree App IDs and
+IST, `server/reseal.ts`) seals every stored key again with the new one: shop and company Cashfree App IDs and
 secrets, admin authenticators and phone push tokens. An admin's authenticator is also sealed again
 at their next sign-in.
 

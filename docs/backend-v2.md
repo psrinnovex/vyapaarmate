@@ -84,7 +84,7 @@ money arrived by itself. Three ways close the loop, all live on every screen:
 ## Plans paid directly to VyapaarMate
 
 Owners can pay us from their UPI app or bank with no gateway fee (`server/billing/direct.ts`). Plan
-and billing shows the exact amount, a UPI QR for it (`VM_PAY_UPI_ID`) and bank details, and takes the
+and billing shows the exact amount, a UPI QR for it (the UPI ID on the team console, Settings, or `VM_PAY_UPI_ID`) and bank details, and takes the
 reference (`POST /api/v2/billing/claim`). The team sees it at once under Plans and payments, checks
 the bank and taps Found it, record (`POST /api/v2/admin/billing/record`), or Not in the bank with a
 reason. Recording goes through `onPayment` like a gateway payment: GST invoice, plan started or
@@ -92,6 +92,21 @@ extended from its end date (late renewals continue from where they lapsed), the 
 live, a push and WhatsApp to the owner. Cash and cheques collected in person are recorded the same
 way. The team console also lists plans ending in the next 10 days with a WhatsApp reminder link.
 Migration 0010 adds the claim table and the columns for who recorded what.
+
+## What the team sets (Settings)
+
+An Admin edits these on the team console, Settings, with no redeploy (`screens/admin/parts/settings.tsx`,
+`server/admin/platform.ts`; table `vm.platform_setting`, migration 0025):
+
+- Company details, plan prices, each app's oldest version and download link, and a notice for the apps.
+  They are public (`GET /api/v2/platform`): the website and both apps read them through
+  `features/platform.ts`, on load, when they come back to the front and every five minutes.
+- The company's Cashfree keys (sealed) and where shops pay us directly. These need a fresh code from the
+  Admin's authenticator app, and every Admin gets an email.
+- The switches: orders from customers, new customer accounts, business registrations, WhatsApp offers.
+
+A saved value wins over its setting below; the setting stays as the fallback. Every change is in the
+audit log.
 
 ## Printing
 
@@ -293,4 +308,4 @@ python3 scripts/qa/remote_flow.py                              # two people in t
 | `NEXT_PUBLIC_SUPPORT_PHONE` | The urgent support line on the help pages (web and business app as `EXPO_PUBLIC_SUPPORT_PHONE`). Hidden when not set. |
 | `NEXT_PUBLIC_TEAM` | The about page's team, as `Name: Role; Name: Role`. The team block is hidden when not set. |
 | `APPLE_TEAM_ID`, `ANDROID_CERT_SHA256` | Serve `/.well-known/apple-app-site-association` and `/.well-known/assetlinks.json`, so password reset links open in the customer app. |
-| `VM_MIN_APP_VERSION` | The oldest phone-app version that may still order and pay (`/api/v2/app/version`, default 1.0.0). Older apps show CA10 or BA07 and keep checkout closed. |
+| `VM_MIN_APP_VERSION` | The oldest phone-app version that may still order and pay, until Settings has one for each app (default 1.0.0). Older apps show CA10 or BA07 and keep checkout closed. |

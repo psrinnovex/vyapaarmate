@@ -197,22 +197,22 @@ function ShopFor({ row }: { row: ShopRow }) {
           </Arrive>
         )}
       </AnimatePresence>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", marginTop: "16px" }}>
-        <div className="panel" style={{ flex: "1 1 170px", padding: "14px" }}>
+      <div className="adm-tiles" style={{ marginTop: "16px" }}>
+        <div className="panel" style={{ padding: "14px" }}>
           <p className="muted" style={{ fontSize: "13px" }}>Plan</p>
           <p className="num" style={{ fontSize: "32px", lineHeight: "1.1" }}>{planWord}</p>
           <p className="muted" style={{ fontSize: "13px", marginTop: "2px" }}>{planSub}</p>
         </div>
-        <div className="panel" style={{ flex: "1 1 170px", padding: "14px" }}>
+        <div className="panel" style={{ padding: "14px" }}>
           <p className="muted" style={{ fontSize: "13px" }}>Orders, last 30 days</p>
           <p style={{ fontSize: "32px", lineHeight: "1.1" }}><Num value={orders30} /></p>
         </div>
-        <div className="panel" style={{ flex: "1 1 170px", padding: "14px" }}>
+        <div className="panel" style={{ padding: "14px" }}>
           <p className="muted" style={{ fontSize: "13px" }}>Complaints</p>
           <p style={{ fontSize: "32px", lineHeight: "1.1" }}><Num value={complaints.length} /></p>
           <p className="muted" style={{ fontSize: "13px", marginTop: "2px" }}>{openComplaints} open</p>
         </div>
-        <div className="panel" style={{ flex: "1 1 170px", padding: "14px" }}>
+        <div className="panel" style={{ padding: "14px" }}>
           <p className="muted" style={{ fontSize: "13px" }}>Listing reports</p>
           <p style={{ fontSize: "32px", lineHeight: "1.1" }}><Num value={reports} /></p>
         </div>

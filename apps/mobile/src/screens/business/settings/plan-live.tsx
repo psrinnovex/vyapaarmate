@@ -2,9 +2,10 @@ import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { inr } from "@shared/sync/format";
-import { FOUNDING_PRO_MONTHLY, MONTHLY_PRICE, PLAN_NAMES, PLAN_RANK, type PaidPlan, type PlanId } from "@shared/billing/plans";
+import { FOUNDING_PRO_MONTHLY, MONTHLY_PRICE, monthlyPrice, nextPricesLine, PLAN_NAMES, PLAN_RANK, type PaidPlan, type PlanId } from "@shared/billing/plans";
 import { Act, Arrive, Button, Card, Chip, color, ErrorText, Field, Headline, Muted, Night, Num, Panel, Screen, Seg, Sheet, Slip, Text, toast } from "@/ui";
 import { billing, billingDate, openPage, openPayment, useBillingSummary, type BillingSummary, type Quote } from "@/sync/billing";
+import { usePlatform } from "@/sync";
 import { routes } from "@/routes";
 import { Bullet } from "../join/parts";
 import { joinStore } from "../join/store";
@@ -77,6 +78,8 @@ function Hero({ s }: { s: BillingSummary }) {
 
 /** B50 Plan and billing on real data; `cancel` opens B61 over it. */
 export function LivePlanScreen({ cancel = false }: { cancel?: boolean }) {
+  "use no memo"; // Reads what the team set, which the compiler can't see change.
+  usePlatform();
   const { data: s, error, reload } = useBillingSummary();
   const [cancelOpen, setCancelOpen] = useState(cancel);
   const [busy, setBusy] = useState(false);
@@ -94,7 +97,7 @@ export function LivePlanScreen({ cancel = false }: { cancel?: boolean }) {
       setBusy(false);
     }
   };
-  const proMonthly = s?.foundingPrice ? FOUNDING_PRO_MONTHLY : MONTHLY_PRICE.pro;
+  const proMonthly = s?.foundingPrice ? FOUNDING_PRO_MONTHLY : monthlyPrice("pro", s?.periodEnd ?? now);
   const renewSoon = s?.periodEnd && (s.status === "past_due" || s.periodEnd - now <= 7 * 86_400_000);
   return (
     <Screen pad={[48, 16, 0]}>
@@ -319,6 +322,8 @@ export function LiveCancelSheet({ s, open, onClose, onDone }: { s: BillingSummar
 
 /** B60 on real data: moving up is paid now (B08); moving down waits for the period end. */
 export function LiveChangePlan() {
+  "use no memo"; // Reads what the team set, which the compiler can't see change.
+  usePlatform();
   const { data: s, error, reload } = useBillingSummary();
   const [cycle, setCycle] = useState(0);
   const [busy, setBusy] = useState<PlanId | null>(null);
@@ -378,6 +383,11 @@ export function LiveChangePlan() {
       {card("pro", `Unlimited orders, 10 staff phones, up to 10 businesses, payments checked automatically${s.foundingPrice ? ". Founding price, locked for 12 months" : ""}`)}
       {card("growth", "1,500 orders a month, 3 staff phones, up to 3 businesses, offer codes, GST invoices, the Mitra daily plan")}
       {card("free", "100 orders a month, 1 business, owner plus 1 counter screen, Mitra weekly. Staff phones stop working")}
+      {nextPricesLine() ? (
+        <Muted size={14} style={{ marginTop: 12 }}>
+          {nextPricesLine()}
+        </Muted>
+      ) : null}
       <LiveCancelSheet s={s} open={cancel} onClose={() => setCancel(false)} onDone={reload} />
     </>
   );

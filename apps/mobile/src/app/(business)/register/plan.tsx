@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { View, type TextInput } from "react-native";
 import { launchRegion, stateOf } from "@shared/billing/place";
+import { MONTHLY_PRICE, nextPricesLine, rupees } from "@shared/billing/plans";
 import { color, Field, haptic, Muted, Night, Screen, Text } from "@/ui";
-import { SYNC_MODE } from "@/sync";
+import { SYNC_MODE, usePlatform } from "@/sync";
 import { billing } from "@/sync/billing";
 import { routes } from "@/routes";
 import { CHECKS } from "@/screens/business/checks";
@@ -18,6 +19,8 @@ const remote = SYNC_MODE === "remote";
  * and Founding 100 places are counted per launch region and given on registering, from that day.
  */
 export default function RegisterPlan() {
+  "use no memo"; // Reads what the team set, which the compiler can't see change.
+  usePlatform();
   const loaded = useJoinLoaded();
   const d = useJoin();
   const [tried, setTried] = useState(false);
@@ -94,7 +97,7 @@ export default function RegisterPlan() {
               </Text>
             ) : (
               <Text lh={1.35}>
-                <Text weight={600}>Pro</Text>, ₹499 a month
+                <Text weight={600}>Pro</Text>, {rupees(MONTHLY_PRICE.pro)} a month
               </Text>
             ),
             sub: "Unlimited orders, 10 staff phones, auto-confirmed payments, full Mitra",
@@ -112,13 +115,18 @@ export default function RegisterPlan() {
             value: "growth",
             title: (
               <Text lh={1.35}>
-                <Text weight={600}>Growth</Text>, ₹199 a month
+                <Text weight={600}>Growth</Text>, {rupees(MONTHLY_PRICE.growth)} a month
               </Text>
             ),
             sub: "1,500 orders, 3 staff phones, Mitra daily plan",
           },
         ]}
       />
+      {nextPricesLine() ? (
+        <Muted size={14} style={{ marginTop: 8 }}>
+          {nextPricesLine()}
+        </Muted>
+      ) : null}
       <Text weight={600} style={{ marginTop: 12 }}>
         For our invoice to you
       </Text>

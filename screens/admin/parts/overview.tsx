@@ -32,7 +32,7 @@ export function LiveDate() {
 
 function Kpi({ label, value, format }: { label: string; value: number | null; format?: (n: number) => string }) {
   return (
-    <div className="panel" style={{ flex: "1 1 170px", padding: "14px" }}>
+    <div className="panel" style={{ padding: "14px" }}>
       <p className="muted" style={{ fontSize: "13px" }}>
         {label}
       </p>
@@ -52,7 +52,7 @@ export function OverviewKpis() {
   const today = ordersToday(snap.world, now);
   const trading = new Set(today.filter((o) => rows.find((r) => r.shop.id === o.shopId && r.state === "trading")).map((o) => o.shopId)).size;
   return (
-    <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", marginTop: "16px" }}>
+    <div className="adm-tiles" style={{ marginTop: "16px" }}>
       <Kpi label="Shops trading today" value={ready && now ? trading : null} />
       <Kpi label="Orders and bookings today" value={ready && now ? today.length : null} />
       <Kpi label="Founding 100 places left" value={ready ? foundingLeft(rows) : null} />

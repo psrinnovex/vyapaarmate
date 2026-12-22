@@ -7,6 +7,8 @@ import { topupOf } from "@/server/billing/topup";
 import { query } from "@/server/db";
 import { orderPayment } from "@/server/payments/orders";
 import { sandboxView } from "@/server/payments/sandbox";
+import { gatewayMode } from "@/server/payments/settings";
+import { loadPlatform } from "@/server/platform";
 import { CashfreeLaunch, TestCheckout } from "@/screens/pay/checkout";
 
 export const dynamic = "force-dynamic";
@@ -18,6 +20,7 @@ export const metadata: Metadata = createMetadata({ title: "Pay", description: "S
  */
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  await loadPlatform();
   if (!/^(bo|op|ft)_[a-f0-9]{16}$/.test(id)) notFound();
   let payee = "VyapaarMate";
   let what = "";
@@ -26,7 +29,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   let providerName = "sandbox";
   let ref: string | null = null;
   let method: "once" | "autopay" = "once";
-  let mode: "sandbox" | "production" = process.env.CASHFREE_ENV === "production" ? "production" : "sandbox";
+  let mode = gatewayMode();
   if (id.startsWith("bo_")) {
     const order = await billingOrder(id);
     if (!order) notFound();

@@ -4,6 +4,7 @@ import { color } from "@/ui";
 import { useUpdateRequired } from "@/sync";
 import { routes } from "@/routes";
 import { BusinessLive } from "@/screens/business/live-alerts";
+import { UnderNotices } from "@/screens/notice-bar";
 import { CrashScreen, guardScreen } from "@/screens/crash";
 
 /** Each screen has its own boundary (guardScreen); this one catches a failure in the layout itself. */
@@ -21,9 +22,11 @@ export default function BusinessLayout() {
   }, [updateRequired]);
   return (
     <>
-      <Stack screenLayout={guardScreen} screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.paper } }}>
-        <Stack.Screen name="order/[id]/cancel" options={{ presentation: "transparentModal", animation: "none", contentStyle: { backgroundColor: "transparent" } }} />
-      </Stack>
+      <UnderNotices>
+        <Stack screenLayout={guardScreen} screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.paper } }}>
+          <Stack.Screen name="order/[id]/cancel" options={{ presentation: "transparentModal", animation: "none", contentStyle: { backgroundColor: "transparent" } }} />
+        </Stack>
+      </UnderNotices>
       <BusinessLive />
     </>
   );

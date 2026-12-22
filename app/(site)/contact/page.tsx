@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { createMetadata } from "@/lib/seo";
 import Screen from "@/screens/site/W08-contact";
+import { platformForPage } from "@/server/platform-page";
 
 export const metadata: Metadata = createMetadata({
   title: "Contact",
@@ -8,6 +9,7 @@ export const metadata: Metadata = createMetadata({
   path: "/contact"
 });
 
-export default function Page() {
+export default async function Page() {
+  await platformForPage();
   return <Screen />;
 }

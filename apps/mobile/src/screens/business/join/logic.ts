@@ -2,7 +2,7 @@ import type { RegisterShopArgs, ShopKind } from "@shared/sync/model";
 import type { MenuDraft } from "@shared/menu-draft";
 import { stateOf } from "@shared/billing/place";
 import { CHECKS, cleanMobile } from "../checks";
-import { periodEnd } from "@shared/billing/plans";
+import { FOUNDING_PRO_MONTHLY, MONTHLY_PRICE, periodEnd } from "@shared/billing/plans";
 
 /**
  * Registering a shop (B01 to B13): the answers and the rules, as the website's screens/join/parts
@@ -456,11 +456,11 @@ export const goodItems = (items: ParsedLine[]) => items.filter((i) => i.price !=
 // ---------- plans (B07, B08, B50, B60, B61) ----------
 
 /** Monthly price before GST, in paise; yearly is ten months (two free). */
-export const PLAN_PRICE = { growth: 19_900, pro: 29_900 } as const;
+const planPrice = (plan: "growth" | "pro") => (plan === "growth" ? MONTHLY_PRICE.growth : FOUNDING_PRO_MONTHLY);
 export const PLAN_LABEL = { growth: "Growth", pro: "Pro" } as const;
 
 export function priceFor(plan: "growth" | "pro", cycle: number) {
-  const base = PLAN_PRICE[plan] * (cycle === 1 ? 10 : 1);
+  const base = planPrice(plan) * (cycle === 1 ? 10 : 1);
   const gst = Math.round(base * 0.18);
   return { base, gst, total: base + gst };
 }

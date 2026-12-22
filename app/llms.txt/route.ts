@@ -3,16 +3,19 @@ import { absoluteUrl, company } from "@/lib/site";
 import { ARTICLES } from "@/screens/site/parts/help-articles";
 import { KINDS } from "@/screens/site/parts/kinds";
 import { QUESTIONS } from "@/screens/site/parts/questions";
+import { loadPlatform } from "@/server/platform";
 
 /**
  * /llms.txt: VyapaarMate in plain words for AI answer engines (llmstxt.org), built from the same
  * plans, pages and answers the website shows, so the two never disagree.
  */
 export const dynamic = "force-static";
+export const revalidate = 3600;
 
 const orders = (n: number) => (Number.isFinite(n) ? `${n.toLocaleString("en-IN")} orders or bookings a month` : "unlimited orders and bookings");
 
-export function GET() {
+export async function GET() {
+  await loadPlatform({ fresh: true });
   const lines = [
     "# VyapaarMate",
     "",

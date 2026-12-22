@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { platformFacts, SIGNUPS_PAUSED } from "@/features/platform";
 import { cleanPhone, phonePattern } from "@/features/sync/model";
 import { pool, query, tx } from "@/server/db";
 import { body, clientIp, HttpError, json } from "@/server/http";
@@ -57,6 +58,11 @@ function checked<S extends z.ZodTypeAny>(data: unknown, schema: S): z.output<S> 
   return parsed.data;
 }
 
+/** New customer accounts can be paused in the team console; people who have one still sign in. */
+function requireSignupsOpen(account: Account | null, purpose: "customer" | "business" | "join") {
+  if (purpose === "customer" && !account && platformFacts().paused.signups) throw new HttpError(503, SIGNUPS_PAUSED);
+}
+
 const worksForBusiness = (account: Account | null) => Boolean(account && (account.role === "owner" || account.role === "staff"));
 
 function deviceOf(request: Request) {
@@ -89,6 +95,7 @@ export async function requestCode(request: Request) {
       throw new HttpError(404, "No business uses this number. Check it, or register your business first.");
     }
   }
+  if (input.purpose === "customer" && platformFacts().paused.signups) requireSignupsOpen(await accountByPhone(input.phone), input.purpose);
   const result = await startCode(input.phone, input.purpose, clientIp(request));
   return json(result);
 }
@@ -124,6 +131,7 @@ export async function confirmCode(request: Request) {
   } else if (input.purpose === "join" && account && account.shop_id) {
     throw new HttpError(409, joinTaken(account, "number"));
   } else if (!account) {
+    requireSignupsOpen(account, input.purpose);
     const id = newId("a");
     const email = input.email || null;
     if (email) {
@@ -146,6 +154,7 @@ async function requestEmailSignInCode(request: Request, address: string, why: z.
   if (why === "business" && !worksForBusiness(await accountByEmail(address))) {
     throw new HttpError(404, "No business uses this email. Check it, or register your business first.");
   }
+  if (why === "customer" && platformFacts().paused.signups) requireSignupsOpen(await accountByEmail(address), why);
   return json(await startEmailCode(address, why, clientIp(request)));
 }
 
@@ -161,6 +170,7 @@ async function confirmEmailSignIn(request: Request, raw: Record<string, unknown>
   } else if (input.purpose === "join" && account?.shop_id) {
     throw new HttpError(409, joinTaken(account, "email"));
   } else if (!account) {
+    requireSignupsOpen(account, input.purpose);
     const id = newId("a");
     await query("INSERT INTO vm.account (id, email, name, role) VALUES ($1, $2, $3, 'customer')", [id, input.email, input.name ?? ""]);
     account = (await accountByEmail(input.email))!;
@@ -226,6 +236,22 @@ function authenticatorSecret(accountId: string, stored: string | null) {
   if (!isSealed(stored)) return { secret: stored, reseal: true };
   const { value, stale } = open(stored, `totp:${accountId}`);
   return { secret: value, reseal: stale };
+}
+
+/**
+ * A new code from the admin's authenticator, asked again before our payment keys or payout account
+ * change: an unlocked computer alone must not be enough. Recovery codes don't count here.
+ */
+export async function requireFreshCode(accountId: string | null, code: string) {
+  const [account] = accountId ? await query<{ totp_secret: string | null }>("SELECT totp_secret FROM vm.account WHERE id = $1 AND role = 'admin' AND disabled_at IS NULL", [accountId]) : [];
+  if (!accountId || !account) throw new HttpError(403, "Only an Admin on the VyapaarMate team can do this");
+  await checkAttempts(`two-step:${accountId}`, 6, 15);
+  const found = authenticatorSecret(accountId, account.totp_secret);
+  if (!found || !checkTotp(found.secret, code)) {
+    await failAttempt(`two-step:${accountId}`);
+    throw new HttpError(400, "That code is not right. Use the newest code in your authenticator app");
+  }
+  await clearAttempts(`two-step:${accountId}`);
 }
 
 export async function twoStep(request: Request) {

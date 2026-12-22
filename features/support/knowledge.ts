@@ -388,7 +388,10 @@ const OWNER: Entry[] = [
     for: ["owner"],
     title: "Plans and prices",
     test: any(/\b(plans?|subscription|pricing|prices|price list|price of (the )?(app|plan)|upgrade|growth|pro plan|how much (does|is) (vyapaarmate|the app|it cost))\b/, /ప్లాన్/, /प्लान/),
-    answer: `Free has ${count(LIMITS.free.ordersPerMonth)} orders a month and ${count(LIMITS.free.items)} menu items. Growth is ${plan("growth")}: ${count(LIMITS.growth.ordersPerMonth)} orders a month, offers, automatic WhatsApp updates and ${LIMITS.growth.staffSeats} staff phones. Pro is ${plan("pro")}: ${count(LIMITS.pro.ordersPerMonth)} orders, reminders to regulars, ${LIMITS.pro.staffSeats} staff phones, ${LIMITS.pro.counterScreens} counter screens and ${count(LIMITS.pro.mitraQuestions)} Mitra questions. Prices are before 18% GST, and a year costs ten months. Compare and change it in Settings, then Plan and billing`,
+    // Read when asked: prices follow Settings.
+    get answer() {
+      return `Free has ${count(LIMITS.free.ordersPerMonth)} orders a month and ${count(LIMITS.free.items)} menu items. Growth is ${plan("growth")}: ${count(LIMITS.growth.ordersPerMonth)} orders a month, offers, automatic WhatsApp updates and ${LIMITS.growth.staffSeats} staff phones. Pro is ${plan("pro")}: ${count(LIMITS.pro.ordersPerMonth)} orders, reminders to regulars, ${LIMITS.pro.staffSeats} staff phones, ${LIMITS.pro.counterScreens} counter screens and ${count(LIMITS.pro.mitraQuestions)} Mitra questions. Prices are before 18% GST, and a year costs ten months. Compare and change it in Settings, then Plan and billing`;
+    },
     href: "/pricing",
     link: "Plans and prices"
   },

@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { planPrice, rupees, type Cycle, type PaidPlan } from "@/features/billing/plans";
 import { useSyncEvents } from "@/features/sync/react";
-import { Inp, Seg, SEG_STYLE, Sheet, toast } from "@/ui/vm";
+import Link from "@/ui/link";
+import { Inp, Pager, Seg, SEG_STYLE, Sheet, toast, usePaged } from "@/ui/vm";
 import { printDocument } from "@/features/print/web";
 import { planReceipt } from "@/features/print/receipt";
 
@@ -71,6 +72,60 @@ function remindLink(phone: string | null, shop: string, plan: string, endsAt: nu
   return `https://wa.me/91${phone.replace(/\D/g, "").slice(-10)}?text=${encodeURIComponent(text)}`;
 }
 
+const NONE: AdminBilling["payments"] = [];
+type FeeAccount = FeesAdmin["accounts"][number];
+
+/** Each shop's balance for order fees, paused and lowest first, a page at a time. */
+function FeeBalances({ accounts, onTopup, onCorrect }: { accounts: FeeAccount[]; onTopup: (shopId: string) => void; onCorrect: (account: FeeAccount) => void }) {
+  const [find, setFind] = useState("");
+  const q = find.trim().toLowerCase();
+  const list = useMemo(() => (q ? accounts.filter((a) => a.shop.toLowerCase().includes(q) || a.shopId.toLowerCase().includes(q)) : accounts), [accounts, q]);
+  const paged = usePaged(list, 10, q);
+  return (
+    <>
+      <Inp type="search" aria-label="Find a shop's balance" placeholder="Find a shop" value={find} onChange={(e) => setFind(e.target.value)} style={{ maxWidth: 280, height: 44, marginTop: 12 }} />
+      {list.length ? (
+        <div style={{ overflowX: "auto", marginTop: 8 }}>
+          <table className="tbl" style={{ minWidth: 720 }}>
+            <thead>
+              <tr>
+                <th>Shop</th>
+                <th style={{ textAlign: "right" }}>Balance</th>
+                <th>Covers</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {paged.rows.map((a) => (
+                <tr key={a.shopId}>
+                  <td>{a.shop}</td>
+                  <td className="num" style={{ textAlign: "right" }}>
+                    {rupees(a.balance)}
+                  </td>
+                  <td>{a.paused ? <span className="chip bad">Paused</span> : `${a.left} orders${a.open ? `, ${a.open} open` : ""}`}</td>
+                  <td style={{ display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
+                    <button type="button" className="btn out sm" onClick={() => onTopup(a.shopId)}>
+                      Record top-up
+                    </button>
+                    <button type="button" className="btn ghost sm" onClick={() => onCorrect(a)}>
+                      Correct
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="muted" style={{ marginTop: 8 }}>
+          {q ? `No shop called ${find.trim()}` : "No balances yet"}
+        </p>
+      )}
+      <Pager paged={paged} label="shops" />
+    </>
+  );
+}
+
 export function LiveBillingAdmin() {
   const [data, setData] = useState<AdminBilling | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -105,6 +160,9 @@ export function LiveBillingAdmin() {
     const list = data?.shops ?? [];
     return q ? list.filter((s) => s.name.toLowerCase().includes(q) || s.shopId.toLowerCase().includes(q)) : list;
   }, [data, find]);
+
+  const paidPage = usePaged(data?.payments ?? NONE, 20);
+  const shopPage = usePaged(shops, 20, find);
 
   if (!data) return <p className={error ? "" : "muted"}>{error ?? "Loading plans and payments"}</p>;
   const direct = data.direct ?? { payee: { name: "", upi: null, phone: null }, claims: [], due: [] };
@@ -216,7 +274,7 @@ export function LiveBillingAdmin() {
   };
 
   const stat = (label: string, value: string) => (
-    <div className="panel" style={{ flex: "1 1 160px", padding: 14 }}>
+    <div className="panel" style={{ padding: 14 }}>
       <p className="muted" style={{ fontSize: 13 }}>
         {label}
       </p>
@@ -230,18 +288,24 @@ export function LiveBillingAdmin() {
 
   return (
     <>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "stretch" }}>
+      <div className="adm-tiles" style={{ marginTop: 16 }}>
         {stat("Monthly revenue, before GST", rupees(data.mrr))}
         {stat("Collected this month", rupees(data.thisMonth.paid))}
         {stat("Growth / Pro", `${data.totals.growth} / ${data.totals.pro}`)}
         {stat("Founding, free months", String(data.totals.founding))}
         {stat("Renewal late", String(data.totals.pastDue))}
       </div>
-      <div style={{ display: "flex", gap: 8, marginTop: 16, flexWrap: "wrap" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 16, flexWrap: "wrap" }}>
         <button type="button" className="btn signal" onClick={() => startRecord(data.shops[0]?.shopId ?? "")} disabled={!data.shops.length}>
           Record a payment
         </button>
-        {direct.invoicesReady === false ? <span className="chip wait">Shops can&apos;t pay us until NEXT_PUBLIC_COMPANY_GSTIN is set</span> : direct.payee.upi ? <span className="chip">Shops pay {direct.payee.upi}</span> : <span className="chip wait">Set VM_PAY_UPI_ID so shops see where to pay</span>}
+        {direct.invoicesReady === false ? (
+          <Link className="btn out" href="/admin/settings#company">Add the GSTIN so shops can pay</Link>
+        ) : direct.payee.upi ? (
+          <span className="chip">Shops pay {direct.payee.upi}</span>
+        ) : (
+          <Link className="btn out" href="/admin/settings#payee">Add a UPI ID so shops see where to pay</Link>
+        )}
       </div>
 
       <h2 className="d" style={{ fontSize: 24, marginTop: 24 }}>
@@ -279,7 +343,7 @@ export function LiveBillingAdmin() {
         Ending soon and late
       </h2>
       {direct.due.length ? (
-        <div className="s-scroller" style={{ marginTop: 8 }}>
+        <div style={{ overflowX: "auto", marginTop: 8 }}>
           <table className="tbl" style={{ minWidth: 720 }}>
             <thead>
               <tr>
@@ -301,7 +365,7 @@ export function LiveBillingAdmin() {
                     <td>
                       <span className={`chip ${d.late ? "bad" : "wait"}`}>{d.late ? `Ended ${dateFmt.format(d.endsAt)}` : dateFmt.format(d.endsAt)}</span>
                     </td>
-                    <td style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+                    <td style={{ display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
                       {wa && (
                         <a className="btn ghost sm" href={wa} target="_blank" rel="noopener noreferrer">
                           Remind on WhatsApp
@@ -331,37 +395,7 @@ export function LiveBillingAdmin() {
           <p className="muted" style={{ marginTop: 6 }}>
             This month: {fees.thisMonth.orders} completed online orders, {rupees(fees.thisMonth.customer)} from customers and {rupees(fees.thisMonth.business)} from businesses
           </p>
-          <div className="s-scroller" style={{ marginTop: 8 }}>
-            <table className="tbl" style={{ minWidth: 720 }}>
-              <thead>
-                <tr>
-                  <th>Shop</th>
-                  <th style={{ textAlign: "right" }}>Balance</th>
-                  <th>Covers</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {fees.accounts.slice(0, 60).map((a) => (
-                  <tr key={a.shopId}>
-                    <td>{a.shop}</td>
-                    <td className="num" style={{ textAlign: "right" }}>
-                      {rupees(a.balance)}
-                    </td>
-                    <td>{a.paused ? <span className="chip bad">Paused</span> : `${a.left} orders${a.open ? `, ${a.open} open` : ""}`}</td>
-                    <td style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-                      <button type="button" className="btn out sm" onClick={() => startTopup(a.shopId)}>
-                        Record top-up
-                      </button>
-                      <button type="button" className="btn ghost sm" onClick={() => setAdjust({ shopId: a.shopId, shop: a.shop, amount: "", note: "" })}>
-                        Correct
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <FeeBalances accounts={fees.accounts} onTopup={startTopup} onCorrect={(a) => setAdjust({ shopId: a.shopId, shop: a.shop, amount: "", note: "" })} />
         </>
       ) : (
         <p className="muted" style={{ marginTop: 6 }}>
@@ -372,7 +406,12 @@ export function LiveBillingAdmin() {
       <h2 className="d" style={{ fontSize: 24, marginTop: 24 }}>
         Payments
       </h2>
-      <div className="s-scroller" style={{ marginTop: 8 }}>
+      {!data.payments.length && (
+        <p className="muted" style={{ marginTop: 6 }}>
+          None yet. Each plan payment and its invoice shows here
+        </p>
+      )}
+      <div style={{ overflowX: "auto", marginTop: 8 }} hidden={!data.payments.length}>
         <table className="tbl" style={{ minWidth: 820 }}>
           <thead>
             <tr>
@@ -386,9 +425,9 @@ export function LiveBillingAdmin() {
             </tr>
           </thead>
           <tbody>
-            {data.payments.map((p) => (
+            {paidPage.rows.map((p) => (
               <tr key={p.id}>
-                <td>{dateFmt.format(p.at)}</td>
+                <td style={{ whiteSpace: "nowrap" }}>{dateFmt.format(p.at)}</td>
                 <td>{p.shop}</td>
                 <td>
                   {p.plan}, {p.kind}
@@ -428,6 +467,7 @@ export function LiveBillingAdmin() {
           </tbody>
         </table>
       </div>
+      <Pager paged={paidPage} label="payments" />
 
       <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 24, flexWrap: "wrap" }}>
         <h2 className="d" style={{ fontSize: 24, flex: 1 }}>
@@ -435,7 +475,7 @@ export function LiveBillingAdmin() {
         </h2>
         <Inp type="search" placeholder="Find a shop" value={find} onChange={(e) => setFind(e.target.value)} style={{ maxWidth: 280, height: 44 }} />
       </div>
-      <div className="s-scroller" style={{ marginTop: 8 }}>
+      <div style={{ overflowX: "auto", marginTop: 8 }}>
         <table className="tbl" style={{ minWidth: 760 }}>
           <thead>
             <tr>
@@ -447,7 +487,7 @@ export function LiveBillingAdmin() {
             </tr>
           </thead>
           <tbody>
-            {shops.map((s) => (
+            {shopPage.rows.map((s) => (
               <tr key={s.shopId}>
                 <td>{s.name}</td>
                 <td>
@@ -456,8 +496,8 @@ export function LiveBillingAdmin() {
                   {s.founding ? ", Founding" : ""}
                 </td>
                 <td>{s.status === "trialing" ? (s.founding ? "Free months" : "Free days") : s.status === "past_due" ? "Renewal late" : s.cancelAtEnd ? "Ends at period end" : "Active"}</td>
-                <td>{s.periodEnd ? dateFmt.format(s.periodEnd) : "–"}</td>
-                <td style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+                <td style={{ whiteSpace: "nowrap" }}>{s.periodEnd ? dateFmt.format(s.periodEnd) : "–"}</td>
+                <td style={{ display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
                   <button type="button" className="btn out sm" onClick={() => startRecord(s.shopId, s.plan === "Growth" ? "growth" : "pro", s.cycle === "year" ? "year" : "month")}>
                     Record payment
                   </button>
@@ -470,6 +510,7 @@ export function LiveBillingAdmin() {
           </tbody>
         </table>
       </div>
+      <Pager paged={shopPage} label="shops" />
 
       <Sheet open={!!draft} onClose={() => !busy && setDraft(null)} label="Record a payment">
         {draft && (

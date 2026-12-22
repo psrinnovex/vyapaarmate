@@ -124,12 +124,20 @@ The apps open the gateway's page in the phone's browser and come back through th
 | `VM_SANDBOX_SETTLE_SECONDS` | How long the test gateway waits before confirming an AutoPay charge or a refund (default 5). |
 | `VM_SANDBOX_DELIVERY` | `inline` delivers test webhooks in the same request (used by the tests). |
 | `VM_SANDBOX_CHARGES` | `fail` makes every test AutoPay charge fail. |
-| `VM_COMPANY_STATE_CODE` | The company's GST state code (`37` Andhra Pradesh, `29` Karnataka), for CGST and SGST or IGST. Falls back to the state in `NEXT_PUBLIC_COMPANY_GSTIN`. |
+| `VM_COMPANY_STATE_CODE` | The company's GST state code (`37` Andhra Pradesh, `29` Karnataka), for CGST and SGST or IGST. The state in the company's GSTIN (Settings, or `NEXT_PUBLIC_COMPANY_GSTIN`) comes first. |
 | `NEXT_PUBLIC_APP_URL` (or `VM_APP_URL`) | The site's address, for return links and webhooks. |
 | `CASHFREE_ENV` | `sandbox` (Cashfree's test environment) or `production`. |
-| `CASHFREE_APP_ID`, `CASHFREE_SECRET_KEY` | The company's Cashfree keys, for plan payments and AutoPay only. Shops' customers never pay this account. |
+| `CASHFREE_APP_ID`, `CASHFREE_SECRET_KEY` | The company's Cashfree keys, for plan payments and AutoPay only. Shops' customers never pay this account. Keys saved on the team console's Settings page win over these and switch Cashfree on by themselves (`server/payments/settings.ts`). |
 | `VM_SECRETS_KEY` | 32 or more random characters, saved in Vercel as Sensitive. Seals each shop's Cashfree keys, the admin authenticator secret and phones' push tokens. Required on the live site; to change it, see docs/secrets.md. |
 | `CASHFREE_API_VERSION` | The `x-api-version` header (default `2025-01-01`). |
+
+## Changing prices
+
+An Admin changes the monthly price of Growth and Pro on the team console, Settings, Plans and prices
+(`server/admin/platform.ts`, `features/platform.ts`). A year stays ten months and Founding shops keep
+their locked price. A lower price can start the same day; a higher one starts after the 30 days' notice
+the seller agreement promises. Shops on a paid plan are told when the change is set and if it is called
+off. A paid period keeps its price; each renewal is charged at the price on the day it starts.
 
 ## Trying it
 
@@ -152,7 +160,7 @@ One Cashfree account, PSHR INNOVEX PRIVATE LIMITED's, takes every payment to Vya
 3. **Whitelist the site.** Developers, Whitelisting: add `www.vyapaarmate.com` for Payment Gateway and for Subscriptions, or Cashfree's checkout refuses to open.
 4. **Add the webhooks.** The address is on the team console, Settings (`https://www.vyapaarmate.com/api/v2/webhooks/cashfree`). Add it twice: Payment Gateway webhooks (payment success, failed, user dropped; refunds), and Subscriptions webhooks (subscription status changed, auth status, payment success, failed, cancelled, notification initiated). Choose the latest webhook version offered (2025-01-01 or newer).
 5. **Try it on Cashfree's test environment first.** In Developers, API keys, make test keys. On a preview or staging site set `VM_PAYMENT_PROVIDER=cashfree`, `CASHFREE_ENV=sandbox`, `CASHFREE_APP_ID`, `CASHFREE_SECRET_KEY`, and walk [Trying it](#trying-it) with Cashfree's test UPI IDs and cards: a plan paid once, a declined payment, an AutoPay mandate and one renewal charge, and a top-up.
-6. **Go live.** In Vercel, Production, set `VM_PAYMENT_PROVIDER=cashfree`, `CASHFREE_ENV=production`, the production `CASHFREE_APP_ID` and `CASHFREE_SECRET_KEY` (Sensitive), `NEXT_PUBLIC_COMPANY_GSTIN` and `VM_COMPANY_STATE_CODE` (the first two digits of the GSTIN), leave `VM_ALLOW_TEST_PAYMENTS` unset, and redeploy. The team console's Settings page then says Cashfree, live, and Tax invoices, Ready. Invoices from then on use the `VM/` and `VMF/` series.
+6. **Go live.** On the team console, Settings: under Company details, Edit, add the GSTIN; under Online payments, Add keys, paste the production App ID and secret key with a code from your authenticator app. Nothing to redeploy: the server checks the keys with Cashfree first, refuses test keys on the live site, and every Admin gets an email. The page then says On, live payments, and Tax invoices, Ready. (The same can be set in Vercel instead: `VM_PAYMENT_PROVIDER=cashfree`, `CASHFREE_ENV=production`, the two keys and `NEXT_PUBLIC_COMPANY_GSTIN`.) Leave `VM_ALLOW_TEST_PAYMENTS` unset. Invoices from then on use the `VM/` and `VMF/` series.
 
 What the code sends was checked against the request and response models of Cashfree's own SDK (`cashfree-pg`, generated from its API) in `server/payments/cashfree.test.ts`:
 
@@ -165,5 +173,5 @@ What the code sends was checked against the request and response models of Cashf
 ## Not done yet
 
 - WhatsApp updates on Free: the plan says they come with Growth, but sending is not yet gated by plan.
-- The company's GSTIN and state must be set before the first real invoice (`NEXT_PUBLIC_COMPANY_GSTIN`, `VM_COMPANY_STATE_CODE`). Until then the live site takes no payment to VyapaarMate, by design.
+- The company's GSTIN must be set before the first real invoice (team console, Settings, Company details). Until then the live site takes no payment to VyapaarMate, by design.
 - No call has yet reached Cashfree itself from this code: step 5 of [Switching to Cashfree](#switching-to-cashfree) is that test.
