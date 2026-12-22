@@ -9,6 +9,7 @@
  * set is left out.
  */
 import { FOUNDING, FOUNDING_PRO_MONTHLY } from "./billing/plans";
+import { PRE_MONTHS } from "./launch";
 import { COMPANY, courtsSentence, grievanceLine, writeTo } from "./company";
 
 export type LegalDoc = "privacy" | "terms" | "seller" | "refunds";
@@ -77,6 +78,7 @@ export function legalText(doc: LegalDoc): LegalText {
               "Your approximate place, rounded to about 1 km, only when you allow it, to show shops that serve where you are",
               "Device and sign-in details, such as the app version, sign-in times and a device key, to keep your account safe",
               "What you write to support or to Mitra, our assistant",
+              "If you pre-register before we open: your name, mobile number, area and PIN code, your email if you give it, your business's name and kind if you have one, your language, how you found the page (such as our poster), and when you agreed",
               "For business owners: the business details you give us, such as legal name, PAN, GSTIN, FSSAI number, address, map pin, UPI ID and documents for checking the business",
             ],
             after: ["We never ask for your UPI PIN, card number or bank password. We do not ask for health details: please do not type them into order or booking notes."],
@@ -85,6 +87,7 @@ export function legalText(doc: LegalDoc): LegalText {
             heading: "Why we use it",
             paras: ["For these purposes and no others:"],
             list: [
+              "To tell you when VyapaarMate opens in your area and help your business get ready, by call, SMS, WhatsApp or email, if you pre-registered",
               "To make your account and sign you in with one-time codes",
               "To send your order or booking to the shop, show its progress and keep your bills",
               "To send updates about your orders and bookings by WhatsApp, email or app notification, as you chose",
@@ -98,7 +101,7 @@ export function legalText(doc: LegalDoc): LegalText {
           {
             heading: "The basis we rely on",
             paras: [
-              "We process your data with your consent, which you give when you make an account, place an order or turn on updates, and for the legitimate uses the Act allows, such as keeping the bills tax law requires and complying with the law or a court order. Where we rely on consent you can withdraw it at any time.",
+              "We process your data with your consent, which you give when you pre-register, make an account, place an order or turn on updates, and for the legitimate uses the Act allows, such as keeping the bills tax law requires and complying with the law or a court order. Where we rely on consent you can withdraw it at any time.",
             ],
           },
           {
@@ -125,6 +128,7 @@ export function legalText(doc: LegalDoc): LegalText {
             heading: "How long we keep it",
             paras: ["Only as long as the purpose needs it, then we erase it, unless the law requires us to keep it:"],
             list: [
+              `Pre-registrations: until you ask us to remove yours, and ${PRE_MONTHS} months at most`,
               "Your account: until you delete it",
               "Bills and payment records: as long as tax law requires the shop and us to keep them, which can be up to eight years, even after you delete your account",
               "Sign-in codes: one day",
@@ -204,6 +208,13 @@ export function legalText(doc: LegalDoc): LegalText {
             heading: "Your account",
             paras: [
               "You must be 18 or older, and give your own true name and mobile number. Keep your phone and sign-in codes to yourself; you are responsible for what is done with your account. Tell us at once if you think someone else is using it.",
+            ],
+          },
+          {
+            heading: "Pre-registration",
+            paras: [
+              "Before VyapaarMate opens in your area, you can pre-register on our website, free. It asks us to tell you when we open. It is not an account, an order or a contract to use VyapaarMate, and it does not fix an opening date, a plan's price or a place in an offer such as the Founding shops: those start only when you register, and we accept your business if you have one.",
+              `You must be 18 or older, give your own name and number, and pre-register a business only when you may act for it. We may turn down or remove entries that are false or sent in bulk. To take your name off at any time, ${contact()}.`,
             ],
           },
           {

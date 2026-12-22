@@ -35,6 +35,7 @@ export default function robots(): MetadataRoute.Robots {
         "/signup",
         "/join/",
         "/offline",
+        "/invited",
         "/maintenance",
         // The demo's copies of the console and shop pages (its own page, /demo, stays listed)
         "/demo/"

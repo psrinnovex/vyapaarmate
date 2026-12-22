@@ -1,5 +1,14 @@
+import { platformFacts } from "@/features/platform";
+
+const BEFORE_LAUNCH = [
+  { q: "When does VyapaarMate open?", a: "Soon, in Bengaluru and Andhra Pradesh. Pre-register and we message you when it opens in your area." },
+  { q: "What does pre-registering commit me to?", a: "Nothing. It is free, it is not an account or a contract, and you can ask us to take your name off at any time." }
+];
+
 /** The home page questions (W01), also given to search and answer engines as FAQ data and in /llms.txt. */
-export const QUESTIONS = [
+export const questions = () => (platformFacts().launch.open ? QUESTIONS : [...BEFORE_LAUNCH, ...QUESTIONS]);
+
+const QUESTIONS = [
   { q: "Do my customers need to install an app?", a: "No. They open your link or scan the QR standee at your counter and order in the browser. The VyapaarMate app is there for customers who want it, never required." },
   { q: "How does UPI money reach my bank?", a: "Customers pay your own UPI ID, so the money goes straight to your bank in seconds. VyapaarMate never holds it and takes no percentage. On any plan, payments can be confirmed automatically once you add your own Cashfree account." },
   { q: "What happens when the internet drops?", a: "Your phone keeps working. Every change is saved on the phone and sent, in order, when the internet is back, so no screen drifts. Customers see a change once it has arrived." },

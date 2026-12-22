@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { Icon, Sheet } from "@/ui/vm";
 import { COMPANY, grievanceLine } from "@/features/company";
 import { LangMenu, LangPicker, LangRow } from "@/features/i18n/picker";
+import { StartLink, WhenOpen } from "@/features/launch-live";
+import { usePlatform } from "@/features/platform-live";
 
 const NAV = [
   { id: "day", label: "How it works" },
@@ -80,10 +82,12 @@ export function SiteHeader() {
           ))}
         </nav>
         <LangMenu className="site-nav-wide" />
-        <SignInMenu className="site-nav-wide" />
-        <Link className="btn signal sm site-demo" href="/demo">
+        <WhenOpen>
+          <SignInMenu className="site-nav-wide" />
+        </WhenOpen>
+        <StartLink className="btn signal sm site-demo" href="/demo">
           Try the demo
-        </Link>
+        </StartLink>
         <button type="button" className="site-nav-narrow" aria-label="Open menu" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)} style={{ width: 44, height: 44, display: "none", alignItems: "center", justifyContent: "center", marginRight: -10, border: 0, background: "none", color: "inherit" }}>
           <Icon name="menu" size={24} />
         </button>
@@ -102,31 +106,44 @@ export function SiteHeader() {
               {n.label}
             </a>
           ))}
-          <Link href="/shops" onClick={() => setOpen(false)} className="d" style={{ fontSize: 24, padding: "12px 4px", textDecoration: "none" }}>
-            Find a shop
-          </Link>
-          <p className="muted" style={{ fontSize: 13, fontWeight: 600, marginTop: 20 }}>
-            Ordering from shops
-          </p>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(132px, 1fr))", gap: 8, marginTop: 4 }}>
-            <Link className="btn out lg" href="/signin" onClick={() => setOpen(false)}>
-              Sign in
+          <WhenOpen
+            before={
+              <div style={{ display: "grid", gap: 8, marginTop: 20 }}>
+                <Link className="btn signal lg" href="/pre-register" onClick={() => setOpen(false)}>
+                  Pre-register
+                </Link>
+                <Link className="btn out lg" href="/invited" onClick={() => setOpen(false)}>
+                  Invited? Sign in
+                </Link>
+              </div>
+            }
+          >
+            <Link href="/shops" onClick={() => setOpen(false)} className="d" style={{ fontSize: 24, padding: "12px 4px", textDecoration: "none" }}>
+              Find a shop
             </Link>
-            <Link className="btn out lg" href="/signup" onClick={() => setOpen(false)}>
-              Create account
-            </Link>
-          </div>
-          <p className="muted" style={{ fontSize: 13, fontWeight: 600, marginTop: 20 }}>
-            For shop owners and staff
-          </p>
-          <div style={{ display: "grid", gap: 8, marginTop: 4 }}>
-            <Link className="btn signal lg" href="/join" onClick={() => setOpen(false)}>
-              Register your shop
-            </Link>
-            <Link className="btn out lg" href="/console/sign-in" onClick={() => setOpen(false)}>
-              Sign in to your shop
-            </Link>
-          </div>
+            <p className="muted" style={{ fontSize: 13, fontWeight: 600, marginTop: 20 }}>
+              Ordering from shops
+            </p>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(132px, 1fr))", gap: 8, marginTop: 4 }}>
+              <Link className="btn out lg" href="/signin" onClick={() => setOpen(false)}>
+                Sign in
+              </Link>
+              <Link className="btn out lg" href="/signup" onClick={() => setOpen(false)}>
+                Create account
+              </Link>
+            </div>
+            <p className="muted" style={{ fontSize: 13, fontWeight: 600, marginTop: 20 }}>
+              For shop owners and staff
+            </p>
+            <div style={{ display: "grid", gap: 8, marginTop: 4 }}>
+              <Link className="btn signal lg" href="/join" onClick={() => setOpen(false)}>
+                Register your shop
+              </Link>
+              <Link className="btn out lg" href="/console/sign-in" onClick={() => setOpen(false)}>
+                Sign in to your shop
+              </Link>
+            </div>
+          </WhenOpen>
         </nav>
       </Sheet>
       <style>{`
@@ -228,8 +245,12 @@ const FOOTER = [
   { title: "Legal", links: [["Privacy", "/privacy"], ["Terms", "/terms"], ["Refunds", "/refunds"], ["Complaints", "/complaints"], ["Delete your account", "/delete-account"], ["Accessibility", "/accessibility"]] }
 ];
 
+/** The first column before launch, when the product's own pages are closed (features/launch.ts). */
+const BEFORE_LAUNCH = [["Pre-register", "/pre-register"], ["Pricing", "/pricing"], ["Invited? Sign in", "/invited"]];
+
 /** The website footer from the W01 design. */
 export function SiteFooter() {
+  const { open } = usePlatform().launch;
   return (
     <footer className="vm" style={{ borderTop: "1px solid #dfe3dc" }}>
       <div style={{ maxWidth: 1240, margin: "0 auto", padding: "56px 24px", display: "flex", flexWrap: "wrap", gap: 40, fontSize: 15 }}>
@@ -259,7 +280,7 @@ export function SiteFooter() {
         {FOOTER.map((col) => (
           <div key={col.title} style={{ flex: "1 1 160px", display: "grid", gap: 8, alignContent: "start" }}>
             <b>{col.title}</b>
-            {col.links.map(([label, to]) => (
+            {(open || col.title !== "Product" ? col.links : BEFORE_LAUNCH).map(([label, to]) => (
               <Link key={to} href={to}>
                 {label}
               </Link>

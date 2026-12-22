@@ -49,6 +49,8 @@ export interface PlatformFacts {
   apps: Record<AppName, AppRule>;
   notice: AppNotice | null;
   paused: { orders: boolean; signups: boolean };
+  /** Whether everyone may use VyapaarMate, or only the team and people it invited (features/launch.ts); `day` is the day it opens, when told. */
+  launch: { open: boolean; day: number | null };
 }
 
 export const PLATFORM_DEFAULTS: PlatformFacts = {
@@ -56,11 +58,12 @@ export const PLATFORM_DEFAULTS: PlatformFacts = {
   prices: [],
   apps: { customer: { min: "1.0.0", link: null }, business: { min: "1.0.0", link: null } },
   notice: null,
-  paused: { orders: false, signups: false }
+  paused: { orders: false, signups: false },
+  launch: { open: true, day: null }
 };
 
 /** The newest version of the phone apps (apps/mobile/app.config.ts); a test keeps the two the same. */
-export const APP_RELEASE = "1.0.8";
+export const APP_RELEASE = "1.0.9";
 
 /** What customers are told while ordering is paused. */
 export const ORDERS_PAUSED = "Ordering on VyapaarMate is paused for a short while. Try again soon, or call the shop";
@@ -74,7 +77,7 @@ export const platformFacts = () => state.facts;
 
 /** Takes what the server sent; parts it lacks (an older answer) keep their defaults. */
 export function setPlatform(next: Partial<PlatformFacts> | null) {
-  const merged: PlatformFacts = { ...PLATFORM_DEFAULTS, ...next, apps: { ...PLATFORM_DEFAULTS.apps, ...next?.apps }, paused: { ...PLATFORM_DEFAULTS.paused, ...next?.paused } };
+  const merged: PlatformFacts = { ...PLATFORM_DEFAULTS, ...next, apps: { ...PLATFORM_DEFAULTS.apps, ...next?.apps }, paused: { ...PLATFORM_DEFAULTS.paused, ...next?.paused }, launch: { ...PLATFORM_DEFAULTS.launch, ...next?.launch } };
   if (JSON.stringify(merged) === JSON.stringify(state.facts)) return;
   state.facts = merged;
   for (const tell of [...state.listeners]) tell();

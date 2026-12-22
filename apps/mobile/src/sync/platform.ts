@@ -15,6 +15,21 @@ const HIDDEN = "vm.notice.hidden";
 const EVERY_MS = 5 * 60_000;
 
 let asked = false;
+/** Whether the app has the team's settings, kept or fresh, or has waited long enough for them. */
+let known = SYNC_MODE === "demo";
+const KNOWN_WAIT_MS = 4_000;
+const knownListeners = new Set<() => void>();
+function setKnown() {
+  if (known) return;
+  known = true;
+  for (const tell of knownListeners) tell();
+}
+const onKnown = (listener: () => void) => {
+  knownListeners.add(listener);
+  return () => void knownListeners.delete(listener);
+};
+export const usePlatformKnown = () => useSyncExternalStore(onKnown, () => known, () => known);
+
 async function refresh() {
   const res = await fetch(`${API_URL}/api/v2/platform`, { credentials: "omit" }).catch(() => null);
   if (!res?.ok) return;
@@ -31,14 +46,18 @@ export function usePlatformUpdates() {
     if (SYNC_MODE === "demo") return;
     void AsyncStorage.getItem(KEY)
       .then((kept) => {
-        if (kept && !asked) setPlatform(JSON.parse(kept) as PlatformFacts);
+        if (!kept) return;
+        if (!asked) setPlatform(JSON.parse(kept) as PlatformFacts);
+        setKnown();
       })
       .catch(() => undefined);
     void AsyncStorage.getItem(HIDDEN).then(showHidden).catch(() => undefined);
-    void refresh();
+    void refresh().finally(setKnown);
+    const late = setTimeout(setKnown, KNOWN_WAIT_MS);
     const timer = setInterval(() => AppState.currentState === "active" && void refresh(), EVERY_MS);
     const front = AppState.addEventListener("change", (state) => state === "active" && void refresh());
     return () => {
+      clearTimeout(late);
       clearInterval(timer);
       front.remove();
     };

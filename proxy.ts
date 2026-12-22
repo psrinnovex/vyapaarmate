@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { closedOldApi, closedPage, NOT_OPEN, preRegisterFor } from "@/features/launch";
 import { homePathForRole } from "@/lib/auth-portal";
 import { cookieName, verifySessionToken } from "@/lib/session";
 
@@ -134,6 +135,20 @@ function protectUnsafeApiRequest(request: NextRequest) {
   return null;
 }
 
+/**
+ * Before launch, the product's pages and the earlier app's API open only for the team and the people it
+ * invited; anyone else goes to pre-registration. The v2 API checks this itself (server/http.ts). The
+ * server code is loaded only for these addresses, so the rest of the API stays as quick as it was.
+ */
+async function beforeLaunch(request: NextRequest) {
+  const { pathname, searchParams } = request.nextUrl;
+  const page = closedPage(pathname, searchParams);
+  if (!page && !closedOldApi(pathname)) return null;
+  const { mayEnter } = await import("@/server/launch");
+  if (await mayEnter(request)) return null;
+  return page ? redirectToPath(request, preRegisterFor(pathname)) : NextResponse.json({ error: NOT_OPEN, closed: true }, { status: 403, headers: { "Cache-Control": "no-store" } });
+}
+
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const token = request.cookies.get(cookieName)?.value;
@@ -157,6 +172,8 @@ export async function proxy(request: NextRequest) {
   if (cors && request.method === "OPTIONS") return new NextResponse(null, { status: 204, headers: cors });
   const unsafeApiResponse = protectUnsafeApiRequest(request);
   if (unsafeApiResponse) return unsafeApiResponse;
+  const closed = await beforeLaunch(request);
+  if (closed) return closed;
 
   if (!isProtectedPage) {
     const response = NextResponse.next();
@@ -206,5 +223,28 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/api/:path*", "/dashboard/:path*", "/admin/:path*", "/support/:path*", "/user/:path*"]
+  matcher: [
+    "/api/:path*",
+    "/dashboard/:path*",
+    "/admin/:path*",
+    "/support/:path*",
+    "/user/:path*",
+    // Closed before launch: the same list as CLOSED_AREAS in features/launch.ts.
+    "/console/:path*",
+    "/demo/:path*",
+    "/join/:path*",
+    "/shops/:path*",
+    "/s/:path*",
+    "/o/:path*",
+    "/booking/:path*",
+    "/cart/:path*",
+    "/checkout/:path*",
+    "/me/:path*",
+    "/signin/:path*",
+    "/signup/:path*",
+    "/reset-password/:path*",
+    "/pay/:path*",
+    "/invoice/:path*",
+    "/install/:path*"
+  ]
 };

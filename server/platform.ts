@@ -1,6 +1,7 @@
 import { PLATFORM_DEFAULTS, setPlatform, platformFacts, type AppNotice, type AppRule, type CompanyFacts, type PlatformFacts, type PriceChange } from "@/features/platform";
 import { SWITCHES_ID, type Switches } from "@/features/sync/model";
 import { databaseUrl, query } from "@/server/db";
+import { applyLaunch, type SavedLaunch } from "@/server/launch-state";
 import { applyPayments, type SavedGateway, type SavedPayee } from "@/server/payments/settings";
 
 /**
@@ -17,6 +18,7 @@ export interface SavedParts {
   notice?: AppNotice;
   gateway?: SavedGateway;
   payee?: SavedPayee;
+  launch?: SavedLaunch;
   switches?: Partial<Switches>;
 }
 
@@ -24,8 +26,9 @@ const FRESH_MS = 10_000;
 /** A page or an answer never waits longer than this for the settings. */
 const WAIT_MS = 1_500;
 
-const shared = globalThis as { __vmPlatformLoad?: { at: number; failed: boolean; loading: Promise<void> | null } };
-const load = (shared.__vmPlatformLoad ??= { at: 0, failed: false, loading: null });
+const shared = globalThis as { __vmPlatformLoad?: { at: number; failed: boolean; known: boolean; loading: Promise<void> | null } };
+/** `known`: read at least once since this server started, so what is in memory is the team's and not the defaults. */
+const load = (shared.__vmPlatformLoad ??= { at: 0, failed: false, known: false, loading: null });
 
 export async function savedParts(): Promise<SavedParts> {
   const rows = await query<{ key: string; value: unknown }>("SELECT key, value FROM vm.platform_setting UNION ALL SELECT 'switches', data FROM vm.row WHERE tbl = 'settings' AND id = $1", [SWITCHES_ID]);
@@ -43,8 +46,10 @@ function apply(parts: SavedParts) {
     prices: parts.prices ?? [],
     apps: { customer: rule(parts.apps?.customer), business: rule(parts.apps?.business) },
     notice: parts.notice ?? null,
-    paused: { orders: parts.switches?.orders === false, signups: parts.switches?.signups === false }
+    paused: { orders: parts.switches?.orders === false, signups: parts.switches?.signups === false },
+    launch: { open: parts.launch?.open ?? true, day: parts.launch?.day ?? null }
   });
+  applyLaunch(parts.launch ?? null);
   applyPayments(parts.gateway ?? null, parts.payee ?? null);
 }
 
@@ -55,6 +60,7 @@ export async function loadPlatform({ fresh = false }: { fresh?: boolean } = {}):
   load.loading ??= savedParts()
     .then((parts) => {
       apply(parts);
+      load.known = true;
       load.failed = false;
     })
     .catch((error: Error) => {
@@ -69,4 +75,15 @@ export async function loadPlatform({ fresh = false }: { fresh?: boolean } = {}):
   await Promise.race([load.loading, new Promise<void>((done) => (timer = setTimeout(done, WAIT_MS)))]);
   clearTimeout(timer);
   return platformFacts();
+}
+
+/**
+ * Whether VyapaarMate is open to everyone (features/launch.ts). A server that has just started waits
+ * for the answer, and one that can't read it stays closed: a slow database must not open the doors.
+ */
+export async function launchOpen() {
+  if (!databaseUrl()) return true;
+  await loadPlatform();
+  if (!load.known) await load.loading;
+  return load.known && platformFacts().launch.open;
 }

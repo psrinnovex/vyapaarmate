@@ -166,6 +166,7 @@ export async function deleteAccount(accountId: string): Promise<DeletionPlan> {
   for (const business of plan.businesses) await closeBusiness(business.id, business.name);
   const refunds = await owed(plan.businesses.map((b) => b.id));
   await query("DELETE FROM vm.account WHERE id = $1", [account.id]);
+  await query("DELETE FROM vm.preregistration WHERE phone = $1 OR email = $2", [account.phone, account.email]);
 
   const contact = account.phone ?? account.email;
   const label = plan.role === "owner" ? "Owner" : plan.role === "staff" ? "Staff" : "Customer";

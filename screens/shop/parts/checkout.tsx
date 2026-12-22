@@ -677,14 +677,14 @@ export function VerifyCode() {
       </h1>
       {verify.byEmail ? (
         <p style={{ fontSize: 16, marginTop: 10 }}>
-          We sent a 6-digit code to <b style={{ overflowWrap: "anywhere" }}>{verify.email}</b>. Check the spam folder too.{" "}
+          {verify.error ? "No code was sent to" : "We sent a 6-digit code to"} <b style={{ overflowWrap: "anywhere" }}>{verify.email}</b>. {!verify.error && "Check the spam folder too. "}
           <Link style={{ fontWeight: 600 }} href={changeHref[verify.purpose]} transitionTypes={["nav-back"]}>
             Change email
           </Link>
         </p>
       ) : (
         <p style={{ fontSize: 16, marginTop: 10 }}>
-          We sent a 6-digit code to <b>{fmtPhone(verify.phone)}</b> by SMS.{" "}
+          {verify.error ? "No code was sent to" : "We sent a 6-digit code to"} <b>{fmtPhone(verify.phone)}</b>{verify.error ? ". " : " by SMS. "}
           <Link style={{ fontWeight: 600 }} href={changeHref[verify.purpose]} transitionTypes={["nav-back"]}>
             Change number
           </Link>

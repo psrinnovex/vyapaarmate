@@ -32,7 +32,9 @@ export async function seedLocal(url: string, options: { adminPassword?: string; 
   await client.connect();
   try {
     await client.query("BEGIN");
-    await client.query("TRUNCATE vm.row, vm.event, vm.shop_head, vm.mutation, vm.day_stat, vm.session, vm.otp, vm.job, vm.account, vm.attempt, vm.reset_token, vm.recovery_code, vm.media, vm.push_token, vm.webhook, vm.subscription, vm.billing_order, vm.invoice, vm.invoice_counter, vm.gateway_account, vm.order_payment, vm.sandbox_session, vm.mitra_use, vm.wa_message, vm.audit, vm.coupon_use CASCADE");
+    await client.query("TRUNCATE vm.row, vm.event, vm.shop_head, vm.mutation, vm.day_stat, vm.session, vm.otp, vm.job, vm.account, vm.attempt, vm.reset_token, vm.recovery_code, vm.media, vm.push_token, vm.webhook, vm.subscription, vm.billing_order, vm.invoice, vm.invoice_counter, vm.gateway_account, vm.order_payment, vm.sandbox_session, vm.mitra_use, vm.wa_message, vm.audit, vm.coupon_use, vm.preregistration CASCADE");
+    // The sample shops are open to everyone; a new database starts closed (migration 0026).
+    await client.query("DELETE FROM vm.platform_setting WHERE key = 'launch'");
     for (const table of TABLES) {
       const rows = Object.values(world[table] as unknown as Record<string, Record<string, unknown>>);
       if (!rows.length) continue;
