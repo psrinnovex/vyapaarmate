@@ -2,19 +2,15 @@ import { DAY, PLAN_NAMES, type PlanId } from "@/features/billing/plans";
 import { query } from "@/server/db";
 import { HttpError } from "@/server/http";
 import { recordShopAudit } from "@/server/admin/audit";
-import { requireTeamAction } from "@/server/admin/roles";
+import { requireTeamAction, requireTeamSees } from "@/server/admin/roles";
 import { provider } from "@/server/payments/provider";
 import type { Grant } from "@/server/sync/visibility";
 import { creditNote, invoice, longDate, notifyOwner, syncShop, type BillingOrder } from "./service";
 import { directAdmin } from "./direct";
 
-const onlyAdmin = (grant: Grant) => {
-  if (grant.role !== "admin") throw new HttpError(403, "Only the VyapaarMate team can see this.");
-};
-
 /** Every shop's plan, money this month and the latest payments. */
 export async function adminBilling(grant: Grant) {
-  onlyAdmin(grant);
+  requireTeamSees(grant, "billing.see");
   const shops = await query<{ shop_id: string; name: string | null; plan: PlanId; cycle: string; status: string; founding: boolean; period_end: Date | null; renewal: string; cancel_at_end: boolean }>(
     `SELECT s.shop_id, r.data->>'name' AS name, s.plan, s.cycle, s.status, s.founding, s.period_end, s.renewal, s.cancel_at_end
        FROM vm.subscription s LEFT JOIN vm.row r ON r.tbl = 'shops' AND r.id = s.shop_id ORDER BY s.updated_at DESC LIMIT 500`

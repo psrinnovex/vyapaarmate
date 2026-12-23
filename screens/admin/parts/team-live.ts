@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSyncEvents } from "@/features/sync/react";
-import type { AuditEntry, Teammate } from "@/features/team";
+import type { AuditEntry, Teammate, TeamRole } from "@/features/team";
 
 /** Calls a team console endpoint; the server's refusal becomes the error's message. */
 export async function adminCall<T>(path: string, method: "GET" | "POST" | "PATCH" | "DELETE" = "GET", body?: unknown): Promise<T> {
@@ -35,10 +35,10 @@ export function useAdminGet<T>(path: string, ms = 30_000) {
   return useLoaded<T>(path, (d: T) => d, ms);
 }
 
-/** The team, refreshed every 30 seconds and after each change made here. */
+/** The team and what each role may do, refreshed every 30 seconds and after each change made here. */
 export function useTeam() {
-  const { data, error, reload } = useLoaded<Teammate[]>("/api/v2/admin/team", (d: { team: Teammate[] }) => d.team, 30_000);
-  return { team: data, error, reload };
+  const { data, error, reload } = useLoaded<{ team: Teammate[]; roles: TeamRole[] }>("/api/v2/admin/team", (d: { team: Teammate[]; roles: TeamRole[] }) => d, 30_000);
+  return { team: data?.team ?? null, roles: data?.roles ?? null, error, reload };
 }
 
 /**

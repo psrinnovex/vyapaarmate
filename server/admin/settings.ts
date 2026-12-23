@@ -1,14 +1,15 @@
 import { APP_RELEASE } from "@/features/platform";
 import { MONTHLY_PRICE, nextPrices } from "@/features/billing/plans";
 import { COMPANY } from "@/features/company";
+import { teamCan } from "@/features/team";
 import { query } from "@/server/db";
-import { HttpError } from "@/server/http";
 import { codeRoutes } from "@/server/notify/senders";
 import { appUrl, invoicesReady, providerName, shopProviderName } from "@/server/payments/provider";
 import { gatewayKeys, gatewayMode, payeeSettings } from "@/server/payments/settings";
 import { loadPlatform, savedParts } from "@/server/platform";
-import type { Grant } from "@/server/sync/visibility";
+import { accessIn, type Grant } from "@/server/sync/visibility";
 import { COMPANY_KEYS } from "./platform";
+import { requireTeamSees } from "./roles";
 
 /**
  * How this deployment is set up, for the team's Settings page: which gateway takes plan payments,
@@ -16,7 +17,7 @@ import { COMPANY_KEYS } from "./platform";
  * can change (server/admin/platform.ts). Only whether a key is set, never a key itself.
  */
 export async function consoleSettings(grant: Grant) {
-  if (grant.role !== "admin") throw new HttpError(403, "Only the VyapaarMate team can see this.");
+  requireTeamSees(grant, "settings.see");
   const set = (name: string) => Boolean(process.env[name]?.trim());
   const [hooks] = await query<{ plans: Date | null; shops: Date | null }>(
     `SELECT max(received_at) FILTER (WHERE provider IN ('cashfree', 'sandbox')) AS plans,
@@ -55,8 +56,8 @@ export async function consoleSettings(grant: Grant) {
       notice: facts.notice && facts.notice.until > Date.now() ? facts.notice : null,
       gateway: gateway ? { end: gateway.end, mode: gateway.mode } : null,
       payee: payeeSettings(),
-      /** The guest list holds people's numbers: only this page and the server read it (server/launch-state.ts). */
-      launch: { ...facts.launch, guests: launch?.guests ?? [] },
+      /** The guest list holds people's numbers: only the server and those who let people in read it (server/launch-state.ts). */
+      launch: { ...facts.launch, guests: teamCan(accessIn(grant), "platform.launch") ? (launch?.guests ?? []) : [] },
       /** Who changed each part last, and when. */
       changed: Object.fromEntries(changes.map((c) => [c.key, { at: c.updated_at.getTime(), by: c.updated_by }])) as Record<string, { at: number; by: string } | undefined>
     }

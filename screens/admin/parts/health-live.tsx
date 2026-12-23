@@ -7,6 +7,7 @@ import { Act, Icon, Inp, Sheet, toast } from "@/ui/vm";
 import { api } from "@/features/sync/account";
 import { ago, count, date, time } from "@/features/sync/format";
 import { useNow } from "@/features/sync/react";
+import { PageLink, useCan } from "./can";
 
 // ---------- What the server sends (server/ops/admin.ts) ----------
 
@@ -174,6 +175,7 @@ function IssueSheet({ id, onClose, onChanged }: { id: string | null; onClose: ()
       setBusy(false);
     }
   };
+  const fixes = useCan()("ops.issue");
   const i = detail?.issue;
   const top = Math.max(1, ...(detail?.days.map((d) => d.hits) ?? [1]));
   const copy = async () => {
@@ -266,9 +268,7 @@ function IssueSheet({ id, onClose, onChanged }: { id: string | null; onClose: ()
                 </p>
                 <p className="muted" style={{ overflowWrap: "anywhere" }}>
                   {h.shopId ? (
-                    <Link href={`/admin/shops/${h.shopId}`} transitionTypes={["nav-forward"]}>
-                      {h.shop || h.shopId}
-                    </Link>
+                    <PageLink href={`/admin/shops/${h.shopId}`}>{h.shop || h.shopId}</PageLink>
                   ) : null}
                   {h.shopId ? ", " : ""}
                   {h.place || "place not known"}
@@ -279,7 +279,7 @@ function IssueSheet({ id, onClose, onChanged }: { id: string | null; onClose: ()
             ))}
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 }}>
-            {i.status !== "resolved" ? (
+            {fixes && (i.status !== "resolved" ? (
               <button type="button" className={`btn signal sm${busy ? " busy" : ""}`} onClick={() => void set("resolved")}>
                 Resolve
               </button>
@@ -287,8 +287,8 @@ function IssueSheet({ id, onClose, onChanged }: { id: string | null; onClose: ()
               <button type="button" className={`btn out sm${busy ? " busy" : ""}`} onClick={() => void set("open")}>
                 Reopen
               </button>
-            )}
-            {i.status !== "muted" ? (
+            ))}
+            {fixes && (i.status !== "muted" ? (
               <button type="button" className="btn out sm" onClick={() => void set("muted")}>
                 Mute
               </button>
@@ -296,7 +296,7 @@ function IssueSheet({ id, onClose, onChanged }: { id: string | null; onClose: ()
               <button type="button" className="btn out sm" onClick={() => void set("open")}>
                 Unmute
               </button>
-            )}
+            ))}
             <button type="button" className="btn out sm" onClick={() => void copy()}>
               Copy
             </button>
@@ -522,9 +522,7 @@ export function HealthLive() {
               <p className="muted" style={{ overflowWrap: "anywhere" }}>
                 {j.shopId ? (
                   <>
-                    <Link href={`/admin/shops/${j.shopId}`} transitionTypes={["nav-forward"]}>
-                      {j.shopId}
-                    </Link>
+                    <PageLink href={`/admin/shops/${j.shopId}`}>{j.shopId}</PageLink>
                     {", "}
                   </>
                 ) : null}

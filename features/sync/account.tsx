@@ -326,6 +326,22 @@ export function RequireSignIn({ area, signIn, children }: { area: "business" | "
   useEffect(() => {
     if (remote && allowed && account) void follow(scopeFor(account)).catch(() => undefined);
   }, [remote, allowed, account]);
+  // The team console keeps checking: someone removed, or given another role, leaves its screens within half a minute.
+  const watched = remote && allowed && area === "admin" ? account : null;
+  useEffect(() => {
+    if (!watched) return;
+    const check = async () => {
+      if (document.visibilityState !== "visible") return;
+      const now = await api<{ account: Account | null }>("/api/v2/auth/me").catch(() => null);
+      if (now && (now.account?.id !== watched.id || String(now.account.access) !== String(watched.access))) reloadSignedOut();
+    };
+    const timer = window.setInterval(() => void check(), 20_000);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [watched]);
   if (!allowed) return <div aria-busy="true" style={{ minHeight: "60vh" }} />;
   return <>{children}</>;
 }

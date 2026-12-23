@@ -1,11 +1,11 @@
 import { query } from "@/server/db";
-import { HttpError } from "@/server/http";
 import { gatewayToken } from "@/server/mitra/ask";
 import type { Grant } from "@/server/sync/visibility";
+import { requireTeamSees } from "./roles";
 
 /** How much Mitra's model is used, for the team's AI engine page. Only counts: questions are not kept. */
 export async function mitraUse(grant: Grant, request?: Request) {
-  if (grant.role !== "admin") throw new HttpError(403, "Only the VyapaarMate team can see this.");
+  requireTeamSees(grant, "system.see");
   const [row] = await query<{ today: number; month: number; shops: number }>(
     `SELECT count(*) FILTER (WHERE at >= date_trunc('day', now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata')::int AS today,
             count(*)::int AS month,

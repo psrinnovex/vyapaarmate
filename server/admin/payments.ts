@@ -1,6 +1,6 @@
 import { query } from "@/server/db";
-import { HttpError } from "@/server/http";
 import type { Grant } from "@/server/sync/visibility";
+import { requireTeamSees } from "./roles";
 
 /**
  * What the payment gateways told us this week, for the team's Payments page: every stored webhook
@@ -35,7 +35,7 @@ export interface RefundOpen {
 const WAIT_MS = 5 * 60 * 1000;
 
 export async function gatewayEvents(grant: Grant) {
-  if (grant.role !== "admin") throw new HttpError(403, "Only the VyapaarMate team can see this.");
+  requireTeamSees(grant, "orders.see");
   const rows = await query<{
     id: string;
     provider: string;

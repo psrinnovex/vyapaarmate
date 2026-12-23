@@ -66,7 +66,7 @@ describe("The team's records and powers", { skip: !enabled && "set VM_DATABASE_U
   test("each team role does only what it may", async () => {
     const [refused] = await push(agent, [m("shop.suspend", { shopId: "s_glow", reason: "Fake reviews" })]);
     assert.equal(refused.ok, false);
-    assert.match(refused.error ?? "", /Only an Admin/);
+    assert.match(refused.error ?? "", /Your role on the VyapaarMate team doesn't include this/);
     const [ticket] = (await pool().query("SELECT id FROM vm.row WHERE tbl = 'tickets' LIMIT 1")).rows;
     const [assignByAgent] = await push(agent, [m("case.assign", { ticketId: ticket.id, assignee: "a_agent" })]);
     assert.equal(assignByAgent.ok, false);

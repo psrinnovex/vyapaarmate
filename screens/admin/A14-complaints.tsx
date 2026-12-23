@@ -1,6 +1,5 @@
-import Link from "@/ui/link";
 import { ConsoleMain } from "@/ui/vm";
-import { ComplaintsBoard, OfficerLine } from "./parts/legal";
+import { BreachButton, ComplaintsBoard, OfficerLine } from "./parts/legal";
 
 /** A14 Complaints and data requests */
 export default function ScreenA14Complaints() {
@@ -10,9 +9,7 @@ export default function ScreenA14Complaints() {
         <h1 className="d" style={{ fontSize: "32px", flex: "1" }}>
           Complaints and data requests
         </h1>
-        <Link className="btn danger sm" href="/admin/breach" transitionTypes={["nav-forward"]}>
-          Start a breach response
-        </Link>
+        <BreachButton>Start a breach response</BreachButton>
       </div>
       <p className="muted" style={{ fontSize: "14px", marginTop: "4px" }}>
         Each item carries its legal clock. <OfficerLine />

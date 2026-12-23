@@ -42,11 +42,18 @@ const shopName = (world: World, id: string | null | undefined) => (id ? (world.s
 /** Who the law's grievance officer is, or a way to name one. */
 export function OfficerLine() {
   usePlatform();
+  const can = useCan();
   const officer = grievanceLine(false);
-  return officer ? <>Grievance officer: {officer}</> : <Link href="/admin/settings#company">Name the grievance officer in Settings</Link>;
+  return officer ? <>Grievance officer: {officer}</> : can("platform.company") ? <Link href="/admin/settings#company">Name the grievance officer in Settings</Link> : <>No grievance officer is named yet</>;
 }
 
 /** A14: complaints, data requests and listing reports, each with its legal clock. */
+/** The way to Breach response, for roles that open it. */
+export function BreachButton({ children }: { children: ReactNode }) {
+  if (!useCan()("incident.start")) return null;
+  return <Link className="btn danger sm" href="/admin/breach" transitionTypes={["nav-forward"]}>{children}</Link>;
+}
+
 export function ComplaintsBoard() {
   const { world } = useSnapshot();
   const ready = useReady();

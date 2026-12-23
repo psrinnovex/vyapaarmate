@@ -7,7 +7,7 @@ import { useNow, useSnapshot } from "@/features/sync/react";
 import { time } from "@/features/sync/format";
 import { INCIDENT_STEPS, IST_OFFSET_MS, istDay, switchesOf, type Incident, type World } from "@/features/sync/model";
 import { DAY, HOUR, KIND_LABEL, MIN } from "./data";
-import { useAct, useCan } from "./can";
+import { useAct, useCan, useOpens } from "./can";
 import { Confirm, dm, downloadCsv, enterSends, KV, left, Num, Row, Rows, useRowNav } from "./kit";
 import { useDirectory, useReady } from "./live";
 import { auditExport, useAdminGet } from "./team-live";
@@ -243,7 +243,7 @@ export function FeatureSwitches() {
         <SwitchRow key={f.key} label={f.label} sub={f.sub} on={sw[f.key]} disabled={!allowed} last={i === FEATURES.length - 1} onChange={(on) => (on ? set(f, true) : setOff(f))} />
       ))}
       {sw.at > 0 && <p className="hint" style={{ marginTop: 8 }}>Last changed by {sw.by}, {dm(sw.at)} at {time(sw.at)}</p>}
-      {!allowed && <p className="hint" style={{ marginTop: 8 }}>Only an Admin changes these</p>}
+      {!allowed && <p className="hint" style={{ marginTop: 8 }}>Your role doesn&apos;t change these</p>}
       <Confirm
         open={!!off}
         onClose={() => setOff(null)}
@@ -263,6 +263,7 @@ const incidentNo = (i: Incident) => `INC-${String(i.no).padStart(3, "0")}`;
 function StartIncident({ last }: { last: Incident | null }) {
   const act = useAct();
   const can = useCan();
+  const opens = useOpens();
   const [title, setTitle] = useState("");
   const [error, setError] = useState<string | null>(null);
   const start = () => {
@@ -276,7 +277,7 @@ function StartIncident({ last }: { last: Incident | null }) {
     <>
       <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", alignItems: "center" }}>
         <h1 className="d" style={{ fontSize: "32px", flex: "1" }}>Breach response</h1>
-        <Link className="btn out sm" href="/admin/health" transitionTypes={["nav-back"]}>System health</Link>
+        {opens("/admin/health") && <Link className="btn out sm" href="/admin/health" transitionTypes={["nav-back"]}>System health</Link>}
       </div>
       {last ? (
         <div className="panel" style={{ padding: "14px 16px", marginTop: "12px" }}>
@@ -295,7 +296,7 @@ function StartIncident({ last }: { last: Incident | null }) {
           <button type="button" className="btn danger" style={{ marginTop: 12 }} onClick={start}>Start an incident</button>
         </div>
       ) : (
-        <p className="hint" style={{ marginTop: 12 }}>Only an Admin starts an incident. Tell one at once</p>
+        <p className="hint" style={{ marginTop: 12 }}>Your role doesn&apos;t start an incident. Tell an Admin at once</p>
       )}
     </>
   );
@@ -309,6 +310,7 @@ export function BreachBoard() {
   const now = useNow(15_000);
   const act = useAct();
   const can = useCan();
+  const opens = useOpens();
   const [closing, setClosing] = useState(false);
   const all = Object.values(world.incidents).sort((a, b) => b.startedAt - a.startedAt);
   const b = all.find((i) => !i.closedAt) ?? null;
@@ -387,7 +389,7 @@ export function BreachBoard() {
         onConfirm={(text) => {
           if (!act("incident.close", { incidentId: b.id, note: text })) return;
           toast(`${id} closed`, { tone: "ok" });
-          router.push("/admin/health", { transitionTypes: ["nav-back"] });
+          if (opens("/admin/health")) router.push("/admin/health", { transitionTypes: ["nav-back"] });
         }}
       />
     </>
@@ -520,7 +522,7 @@ export function AiBoard() {
                   <Row key={g.label} sig={state.text}>
                     <td>{g.label}</td>
                     <td>{shops.length}</td>
-                    <td>{g.unit === "wape" ? `${pct(acc?.wape ?? null)} WAPE` : g.unit === "minutes" ? (clinicErr ? `${clinicErr.mean} min off` : "No visits yet") : "Learning, not scored yet"}</td>
+                    <td>{g.unit === "wape" ? `${pct(acc?.wape ?? null)} WAPE` : g.unit === "minutes" ? (clinicErr ? `${clinicErr.mean} min off` : can("orders.see") ? "No visits yet" : "Needs a role that sees orders") : "Learning, not scored yet"}</td>
                     <td>{g.unit === "wape" ? `${pct(acc?.held ?? null)} of days` : g.unit === "minutes" ? (clinicErr ? `${clinicErr.held}% of tokens` : "—") : "—"}</td>
                     <td><span className={`chip ${watch ? "wait" : "ok"}`}>{watch ? "Watch" : "Normal"}</span></td>
                     <td><span className={`chip ${state.tone}`}>{state.text}</span></td>
@@ -543,7 +545,7 @@ export function AiBoard() {
         <section style={{ flex: "1 1 360px", minWidth: "0" }}>
           <p className="d" style={{ fontSize: "20px" }}>Switches</p>
           <SwitchRow label="Mitra's answers" sub="Off: owners see their numbers on Money and Reports, with no model answers" on={!paused} disabled={!allowed} last onChange={(on) => (on ? resume() : setConfirm(true))} />
-          {!allowed && <p className="hint" style={{ marginTop: 8 }}>Only an Admin pauses Mitra</p>}
+          {!allowed && <p className="hint" style={{ marginTop: 8 }}>Your role doesn&apos;t pause Mitra</p>}
         </section>
         <section style={{ flex: "1 1 360px", minWidth: "0" }}>
           <p className="d" style={{ fontSize: "20px" }}>Mitra this month</p>

@@ -1,8 +1,9 @@
 import type { Change, Table, World } from "@/features/sync/model";
+import { accessOf, teamCan, teamCanAny, type TeamAccess } from "@/features/team";
 
 /**
- * Who may see what. A business's own people and VyapaarMate admins see everything of that
- * business. Anyone else sees the public menu (shop, sections, items, offers) plus their own
+ * Who may see what. A business's own people see everything of that business, and so do VyapaarMate's
+ * Admins; others on the team see what their role covers (teamSees). Anyone else sees the public menu (shop, sections, items, offers) plus their own
  * orders, payments, messages and customer record, found by the phone they verified, by the
  * account that placed the order (someone signed in by email) or by an order's tracking link.
  */
@@ -20,6 +21,8 @@ export interface Grant {
   /** The signed-in person's name, and an admin's team role (features/team.ts). */
   name?: string;
   job?: string | null;
+  /** What an admin's role may see and do, read with the session (server/auth/session.ts). */
+  access?: TeamAccess;
   /** The address the request came from, kept in the team's audit log. */
   ip?: string;
 }
@@ -45,8 +48,49 @@ export function ticketAudience(ticket: Record<string, unknown>) {
 /** Shop fields only the business and admins see. */
 const PRIVATE_SHOP_FIELDS = ["reviewNote", "plan", "addons", "planEnds", "planStatus", "founding", "planClaim", "fees", "geoAnchor", "pendingChange", "billSeq", "creditSeq", "suspended"] as const;
 
+/** What someone on the team may see and do. Nobody else has team access. */
+export function accessIn(grant: Grant): TeamAccess {
+  return grant.role === "admin" ? (grant.access ?? accessOf(grant.job)) : [];
+}
+
+/** Whether someone on the team may see a business's or the platform's records of one kind. */
+export function teamSees(grant: Grant, table: Table | "history", row?: Record<string, unknown>) {
+  const access = accessIn(grant);
+  switch (table) {
+    case "shops":
+      return teamCanAny(access, "shops.see", "billing.see");
+    case "categories":
+    case "items":
+    case "offers":
+    // Whether orders, offers, sign-ups or Mitra are paused: the whole team should know.
+    case "settings":
+      return true;
+    case "orders":
+    case "payments":
+    case "messages":
+    case "customers":
+      return teamCan(access, "orders.see");
+    case "tickets":
+    case "cases":
+      return teamCan(access, "support.see");
+    case "notes":
+      return row ? teamCan(access, row.on === "shop" ? "shops.see" : "support.see") : access === "all";
+    case "coupons":
+      return teamCan(access, "billing.see");
+    case "incidents":
+    case "deletions":
+      return teamCan(access, "data.see");
+    // A day's totals per shop, without its customers.
+    case "history":
+      return teamCanAny(access, "shops.see", "orders.see", "system.see");
+    default:
+      return access === "all";
+  }
+}
+
+/** Runs the business, or is a VyapaarMate Admin. */
 export function isStaffOf(grant: Grant, shopId: string) {
-  return grant.role === "admin" || ((grant.role === "owner" || grant.role === "staff") && grant.shopId === shopId);
+  return accessIn(grant) === "all" || ((grant.role === "owner" || grant.role === "staff") && grant.shopId === shopId);
 }
 
 /** The audience of one change, worked out when it is written (`after` is the world with it applied). */
@@ -107,7 +151,7 @@ export function publicShop<T extends Record<string, unknown>>(row: T): T {
 
 /** What one viewer receives of a change, or null when it is not theirs to see. */
 export function shapeChange(grant: Grant, shopId: string, change: Change, audience: string): Change | null {
-  if (isStaffOf(grant, shopId)) return change;
+  if (isStaffOf(grant, shopId) || (grant.role === "admin" && teamSees(grant, change.table, change.op === "put" ? (change.row as Record<string, unknown>) : undefined))) return change;
   if (!canSee(grant, audience)) return null;
   if (change.table !== "shops") return change;
   if (change.op === "put") return { ...change, row: publicShop(change.row as Record<string, unknown>) };
@@ -120,7 +164,7 @@ export function shapeChange(grant: Grant, shopId: string, change: Change, audien
 
 /** A row as one viewer may read it, or null. */
 export function shapeRow(grant: Grant, table: Table, shopId: string, row: Record<string, unknown>, audience: string): Record<string, unknown> | null {
-  if (isStaffOf(grant, shopId)) return row;
+  if (isStaffOf(grant, shopId) || (grant.role === "admin" && teamSees(grant, table, row))) return row;
   if (!canSee(grant, audience)) return null;
   return table === "shops" ? publicShop(row) : row;
 }

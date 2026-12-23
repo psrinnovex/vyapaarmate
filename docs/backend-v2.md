@@ -93,9 +93,25 @@ live, a push and WhatsApp to the owner. Cash and cheques collected in person are
 way. The team console also lists plans ending in the next 10 days with a WhatsApp reminder link.
 Migration 0010 adds the claim table and the columns for who recorded what.
 
+## Team and access
+
+The team console opens by role. `features/team.ts` holds the whole rule and both sides use it: the
+teams, the ready-made roles, about 25 things a role may see or do, which page needs which, and which
+sync change needs which.
+
+- An Admin adds people, gives roles and makes roles on Team and access (`server/admin/team.ts`,
+  `server/admin/team-roles.ts`, `/api/v2/admin/team`, `/api/v2/admin/team/roles`). Admin itself is fixed
+  and can do everything; adding people, changing roles and the payment keys stay with it.
+- `vm.account.job` is the role's name. `vm.team_role` (migration 0027) keeps only the roles an Admin made
+  or changed; a ready-made role with no row is as it is in the code.
+- The server decides, never the page: `requireTeamSees` and `requireTeamAction` on the API routes,
+  `teamSees` for every row the sync sends (`server/sync/visibility.ts`), `teamCan` for every change.
+- A new role, or a change to what a role may do, signs those people out and returns tickets they can no
+  longer answer to the inbox. At least one Admin always stays.
+
 ## What the team sets (Settings)
 
-An Admin edits these on the team console, Settings, with no redeploy (`screens/admin/parts/settings.tsx`,
+Those whose role covers each part edit these on the team console, Settings, with no redeploy (`screens/admin/parts/settings.tsx`,
 `server/admin/platform.ts`; table `vm.platform_setting`, migration 0025):
 
 - Company details, plan prices, each app's oldest version and download link, and a notice for the apps.
@@ -275,6 +291,8 @@ node --import tsx --test server/sync/service.test.ts           # the server agai
 node --import tsx --test server/sync/team-records.test.ts      # the team's records and powers, local Postgres
 node --import tsx --test server/intake.test.ts                 # complaints, listing reports and contact messages, local Postgres
 node --import tsx --test server/admin/team.test.ts             # the team (invites, roles, removal) and the audit log, local Postgres
+node --import tsx --test features/team.test.ts                 # what each role may see and do
+node --import tsx --test server/admin/access.test.ts           # each role held to it by the server, local Postgres
 node --import tsx --test server/admin/console.test.ts          # the console's settings facts and gateway events, local Postgres
 node --import tsx --test server/media/*.test.ts                # uploads, S3 signing
 node --import tsx --test server/jobs/jobs.test.ts              # messages, notifications, retries, clean-up

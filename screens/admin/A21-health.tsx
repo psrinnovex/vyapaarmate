@@ -1,7 +1,7 @@
-import Link from "@/ui/link";
 import { Suspense } from "react";
 import { ConsoleMain } from "@/ui/vm";
 import { HealthLive } from "./parts/health-live";
+import { BreachButton } from "./parts/legal";
 
 /** A21 System health, from the server's own numbers. */
 export default function ScreenA21Health() {
@@ -11,9 +11,7 @@ export default function ScreenA21Health() {
         <h1 className="d" style={{ fontSize: "32px", flex: "1" }}>
           System health
         </h1>
-        <Link className="btn danger sm" href="/admin/breach" transitionTypes={["nav-forward"]}>
-          Start an incident
-        </Link>
+        <BreachButton>Start an incident</BreachButton>
       </div>
       <Suspense fallback={null}>
         <HealthLive />

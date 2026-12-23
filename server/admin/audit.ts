@@ -1,7 +1,7 @@
-import type { AuditEntry, AuditKind } from "@/features/team";
+import { teamCan, type AuditEntry, type AuditKind } from "@/features/team";
 import { query } from "@/server/db";
-import { HttpError } from "@/server/http";
-import type { Grant } from "@/server/sync/visibility";
+import { accessIn, type Grant } from "@/server/sync/visibility";
+import { requireTeamSees } from "./roles";
 
 /**
  * The team's audit log (vm.audit, migration 0022): who on the VyapaarMate team did what, to which
@@ -44,11 +44,16 @@ export async function recordShopAudit(grant: AuditInput["grant"], kind: AuditKin
   await recordAudit({ grant, kind, did, on: shop?.name ?? shopId, shopId });
 }
 
-/** The newest entries first, for the Audit log page; `days` reaches back at most a year. */
+/**
+ * The newest entries first, for the Audit log page; `days` reaches back at most a year. A role that sees
+ * shops reads one shop's entries, and one that approves them reads the approvals.
+ */
 export async function listAudit(grant: Grant, days: number, shopId?: string | null) {
-  if (grant.role !== "admin") throw new HttpError(403, "Only the VyapaarMate team can see this.");
+  if (shopId) requireTeamSees(grant, "shops.see", "audit.see");
+  else requireTeamSees(grant, "audit.see", "shops.review");
+  const all = shopId || teamCan(accessIn(grant), "audit.see");
   const rows = await query<{ id: string; at: Date; who: string; kind: AuditKind; did: string; on_what: string; shop_id: string | null; ip: string | null }>(
-    `SELECT id, at, who, kind, did, on_what, shop_id, ip FROM vm.audit WHERE at > now() - make_interval(days => $1)${shopId ? " AND shop_id = $2" : ""} ORDER BY at DESC, id DESC LIMIT 2000`,
+    `SELECT id, at, who, kind, did, on_what, shop_id, ip FROM vm.audit WHERE at > now() - make_interval(days => $1)${shopId ? " AND shop_id = $2" : all ? "" : " AND kind = 'approval'"} ORDER BY at DESC, id DESC LIMIT 2000`,
     shopId ? [Math.min(Math.max(1, Math.round(days)), 366), shopId] : [Math.min(Math.max(1, Math.round(days)), 366)]
   );
   return rows.map<AuditEntry>((r) => ({ id: String(r.id), at: r.at.getTime(), who: r.who, did: r.did, on: r.on_what, from: r.ip ? `Web, ${r.ip}` : "Server", kind: r.kind, shopId: r.shop_id }));

@@ -7,6 +7,7 @@ import { useClient, useNow, useSnapshot } from "@/features/sync/react";
 import { ago } from "@/features/sync/format";
 import type { Shop } from "@/features/sync/model";
 import { KIND_LABEL } from "./data";
+import { useCan } from "./can";
 import { Chip, ChoiceSheet, Num, Row, Rows, useRowNav, waited } from "./kit";
 import { checksFor, missing, useDirectory, useReady } from "./live";
 import { useAuditLog } from "./team-live";
@@ -192,6 +193,7 @@ export function ApprovalsBoard() {
 }
 
 function ReviewFor({ shop }: { shop: Shop }) {
+  const canPin = useCan()("shop.update");
   const router = useRouter();
   const client = useClient();
   const world = useSnapshot().world;
@@ -336,7 +338,7 @@ function ReviewFor({ shop }: { shop: Shop }) {
           </p>
         </section>
         <aside style={{ flex: "1 1 300px", display: "grid", gap: "12px", alignContent: "start" }}>
-          <div className="card" style={{ padding: "14px" }}>
+          {canPin && <div className="card" style={{ padding: "14px" }}>
             <p style={{ fontWeight: "600", marginBottom: 8 }}>Shop pin</p>
             <PinEditor
               who="team"
@@ -354,7 +356,7 @@ function ReviewFor({ shop }: { shop: Shop }) {
               }}
             />
             <p className="hint" style={{ marginTop: 8 }}>View it on the map and compare the street with the address before approving</p>
-          </div>
+          </div>}
           {sameOwner.length > 0 && (
             <div className="card" style={{ padding: "14px" }}>
               <p style={{ fontWeight: "600" }}>Same owner also runs</p>

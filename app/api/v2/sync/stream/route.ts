@@ -112,7 +112,17 @@ export async function GET(request: Request) {
         controller.close();
         return;
       }
-      const beat = setInterval(() => send(": keep-alive\n\n"), 25_000);
+      // Someone on the team who is removed, or whose role changes, stops receiving what they no longer may see.
+      const recheck = async () => {
+        const now = await grantFor(asker).catch(() => null);
+        if (!now || (now.role === "admin" && String(now.access) === String(grant.access))) return;
+        send("event: resync\ndata: {}\n\n");
+        stop();
+      };
+      const beat = setInterval(() => {
+        send(": keep-alive\n\n");
+        if (grant.role === "admin") void recheck();
+      }, 25_000);
       const end = setTimeout(() => stop(), 240_000);
       stop = () => {
         if (closed) return;

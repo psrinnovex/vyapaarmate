@@ -1,18 +1,27 @@
 "use client";
 
 import Link, { demoStop, usePathname, useRouter } from "@/ui/link";
-import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { LangSelect } from "@/features/i18n/picker";
-import { Act, Icon, Sheet, ShopMark, ShortcutHelp, useShortcuts, type IconName } from "@/ui/vm";
+import { Act, ConsoleMain, Icon, Sheet, ShopMark, ShortcutHelp, useShortcuts, type IconName } from "@/ui/vm";
 import { signOut, useAccount } from "@/features/sync/account";
 import { SIGN_OUT_NOTE } from "@/features/sync/demo-scope";
 import { BUSINESS } from "@/features/sync/business";
 import { SyncProvider, useSnapshot } from "@/features/sync/react";
 import { ownerKey, syncMode } from "@/features/sync/runtime";
-import { teamRoleOf } from "@/features/team";
+import { pageOpens, roleName } from "@/features/team";
 import { useLogoOf } from "@/screens/console/parts/settings-store";
 
-type Item = { key: string; icon: IconName; label: string; href: string; match: string[]; keys?: string };
+type Item = {
+  key: string;
+  icon: IconName;
+  label: string;
+  href: string;
+  match: string[];
+  keys?: string;
+  /** The pages inside it, listed under it while one of them is open. */
+  sub?: { label: string; href: string }[];
+};
 
 const SHOP_ITEMS: Item[] = [
   { key: "counter", icon: "store", label: "Counter", href: "/console", match: ["/console$", "/console/close-day", "/console/notifications", "/console/tips", "/console/help"], keys: "g c" },
@@ -39,14 +48,15 @@ const ADMIN_ITEMS: Item[] = [
   { key: "shops", icon: "store", label: "Shops", href: "/admin/shops", match: ["/admin/shops"], keys: "g s" },
   { key: "orders", icon: "orders", label: "Orders lookup", href: "/admin/orders", match: ["/admin/orders"], keys: "g o" },
   { key: "payments", icon: "money", label: "Payments", href: "/admin/payments", match: ["/admin/payments"], keys: "g p" },
-  { key: "plans", icon: "doc", label: "Plans and invoices", href: "/admin/plans", match: ["/admin/plans", "/admin/coupons"] },
-  { key: "support", icon: "chat", label: "Support inbox", href: "/admin/support", match: ["/admin/support", "/admin/team"], keys: "g t" },
-  { key: "legal", icon: "bell", label: "Complaints and data", href: "/admin/complaints", match: ["/admin/complaints", "/admin/listing-reports", "/admin/retention", "/admin/breach"] },
+  { key: "plans", icon: "doc", label: "Plans and invoices", href: "/admin/plans", match: ["/admin/plans", "/admin/coupons"], sub: [{ label: "Plans and payments", href: "/admin/plans" }, { label: "Coupons", href: "/admin/coupons" }] },
+  { key: "support", icon: "chat", label: "Support inbox", href: "/admin/support", match: ["/admin/support"], keys: "g t" },
+  { key: "legal", icon: "bell", label: "Complaints and data", href: "/admin/complaints", match: ["/admin/complaints", "/admin/listing-reports", "/admin/retention", "/admin/breach"], sub: [{ label: "Complaints", href: "/admin/complaints" }, { label: "Listing reports", href: "/admin/listing-reports" }, { label: "Deletions", href: "/admin/retention" }, { label: "Breach response", href: "/admin/breach" }] },
   { key: "pilot", icon: "users", label: "Pilot programme", href: "/admin/pilot", match: ["/admin/pilot"] },
   { key: "templates", icon: "mail", label: "WhatsApp templates", href: "/admin/templates", match: ["/admin/templates"] },
   { key: "health", icon: "pulse", label: "System health", href: "/admin/health", match: ["/admin/health"] },
   { key: "ai", icon: "star", label: "AI engine", href: "/admin/ai", match: ["/admin/ai"] },
   { key: "audit", icon: "refresh", label: "Audit log", href: "/admin/audit", match: ["/admin/audit"] },
+  { key: "team", icon: "user", label: "Team and access", href: "/admin/team", match: ["/admin/team"] },
   { key: "settings", icon: "settings", label: "Settings", href: "/admin/settings", match: ["/admin/settings"] }
 ];
 
@@ -72,23 +82,33 @@ function activeKey(items: Item[], path: string) {
 }
 
 function SideLinks({ items, active, admin, onPick }: { items: Item[]; active: string | null; admin?: boolean; onPick?: () => void }) {
+  const path = usePathname();
   return (
     <>
       {items.map((it) => {
         const on = it.key === active;
         return (
-          <Link
-            key={it.key}
-            href={it.href}
-            onClick={onPick}
-            className={on ? "on" : ""}
-            aria-current={on ? "page" : undefined}
-            title={it.keys ? `Shortcut: ${it.keys}` : undefined}
-            style={admin ? { color: "#fff", ...(on ? { background: "#262d25", boxShadow: "none" } : null) } : undefined}
-          >
-            <Icon name={it.icon} size={20} />
-            {it.label}
-          </Link>
+          <Fragment key={it.key}>
+            <Link
+              href={it.href}
+              onClick={onPick}
+              className={on ? "on" : ""}
+              aria-current={on ? "page" : undefined}
+              title={it.keys ? `Shortcut: ${it.keys}` : undefined}
+              style={admin ? { color: "#fff", ...(on ? { background: "#262d25", boxShadow: "none" } : null) } : undefined}
+            >
+              <Icon name={it.icon} size={20} />
+              {it.label}
+            </Link>
+            {on && it.sub?.map((s) => {
+              const here = path === s.href || path.startsWith(`${s.href}/`);
+              return (
+                <Link key={s.href} href={s.href} onClick={onPick} aria-current={here ? "page" : undefined} style={{ paddingLeft: 42, fontSize: 14, fontWeight: here ? 600 : 400, ...(admin ? { color: here ? "#fff" : "#a6ada3" } : null) }}>
+                  {s.label}
+                </Link>
+              );
+            })}
+          </Fragment>
         );
       })}
     </>
@@ -251,13 +271,43 @@ function AdminSignOut({ style, icon }: { style?: CSSProperties; icon?: boolean }
   );
 }
 
-/** The VyapaarMate team console, on the night stage. */
+const ADMIN_KEYS: [keys: string, does: string, href: string][] = [
+  ["g h", "Go to the overview", "/admin"],
+  ["g a", "Go to approvals", "/admin/approvals"],
+  ["g s", "Go to shops", "/admin/shops"],
+  ["g o", "Go to orders lookup", "/admin/orders"],
+  ["g p", "Go to payments", "/admin/payments"],
+  ["g t", "Go to the support inbox", "/admin/support"]
+];
+
+/** A page the teammate's role doesn't open, reached by its address. The server sends nothing for it either. */
+function NotInRole({ role }: { role: string }) {
+  return (
+    <ConsoleMain admin style={{ padding: "20px 24px 32px" }}>
+      <h1 className="d" style={{ fontSize: 32 }}>Not in your role</h1>
+      <p className="muted" style={{ fontSize: 15, marginTop: 8 }}>{role} doesn&apos;t open this page. An Admin can add it on Team and access.</p>
+      <Link className="btn out sm" style={{ marginTop: 16 }} href="/admin" transitionTypes={["nav-back"]}>Go to the overview</Link>
+    </ConsoleMain>
+  );
+}
+
+/** The VyapaarMate team console, on the night stage. Each teammate sees the pages their role opens (features/team.ts). */
 export function AdminShell({ children }: { children: ReactNode }) {
   const path = usePathname();
   const active = activeKey(ADMIN_ITEMS, path);
   const [open, setOpen] = useState(false);
   const { account } = useAccount();
-  useNavShortcuts(ADMIN_ITEMS);
+  const access = useMemo(() => account?.access ?? [], [account]);
+  const items = useMemo(
+    () =>
+      ADMIN_ITEMS.flatMap((it) => {
+        if (!it.sub) return pageOpens(access, it.href) ? [it] : [];
+        const sub = it.sub.filter((s) => pageOpens(access, s.href));
+        return sub.length ? [{ ...it, sub, href: sub[0].href }] : [];
+      }),
+    [access]
+  );
+  useNavShortcuts(items);
   return (
     <div className="console-shell admin vm">
       <aside className="side night console-side" aria-label="Team console" style={{ viewTransitionName: "console-side" }}>
@@ -267,13 +317,13 @@ export function AdminShell({ children }: { children: ReactNode }) {
             VyapaarMate team
           </span>
         </span>
-        <SideLinks items={ADMIN_ITEMS} active={active} admin />
+        <SideLinks items={items} active={active} admin />
         <div style={{ marginTop: "auto", background: "#111611", borderRadius: 12, padding: 12, fontSize: 14, color: "#fff" }}>
           <p style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, color: "#a6ada3" }}>
             Signed in, two-step on
             <AdminSignOut style={{ padding: "4px 0", margin: "-4px 0", fontSize: 13, fontWeight: 600, color: "#fff", textDecoration: "underline" }} />
           </p>
-          <p style={{ fontWeight: 600, overflowWrap: "anywhere" }}>{account ? `${account.name || account.email}, ${teamRoleOf(account.job)}` : ""}</p>
+          <p style={{ fontWeight: 600, overflowWrap: "anywhere" }}>{account ? `${account.name || account.email}, ${roleName(account.job)}` : ""}</p>
           <LangSelect style={{ marginTop: 10, color: "#000" }} />
         </div>
       </aside>
@@ -285,21 +335,16 @@ export function AdminShell({ children }: { children: ReactNode }) {
           VyapaarMate team
         </span>
       </div>
-      {children}
+      {pageOpens(access, path) ? children : <NotInRole role={roleName(account?.job)} />}
       <Sheet open={open} onClose={() => setOpen(false)} label="Team console menu">
         <nav className="side" style={{ display: "grid", gap: 2 }} aria-label="Team console">
-          <SideLinks items={ADMIN_ITEMS} active={active} onPick={() => setOpen(false)} />
+          <SideLinks items={items} active={active} onPick={() => setOpen(false)} />
           <AdminSignOut icon />
         </nav>
       </Sheet>
       <ShortcutHelp
         items={[
-          ["g h", "Go to the overview"],
-          ["g a", "Go to approvals"],
-          ["g s", "Go to shops"],
-          ["g o", "Go to orders lookup"],
-          ["g p", "Go to payments"],
-          ["g t", "Go to the support inbox"],
+          ...ADMIN_KEYS.filter(([, , href]) => pageOpens(access, href)).map(([keys, does]): [string, string] => [keys, does]),
           ["/", "Search on this page"],
           ["j k", "Move down or up a list (or the arrow keys)"],
           ["Enter", "Open the highlighted row"],

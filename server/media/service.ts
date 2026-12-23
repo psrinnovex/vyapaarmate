@@ -4,7 +4,8 @@ import { formatRef, mediaIdOf, BLUR, widthsFor } from "@/features/media/ref";
 import { recordShopAudit } from "@/server/admin/audit";
 import { query } from "@/server/db";
 import { HttpError } from "@/server/http";
-import { isStaffOf, type Grant } from "@/server/sync/visibility";
+import { teamCan } from "@/features/team";
+import { accessIn, isStaffOf, type Grant } from "@/server/sync/visibility";
 import { storage, type Area } from "./storage";
 
 /**
@@ -39,6 +40,9 @@ interface MediaRow {
 function mayUseShop(grant: Grant, shopId: string | null) {
   return shopId !== null && isStaffOf(grant, shopId);
 }
+
+/** Someone on the team whose role reviews businesses reads their documents. */
+const reviews = (grant: Grant) => teamCan(accessIn(grant), "shops.review");
 
 export const DOCUMENT_LABELS = ["pan", "bank", "fssai", "gst", "clinic", "renewal"] as const;
 
@@ -152,7 +156,7 @@ export async function finishUpload(grant: Grant, id: string) {
 
 /** A business's documents (newest of each kind), for its owner and for reviewers. */
 export async function listDocuments(grant: Grant, shopId: string) {
-  if (!isStaffOf(grant, shopId)) throw new HttpError(403, "You can't see this business's documents.");
+  if (!isStaffOf(grant, shopId) && !reviews(grant)) throw new HttpError(403, "You can't see this business's documents.");
   return query<{ id: string; label: string | null; content_type: string; created_at: Date }>(
     `SELECT DISTINCT ON (coalesce(label, id)) id, label, content_type, created_at
        FROM vm.media WHERE shop_id = $1 AND purpose = 'document' AND status = 'ready'
@@ -168,10 +172,9 @@ export async function privateUrl(grant: Grant, id: string, width: number | null)
   const [row] = await query<MediaRow & { variants: Record<string, string>; label: string | null }>("SELECT id, account_id, shop_id, private, status, variants, label FROM vm.media WHERE id = $1", [id]);
   if (!row || row.status !== "ready") throw new HttpError(404, "That document was not found.");
   const own = row.account_id === grant.accountId || mayUseShop(grant, row.shop_id);
-  const allowed = grant.role === "admin" || own;
-  if (!allowed) throw new HttpError(403, "You can't open this document.");
+  if (!own && !reviews(grant)) throw new HttpError(403, "You can't open this document.");
   // Every look at a business's private document by the team goes in the audit log.
-  // (The team counts as staff of every business, so only a file the teammate uploaded is left out.)
+  // (An Admin counts as staff of every business, so only a file the teammate uploaded is left out.)
   if (grant.role === "admin" && row.account_id !== grant.accountId && row.shop_id) await recordShopAudit(grant, "document", `Opened the ${DOC_WORDS[row.label ?? ""] ?? "document"}`, row.shop_id);
   const sizes = Object.keys(row.variants).map(Number).sort((a, b) => a - b);
   const key = sizes.length ? row.variants[String(sizes.find((s) => s >= (width ?? 1280)) ?? sizes[sizes.length - 1])] : `d/${id}/document.pdf`;

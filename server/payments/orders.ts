@@ -5,7 +5,8 @@ import { HttpError } from "@/server/http";
 import { enqueue } from "@/server/jobs/queue";
 import { commitSystem } from "@/server/sync/service";
 import { isSealed, seal, unseal } from "@/server/secrets";
-import type { Grant } from "@/server/sync/visibility";
+import { teamCan } from "@/features/team";
+import { accessIn, type Grant } from "@/server/sync/visibility";
 import { appUrl, provider, shopProviderName, type Launch, type PaymentProvider, type ShopKeys } from "./provider";
 
 /**
@@ -93,7 +94,7 @@ async function keysRefused(shopId: string, error: unknown) {
 }
 
 function canPay(grant: Grant, order: OrderRow, key?: string | null) {
-  if (grant.role === "admin") return true;
+  if (teamCan(accessIn(grant), "orders.see")) return true;
   if ((grant.role === "owner" || grant.role === "staff") && grant.shopId === order.shopId) return true;
   if (grant.phone && grant.phone === order.phone) return true;
   return Boolean(key && order.publicToken && key === order.publicToken);
@@ -306,7 +307,7 @@ const SECRET = /^[A-Za-z0-9_\-.]{8,200}$/;
  * again. Works on every plan.
  */
 export async function connectKeys(grant: Grant, shopId: string, input: { appId: string; secret: string }) {
-  if (!(grant.role === "admin" || (grant.role === "owner" && grant.shopId === shopId))) throw new HttpError(403, "Only the owner can add payment keys.");
+  if (!(accessIn(grant) === "all" || (grant.role === "owner" && grant.shopId === shopId))) throw new HttpError(403, "Only the owner can add payment keys.");
   const shop = await row<{ name: string }>("shops", shopId);
   if (!shop) throw new HttpError(404, "This business no longer exists.");
   const appId = input.appId.trim();
@@ -339,7 +340,7 @@ export async function connectKeys(grant: Grant, shopId: string, input: { appId: 
 const mask = (appId: string | null) => (appId ? `${appId.slice(0, 4)}••••${appId.slice(-4)}` : null);
 
 export async function gatewayAccount(grant: Grant, shopId: string) {
-  if (!(grant.role === "admin" || ((grant.role === "owner" || grant.role === "staff") && grant.shopId === shopId))) throw new HttpError(403, "Not your business.");
+  if (!(teamCan(accessIn(grant), "shops.see") || ((grant.role === "owner" || grant.role === "staff") && grant.shopId === shopId))) throw new HttpError(403, "Not your business.");
   const found = await account(shopId);
   const saved = Boolean(found?.app_id && found.secret_sealed);
   return {
@@ -356,7 +357,7 @@ export async function gatewayAccount(grant: Grant, shopId: string) {
 
 /** Removes the shop's keys; customers pay its UPI ID again. */
 export async function disconnect(grant: Grant, shopId: string) {
-  if (!(grant.role === "admin" || (grant.role === "owner" && grant.shopId === shopId))) throw new HttpError(403, "Only the owner can do this.");
+  if (!(accessIn(grant) === "all" || (grant.role === "owner" && grant.shopId === shopId))) throw new HttpError(403, "Only the owner can do this.");
   await query("UPDATE vm.gateway_account SET status = 'disconnected', app_id = NULL, secret_sealed = NULL, updated_at = now() WHERE shop_id = $1", [shopId]);
   const { syncShop } = await import("@/server/billing/service");
   await syncShop(shopId);
