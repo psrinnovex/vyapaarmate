@@ -949,17 +949,18 @@ export async function notifyOwner(shopId: string, title: string, body: string, u
   await enqueue("billing.notify", { shopId, title, body, url });
 }
 
-/** Job: push to the owner's phones, a WhatsApp message to their number and an email to their address. */
+/** Job: push to the owner's phones, an email to their address and a WhatsApp message to their number. */
 export async function notifyJob(payload: { shopId: string; title: string; body: string; url?: string }) {
   const owner = await ownerOf(payload.shopId);
   if (!owner) return;
   const url = payload.url ?? "/console/settings/plan";
   const { sendPush } = await import("@/server/notify/push");
-  const { sendEmail, sendWhatsAppTemplate } = await import("@/server/notify/senders");
+  const { sendEmail } = await import("@/server/notify/senders");
   const { ownerNoticeEmail } = await import("@/server/notify/email");
   const { appUrl } = await import("@/server/payments/provider");
   await sendPush({ to: { accountId: owner.id }, title: payload.title, body: payload.body, data: { url } });
-  if (owner.phone) await sendWhatsAppTemplate(owner.phone, "update", "VyapaarMate", `${payload.title}. ${payload.body}`);
   if (owner.email) await sendEmail(owner.email, ownerNoticeEmail({ name: owner.name, title: payload.title, body: payload.body, url: `${appUrl()}${url}` }));
+  // A job of its own, so WhatsApp being slow never sends the push and the email again.
+  if (owner.phone) await enqueue("support.contact", { phone: owner.phone, text: `${payload.title}. ${payload.body}` });
 }
 

@@ -30,7 +30,7 @@ function CodeCheck({ onDone, label }: { onDone: () => void; label: string }) {
         onChange={(code) => {
           if (code.length < 6) return error && setError(null);
           if (code === DEMO_CODE) onDone();
-          else setError("That code is not right. Check the SMS and try again.");
+          else setError("That code is not right. Check the message and try again.");
         }}
       />
       {error && <FieldError>{error}</FieldError>}

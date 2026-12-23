@@ -1,14 +1,15 @@
 import { query } from "@/server/db";
 import { adminAlertEmail, supportAlertEmail, teamInviteEmail } from "@/server/notify/email";
 import { sendEmail, sendWhatsAppTemplate } from "@/server/notify/senders";
-import { OFFERS_TURNED_OFF, templateKind, WhatsAppRefused } from "@/server/notify/whatsapp";
+import { WhatsAppRefused } from "@/server/notify/graph";
+import { OFFERS_TURNED_OFF, templateKind } from "@/server/notify/whatsapp";
 import { PRE_MONTHS } from "@/features/launch";
 import { nextSendWindow, quietHours } from "@/features/sync/campaigns";
 import { sendPush, type PushMessage } from "@/server/notify/push";
 import { storage } from "@/server/media/storage";
 import { commitSystem } from "@/server/sync/service";
 import type { Change } from "@/features/sync/model";
-import { RunLater, type Job } from "./queue";
+import { enqueue, RunLater, type Job } from "./queue";
 
 /** What each kind of job does. A handler throws to be tried again later. */
 
@@ -119,6 +120,8 @@ async function retention() {
     await storage().remove("private", media.original_key).catch(() => undefined);
     await query("UPDATE vm.media SET status = 'deleted' WHERE id = $1", [media.id]);
   }
+  // How our WhatsApp stands with Meta: templates, limits, the token's last day.
+  await enqueue("whatsapp.check", {}, { dedupe: `whatsapp.check:day:${new Date().toISOString().slice(0, 10)}` });
   // After a secrets key change, keys still sealed with the old one are sealed with the new one.
   await (await import("@/server/reseal")).resealOld();
 }
@@ -144,13 +147,23 @@ async function teamInvite(job: Job) {
     await sendEmail(p.email, teamInviteEmail({ name: p.name, by: p.by, shop: p.shop, job: p.job, url: p.url }));
     return;
   }
-  await sendWhatsAppTemplate(String(p.phone), "update", p.shop || "VyapaarMate", String(p.text));
+  await notice(String(p.phone), p.shop || "VyapaarMate", String(p.text));
 }
 
-/** The team's reply to a complaint from the public form, to the number typed on it. */
+/** A WhatsApp notice to one person. One that WhatsApp won't deliver (not on WhatsApp) isn't tried again. */
+async function notice(phone: string, from: string, text: string) {
+  try {
+    await sendWhatsAppTemplate(phone, "update", from, text);
+  } catch (error) {
+    if (!(error instanceof WhatsAppRefused)) throw error;
+    console.warn(`[whatsapp] a notice was refused with error ${error.code}`);
+  }
+}
+
+/** A notice from VyapaarMate itself: to an owner about their plan, or the team's reply to a complaint from the public form. */
 async function supportContact(job: Job) {
   const p = job.payload as { phone: string; text: string };
-  await sendWhatsAppTemplate(String(p.phone), "update", "VyapaarMate", String(p.text));
+  await notice(String(p.phone), "VyapaarMate", String(p.text));
 }
 
 /** An Admin is told that payment settings changed (server/admin/platform.ts queues one job per Admin). */
@@ -166,6 +179,7 @@ export const handlers: Record<string, (job: Job) => Promise<void>> = {
   "message.send": messageSend,
   "whatsapp.event": async (job) => (await import("@/server/notify/whatsapp-inbox")).whatsappEventJob(job.payload as { webhookId: string }),
   "whatsapp.answer": async (job) => (await import("@/server/notify/whatsapp-inbox")).answerJob(job.payload as { phone: string; text: string }),
+  "whatsapp.check": async () => (await import("@/server/admin/whatsapp")).checkJob(),
   "team.invite": teamInvite,
   "support.alert": supportAlert,
   "support.contact": supportContact,

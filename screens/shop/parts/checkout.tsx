@@ -636,7 +636,7 @@ export function VerifyCode() {
       return;
     }
     if (value !== verify.code) {
-      setError("That code doesn't match. Check the SMS and try again.");
+      setError("That code doesn't match. Check the message and try again.");
       setRound((r) => r + 1);
       setCode("");
       return;
@@ -684,7 +684,7 @@ export function VerifyCode() {
         </p>
       ) : (
         <p style={{ fontSize: 16, marginTop: 10 }}>
-          {verify.error ? "No code was sent to" : "We sent a 6-digit code to"} <b>{fmtPhone(verify.phone)}</b>{verify.error ? ". " : " by SMS. "}
+          {verify.error ? "No code was sent to" : "We sent a 6-digit code to"} <b>{fmtPhone(verify.phone)}</b>{verify.error ? ". " : " on WhatsApp. "}
           <Link style={{ fontWeight: 600 }} href={changeHref[verify.purpose]} transitionTypes={["nav-back"]}>
             Change number
           </Link>
@@ -729,7 +729,7 @@ export function VerifyCode() {
         </>
       ) : (
         <p className="panel" style={{ marginTop: 14, padding: "10px 14px", fontSize: 14, background: "#e5f0fb", color: "#0b5cad" }}>
-          Demo: no SMS is sent. Your code is <b className="num" style={{ fontSize: 16 }}>{verify.code}</b>.
+          Demo: no message is sent. Your code is <b className="num" style={{ fontSize: 16 }}>{verify.code}</b>.
         </p>
       )}
       <div className="panel" style={{ marginTop: 14, padding: "14px 16px", fontSize: 14, lineHeight: 1.5 }}>

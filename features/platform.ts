@@ -63,7 +63,7 @@ export const PLATFORM_DEFAULTS: PlatformFacts = {
 };
 
 /** The newest version of the phone apps (apps/mobile/app.config.ts); a test keeps the two the same. */
-export const APP_RELEASE = "1.0.9";
+export const APP_RELEASE = "1.0.10";
 
 /** What customers are told while ordering is paused. */
 export const ORDERS_PAUSED = "Ordering on VyapaarMate is paused for a short while. Try again soon, or call the shop";

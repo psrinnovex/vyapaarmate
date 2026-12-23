@@ -2,8 +2,12 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { cancelPrices, inviteGuest, openLaunch, planLaunch, planPrices, removeGateway, removeGuest, saveAppRule, saveCompany, saveGateway, saveNotice, savePayee } from "@/server/admin/platform";
 import { consoleSettings } from "@/server/admin/settings";
+import { checkWhatsApp, chooseNumber, codesOnWhatsApp, connectWhatsApp, numberPin, removeWhatsApp, testWhatsApp } from "@/server/admin/whatsapp";
 import { grantFor } from "@/server/auth/session";
 import { body, json, route } from "@/server/http";
+
+/** Connecting WhatsApp asks Meta a dozen things, one after another. */
+export const maxDuration = 60;
 
 /** How payments, WhatsApp and email are set up here, and what an Admin can change, without any key (team only). */
 export const GET = route(async (request: Request) => json(await consoleSettings(await grantFor(request))));
@@ -23,7 +27,13 @@ const change = z.discriminatedUnion("part", [
   z.object({ part: z.literal("guest"), value: z.object({ who: z.string().max(120), name: z.string().max(80) }) }),
   z.object({ part: z.literal("unguest"), who: z.string().max(120) }),
   z.object({ part: z.literal("gateway"), value: z.object({ appId: z.string().max(200), secret: z.string().max(300) }).nullable(), code }),
-  z.object({ part: z.literal("payee"), value: z.object({ name: text, upi: text, bankAccount: text, ifsc: text, bankName: text, phone: text }), code })
+  z.object({ part: z.literal("payee"), value: z.object({ name: text, upi: text, bankAccount: text, ifsc: text, bankName: text, phone: text }), code }),
+  z.object({ part: z.literal("whatsapp"), value: z.object({ appId: z.string().max(60), wabaId: z.string().max(60), secret: z.string().max(200), token: z.string().max(2000) }).nullable(), code }),
+  z.object({ part: z.literal("whatsapp-check") }),
+  z.object({ part: z.literal("whatsapp-number"), phoneId: z.string().max(60) }),
+  z.object({ part: z.literal("whatsapp-pin"), pin: z.string().max(20) }),
+  z.object({ part: z.literal("whatsapp-codes"), on: z.boolean() }),
+  z.object({ part: z.literal("whatsapp-test"), phone: z.string().max(20) })
 ]);
 
 /** One change of one part, by an Admin; answers with the settings as they are now. */
@@ -39,7 +49,17 @@ export const POST = route(async (request: Request) => {
   else if (input.part === "guest") await inviteGuest(grant, input.value);
   else if (input.part === "unguest") await removeGuest(grant, input.who);
   else if (input.part === "gateway") await (input.value ? saveGateway(grant, { ...input.value, code: input.code }) : removeGateway(grant, input.code));
-  else await savePayee(grant, { ...input.value, code: input.code });
+  else if (input.part === "payee") await savePayee(grant, { ...input.value, code: input.code });
+  else {
+    if (input.part === "whatsapp") await (input.value ? connectWhatsApp(grant, { ...input.value, code: input.code }) : removeWhatsApp(grant, input.code));
+    else if (input.part === "whatsapp-check") await checkWhatsApp(grant);
+    else if (input.part === "whatsapp-number") await chooseNumber(grant, input.phoneId);
+    else if (input.part === "whatsapp-pin") await numberPin(grant, input.pin);
+    else if (input.part === "whatsapp-codes") await codesOnWhatsApp(grant, input.on);
+    else await testWhatsApp(grant, input.phone);
+    // No page shows any of this.
+    return json(await consoleSettings(grant));
+  }
   // Every page shows company details, prices, the notice or the launch somewhere: each is made again on its next visit.
   revalidatePath("/", "layout");
   return json(await consoleSettings(grant));

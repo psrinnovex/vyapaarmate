@@ -1,5 +1,6 @@
 /**
- * Outgoing codes, links and messages. The driver is chosen by environment:
+ * Outgoing codes, links and messages. WhatsApp goes from the number an Admin connected in Settings
+ * (./whatsapp-settings). While none is, and for email, the driver is chosen by environment:
  *   VM_OTP_DRIVER   = log (development) | whatsapp (Meta WhatsApp Cloud API authentication template)
  *   VM_EMAIL_DRIVER = log (development) | resend
  *   VM_MSG_DRIVER   = log (development) | whatsapp
@@ -7,9 +8,9 @@
  */
 
 import type { Email } from "./email";
-import { refusal, templateValues } from "./whatsapp";
-
-const GRAPH = "https://graph.facebook.com/v21.0";
+import { aboutOurAccount, graph } from "./graph";
+import { templateValues } from "./whatsapp";
+import { savedWhatsApp, whatsAppSender, whatsAppTemplate, type WhatsAppSender } from "./whatsapp-settings";
 
 function need(name: string) {
   const value = process.env[name];
@@ -19,13 +20,37 @@ function need(name: string) {
 
 async function post(url: string, body: unknown, headers: Record<string, string>) {
   const response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(10_000) });
-  if (!response.ok) {
-    const text = await response.text();
-    // WhatsApp refusals that won't pass on a retry are thrown as WhatsAppRefused (./whatsapp).
-    throw (url.startsWith(GRAPH) ? refusal(response.status, text) : null) ?? new Error(`${new URL(url).host} answered ${response.status}: ${text.slice(0, 300)}`);
-  }
+  if (!response.ok) throw new Error(`${new URL(url).host} answered ${response.status}: ${(await response.text()).slice(0, 300)}`);
   return response.json().catch(() => ({}));
 }
+
+/** One WhatsApp message; answers with its id, for the receipts. Refusals that won't pass on a retry are thrown as WhatsAppRefused (./graph). */
+async function toWhatsApp(from: WhatsAppSender, phone: string, message: Record<string, unknown>) {
+  try {
+    const result = await graph<{ messages?: { id: string }[] }>(`${from.phoneId}/messages`, { token: from.token, method: "POST", body: { messaging_product: "whatsapp", to: `91${phone}`, ...message } });
+    return result.messages?.[0]?.id ?? null;
+  } catch (error) {
+    // Our token, payment method or a template: ask Meta how the account stands, at most once in ten minutes.
+    if (savedWhatsApp() && aboutOurAccount(error)) {
+      const { enqueue } = await import("@/server/jobs/queue");
+      await enqueue("whatsapp.check", {}, { dedupe: `whatsapp.check:refused:${Math.floor(Date.now() / 600_000)}` }).catch(() => undefined);
+    }
+    throw error;
+  }
+}
+
+/** Codes by phone: on WhatsApp once an Admin turned that on and Meta approved the template; else as VM_OTP_DRIVER says. */
+function codeDriver() {
+  const driver = process.env.VM_OTP_DRIVER ?? (process.env.NODE_ENV === "production" ? "whatsapp" : "log");
+  const saved = savedWhatsApp();
+  if (saved?.codes && whatsAppSender() && whatsAppTemplate("code")) return "whatsapp";
+  // The connected number doesn't send them, so nothing does.
+  return saved && driver === "whatsapp" ? "off" : driver;
+}
+
+/** Messages: the connected number, else as VM_MSG_DRIVER says. */
+const messageDriver = () => (savedWhatsApp() ? "whatsapp" : (process.env.VM_MSG_DRIVER ?? "log"));
+const messageSender = () => (messageDriver() === "whatsapp" ? whatsAppSender() : null);
 
 function localDatabase() {
   try {
@@ -42,7 +67,7 @@ function localDatabase() {
  * only against a database on this machine, so a live deployment can never show codes.
  */
 export function showCodesInDevelopment(channel?: "phone" | "email") {
-  const phoneLogs = (process.env.VM_OTP_DRIVER ?? (process.env.NODE_ENV === "production" ? "whatsapp" : "log")) === "log";
+  const phoneLogs = codeDriver() === "log";
   const emailLogs = (process.env.VM_EMAIL_DRIVER ?? "log") === "log";
   // A code is shown only when its own route just prints; with no route named, both must print.
   const logs = channel === "phone" ? phoneLogs : channel === "email" ? emailLogs : phoneLogs && emailLogs;
@@ -56,10 +81,10 @@ export function showCodesInDevelopment(channel?: "phone" | "email") {
  * (and a local production check that shows codes), never on a live site.
  */
 export function codeRoutes(): { phone: boolean; email: boolean } {
-  const otp = process.env.VM_OTP_DRIVER ?? (process.env.NODE_ENV === "production" ? "whatsapp" : "log");
+  const otp = codeDriver();
   const mail = process.env.VM_EMAIL_DRIVER ?? "log";
   return {
-    phone: otp === "log" ? showCodesInDevelopment("phone") : otp === "whatsapp" && Boolean(process.env.WHATSAPP_PHONE_NUMBER_ID && process.env.WHATSAPP_ACCESS_TOKEN),
+    phone: otp === "log" ? showCodesInDevelopment("phone") : otp === "whatsapp" && whatsAppSender() !== null,
     email: mail === "log" ? showCodesInDevelopment("email") : mail === "resend" && Boolean(process.env.RESEND_API_KEY && process.env.VM_EMAIL_FROM)
   };
 }
@@ -73,33 +98,26 @@ const printable = () => process.env.NODE_ENV !== "production" || (process.env.VM
 export const hidden = (to: string) => (to.includes("@") ? `${to.slice(0, 1)}•••@${to.split("@")[1]}` : `••••••${to.slice(-4)}`);
 
 export async function sendCode(phone: string, code: string) {
-  const driver = process.env.VM_OTP_DRIVER ?? (process.env.NODE_ENV === "production" ? "whatsapp" : "log");
+  const driver = codeDriver();
   if (driver === "log") {
     console.log(printable() ? `[code] ${phone}: ${code}` : `[code] to ${hidden(phone)}: not printed on a live site`);
     return;
   }
-  if (driver === "whatsapp") {
-    // An approved "authentication" template with a copy-code button.
-    await post(
-      `${GRAPH}/${need("WHATSAPP_PHONE_NUMBER_ID")}/messages`,
-      {
-        messaging_product: "whatsapp",
-        to: `91${phone}`,
-        type: "template",
-        template: {
-          name: process.env.VM_WA_OTP_TEMPLATE ?? "vyapaarmate_code",
-          language: { code: "en" },
-          components: [
-            { type: "body", parameters: [{ type: "text", text: code }] },
-            { type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: code }] }
-          ]
-        }
-      },
-      { Authorization: `Bearer ${need("WHATSAPP_ACCESS_TOKEN")}` }
-    );
-    return;
-  }
-  throw new Error(`Unknown VM_OTP_DRIVER ${driver}.`);
+  const from = whatsAppSender();
+  const template = whatsAppTemplate("code");
+  if (driver !== "whatsapp" || !from || !template) throw new Error("Codes on WhatsApp are not set up.");
+  // An approved "authentication" template with a copy-code button.
+  await toWhatsApp(from, phone, {
+    type: "template",
+    template: {
+      name: template.name,
+      language: { code: template.language },
+      components: [
+        { type: "body", parameters: [{ type: "text", text: code }] },
+        { type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: code }] }
+      ]
+    }
+  });
 }
 
 /** Sends one email built with server/notify/email.ts (plain text and HTML from the same layout). */
@@ -122,36 +140,29 @@ export async function sendEmail(to: string, email: Email) {
 }
 
 /**
- * Whether WhatsApp messages really go from this site: the Cloud API is set up, or (testing only) the
- * log stands in for it. Campaigns wait until it does, so offers never pile up as "send by hand".
+ * Whether offers really go from this site: the number is connected and Meta approved their template,
+ * or (testing only) the log stands in for WhatsApp. Campaigns wait until then, so offers never pile
+ * up as "send by hand".
  */
 export function whatsAppLive() {
-  const driver = process.env.VM_MSG_DRIVER ?? "log";
-  if (driver === "log") return printable();
-  return driver === "whatsapp" && Boolean(process.env.WHATSAPP_PHONE_NUMBER_ID && process.env.WHATSAPP_ACCESS_TOKEN);
+  if (messageDriver() === "log") return printable();
+  return messageSender() !== null && whatsAppTemplate("offer") !== null;
 }
 
 /**
  * Free-form text, which WhatsApp delivers only within 24 hours of the customer writing to us: the
  * answer to a reply or a STOP. Messages a business starts go in a template (sendWhatsAppTemplate).
- * `sent` is false when it only reached the log on a live site (WhatsApp not set up). In development
- * the log stands in for WhatsApp.
+ * `sent` is false when it did not go: WhatsApp isn't set up on this site, or the number isn't ready
+ * yet. In development the log stands in for WhatsApp.
  */
 export async function sendWhatsApp(phone: string, text: string): Promise<{ id: string | null; sent: boolean }> {
-  const driver = process.env.VM_MSG_DRIVER ?? "log";
-  if (driver === "log") {
+  if (messageDriver() === "log") {
     console.log(printable() ? `[whatsapp] ${phone}: ${text}` : `[whatsapp] to ${hidden(phone)}: not printed on a live site`);
     return { id: null, sent: printable() };
   }
-  if (driver === "whatsapp") {
-    const result = (await post(
-      `${GRAPH}/${need("WHATSAPP_PHONE_NUMBER_ID")}/messages`,
-      { messaging_product: "whatsapp", to: `91${phone}`, type: "text", text: { body: text.slice(0, 4000) } },
-      { Authorization: `Bearer ${need("WHATSAPP_ACCESS_TOKEN")}` }
-    )) as { messages?: { id: string }[] };
-    return { id: result.messages?.[0]?.id ?? null, sent: true };
-  }
-  throw new Error(`Unknown VM_MSG_DRIVER ${driver}.`);
+  const from = messageSender();
+  if (!from) return { id: null, sent: false };
+  return { id: await toWhatsApp(from, phone, { type: "text", text: { body: text.slice(0, 4000) } }), sent: true };
 }
 
 /**
@@ -161,29 +172,17 @@ export async function sendWhatsApp(phone: string, text: string): Promise<{ id: s
  * delivery and read receipts.
  */
 export async function sendWhatsAppTemplate(phone: string, kind: "update" | "offer", shopName: string, text: string): Promise<{ id: string | null; sent: boolean }> {
-  const driver = process.env.VM_MSG_DRIVER ?? "log";
   const { shop, body } = templateValues(shopName, text);
-  if (driver === "log") {
+  if (messageDriver() === "log") {
     console.log(printable() ? `[whatsapp ${kind}] ${phone}: ${shop}: ${body}` : `[whatsapp ${kind}] to ${hidden(phone)}: not printed on a live site`);
     return { id: null, sent: printable() };
   }
-  if (driver === "whatsapp") {
-    const name = kind === "offer" ? process.env.VM_WA_OFFER_TEMPLATE || "vyapaarmate_offer" : process.env.VM_WA_UPDATE_TEMPLATE || "vyapaarmate_update";
-    const result = (await post(
-      `${GRAPH}/${need("WHATSAPP_PHONE_NUMBER_ID")}/messages`,
-      {
-        messaging_product: "whatsapp",
-        to: `91${phone}`,
-        type: "template",
-        template: {
-          name,
-          language: { code: process.env.WHATSAPP_TEMPLATE_LANGUAGE || "en" },
-          components: [{ type: "body", parameters: [{ type: "text", text: shop }, { type: "text", text: body }] }]
-        }
-      },
-      { Authorization: `Bearer ${need("WHATSAPP_ACCESS_TOKEN")}` }
-    )) as { messages?: { id: string }[] };
-    return { id: result.messages?.[0]?.id ?? null, sent: true };
-  }
-  throw new Error(`Unknown VM_MSG_DRIVER ${driver}.`);
+  const from = messageSender();
+  const template = whatsAppTemplate(kind);
+  if (!from || !template) return { id: null, sent: false };
+  const id = await toWhatsApp(from, phone, {
+    type: "template",
+    template: { name: template.name, language: { code: template.language }, components: [{ type: "body", parameters: [{ type: "text", text: shop }, { type: "text", text: body }] }] }
+  });
+  return { id, sent: true };
 }

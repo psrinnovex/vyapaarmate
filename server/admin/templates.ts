@@ -1,12 +1,17 @@
+import { templateSends, templateWords, type WaKind } from "@/features/whatsapp-setup";
 import { query } from "@/server/db";
+import { codeRoutes } from "@/server/notify/senders";
 import { templateKind } from "@/server/notify/whatsapp";
+import { savedWhatsApp, whatsAppSender, whatsAppStatus, whatsAppTemplate } from "@/server/notify/whatsapp-settings";
+import { WA_LANGUAGE, WA_TEMPLATES } from "@/server/notify/whatsapp-templates";
+import { loadPlatform } from "@/server/platform";
 import type { Grant } from "@/server/sync/visibility";
 import { requireTeamSees } from "./roles";
 
 /**
  * The WhatsApp templates VyapaarMate sends in (docs/whatsapp.md), for the team console: their names
- * and words as submitted to Meta, whether WhatsApp is connected here, and how this week's messages
- * fared from WhatsApp's own receipts.
+ * and words as submitted to Meta, what Meta last said about each, and how this week's messages fared
+ * from WhatsApp's own receipts.
  */
 
 export interface TemplateUse {
@@ -14,16 +19,25 @@ export interface TemplateUse {
   category: "Utility" | "Marketing" | "Authentication";
   for: string;
   body: string;
+  status: { text: string; tone: "ok" | "wait" | "bad" | "new" };
   /** This week for updates and offers; the last day for sign-in codes (codes are kept a day). */
   counts: { sent: number; delivered: number; read: number; failed: number };
   period: "week" | "day";
 }
 
+const CATEGORY = { UTILITY: "Utility", MARKETING: "Marketing", AUTHENTICATION: "Authentication" } as const;
+
+const FOR: Record<WaKind, string> = {
+  update: "Order and booking updates, team invites, plan notices, replies to complaints",
+  offer: "Shops' offers and reminders, only to customers who agreed",
+  code: "Sign-in codes"
+};
+
 export async function templatesInUse(grant: Grant) {
   requireTeamSees(grant, "system.see");
-  const msgDriver = process.env.VM_MSG_DRIVER ?? "log";
-  const otpDriver = process.env.VM_OTP_DRIVER ?? (process.env.NODE_ENV === "production" ? "whatsapp" : "log");
-  const connected = msgDriver === "whatsapp" && Boolean(process.env.WHATSAPP_PHONE_NUMBER_ID && process.env.WHATSAPP_ACCESS_TOKEN);
+  await loadPlatform({ fresh: true });
+  const saved = savedWhatsApp();
+  const known = whatsAppStatus()?.templates ?? {};
   // Messages WhatsApp accepted from us this week, by template, with how far each got.
   const rows = await query<{ kind: string | null; status: string | null; n: number }>(
     `SELECT r.data->>'kind' AS kind, r.data->>'status' AS status, count(*)::int AS n
@@ -43,38 +57,34 @@ export async function templatesInUse(grant: Grant) {
     return counts;
   };
   const [codes] = await query<{ n: number }>("SELECT count(*)::int AS n FROM vm.otp WHERE created_at > now() - interval '1 day' AND phone ~ '^[6-9][0-9]{9}$'");
-  const templates: TemplateUse[] = [
-    {
-      name: process.env.VM_WA_UPDATE_TEMPLATE || "vyapaarmate_update",
-      category: "Utility",
-      for: "Order and booking updates, team invites, plan notices, replies to complaints",
-      body: "Hello, here is an update from {{1}}.\n\n{{2}}\n\nSent through VyapaarMate.",
-      counts: tally("update"),
-      period: "week"
-    },
-    {
-      name: process.env.VM_WA_OFFER_TEMPLATE || "vyapaarmate_offer",
-      category: "Marketing",
-      for: "Shops' offers and reminders, only to customers who agreed",
-      body: "Hello, {{1}} has an offer for you.\n\n{{2}}\n\nReply STOP to stop offers from this shop.",
-      counts: tally("offer"),
-      period: "week"
-    },
-    {
-      name: process.env.VM_WA_OTP_TEMPLATE || "vyapaarmate_code",
-      category: "Authentication",
-      for: "Sign-in codes",
-      body: "{{1}} is your verification code. For your security, do not share this code.",
-      counts: { sent: otpDriver === "whatsapp" ? (codes?.n ?? 0) : 0, delivered: 0, read: 0, failed: 0 },
-      period: "day"
-    }
-  ];
+  const codesGo = whatsAppSender() !== null && (saved ? saved.codes : codeRoutes().phone);
+  const logged = !saved && (process.env.VM_MSG_DRIVER ?? "log") === "log";
+
+  const status = (kind: WaKind, counts: TemplateUse["counts"]): TemplateUse["status"] => {
+    if (!saved && !whatsAppSender()) return logged && process.env.NODE_ENV !== "production" ? { text: "Testing, written to the log", tone: "new" } : { text: "WhatsApp not connected", tone: "wait" };
+    // Connected in Settings: Meta says whether it may be used.
+    if (saved && !templateSends(known[kind])) return templateWords(known[kind]);
+    if (saved && !whatsAppSender()) return { text: "Approved, the number isn't ready", tone: "wait" };
+    if (kind === "code") return codesGo ? { text: "Sending codes", tone: "ok" } : { text: "Approved, codes go by email", tone: "new" };
+    return counts.failed > counts.delivered ? { text: "Failing, check in Meta", tone: "bad" } : { text: "Sending", tone: "ok" };
+  };
+
+  const entry = (kind: WaKind, counts: TemplateUse["counts"], period: TemplateUse["period"]): TemplateUse => ({
+    name: whatsAppTemplate(kind)?.name ?? WA_TEMPLATES[kind].name,
+    // Meta may have moved it to another category than the one it was sent in as.
+    category: CATEGORY[(known[kind]?.category as keyof typeof CATEGORY) ?? ""] ?? CATEGORY[WA_TEMPLATES[kind].category],
+    for: FOR[kind],
+    body: WA_TEMPLATES[kind].body,
+    status: status(kind, counts),
+    counts,
+    period
+  });
   return {
-    connected,
-    /** Development: messages are written to the server's log instead of WhatsApp. */
-    logOnly: msgDriver === "log",
-    codesOnWhatsApp: otpDriver === "whatsapp",
-    language: process.env.WHATSAPP_TEMPLATE_LANGUAGE || "en",
-    templates
+    language: whatsAppTemplate("update")?.language ?? WA_LANGUAGE,
+    templates: [
+      entry("update", tally("update"), "week"),
+      entry("offer", tally("offer"), "week"),
+      entry("code", { sent: codesGo ? (codes?.n ?? 0) : 0, delivered: 0, read: 0, failed: 0 }, "day")
+    ]
   };
 }

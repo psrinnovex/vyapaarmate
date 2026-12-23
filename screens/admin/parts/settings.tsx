@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { FOUNDING, FOUNDING_PRO_MONTHLY, LIMITS, PLAN_NAMES, rupees, type PlanId } from "@/features/billing/plans";
 import { COMPANY } from "@/features/company";
 import { guestKey, launchDay } from "@/features/launch";
@@ -10,11 +10,13 @@ import { ago, time } from "@/features/sync/format";
 import { istDay } from "@/features/sync/model";
 import { useNow } from "@/features/sync/react";
 import type { ConsoleSettings } from "@/server/admin/settings";
-import { Inp, Seg, SEG_STYLE, Sheet, toast } from "@/ui/vm";
+import { Seg, SEG_STYLE, Sheet, toast } from "@/ui/vm";
 import { PageLink, useCan } from "./can";
 import { Confirm, dm } from "./kit";
 import { FeatureSwitches } from "./ops";
+import { Card, Copy, EditButton, Fact, Field, Form, type FormProps, type Send } from "./settings-kit";
 import { adminCall, useAdminGet } from "./team-live";
+import { WhatsAppCard } from "./whatsapp-card";
 
 /**
  * A20 Settings: what an Admin controls for the website and both phone apps. Every change is checked by
@@ -23,106 +25,11 @@ import { adminCall, useAdminGet } from "./team-live";
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
-type Edit = ConsoleSettings["edit"];
 type Open = "launch" | "launch-day" | "guest" | "company" | "prices" | "unplan" | "notice" | "unnotice" | "gateway" | "ungateway" | "payee" | AppName | null;
 
 const longDay = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "long", year: "numeric" });
 const at = (day: string, clock = "00:00") => Date.parse(`${day}T${clock}:00+05:30`);
 const pretty = (phone: string | null) => (phone && /^\d{10}$/.test(phone) ? `${phone.slice(0, 5)} ${phone.slice(5)}` : phone);
-
-// ---------------------------------------------------------------- pieces
-
-function Fact({ k, v, tone }: { k: string; v: ReactNode; tone?: "muted" | "bad" }) {
-  return (
-    <div className="set-fact">
-      <dt className="muted">{k}</dt>
-      <dd className={tone === "muted" ? "muted" : undefined} style={tone === "bad" ? { color: "#c21f1f" } : undefined}>{v}</dd>
-    </div>
-  );
-}
-
-function Card({ id, title, note, action, changed, children }: { id: string; title: string; note?: ReactNode; action?: ReactNode; changed?: { at: number; by: string }; children: ReactNode }) {
-  return (
-    <section id={id} className="card set-card" aria-labelledby={`${id}-title`}>
-      <header>
-        <h2 id={`${id}-title`} className="d">{title}</h2>
-        {action}
-      </header>
-      {note && <p className="muted set-note">{note}</p>}
-      {children}
-      {changed && <p className="hint" style={{ marginTop: 12 }}>Last changed by {changed.by}, {dm(changed.at)} at {time(changed.at)}</p>}
-    </section>
-  );
-}
-
-const EditButton = ({ onClick, children = "Edit", label, danger }: { onClick: () => void; children?: ReactNode; label?: string; danger?: boolean }) => (
-  <button type="button" className={`btn ${danger ? "ghost" : "out"} sm`} aria-label={label} onClick={onClick}>
-    {children}
-  </button>
-);
-
-function Field({ label, hint, value, onChange, ...input }: { label: string; hint?: ReactNode; value: string; onChange: (value: string) => void } & Omit<Parameters<typeof Inp>[0], "onChange" | "value" | "ref">) {
-  return (
-    <label className="lbl">
-      {label}
-      <Inp {...input} value={value} onChange={(e) => onChange((e.target as HTMLInputElement).value)} style={input.multiline ? { minHeight: 72 } : { height: 48 }} />
-      {hint && <span className="hint">{hint}</span>}
-    </label>
-  );
-}
-
-/** One form in a sheet. `code` asks for a fresh authenticator code; the server's answer shows above the buttons. */
-function Form({ title, lead, save, danger, code, problem, onSave, onClose, children }: { title: string; lead?: ReactNode; save: string; danger?: boolean; code?: boolean; problem?: string | null; onSave: (code: string) => Promise<void>; onClose: () => void; children?: ReactNode }) {
-  const [digits, setDigits] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (busy) return;
-    if (problem) return setError(problem);
-    if (code && digits.length !== 6) return setError("Enter the 6-digit code from your authenticator app");
-    setBusy(true);
-    setError(null);
-    try {
-      await onSave(digits);
-      onClose();
-    } catch (e) {
-      setError((e as Error).message);
-      setDigits("");
-      setBusy(false);
-    }
-  };
-  return (
-    <form data-form className="set-form" onSubmit={submit} onChange={() => error && setError(null)} noValidate>
-      <p className="d" style={{ fontSize: 26 }}>{title}</p>
-      {lead && <p className="muted" style={{ fontSize: 15, lineHeight: 1.5 }}>{lead}</p>}
-      {children}
-      {code && (
-        <Field
-          label="Code from your authenticator app"
-          hint="Every Admin gets an email about this change"
-          value={digits}
-          onChange={(v) => setDigits(v.replace(/\D/g, "").slice(0, 6))}
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          placeholder="6 digits"
-        />
-      )}
-      {error && <p className="field-error" role="alert">{error}</p>}
-      <div className="set-buttons">
-        <button type="button" className="btn out" onClick={onClose}>Cancel</button>
-        <button type="submit" className={`btn ${danger ? "danger" : "signal"}`} data-submit disabled={busy}>{busy ? "Saving" : save}</button>
-      </div>
-    </form>
-  );
-}
-
-type Send = (change: Record<string, unknown>, done: string) => Promise<void>;
-interface FormProps {
-  edit: Edit;
-  send: Send;
-  onClose: () => void;
-}
 
 // ---------------------------------------------------------------- launch
 
@@ -507,10 +414,7 @@ export function SettingsBoard() {
                 k="Webhook address"
                 v={
                   <>
-                    {data.plans.webhook}{" "}
-                    <button type="button" className="set-copy" onClick={() => void navigator.clipboard.writeText(data.plans.webhook).then(() => toast("Copied", { tone: "ok" }), () => toast("Copy it by hand", { tone: "info" }))}>
-                      Copy
-                    </button>
+                    {data.plans.webhook} <Copy text={data.plans.webhook} />
                   </>
                 }
               />
@@ -528,9 +432,10 @@ export function SettingsBoard() {
             </dl>
           </Card>
 
-          <Card id="connections" title="Connections" note="Set up on the server, not here">
+          <WhatsAppCard data={data} send={send} when={when} allowed={can("platform.whatsapp")} />
+
+          <Card id="connections" title="Other connections" note="Set up on the server, not here">
             <dl>
-              <Fact k="WhatsApp" v={data.whatsapp ? "Connected" : "Not connected, messages don't go out"} tone={data.whatsapp ? undefined : "bad"} />
               <Fact k="Email" v={data.email ? "Connected" : "Not connected, emails don't go out"} tone={data.email ? undefined : "bad"} />
               <Fact k="Sign-in codes go by" v={codes} tone={data.codes.phone || data.codes.email ? undefined : "bad"} />
               <Fact k="Customers pay shops" v={`Straight to each shop's UPI ID${own}`} />

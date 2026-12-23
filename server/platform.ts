@@ -2,11 +2,13 @@ import { PLATFORM_DEFAULTS, setPlatform, platformFacts, type AppNotice, type App
 import { SWITCHES_ID, type Switches } from "@/features/sync/model";
 import { databaseUrl, query } from "@/server/db";
 import { applyLaunch, type SavedLaunch } from "@/server/launch-state";
+import type { WhatsAppStatus } from "@/features/whatsapp-setup";
+import { applyWhatsApp, type SavedWhatsApp } from "@/server/notify/whatsapp-settings";
 import { applyPayments, type SavedGateway, type SavedPayee } from "@/server/payments/settings";
 
 /**
  * Loads what the team set for the platform (vm.platform_setting, plus the pause switches) so every
- * reader of features/company, features/billing/plans and server/payments sees it. Awaited before each
+ * reader of features/company, features/billing/plans, server/payments and server/notify sees it. Awaited before each
  * v2 API request (server/http.ts) and when a page is made (app/layout.tsx). Kept for a few seconds per
  * server instance; when the database can't be read, the last values stay.
  */
@@ -19,6 +21,8 @@ export interface SavedParts {
   gateway?: SavedGateway;
   payee?: SavedPayee;
   launch?: SavedLaunch;
+  whatsapp?: SavedWhatsApp;
+  "whatsapp-status"?: WhatsAppStatus;
   switches?: Partial<Switches>;
 }
 
@@ -51,6 +55,7 @@ function apply(parts: SavedParts) {
   });
   applyLaunch(parts.launch ?? null);
   applyPayments(parts.gateway ?? null, parts.payee ?? null);
+  applyWhatsApp(parts.whatsapp ?? null, parts["whatsapp-status"] ?? null);
 }
 
 export async function loadPlatform({ fresh = false }: { fresh?: boolean } = {}): Promise<PlatformFacts> {
@@ -77,13 +82,18 @@ export async function loadPlatform({ fresh = false }: { fresh?: boolean } = {}):
   return platformFacts();
 }
 
+/** Waits until the settings were read at least once, for work that must not go by the defaults; false when they can't be. */
+export async function platformKnown() {
+  await loadPlatform();
+  if (!load.known) await load.loading;
+  return load.known;
+}
+
 /**
  * Whether VyapaarMate is open to everyone (features/launch.ts). A server that has just started waits
  * for the answer, and one that can't read it stays closed: a slow database must not open the doors.
  */
 export async function launchOpen() {
   if (!databaseUrl()) return true;
-  await loadPlatform();
-  if (!load.known) await load.loading;
-  return load.known && platformFacts().launch.open;
+  return (await platformKnown()) && platformFacts().launch.open;
 }

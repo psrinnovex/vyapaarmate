@@ -18,7 +18,7 @@ const enabled = Boolean(url) && isLocalDatabase(url);
 const owner: Grant = { accountId: "a_s_sai", role: "owner", shopId: "s_sai", phone: "9000000101", device: "owner-wa" };
 const IST = 330 * 60_000;
 // Tomorrow in Kolkata, so a scheduled time is still ahead of the database's clock.
-const day = Date.UTC(2026, 11, 19) - IST;
+const day = (Math.floor((Date.now() + IST) / 86_400_000) + 1) * 86_400_000 - IST;
 const NOON = day + 12 * 3_600_000;
 const NIGHT = day + 23 * 3_600_000;
 let n = 0;
@@ -167,6 +167,26 @@ describe("WhatsApp for every business", { skip: !enabled && "set VM_DATABASE_URL
     const answers = texts().slice(before);
     assert.equal(answers.length, 1, answers.join("\n"));
     assert.match(answers[0], /^Sri Sai Tiffins got your message/);
+  });
+
+  test("a customer whose number WhatsApp hides still reaches the shop by answering its message, and turning offers off in WhatsApp counts", async () => {
+    const [link] = await query<{ wamid: string }>("SELECT wamid FROM vm.wa_message WHERE phone = $1 ORDER BY created_at LIMIT 1", [phone4]);
+    const hidden = (id: string, body: string, context?: object) => webhook({ messages: [{ id, from_user_id: "IN.1349", timestamp: "1766120500", type: "text", text: { body }, ...(context ? { context } : {}) }] });
+    await receiveWhatsApp(hidden("wamid.in.h1", "Please keep it warm", { id: link.wamid }));
+    await receiveWhatsApp(hidden("wamid.in.h2", "Nobody can tell who this is"));
+    await runJobs({ deadlineMs: 10_000 });
+    const texts = (await query<{ text: string }>("SELECT data->>'text' AS text FROM vm.row WHERE tbl = 'messages' AND data->>'kind' = 'reply' AND data->>'customerId' = 'c_s_sai_4'")).map((r) => r.text);
+    assert.ok(texts.includes("Please keep it warm"));
+    assert.ok(!texts.includes("Nobody can tell who this is"));
+
+    assert.equal(await offers("c_s_sai_4"), true);
+    const preference = (value: string, at: number) =>
+      JSON.stringify({ object: "whatsapp_business_account", entry: [{ id: "waba", changes: [{ field: "user_preferences", value: { metadata: { phone_number_id: "111" }, user_preferences: [{ wa_id: `91${phone4}`, category: "marketing_messages", value, timestamp: at }] } }] }] });
+    await receiveWhatsApp(preference("stop", 1));
+    await receiveWhatsApp(preference("resume", 2));
+    await runJobs({ deadlineMs: 10_000 });
+    assert.equal(await offers("c_s_sai_4"), false);
+    await query("UPDATE vm.row SET data = jsonb_set(data, '{offers}', 'true') WHERE tbl = 'customers' AND id = 'c_s_sai_4'");
   });
 
   test("offers wait for 7 am at night, a scheduled campaign waits for its time and can be stopped, staff can't send", async () => {

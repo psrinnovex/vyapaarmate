@@ -129,7 +129,7 @@ async function signedIn(data: { account: Account; token?: string }) {
 // ---------- Sign-in calls ----------
 
 /**
- * Sends a 6-digit code by SMS/WhatsApp, or to an email address (`to` has an @) while phone codes
+ * Sends a 6-digit code on WhatsApp, or to an email address (`to` has an @) while phone codes
  * are off. In development the server also returns `devCode`.
  */
 export async function requestCode(to: string, purpose: CodePurpose) {

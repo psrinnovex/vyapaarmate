@@ -43,7 +43,6 @@ export function sameToken(given: string, expected: string) {
 export interface WaStatus {
   wamid: string;
   status: "sent" | "delivered" | "read" | "failed";
-  phone: string;
   at: number;
   /** Meta's error code when it failed (131050: the customer turned off marketing messages). */
   code?: number;
@@ -51,7 +50,8 @@ export interface WaStatus {
 
 export interface WaInbound {
   wamid: string;
-  phone: string;
+  /** Their mobile number; null when WhatsApp hides it because they use a username. */
+  phone: string | null;
   at: number;
   text: string;
   /** The message of ours it answers, when the customer replied to one. */
@@ -61,6 +61,10 @@ export interface WaInbound {
 export interface WaEvents {
   statuses: WaStatus[];
   inbound: WaInbound[];
+  /** Numbers that turned off every business's offers from us in WhatsApp's own settings. */
+  stops: string[];
+  /** Something about our account changed (a template, the number, a restriction): ask Meta how it stands. */
+  account: boolean;
 }
 
 type Obj = Record<string, unknown>;
@@ -75,30 +79,43 @@ export function indianPhone(waId: string) {
   return /^[6-9]\d{9}$/.test(phone) ? phone : null;
 }
 
+/** The button under a sign-in code for someone who didn't ask for it: not a message to a shop. */
+const NOT_MY_CODE = "DID_NOT_REQUEST_CODE";
+
 /**
  * Only what we use from a webhook: message ids, statuses, numbers and the words of a reply. The
  * customer's WhatsApp profile name and everything else in the body are not kept.
  */
-export function readWebhook(payload: unknown, phoneNumberId: string | undefined): WaEvents {
-  const out: WaEvents = { statuses: [], inbound: [] };
+export function readWebhook(payload: unknown, ours: { phoneId: string | null; wabaId: string | null }): WaEvents {
+  const out: WaEvents = { statuses: [], inbound: [], stops: [], account: false };
   const body = obj(payload);
   if (body.object !== "whatsapp_business_account") return out;
   for (const entry of list(body.entry)) {
     for (const change of list(entry.changes)) {
-      if (change.field !== "messages") continue;
       const value = obj(change.value);
+      if (change.field !== "messages" && change.field !== "user_preferences") {
+        if (ours.wabaId && str(entry.id) === ours.wabaId) out.account = true;
+        continue;
+      }
       // Another number on the same WhatsApp account is not ours to handle.
-      if (phoneNumberId && str(obj(value.metadata).phone_number_id) !== phoneNumberId) continue;
+      if (ours.phoneId && str(obj(value.metadata).phone_number_id) !== ours.phoneId) continue;
+      for (const p of list(value.user_preferences)) {
+        const phone = indianPhone(str(p.wa_id));
+        // Turning them on again there doesn't undo a STOP to one shop, so only "stop" is used.
+        if (phone && p.category === "marketing_messages" && p.value === "stop") out.stops.push(phone);
+      }
       for (const s of list(value.statuses)) {
         const status = str(s.status);
-        const phone = indianPhone(str(s.recipient_id));
-        if (!s.id || !phone || !["sent", "delivered", "read", "failed"].includes(status)) continue;
+        if (!s.id || !["sent", "delivered", "read", "failed"].includes(status)) continue;
         const code = Number(list(s.errors)[0]?.code);
-        out.statuses.push({ wamid: str(s.id), status: status as WaStatus["status"], phone, at: Number(s.timestamp) * 1000 || Date.now(), ...(Number.isFinite(code) ? { code } : {}) });
+        out.statuses.push({ wamid: str(s.id), status: status as WaStatus["status"], at: Number(s.timestamp) * 1000 || Date.now(), ...(Number.isFinite(code) ? { code } : {}) });
       }
       for (const m of list(value.messages)) {
+        // A number from another country is not one of our customers; a hidden one may answer a message of ours.
         const phone = indianPhone(str(m.from));
-        if (!m.id || !phone) continue;
+        if (!m.id || (m.from && !phone)) continue;
+        // "system" says a customer changed their number: WhatsApp's words, not theirs.
+        if (m.type === "system" || obj(m.button).payload === NOT_MY_CODE) continue;
         const interactive = obj(m.interactive);
         const text =
           str(obj(m.text).body) ||
@@ -112,36 +129,6 @@ export function readWebhook(payload: unknown, phoneNumberId: string | undefined)
     }
   }
   return out;
-}
-
-/**
- * Errors worth trying again (rate limits, Meta being down). Any other refusal (a number not on
- * WhatsApp, a template not approved yet, the customer having turned off offers) will not change
- * by waiting, so the message shows as not sent straight away.
- */
-const TRY_AGAIN = new Set([1, 2, 4, 80007, 130429, 131000, 131016, 131048, 131056, 133004]);
-
-export class WhatsAppRefused extends Error {
-  constructor(
-    readonly code: number,
-    message: string
-  ) {
-    super(message);
-  }
-}
-
-/** Reads Meta's error body; returns a WhatsAppRefused for errors that won't pass on a retry. */
-export function refusal(status: number, body: string): WhatsAppRefused | null {
-  if (status !== 400 && status !== 404) return null;
-  let error: Obj = {};
-  try {
-    error = obj(obj(JSON.parse(body)).error);
-  } catch {
-    return null;
-  }
-  const code = Number(error.code);
-  if (!Number.isFinite(code) || TRY_AGAIN.has(code)) return null;
-  return new WhatsAppRefused(code, `WhatsApp refused it (${code}): ${str(error.message).slice(0, 200)}`);
 }
 
 /** Meta's code for "this customer turned off marketing messages in WhatsApp". */

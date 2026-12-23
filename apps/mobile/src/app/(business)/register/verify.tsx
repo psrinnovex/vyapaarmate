@@ -91,7 +91,7 @@ export default function RegisterVerify() {
   };
 
   const submit = () => {
-    const p = d.phoneOk || byEmail ? null : "Type the 6-digit code we sent by SMS.";
+    const p = d.phoneOk || byEmail ? null : "Type the 6-digit code we sent on WhatsApp.";
     const e = d.emailOk ? null : "Type the 6-digit code we sent to your email.";
     setPhoneErr(p);
     setEmailErr(e);
@@ -104,8 +104,8 @@ export default function RegisterVerify() {
   };
 
   const testing = remote
-    ? [d.phoneOtp?.devCode && !d.phoneOk ? `Testing: SMS code ${d.phoneOtp.devCode}.` : "", d.emailOtp?.devCode && !d.emailOk ? `Email code ${d.emailOtp.devCode}.` : ""].filter(Boolean).join(" ")
-    : `Demo: the codes are ${DEMO_PHONE_CODE} (SMS) and ${DEMO_EMAIL_CODE} (email).`;
+    ? [d.phoneOtp?.devCode && !d.phoneOk ? `Testing: WhatsApp code ${d.phoneOtp.devCode}.` : "", d.emailOtp?.devCode && !d.emailOk ? `Email code ${d.emailOtp.devCode}.` : ""].filter(Boolean).join(" ")
+    : `Demo: the codes are ${DEMO_PHONE_CODE} (WhatsApp) and ${DEMO_EMAIL_CODE} (email).`;
   const emailWaiting = remote && !byEmail && !d.emailOtp && !d.emailOk ? (d.phoneOk ? `Sending a code to ${d.email}…` : "We email you a code once your phone number is checked.") : null;
 
   return (
@@ -118,7 +118,7 @@ export default function RegisterVerify() {
       ) : (
         <CodeBox
           ref={phoneBox}
-          label="6-digit code sent by SMS"
+          label="6-digit code sent on WhatsApp"
           sentTo={fmtMobile(d.phone)}
           known={remote ? "" : DEMO_PHONE_CODE}
           ok={d.phoneOk}

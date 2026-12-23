@@ -109,7 +109,7 @@ export default function Code() {
       </Headline>
       <Text style={{ marginTop: 12 }}>
         We sent a 6-digit code to <Text weight={700}>{sent.byEmail ? sent.email : fmtPhone(sent.phone)}</Text>
-        {sent.byEmail ? ". Check the spam folder too. " : " by SMS. "}
+        {sent.byEmail ? ". Check the spam folder too. " : " on WhatsApp. "}
         <Act weight={600} onPress={() => router.back()}>
           {sent.byEmail ? "Change email" : "Change number"}
         </Act>
@@ -155,7 +155,7 @@ export default function Code() {
       ) : SYNC_MODE === "demo" ? (
         <Panel style={{ marginTop: 16, paddingVertical: 12, paddingHorizontal: 16, backgroundColor: color.infoBg }}>
           <Text size={14} color={color.info}>
-            Demo: no SMS is sent. Any 6 digits work.
+            Demo: no message is sent. Any 6 digits work.
           </Text>
         </Panel>
       ) : null}

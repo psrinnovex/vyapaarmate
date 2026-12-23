@@ -303,7 +303,7 @@ export function VerifyStep() {
     return () => window.clearTimeout(t);
   }, [left]);
   const submit = () => {
-    const p = data.phoneOk || byEmail ? null : "Type the 6-digit code we sent by SMS.";
+    const p = data.phoneOk || byEmail ? null : "Type the 6-digit code we sent on WhatsApp.";
     const e = data.emailOk ? null : "Type the 6-digit code we sent to your email.";
     setPhoneErr(p);
     setEmailErr(e);
@@ -341,7 +341,7 @@ export function VerifyStep() {
       )}
       {!byEmail && (
         <CodeBox
-          label="6-digit code sent by SMS"
+          label="6-digit code sent on WhatsApp"
           sentTo={fmtMobile(data.phone)}
           code={remote ? "" : DEMO_PHONE_CODE}
           ok={data.phoneOk}
@@ -391,7 +391,7 @@ export function VerifyStep() {
             <>
               {data.phoneOtp?.devCode && !data.phoneOk && (
                 <>
-                  Testing: SMS code <b className="num" style={{ color: "#000", fontSize: "16px" }}>{data.phoneOtp.devCode}</b>.{" "}
+                  Testing: WhatsApp code <b className="num" style={{ color: "#000", fontSize: "16px" }}>{data.phoneOtp.devCode}</b>.{" "}
                 </>
               )}
               {data.emailOtp?.devCode && !data.emailOk && (
@@ -402,7 +402,7 @@ export function VerifyStep() {
             </>
           ) : (
             <>
-              Demo: the codes are <b className="num" style={{ color: "#000", fontSize: "16px" }}>{DEMO_PHONE_CODE}</b> (SMS) and{" "}
+              Demo: the codes are <b className="num" style={{ color: "#000", fontSize: "16px" }}>{DEMO_PHONE_CODE}</b> (WhatsApp) and{" "}
               <b className="num" style={{ color: "#000", fontSize: "16px" }}>{DEMO_EMAIL_CODE}</b> (email).
             </>
           )}

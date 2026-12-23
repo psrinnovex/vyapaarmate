@@ -11,13 +11,16 @@ verification for each of them.
 | --- | --- | --- | --- |
 | Order updates (accepted, ready, cancelled), team invites by phone, plan notices to owners | `vyapaarmate_update` | Utility | Customers who ticked "Send me order updates", the person invited, the owner |
 | Campaigns (B34, B35) and reminders to regulars | `vyapaarmate_offer` | Marketing | Only customers who ticked "Send me offers" and have not replied STOP |
-| Sign-in codes | `vyapaarmate_code` (`VM_WA_OTP_TEMPLATE`) | Authentication | The person signing in |
+| Sign-in codes | `vyapaarmate_code` | Authentication | The person signing in with a mobile number |
 | Answers to a customer's reply or STOP | Free text | Service, free | The customer who just wrote, within WhatsApp's 24-hour window |
 
 Code: `server/notify/senders.ts` (sending), `server/jobs/handlers.ts` `messageSend` (the checks
 made just before each message goes), `server/notify/whatsapp.ts` (template values, the webhook
-signature, reading webhooks) and `server/notify/whatsapp-inbox.ts` (receipts, STOP, START and
-replies). Shared rules for the web and phone screens are in `features/sync/campaigns.ts`.
+signature, reading webhooks), `server/notify/whatsapp-inbox.ts` (receipts, STOP, START and
+replies), `server/notify/graph.ts` (every call to Meta, and what its errors mean),
+`server/notify/whatsapp-setup.ts` (setting the account up) and `server/admin/whatsapp.ts` (what an
+Admin does on the card). Shared rules for the web and phone screens are in
+`features/sync/campaigns.ts` and `features/whatsapp-setup.ts`.
 
 ## The legal rules the code keeps
 
@@ -26,7 +29,9 @@ replies). Shared rules for the web and phone screens are in `features/sync/campa
 - **STOP.** A reply of STOP (also "stop offers", "unsubscribe", "रोकें", "बंद करो") ends offers
   from that business at once. Customers get a confirmation. If we can't tell which business the
   STOP was for, offers from every business stop. START brings them back for the business that last
-  wrote to them. Turning off marketing messages inside WhatsApp (Meta error 131050) counts as STOP.
+  wrote to them. Turning off marketing messages inside WhatsApp (Meta's `user_preferences` notice, or
+  error 131050) counts as STOP. Turning them on again there does not bring offers back: that takes
+  START, or agreeing with the shop.
 - **Quiet hours.** No offer goes between 9 pm and 7 am Kolkata time. One that falls in that time
   waits until 7 am. A campaign can't be scheduled into it.
 - **Only the owner** sends or stops a campaign, and only on Pro. Staff can't.
@@ -35,10 +40,11 @@ replies). Shared rules for the web and phone screens are in `features/sync/campa
   handled, and the message id links after 60 days (`retention` job).
 - Order updates keep going after STOP: they are utility messages the customer asked for.
 
-## Templates to submit in WhatsApp Manager
+## The templates
 
-Language: English (`en`), or set `WHATSAPP_TEMPLATE_LANGUAGE` to the code they were approved in.
-Each template has two body variables: `{{1}}` is the shop's name and `{{2}}` the message.
+Connecting sends all three to Meta by itself, in English (`en`), from
+`server/notify/whatsapp-templates.ts`. The first two have two values: `{{1}}` is the shop's name and
+`{{2}}` the message. The words are here for reference:
 
 **`vyapaarmate_update`**, category Utility:
 
@@ -47,10 +53,8 @@ Hello, here is an update from {{1}}.
 
 {{2}}
 
-Sent through VyapaarMate.
+This message is about your order, booking or account on VyapaarMate.
 ```
-
-Sample values for Meta: `Sri Sai Tiffins` and `We got order #12. It will be ready in about 15 minutes.`
 
 **`vyapaarmate_offer`**, category Marketing:
 
@@ -62,49 +66,85 @@ Hello, {{1}} has an offer for you.
 Reply STOP to stop offers from this shop.
 ```
 
-Sample values: `Sri Sai Tiffins` and `15% off orders over ₹200 before 10 am on Saturday. Use code SAT15.`
+**`vyapaarmate_code`**, category Authentication: Meta writes the words. It has a Copy code button, says
+the code expires in 10 minutes, and WhatsApp stops trying to deliver it after that.
 
 The campaign editor's preview shows the offer template's words (`offerIntro` and `OFFER_FOOTER`
 in `features/sync/campaigns.ts`). If Meta asks for other words, change them there too.
 
-## Setting it up (owner)
+## Setting it up
 
-1. In Meta Business Suite, create or choose VyapaarMate's business portfolio and finish business
-   verification.
-2. In Meta for Developers, create an app of type Business and add the WhatsApp product. Add the
-   phone number that will send for every shop. It must not be in use in the WhatsApp app. Set its
+**At Meta, once** (business.facebook.com and developers.facebook.com):
+
+1. Create VyapaarMate's business portfolio and finish business verification. Until then Meta lets a
+   new account start conversations with 250 people a day; after it, 2,000 and rising with use.
+2. Create an app, choose the use case "Connect with customers through WhatsApp" and the portfolio.
+   Use an app only for VyapaarMate: an app has one webhook.
+3. In WhatsApp Manager, Phone numbers, add the number that will send for every shop and confirm the
+   code Meta sends to it. It must not be in use in the WhatsApp or WhatsApp Business app. Set the
    display name to VyapaarMate.
-3. Create a System User with a permanent token that has `whatsapp_business_messaging` and
-   `whatsapp_business_management`. Add a payment method to the WhatsApp account, because Meta bills
-   VyapaarMate for each offer and update.
-4. Submit the two templates above and wait for approval, usually within a day.
-5. In Vercel, Production, add:
+4. In Business settings, WhatsApp accounts, add a payment method. The account must be billed in INR:
+   from 1 January 2027 Meta doesn't deliver for businesses in India billed in another currency.
+5. In Business settings, System users, add one with the Admin role. Give it full access to the app and
+   to the WhatsApp account, then Generate token: choose the app, choose Never for when it ends, and
+   tick `whatsapp_business_messaging` and `whatsapp_business_management`.
+6. Publish the app (App settings, Basic): an icon of 1024 by 1024 pixels, the privacy policy
+   `https://vyapaarmate.com/privacy`, the data deletion page `https://vyapaarmate.com/delete-account`
+   and a category. Until it is published Meta sends no receipts or replies from customers.
 
-   | Variable | Value |
-   | --- | --- |
-   | `VM_MSG_DRIVER` | `whatsapp` |
-   | `WHATSAPP_PHONE_NUMBER_ID` | The phone number's id (WhatsApp, API Setup) |
-   | `WHATSAPP_ACCESS_TOKEN` | The System User's permanent token (Sensitive) |
-   | `WHATSAPP_APP_SECRET` | App settings, Basic, App secret (Sensitive) |
-   | `WHATSAPP_WEBHOOK_VERIFY_TOKEN` | Any long random text, also typed in Meta's webhook form (Sensitive) |
-   | `VM_OTP_DRIVER` | `whatsapp`, once `vyapaarmate_code` is approved too (optional) |
-   | `VM_WA_UPDATE_TEMPLATE`, `VM_WA_OFFER_TEMPLATE`, `WHATSAPP_TEMPLATE_LANGUAGE` | Only if the names or the language differ from the above |
+**On the team console**, Settings, WhatsApp, an Admin presses Connect WhatsApp and pastes the App ID,
+the App secret, the WhatsApp Business Account ID and the access token, with a code from their
+authenticator app. The server then does the rest, and the card shows how each step stands:
 
-6. Redeploy. Then in the app's WhatsApp settings, Configuration, set the callback URL to
-   `https://www.vyapaarmate.com/api/v2/webhooks/whatsapp` with the same verify token, and
-   subscribe to the `messages` field.
-7. Check: send a campaign to yourself (agree to offers on your own customer record first). Then
-   watch the campaign show Sent, Delivered and Read, and reply STOP.
+- It checks the keys with Meta: the pair, the token's app, permissions and end date, and the account.
+  Keys Meta doesn't accept are not saved, and the form says which one to copy again.
+- It registers the number for sending, with a PIN it makes and keeps sealed. A number that already has a
+  PIN asks for it. With several numbers, the Admin chooses one. Meta's test number is never used.
+- It points the app's webhook to `/api/v2/webhooks/whatsapp` and subscribes the account to it. If Meta
+  doesn't take that from us, the card gives the two values to paste by hand.
+- It submits the three templates.
 
-Until step 5 is done, order updates show as "Not sent" with a Send button that opens WhatsApp on the
-owner's phone. Campaigns are refused with "WhatsApp offers start once VyapaarMate's WhatsApp number
-is connected".
+Nothing goes until the number is on and Meta has approved the template a message uses. Then it starts by
+itself, and every Admin gets an email. Sign-in codes start on WhatsApp the same way, unless "Sign-in
+codes on WhatsApp" is switched off on the card; people can still choose to get theirs by email. "Send a test" sends one update to a number and shows
+when it is delivered and read.
+
+Until then order updates show as "Not sent" with a Send button that opens WhatsApp on the owner's phone,
+and campaigns are refused with "WhatsApp offers start once VyapaarMate's WhatsApp number is connected".
+
+## Keeping an eye on it
+
+The job `whatsapp.check` asks Meta how the number, the webhook, the templates and the account stand. It
+only looks; only an Admin's own press changes anything at Meta. It runs every day, every half hour while
+a template waits for review or Meta has stopped sending, when Meta tells us a template or the account
+changed, and when a message is refused because of our account. Every Admin gets one email when something
+changes: a template approved, rejected or paused, the number off, receipts not reaching us, sending
+stopped, the keys no longer working, or the token ending within 10 days. If Meta doesn't answer, the
+last known answer stays, so messages keep going.
+
+The keys are in `vm.platform_setting` (migration 0028): row `whatsapp` holds the ids and the sealed
+secret, token, verify token and PIN ([secrets.md](secrets.md)), and row `whatsapp-status` what Meta last
+said. Changing or removing them needs a fresh authenticator code. Disconnect stops messages at once and
+forgets the keys here; the number, the templates and the app stay at Meta.
+
+**The environment still works** when nothing is saved in Settings: `VM_MSG_DRIVER` and `VM_OTP_DRIVER` set
+to `whatsapp`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_APP_SECRET`,
+`WHATSAPP_WEBHOOK_VERIFY_TOKEN`, and the template names `VM_WA_UPDATE_TEMPLATE`, `VM_WA_OFFER_TEMPLATE`
+and `VM_WA_OTP_TEMPLATE` with `WHATSAPP_TEMPLATE_LANGUAGE`. Then nothing is set up or checked for you.
+A connection saved in Settings replaces all of them.
+
+**Customers with a username.** WhatsApp can hide a customer's phone number. A reply that quotes one of our
+messages still reaches the right shop, through the number that message went to. One that quotes nothing
+can't be matched and is left out. Messages and codes from us always go to the mobile number.
+
+**Trying it without Meta.** `server/dev/fake-meta.ts` stands in for Meta's API in
+`server/admin/whatsapp.test.ts`.
 
 ## Cost
 
 Meta charges the account that owns the number, so VyapaarMate pays. Approximate rates in India
-before GST: marketing about ₹0.86 a message, utility about ₹0.12, and replies inside the 24-hour
-window are free. A campaign goes to at most 1,000 customers.
+before GST: marketing about ₹0.86 a message, utility and sign-in codes about ₹0.12, and replies inside
+the 24-hour window are free. A campaign goes to at most 1,000 customers.
 
 ## How it moves live
 

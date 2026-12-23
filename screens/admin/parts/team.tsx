@@ -291,7 +291,7 @@ function RoleForm({ role, roles, held, onDone, onClose, onRemove }: { role: Team
         </>
       )}
       {role?.access === "all" ? (
-        <p className="muted" style={{ fontSize: 15, lineHeight: 1.5 }}>An Admin sees and does everything. Only Admins add people, change roles, change payment keys and payout details, and act on a shop as its owner. This role can&apos;t be changed.</p>
+        <p className="muted" style={{ fontSize: 15, lineHeight: 1.5 }}>An Admin sees and does everything. Only Admins add people, change roles, change payment and WhatsApp keys and payout details, and act on a shop as its owner. This role can&apos;t be changed.</p>
       ) : (
         ACCESS_AREAS.map((area) => (
           <fieldset key={area.name} disabled={!edit}>

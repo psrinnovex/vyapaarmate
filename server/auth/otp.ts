@@ -1,7 +1,9 @@
 import { query } from "@/server/db";
 import { HttpError } from "@/server/http";
 import { codeEmail } from "@/server/notify/email";
+import { aboutOurAccount, WhatsAppRefused } from "@/server/notify/graph";
 import { sendCode, sendEmail, showCodesInDevelopment } from "@/server/notify/senders";
+import { CODE_MINUTES } from "./code-minutes";
 import { newId, pepper, sha256, sixDigits } from "./tokens";
 
 /**
@@ -9,7 +11,6 @@ import { newId, pepper, sha256, sixDigits } from "./tokens";
  * per phone (one every 30 seconds, 5 an hour) and per network address (30 an hour).
  */
 
-export const CODE_MINUTES = 10;
 const RESEND_SECONDS = 30;
 
 const hashCode = (id: string, code: string) => sha256(`${id}:${code}:${pepper()}`);
@@ -50,7 +51,11 @@ export async function startCode(phone: string, purpose: string, ip: string, deli
     CODE_MINUTES,
     ip
   ]);
-  await deliver(code);
+  await deliver(code).catch((error: unknown) => {
+    // This number can't get WhatsApp messages; asking again won't help.
+    if (error instanceof WhatsAppRefused && !aboutOurAccount(error)) throw new HttpError(400, "WhatsApp can't deliver a code to this number. Check it, or use your email.");
+    throw error;
+  });
   return { otpId: id, resendIn: RESEND_SECONDS, devCode: showCodesInDevelopment(channel) ? code : undefined };
 }
 

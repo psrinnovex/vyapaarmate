@@ -2,6 +2,7 @@ import { claim, done, failed, later, RunLater, type Job } from "./queue";
 import { handlers, onGiveUp } from "./handlers";
 import { captureServer } from "@/server/ops/issues";
 import { flushDue, flushMetrics, track } from "@/server/ops/metrics";
+import { platformKnown } from "@/server/platform";
 
 /**
  * Runs due jobs until none are left or time is up. Started once a request that queued work has
@@ -12,6 +13,8 @@ import { flushDue, flushMetrics, track } from "@/server/ops/metrics";
 export async function runJobs({ limit = 20, deadlineMs = 25_000 } = {}) {
   const until = Date.now() + deadlineMs;
   let ran = 0;
+  // Charges and messages go by the keys saved in Settings, which a server started by the daily run hasn't read yet.
+  if (!(await platformKnown())) return ran;
   while (Date.now() < until) {
     const jobs = await claim(limit);
     if (!jobs.length) break;

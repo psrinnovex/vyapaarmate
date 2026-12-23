@@ -115,7 +115,10 @@ export function SignIn({ adding }: { adding?: boolean }) {
   const { profile, loaded } = useShopState();
   // Until WhatsApp is set up, codes go to an email address instead of the phone.
   const routes = useCodeRoutes();
-  const byEmail = codesByEmail(routes);
+  // Someone who joined with an email gets the code there, also once phone codes are on.
+  const [viaEmail, setViaEmail] = useState(false);
+  const canSwitch = !adding && Boolean(routes?.phone && routes.email);
+  const byEmail = codesByEmail(routes) || (canSwitch && viaEmail);
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [touched, setTouched] = useState(false);
@@ -156,7 +159,7 @@ export function SignIn({ adding }: { adding?: boolean }) {
         {adding ? "Add your phone" : "Sign in"}
       </h1>
       <p style={{ fontSize: 16, marginTop: 10 }}>
-        {adding ? "Add the number you order with once. Next time you sign in with a code instead of a password." : byEmail ? "Use your email. We send a 6-digit code to it." : "Use the phone number you order with. We send a 6-digit code by SMS."}
+        {adding ? "Add the number you order with once. Next time you sign in with a code instead of a password." : byEmail ? "Use your email. We send a 6-digit code to it." : "Use the phone number you order with. We send a 6-digit code on WhatsApp."}
       </p>
       {forOrder && !adding && (
         <p className="panel" role="status" style={{ marginTop: 14, padding: "10px 14px", fontSize: 14 }}>
@@ -178,6 +181,17 @@ export function SignIn({ adding }: { adding?: boolean }) {
           <PhoneField value={phone} onChange={setPhone} error={error} onBlur={() => phone && setTouched(true)} inputRef={ref} />
         )}
       </div>
+      {canSwitch && (
+        <Act
+          onClick={() => {
+            setViaEmail(!viaEmail);
+            setTouched(false);
+          }}
+          style={{ fontWeight: 600, fontSize: 15, marginTop: 12, display: "inline-block" }}
+        >
+          {viaEmail ? "Use my mobile number instead" : "Joined with your email? Get the code there"}
+        </Act>
+      )}
       <button type="button" data-submit className="btn signal lg" style={{ width: "100%", marginTop: 18 }} onClick={send}>
         Send code
       </button>

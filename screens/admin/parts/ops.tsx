@@ -120,13 +120,11 @@ interface TemplateUse {
   category: "Utility" | "Marketing" | "Authentication";
   for: string;
   body: string;
+  status: { text: string; tone: string };
   counts: { sent: number; delivered: number; read: number; failed: number };
   period: "week" | "day";
 }
 interface Templates {
-  connected: boolean;
-  logOnly: boolean;
-  codesOnWhatsApp: boolean;
   language: string;
   templates: TemplateUse[];
 }
@@ -138,19 +136,13 @@ function usageLine(t: TemplateUse) {
   return `${c.sent} this week, ${c.delivered} delivered${c.read ? `, ${c.read} read` : ""}${c.failed ? `, ${c.failed} failed` : ""}`;
 }
 
-/** A19: the templates VyapaarMate sends in, as approved by Meta, and how they are doing. */
+/** A19: the templates VyapaarMate sends in, what Meta says about each, and how they are doing. */
 export function TemplatesBoard() {
   const { data, error } = useAdminGet<Templates>("/api/v2/admin/templates", 60_000);
   const list = data?.templates ?? [];
   const [selected, setSelected] = useState(0);
   const [active, setActive] = useRowNav(list.length, (i) => setSelected(i));
   const shown = list[selected] ?? list[0];
-  const status = (t: TemplateUse) => {
-    if (!data) return { text: "", tone: "" };
-    if (t.category === "Authentication") return data.codesOnWhatsApp ? { text: "Sending codes", tone: "ok" } : { text: "Codes go by the log", tone: "new" };
-    if (data.connected) return t.counts.failed > t.counts.delivered && t.counts.failed > 0 ? { text: "Failing, check in Meta", tone: "bad" } : { text: "Sending", tone: "ok" };
-    return data.logOnly ? { text: "Testing, written to the log", tone: "new" } : { text: "WhatsApp not connected", tone: "wait" };
-  };
 
   return (
     <>
@@ -164,18 +156,15 @@ export function TemplatesBoard() {
           <thead><tr><th>Template</th><th>Category</th><th>Language</th><th>Status</th><th>Use</th></tr></thead>
           <tbody>
             <Rows ready={!!data}>
-              {list.map((t, i) => {
-                const st = status(t);
-                return (
-                  <Row key={t.name} sig={`${st.text}|${usageLine(t)}`} active={i === active || (active < 0 && i === selected)} index={i} style={{ cursor: "pointer" }} onClick={() => { setActive(i); setSelected(i); }}>
-                    <td><b>{t.name}</b><br /><span className="muted" style={{ fontSize: "13px" }}>{t.for}</span></td>
-                    <td>{t.category}</td>
-                    <td>{data?.language === "en" ? "English" : data?.language}</td>
-                    <td><span className={`chip ${st.tone}`}>{st.text}</span></td>
-                    <td>{usageLine(t)}</td>
-                  </Row>
-                );
-              })}
+              {list.map((t, i) => (
+                <Row key={t.name} sig={`${t.status.text}|${usageLine(t)}`} active={i === active || (active < 0 && i === selected)} index={i} style={{ cursor: "pointer" }} onClick={() => { setActive(i); setSelected(i); }}>
+                  <td><b>{t.name}</b><br /><span className="muted" style={{ fontSize: "13px" }}>{t.for}</span></td>
+                  <td>{t.category}</td>
+                  <td>{data?.language === "en" ? "English" : data?.language}</td>
+                  <td><span className={`chip ${t.status.tone}`}>{t.status.text}</span></td>
+                  <td>{usageLine(t)}</td>
+                </Row>
+              ))}
             </Rows>
           </tbody>
         </table>

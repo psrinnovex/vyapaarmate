@@ -157,7 +157,7 @@ function UpiCard({ current, name, shop }: { current: string; name: string; shop?
                 onChange={(code) => code.length < 6 && codeError && setCodeError(null)}
                 onComplete={(code) => {
                   if (code !== DEMO_CODE) {
-                    setCodeError("That code is not right. Check the SMS and try again.");
+                    setCodeError("That code is not right. Check the message and try again.");
                     return;
                   }
                   setPending({ upi: upi.trim(), at: Date.now() });
