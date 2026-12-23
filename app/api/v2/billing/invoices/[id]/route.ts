@@ -8,6 +8,6 @@ export const GET = route(async (request: Request, ctx: { params: Promise<{ id: s
   const { id } = await ctx.params;
   const found = await invoice(id);
   if (!found) throw new HttpError(404, "No such invoice.");
-  requireBilling(await grantFor(request), found.shop_id);
+  requireBilling(await grantFor(request), found.shop_id, true);
   return json({ ...found, issuedAt: new Date(found.issued_at).getTime(), url: invoiceLink(found.id) });
 });

@@ -225,7 +225,7 @@ const tellAdmins = (db: PoolClient, title: string, body: string) =>
   db.query(
     `INSERT INTO vm.job (kind, payload)
      SELECT 'admin.alert', jsonb_build_object('accountId', id, 'title', $1::text, 'body', $2::text)
-       FROM vm.account WHERE role = 'admin' AND disabled_at IS NULL AND password_hash IS NOT NULL AND email IS NOT NULL AND (job IS NULL OR job NOT IN ('Support agent', 'Support lead'))`,
+       FROM vm.account WHERE role = 'admin' AND disabled_at IS NULL AND password_hash IS NOT NULL AND email IS NOT NULL AND (job IS NULL OR job = 'Admin')`,
     [title, body]
   );
 

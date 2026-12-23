@@ -58,3 +58,11 @@
 @media (max-width: 899px) {
   .console-main.admin h1.d { font-size: clamp(26px, 7vw, 32px) !important; }
 }
+/* Team and access (A13): a role is a button with its people and what it may do. */
+.team-roles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 12px; margin-top: 8px; }
+.team-role { display: grid; gap: 4px; align-content: start; padding: 16px; text-align: left; font: inherit; font-size: 14px; line-height: 1.45; color: inherit; cursor: pointer; }
+.team-role-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.team-role-top b { font-size: 16px; font-weight: 600; }
+.team-role-note { font-size: 13px; }
+/* A choice list in these forms shows its arrow, so it doesn't read as a text field. */
+.set-form .inp > select { padding-right: 28px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%235b6259' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E") no-repeat right center; }

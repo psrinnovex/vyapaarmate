@@ -5,7 +5,8 @@ import { needsThinking } from "@/features/mitra/understand";
 import type { ShopKind } from "@/features/sync/model";
 import { query, tx } from "@/server/db";
 import { HttpError } from "@/server/http";
-import type { Grant } from "@/server/sync/visibility";
+import { teamCan } from "@/features/team";
+import { accessIn, type Grant } from "@/server/sync/visibility";
 import { shopFacts } from "./facts";
 import { vyapaarmateKnowledge } from "./knowledge";
 import { scrub } from "./privacy";
@@ -130,7 +131,8 @@ export const NOT_NOW = "Mitra can't answer questions like this just now. Questio
 
 export async function askMitra(grant: Grant, input: { shopId: string; question: string; history?: Turn[] }, token: string | null, now = Date.now()): Promise<MitraAnswer> {
   const shopId = input.shopId;
-  if (!(grant.role === "admin" || ((grant.role === "owner" || grant.role === "staff") && grant.shopId === shopId))) throw new HttpError(403, "Mitra answers the shop's own team.");
+  // The answer is about the shop's sales and customers.
+  if (!(teamCan(accessIn(grant), "orders.see") || ((grant.role === "owner" || grant.role === "staff") && grant.shopId === shopId))) throw new HttpError(403, "Mitra answers the shop's own team.");
   const question = input.question.replace(/\s+/g, " ").trim().slice(0, 600);
   if (!question) throw new HttpError(400, "Type or say a question first");
   const [shop] = await query<{ plan: string | null; kind: string | null }>("SELECT lower(data->>'plan') AS plan, data->>'kind' AS kind FROM vm.row WHERE tbl = 'shops' AND id = $1", [shopId]);

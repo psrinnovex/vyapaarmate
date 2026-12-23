@@ -1,13 +1,9 @@
 import { query } from "@/server/db";
 import { HttpError } from "@/server/http";
-import { requireTeamAction } from "@/server/admin/roles";
+import { requireTeamAction, requireTeamSees } from "@/server/admin/roles";
 import type { Grant } from "@/server/sync/visibility";
 
 /** System health for the VyapaarMate team: live connections, requests, jobs, payments callbacks and issues. */
-
-const onlyAdmin = (grant: Grant) => {
-  if (grant.role !== "admin") throw new HttpError(403, "Only the VyapaarMate team can see this.");
-};
 
 const num = (value: unknown) => Number(value ?? 0) || 0;
 
@@ -21,7 +17,7 @@ async function safe<T>(rows: Promise<T[]>): Promise<T[]> {
 }
 
 export async function opsSummary(grant: Grant) {
-  onlyAdmin(grant);
+  requireTeamSees(grant, "system.see");
   const [liveRow] = await safe(query<{ streams: string; instances: string }>("SELECT coalesce(sum(streams), 0) AS streams, count(*) AS instances FROM vm.instance WHERE seen_at > now() - interval '2 minutes'"));
   const [hour] = await safe(
     query<{ count: string; errors: string; total: string; slowest: number }>(
@@ -95,7 +91,7 @@ export interface IssueFilter {
 }
 
 export async function listIssues(grant: Grant, filter: IssueFilter) {
-  onlyAdmin(grant);
+  requireTeamSees(grant, "system.see");
   const rows = await safe(
     query<{ fingerprint: string; source: string; area: string; kind: string; message: string; place: string; status: string; hits: string; first_seen: Date; last_seen: Date; last_version: string | null; day: string; people: string; shops: string }>(
       `SELECT i.fingerprint, i.source, i.area, i.kind, i.message, i.place, i.status, i.hits, i.first_seen, i.last_seen, i.last_version,
@@ -132,7 +128,7 @@ export async function listIssues(grant: Grant, filter: IssueFilter) {
 }
 
 export async function issueDetail(grant: Grant, id: string) {
-  onlyAdmin(grant);
+  requireTeamSees(grant, "system.see");
   const [issue] = await query<{ fingerprint: string; source: string; area: string; kind: string; message: string; detail: string; place: string; status: string; hits: string; first_seen: Date; last_seen: Date; resolved_at: Date | null; last_version: string | null; last_agent: string | null }>(
     "SELECT * FROM vm.issue WHERE fingerprint = $1",
     [id]

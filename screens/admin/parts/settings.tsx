@@ -10,9 +10,8 @@ import { ago, time } from "@/features/sync/format";
 import { istDay } from "@/features/sync/model";
 import { useNow } from "@/features/sync/react";
 import type { ConsoleSettings } from "@/server/admin/settings";
-import Link from "@/ui/link";
 import { Inp, Seg, SEG_STYLE, Sheet, toast } from "@/ui/vm";
-import { useCan } from "./can";
+import { PageLink, useCan } from "./can";
 import { Confirm, dm } from "./kit";
 import { FeatureSwitches } from "./ops";
 import { adminCall, useAdminGet } from "./team-live";
@@ -330,7 +329,9 @@ const PLANS: PlanId[] = ["free", "growth", "pro"];
 export function SettingsBoard() {
   const { data, error, reload } = useAdminGet<ConsoleSettings>("/api/v2/admin/settings", 60_000);
   const now = useNow(30_000);
-  const allowed = useCan()("platform.company");
+  const can = useCan();
+  // VyapaarMate's own payment keys and payout details stay with Admins.
+  const keys = can("platform.payments");
   const [open, setOpen] = useState<Open>(null);
   const close = () => setOpen(null);
   const send: Send = async (change, done) => {
@@ -363,7 +364,6 @@ export function SettingsBoard() {
 
   return (
     <>
-      {!allowed && <p className="muted" style={{ marginTop: 8 }}>Only an Admin changes these</p>}
       <div className="set-cols">
         <div>
           <Card
@@ -371,7 +371,7 @@ export function SettingsBoard() {
             title="Launch"
             note={edit.launch.open ? "Open: everyone can use the website and both apps" : "Closed: visitors see the landing pages, the legal pages and pre-registration. Your team and the people below use everything"}
             changed={changed.launch}
-            action={allowed && (edit.launch.open ? <EditButton onClick={() => setOpen("launch")} danger>Close to the public</EditButton> : <button type="button" className="btn signal sm" onClick={() => setOpen("launch")}>Open to everyone</button>)}
+            action={can("platform.launch") && (edit.launch.open ? <EditButton onClick={() => setOpen("launch")} danger>Close to the public</EditButton> : <button type="button" className="btn signal sm" onClick={() => setOpen("launch")}>Open to everyone</button>)}
           >
             {!edit.launch.open && (
               <>
@@ -380,14 +380,14 @@ export function SettingsBoard() {
                     <b>Launch day</b>
                     <p className="muted">{(now && launchDay(edit.launch.day, now)) || "Not told, pages say it opens soon"}</p>
                   </div>
-                  {allowed && <EditButton onClick={() => setOpen("launch-day")} label="Edit the launch day" />}
+                  {can("platform.launch") && <EditButton onClick={() => setOpen("launch-day")} label="Edit the launch day" />}
                 </div>
                 <div className="set-row">
                   <div>
                     <b>Let in before launch</b>
-                    <p className="muted">{edit.launch.guests.length ? "They sign in at vyapaarmate.com/invited or in the apps" : "Only your team. Add yourself and your test shops to use the apps"}</p>
+                    <p className="muted">{!can("platform.launch") ? "Shown to those whose role covers the launch" : edit.launch.guests.length ? "They sign in at vyapaarmate.com/invited or in the apps" : "Only your team. Add yourself and your test shops to use the apps"}</p>
                   </div>
-                  {allowed && <EditButton onClick={() => setOpen("guest")}>Let someone in</EditButton>}
+                  {can("platform.launch") && <EditButton onClick={() => setOpen("guest")}>Let someone in</EditButton>}
                 </div>
                 {edit.launch.guests.length > 0 && (
                   <ul className="set-guests">
@@ -397,7 +397,7 @@ export function SettingsBoard() {
                           <span className="num" translate="no">{pretty(guest.who)}</span>
                           {guest.name && <span className="muted">{guest.name}</span>}
                         </span>
-                        {allowed && (
+                        {can("platform.launch") && (
                           <EditButton danger label={`Remove ${guest.who}`} onClick={() => void send({ part: "unguest", who: guest.who }, `${guest.name || pretty(guest.who)} can't come in any more`).catch((e: Error) => toast(e.message, { tone: "bad" }))}>
                             Remove
                           </EditButton>
@@ -409,7 +409,7 @@ export function SettingsBoard() {
               </>
             )}
             <p style={{ marginTop: 12, fontSize: 15 }}>
-              <Link href="/admin/pre-registrations">See who pre-registered</Link>
+              <PageLink href="/admin/pre-registrations">See who pre-registered</PageLink>
             </p>
           </Card>
 
@@ -421,7 +421,7 @@ export function SettingsBoard() {
             id="notice"
             title="Notice in the apps"
             changed={changed.notice}
-            action={allowed && (edit.notice ? <span className="set-actions"><EditButton onClick={() => setOpen("unnotice")} danger>Take down</EditButton><EditButton onClick={() => setOpen("notice")} label="Edit the notice" /></span> : <EditButton onClick={() => setOpen("notice")}>Write a notice</EditButton>)}
+            action={can("platform.notice") && (edit.notice ? <span className="set-actions"><EditButton onClick={() => setOpen("unnotice")} danger>Take down</EditButton><EditButton onClick={() => setOpen("notice")} label="Edit the notice" /></span> : <EditButton onClick={() => setOpen("notice")}>Write a notice</EditButton>)}
           >
             {edit.notice ? (
               <>
@@ -440,19 +440,19 @@ export function SettingsBoard() {
                   <b>{name}</b>
                   <p className="muted">Works from {edit.apps[app].min} on. Updates from {edit.apps[app].link ? <a href={edit.apps[app].link} target="_blank" rel="noopener noreferrer">your link</a> : "Google Play"}</p>
                 </div>
-                {allowed && <EditButton onClick={() => setOpen(app)} label={`Edit ${name} app`} />}
+                {can("platform.apps") && <EditButton onClick={() => setOpen(app)} label={`Edit ${name} app`} />}
               </div>
             ))}
           </Card>
 
-          <Card id="prices" title="Plans and prices" changed={changed.prices} action={allowed && <EditButton onClick={() => setOpen("prices")}>Change prices</EditButton>}>
+          <Card id="prices" title="Plans and prices" changed={changed.prices} action={can("platform.prices") && <EditButton onClick={() => setOpen("prices")}>Change prices</EditButton>}>
             {edit.prices.next && (
               <div className="set-row" style={{ borderTop: 0 }}>
                 <div>
                   <b>From {longDay.format(edit.prices.next.from)}</b>
                   <p className="muted">Growth {rupees(edit.prices.next.growth)} and Pro {rupees(edit.prices.next.pro)} a month. Shops have been told</p>
                 </div>
-                {allowed && <EditButton onClick={() => setOpen("unplan")} danger>Call off</EditButton>}
+                {can("platform.prices") && <EditButton onClick={() => setOpen("unplan")} danger>Call off</EditButton>}
               </div>
             )}
             <div style={{ overflowX: "auto", marginTop: 8 }}>
@@ -479,7 +479,7 @@ export function SettingsBoard() {
         </div>
 
         <div>
-          <Card id="company" title="Company details" changed={changed.company} action={allowed && <EditButton onClick={() => setOpen("company")} label="Edit company details" />}>
+          <Card id="company" title="Company details" changed={changed.company} action={can("platform.company") && <EditButton onClick={() => setOpen("company")} label="Edit company details" />}>
             <dl>
               <Fact k="Legal name" v={COMPANY.legalName} />
               <Fact k="GSTIN" v={company.gstin ?? "Not set, shops can't pay online yet"} tone={company.gstin ? undefined : "bad"} />
@@ -498,7 +498,7 @@ export function SettingsBoard() {
             title="Online payments"
             note="Plans, AutoPay and balance top-ups that shops pay you through Cashfree"
             changed={changed.gateway}
-            action={allowed && <span className="set-actions">{edit.gateway && <EditButton onClick={() => setOpen("ungateway")} danger>Remove</EditButton>}<EditButton onClick={() => setOpen("gateway")}>{edit.gateway ? "Change keys" : "Add keys"}</EditButton></span>}
+            action={keys && <span className="set-actions">{edit.gateway && <EditButton onClick={() => setOpen("ungateway")} danger>Remove</EditButton>}<EditButton onClick={() => setOpen("gateway")}>{edit.gateway ? "Change keys" : "Add keys"}</EditButton></span>}
           >
             <dl>
               <Fact k="Cashfree" v={cashfree} tone={data.plans.keys ? undefined : "bad"} />
@@ -519,7 +519,7 @@ export function SettingsBoard() {
             </dl>
           </Card>
 
-          <Card id="payee" title="Paid to you directly" note="Where a shop sends money by UPI or bank transfer" changed={changed.payee} action={allowed && <EditButton onClick={() => setOpen("payee")} label="Edit where shops pay you" />}>
+          <Card id="payee" title="Paid to you directly" note="Where a shop sends money by UPI or bank transfer" changed={changed.payee} action={keys && <EditButton onClick={() => setOpen("payee")} label="Edit where shops pay you" />}>
             <dl>
               <Fact k="UPI ID" v={edit.payee.upi ?? "Not set"} tone={edit.payee.upi ? undefined : "muted"} />
               <Fact k="Bank account" v={edit.payee.bankAccount && edit.payee.ifsc ? `${edit.payee.bankAccount}, ${edit.payee.ifsc}${edit.payee.bankName ? `, ${edit.payee.bankName}` : ""}` : "Not set"} tone={edit.payee.bankAccount ? undefined : "muted"} />

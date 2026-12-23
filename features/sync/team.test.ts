@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { applyChanges, runMutation, switchesOf, type Actor, type MutationArgs, type MutationName, type Ticket, type World } from "./model";
 import { seedWorld } from "./seed";
-import { teamCan, teamRoleOf } from "../team";
 
 const NOW = Date.parse("2026-11-26T04:30:00Z"); // 10:00 am in India
 const owner: Actor = { role: "owner", shopId: "s_sai", device: "owner-phone" };
@@ -141,15 +140,4 @@ test("coupons: a plain code, a sensible value, once each", () => {
   assert.throws(() => run(world, "coupon.add", { code: "GROW10", kind: "days", value: 30, plan: "pro", limit: null, ends: null }), /already exists/);
   world = run(world, "coupon.active", { code: "GROW10", active: false }).world;
   assert.equal(world.coupons.GROW10.active, false);
-});
-
-test("team roles: agents answer, leads also assign and approve, Admins do the rest", () => {
-  assert.equal(teamRoleOf(null), "Admin", "the first accounts have no role and stay full Admins");
-  assert.equal(teamCan("Support agent", "ticket.reply"), true);
-  assert.equal(teamCan("Support agent", "case.assign"), false);
-  assert.equal(teamCan("Support lead", "case.assign"), true);
-  assert.equal(teamCan("Support lead", "shop.review"), true);
-  assert.equal(teamCan("Support lead", "shop.suspend"), false);
-  assert.equal(teamCan("Admin", "shop.suspend"), true);
-  assert.equal(teamCan("Support lead", "coupon.add"), false);
 });

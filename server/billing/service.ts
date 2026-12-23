@@ -31,7 +31,7 @@ import { launchRegion } from "@/features/billing/place";
 import { query, tx } from "@/server/db";
 import { HttpError } from "@/server/http";
 import { recordAudit } from "@/server/admin/audit";
-import { requireTeamAction } from "@/server/admin/roles";
+import { requireTeamAction, requireTeamSees } from "@/server/admin/roles";
 import { enqueue } from "@/server/jobs/queue";
 import { appUrl, assertPaymentsOpen, provider, providerName, type Launch } from "@/server/payments/provider";
 import { commitSystem } from "@/server/sync/service";
@@ -150,9 +150,9 @@ async function ownerOf(shopId: string) {
   return owner ?? null;
 }
 
-/** Owners manage their own plan; the VyapaarMate team can manage any. */
-export function requireBilling(grant: Grant, shopId: string) {
-  if (grant.role === "admin") return;
+/** Owners manage their own plan. A VyapaarMate Admin can manage any, and a role that sees billing can look. */
+export function requireBilling(grant: Grant, shopId: string, look = false) {
+  if (grant.role === "admin") return look ? requireTeamSees(grant, "billing.see") : requireTeamAction(grant, "billing.owner");
   if (grant.role === "owner" && grant.shopId === shopId) return;
   if (!grant.accountId) throw new HttpError(401, "Sign in to continue.");
   throw new HttpError(403, "Only the owner can change this business's plan.");
@@ -350,7 +350,7 @@ export async function billingOrder(id: string): Promise<BillingOrder | null> {
 export async function checkOrder(id: string, grant: Grant | null): Promise<BillingOrder> {
   let order = await billingOrder(id);
   if (!order) throw new HttpError(404, "This payment doesn't exist.");
-  if (grant) requireBilling(grant, order.shop_id);
+  if (grant) requireBilling(grant, order.shop_id, true);
   if (order.status === "created") {
     const gateway = await provider(order.provider as "sandbox" | "cashfree");
     const renewal = order.kind === "renew" && order.method === "autopay" && order.provider_ref;
@@ -583,7 +583,7 @@ export async function syncShop(shopId: string) {
 // ---------------------------------------------------------------- what owners see
 
 export async function summary(grant: Grant, shopId: string) {
-  requireBilling(grant, shopId);
+  requireBilling(grant, shopId, true);
   await advance(shopId);
   // A period fixed by hand in the database reaches the shop's own row here.
   await syncShop(shopId);

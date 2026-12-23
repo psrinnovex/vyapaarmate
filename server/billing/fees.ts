@@ -9,7 +9,8 @@ import { recordShopAudit } from "@/server/admin/audit";
 import { requireTeamAction } from "@/server/admin/roles";
 import { paymentsOpen } from "@/server/payments/provider";
 import { commitSystem } from "@/server/sync/service";
-import type { Grant } from "@/server/sync/visibility";
+import { teamCan } from "@/features/team";
+import { accessIn, type Grant } from "@/server/sync/visibility";
 
 /**
  * Per-order fees from each business's prepaid VyapaarMate balance (features/billing/fees,
@@ -154,7 +155,7 @@ export async function adjustBalance(grant: Grant, shopId: string, amountPaise: n
 
 /** The balance and its latest entries, for the owner (Money) or the team. */
 export async function feeSummary(grant: Grant, shopId: string) {
-  if (!(grant.role === "admin" || ((grant.role === "owner" || grant.role === "staff") && grant.shopId === shopId))) throw new HttpError(403, "Only this business can see its balance.");
+  if (!(teamCan(accessIn(grant), "billing.see") || ((grant.role === "owner" || grant.role === "staff") && grant.shopId === shopId))) throw new HttpError(403, "Only this business can see its balance.");
   const state = await syncOrderFees(shopId, null);
   const entries = await query<{ kind: string; amount_paise: number; customer_paise: number; business_paise: number; token: number | null; note: string | null; ref: string | null; created_at: Date }>(
     "SELECT kind, amount_paise, customer_paise, business_paise, token, note, ref, created_at FROM vm.fee_ledger WHERE shop_id = $1 ORDER BY created_at DESC LIMIT 60",

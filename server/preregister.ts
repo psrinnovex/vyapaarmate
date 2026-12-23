@@ -5,7 +5,7 @@ import { checkAttempts, failAttempt } from "@/server/auth/limits";
 import { tx, query } from "@/server/db";
 import { HttpError } from "@/server/http";
 import { recordAudit } from "@/server/admin/audit";
-import { requireTeamAction } from "@/server/admin/roles";
+import { requireTeamAction, requireTeamSees } from "@/server/admin/roles";
 import { invitedKeys } from "@/server/launch-state";
 import { codeRoutes } from "@/server/notify/senders";
 import { launchOpen } from "@/server/platform";
@@ -121,10 +121,6 @@ const shown = (r: Saved): PreRow => ({
   letIn: invitedKeys().some((key) => key === r.phone || key === r.email)
 });
 
-const requireTeam = (grant: Grant) => {
-  if (grant.role !== "admin") throw new HttpError(403, "Only the VyapaarMate team can see this.");
-};
-
 function where({ kind, todo, find }: PreFilter) {
   const values: unknown[] = [];
   const parts: string[] = [];
@@ -141,7 +137,7 @@ function where({ kind, todo, find }: PreFilter) {
 
 /** One page of the list, newest first, with the totals over everything. */
 export async function listPreRegistrations(grant: Grant, filter: PreFilter) {
-  requireTeam(grant);
+  requireTeamSees(grant, "prereg.see");
   const { sql, values } = where(filter);
   const page = Math.max(0, Math.floor(filter.page ?? 0));
   const rows = await query<Saved>(`SELECT ${COLUMNS} FROM vm.preregistration ${sql} ORDER BY created_at DESC, id LIMIT ${PRE_PAGE} OFFSET ${page * PRE_PAGE}`, values);

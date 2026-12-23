@@ -8,13 +8,13 @@ import { dayTotals } from "./history";
 import { mergeHistory } from "@/features/mitra/days";
 import { ORDERS_PAUSED } from "@/features/platform";
 import { checkRefs } from "@/server/media/service";
-import { audienceOf, BUSINESS, isStaffOf, orderAudience, PUBLIC, shapeChange, shapeRow, ticketAudience, type Grant } from "./visibility";
+import { accessIn, audienceOf, BUSINESS, isStaffOf, orderAudience, PUBLIC, shapeChange, shapeRow, teamSees, ticketAudience, type Grant } from "./visibility";
 import { loadFor, PLATFORM, TEAM_TABLES, targetShop, writeRows } from "./store";
 import { TITLE as REASON_TITLE } from "@/features/support/mitra";
 import { moreBusinessesNote } from "@/server/businesses";
 import { kickJobs } from "@/server/jobs/kick";
 import { whatsAppLive } from "@/server/notify/senders";
-import { teamCan, teamRefusal } from "@/features/team";
+import { accessOf, teamCan, teamRefusal } from "@/features/team";
 import { auditKind, recordAudit } from "@/server/admin/audit";
 
 /**
@@ -129,8 +129,12 @@ export async function pushOne(grant: Grant, mutation: Mutation): Promise<PushRes
           // Offers cost the business money and speak in its name, so only the owner sends them.
           if (mutation.name.startsWith("campaign.") && grant.role === "staff") throw new MutationError("Only the owner can send or stop WhatsApp offers.");
           if (mutation.name === "campaign.send" && !whatsAppLive()) throw new MutationError("WhatsApp offers start once VyapaarMate's WhatsApp number is connected. Our team is setting it up.");
-          // The team's roles (features/team.ts): each action needs the role it names.
-          if (grant.role === "admin" && !teamCan(grant.job, mutation.name)) throw new MutationError(teamRefusal(mutation.name));
+          // The team's roles (features/team.ts): each action needs the permission it names.
+          if (grant.role === "admin" && !teamCan(accessIn(grant), mutation.name)) throw new MutationError(teamRefusal(mutation.name));
+          // Correcting a shop is its pin and reach. The rest, its UPI ID first of all, is its owner's to ask for (shop.change).
+          if (mutation.name === "shop.update" && grant.role === "admin" && accessIn(grant) !== "all" && Object.keys((mutation.args as { patch?: object }).patch ?? {}).some((key) => key !== "geo" && key !== "reachKm")) {
+            throw new MutationError("Only an Admin on the VyapaarMate team can change a shop's other details");
+          }
           if (mutation.name === "case.assign") await requireTeammate(db, (mutation.args as { assignee: string | null }).assignee);
           // Switches the team sets for every business (Settings in the team console).
           if (mutation.name === "shop.register" || mutation.name === "campaign.send") {
@@ -212,11 +216,12 @@ export async function switchedOff(db: Db, key: "registrations" | "offers" | "mit
   return rows[0]?.data?.[key] === false;
 }
 
-/** Tickets go only to people on the VyapaarMate team. */
+/** Tickets go only to people on the VyapaarMate team whose role answers them. */
 async function requireTeammate(db: Db, accountId: string | null) {
   if (!accountId) return;
-  const { rows } = await db.query("SELECT 1 FROM vm.account WHERE id = $1 AND role = 'admin' AND disabled_at IS NULL", [accountId]);
+  const { rows } = await db.query("SELECT a.job, r.access FROM vm.account a LEFT JOIN vm.team_role r ON r.name = a.job WHERE a.id = $1 AND a.role = 'admin' AND a.disabled_at IS NULL", [accountId]);
   if (!rows.length) throw new MutationError("This person isn't on the VyapaarMate team any more.");
+  if (!teamCan(accessOf(rows[0].job, rows[0].access), "ticket.reply")) throw new MutationError("This person's role doesn't answer tickets");
 }
 
 /** Photos a change points at must be finished uploads of this business (see server/media). */
@@ -552,36 +557,41 @@ export async function snapshot(grant: Grant, scope: Scope): Promise<SnapshotResu
     const list = shops.slice(0, grant.role === "admin" ? 5_000 : 20).sort((a, b) => Number(b === PLATFORM) - Number(a === PLATFORM));
     // One business gets its full working set; an admin looking across many gets a lighter one each.
     const caps = list.length > 20 ? CAPS_MANY : CAPS_ONE;
+    // The team reads only the records their role sees; the rest is not even fetched.
+    const team = grant.role === "admin";
+    const sees = (table: Table) => !team || (table === "notes" ? ["shop", "ticket"].some((on) => teamSees(grant, table, { on })) : teamSees(grant, table));
     for (const shopId of list) {
-      if (shopId === PLATFORM && grant.role === "admin") {
+      if (shopId === PLATFORM && team) {
         // The team's records and every open complaint, report and chat with support; closed ones for 90 days.
         follow.add(shopId);
-        await take(
+        if (sees("tickets")) await take(
           `SELECT tbl, id, shop_id, data FROM vm.row WHERE shop_id = $1 AND tbl = 'tickets' AND (data->>'status' <> 'RESOLVED' OR (data->>'at')::bigint >= $2)
              ORDER BY (data->>'at')::bigint DESC LIMIT 3000`,
           [PLATFORM, Date.now() - 90 * 86_400_000]
         );
         await take(
           "SELECT tbl, id, shop_id, data FROM (SELECT tbl, id, shop_id, data, row_number() OVER (PARTITION BY tbl ORDER BY updated_at DESC) AS n FROM vm.row WHERE shop_id = $1 AND tbl = ANY($2::text[])) r WHERE n <= 5000",
-          [PLATFORM, TEAM_TABLES]
+          [PLATFORM, TEAM_TABLES.filter(sees)]
         );
         continue;
       }
-      if (isStaffOf(grant, shopId)) {
+      if (team || isStaffOf(grant, shopId)) {
         follow.add(shopId);
         await take("SELECT tbl, id, shop_id, data FROM vm.row WHERE shop_id = $1 AND tbl IN ('shops', 'categories', 'items', 'offers')", [shopId]);
         // Past the budget, further businesses load their public rows only; their logs still follow.
         if (collected.length > BUDGET_ROWS) continue;
-        await take("SELECT tbl, id, shop_id, data FROM vm.row WHERE shop_id = $1 AND tbl = 'orders' AND data->>'status' NOT IN ('DELIVERED', 'CANCELLED')", [shopId]);
-        await take(
-          `SELECT tbl, id, shop_id, data FROM vm.row WHERE shop_id = $1 AND tbl = 'orders' AND data->>'status' IN ('DELIVERED', 'CANCELLED')
-             AND (data->>'createdAt')::bigint >= $2 ORDER BY (data->>'createdAt')::bigint DESC LIMIT $3`,
-          [shopId, since, caps.orders]
-        );
-        await take("SELECT tbl, id, shop_id, data FROM vm.row WHERE shop_id = $1 AND tbl = 'payments' AND (data->>'at')::bigint >= $2 ORDER BY (data->>'at')::bigint DESC LIMIT $3", [shopId, since, caps.payments]);
-        await take("SELECT tbl, id, shop_id, data FROM vm.row WHERE shop_id = $1 AND tbl = 'messages' AND (data->>'at')::bigint >= $2 ORDER BY (data->>'at')::bigint DESC LIMIT $3", [shopId, since, caps.messages]);
-        await take("SELECT tbl, id, shop_id, data FROM vm.row WHERE shop_id = $1 AND tbl = 'customers' ORDER BY (data->>'lastAt')::bigint DESC NULLS LAST LIMIT $2", [shopId, caps.customers]);
-        await take(
+        if (sees("orders")) {
+          await take("SELECT tbl, id, shop_id, data FROM vm.row WHERE shop_id = $1 AND tbl = 'orders' AND data->>'status' NOT IN ('DELIVERED', 'CANCELLED')", [shopId]);
+          await take(
+            `SELECT tbl, id, shop_id, data FROM vm.row WHERE shop_id = $1 AND tbl = 'orders' AND data->>'status' IN ('DELIVERED', 'CANCELLED')
+               AND (data->>'createdAt')::bigint >= $2 ORDER BY (data->>'createdAt')::bigint DESC LIMIT $3`,
+            [shopId, since, caps.orders]
+          );
+          await take("SELECT tbl, id, shop_id, data FROM vm.row WHERE shop_id = $1 AND tbl = 'payments' AND (data->>'at')::bigint >= $2 ORDER BY (data->>'at')::bigint DESC LIMIT $3", [shopId, since, caps.payments]);
+          await take("SELECT tbl, id, shop_id, data FROM vm.row WHERE shop_id = $1 AND tbl = 'messages' AND (data->>'at')::bigint >= $2 ORDER BY (data->>'at')::bigint DESC LIMIT $3", [shopId, since, caps.messages]);
+          await take("SELECT tbl, id, shop_id, data FROM vm.row WHERE shop_id = $1 AND tbl = 'customers' ORDER BY (data->>'lastAt')::bigint DESC NULLS LAST LIMIT $2", [shopId, caps.customers]);
+        }
+        if (sees("tickets")) await take(
           "SELECT tbl, id, shop_id, data FROM vm.row WHERE shop_id = $1 AND tbl = 'tickets' ORDER BY (data->>'status' = 'RESOLVED'), (data->>'at')::bigint DESC NULLS LAST LIMIT $2",
           [shopId, caps.tickets]
         );
@@ -650,7 +660,7 @@ export async function snapshot(grant: Grant, scope: Scope): Promise<SnapshotResu
       for (const id of follow) heads[id] = 0;
       for (const row of rows) heads[row.shop_id] = Number(row.seq);
     }
-    const staffShops = [...follow].filter((id) => isStaffOf(grant, id));
+    const staffShops = [...follow].filter((id) => (team ? teamSees(grant, "history") : isStaffOf(grant, id)));
     if (staffShops.length) {
       const { rows } = await db.query("SELECT data FROM vm.day_stat WHERE shop_id = ANY($1::text[]) ORDER BY day", [staffShops]);
       // Each earlier day worked out from the orders themselves; stored totals only fill days without orders.
@@ -747,7 +757,11 @@ export type EventRow = { shop_id: string; seq: string | number; id: string; kind
 
 /** One event as a viewer receives it, or null when nothing in it is theirs and they did not make it. */
 export function shapeEvent(grant: Grant, row: EventRow): SyncEvent | null {
-  const staff = isStaffOf(grant, row.shop_id);
+  // Someone on the team whose role sees all of the change gets it whole, like the business itself.
+  const team = grant.role === "admin";
+  const staff =
+    isStaffOf(grant, row.shop_id) ||
+    (team && row.changes.length > 0 && row.changes.every((c) => teamSees(grant, c.table, c.op === "put" ? (c.row as Record<string, unknown>) : undefined)));
   const changes: Change[] = [];
   let personal = staff;
   row.changes.forEach((change, index) => {
@@ -755,7 +769,8 @@ export function shapeEvent(grant: Grant, row: EventRow): SyncEvent | null {
     const shaped = shapeChange(grant, row.shop_id, change, audience);
     if (!shaped) return;
     changes.push(shaped);
-    if (audience !== PUBLIC) personal = true;
+    // The summary may name what a role doesn't see, so a teammate who got only part of a change gets no summary.
+    if (audience !== PUBLIC && !team) personal = true;
   });
   const own = row.by_device === grant.device;
   if (!staff && !own && !changes.length) return null;

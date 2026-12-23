@@ -1,7 +1,7 @@
 import { query } from "@/server/db";
-import { HttpError } from "@/server/http";
 import { templateKind } from "@/server/notify/whatsapp";
 import type { Grant } from "@/server/sync/visibility";
+import { requireTeamSees } from "./roles";
 
 /**
  * The WhatsApp templates VyapaarMate sends in (docs/whatsapp.md), for the team console: their names
@@ -20,7 +20,7 @@ export interface TemplateUse {
 }
 
 export async function templatesInUse(grant: Grant) {
-  if (grant.role !== "admin") throw new HttpError(403, "Only the VyapaarMate team can see this.");
+  requireTeamSees(grant, "system.see");
   const msgDriver = process.env.VM_MSG_DRIVER ?? "log";
   const otpDriver = process.env.VM_OTP_DRIVER ?? (process.env.NODE_ENV === "production" ? "whatsapp" : "log");
   const connected = msgDriver === "whatsapp" && Boolean(process.env.WHATSAPP_PHONE_NUMBER_ID && process.env.WHATSAPP_ACCESS_TOKEN);

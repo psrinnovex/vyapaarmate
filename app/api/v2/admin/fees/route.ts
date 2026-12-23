@@ -1,12 +1,13 @@
 import { z } from "zod";
+import { requireTeamSees } from "@/server/admin/roles";
 import { grantFor } from "@/server/auth/session";
 import { adjustBalance, feesAdmin } from "@/server/billing/fees";
-import { HttpError, body, json, route } from "@/server/http";
+import { body, json, route } from "@/server/http";
 
-/** The team's view of order fees: this month's take and every balance, lowest first (admins only). */
+/** The team's view of order fees: this month's take and every balance, lowest first (the team). */
 export const GET = route(async (request: Request) => {
   const grant = await grantFor(request);
-  if (grant.role !== "admin") throw new HttpError(403, "Only the VyapaarMate team can see this.");
+  requireTeamSees(grant, "billing.see");
   return json(await feesAdmin());
 });
 

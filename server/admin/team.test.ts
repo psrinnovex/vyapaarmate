@@ -67,7 +67,7 @@ describe("The VyapaarMate team", { skip: !enabled && "set VM_DATABASE_URL to a l
   });
 
   test("a teammate's role holds on money too", async () => {
-    await assert.rejects(adjustBalance(as(manju, "Manju", "Support lead"), "s_sai", 5000, "Goodwill"), refused(403, /Only an Admin/));
+    await assert.rejects(adjustBalance(as(manju, "Manju", "Support lead"), "s_sai", 5000, "Goodwill"), refused(403, /doesn't include this/));
   });
 
   test("removing someone signs them out and puts their tickets back in the inbox", async () => {

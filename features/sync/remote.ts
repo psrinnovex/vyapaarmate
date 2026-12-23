@@ -1,6 +1,7 @@
 import { inIndia, roundNear, type LatLng } from "../geo";
 import { emptyWorld, type Actor, type Change, type Mutation, type SyncEvent, type Table, type World } from "./model";
 import type { HubLink, PushResult } from "./hub";
+import type { TeamAccess } from "../team";
 
 /**
  * The link between a device's SyncClient and the VyapaarMate server (app/api/v2/sync).
@@ -34,6 +35,8 @@ export interface Account {
   shopId: string | null;
   /** A business's job title, or an admin's team role (features/team.ts). */
   job?: string | null;
+  /** An admin's: what their role may see and do (features/team.ts). */
+  access?: TeamAccess;
 }
 
 export interface Stream {

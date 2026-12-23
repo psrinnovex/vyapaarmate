@@ -1,4 +1,5 @@
 import type { NextResponse } from "next/server";
+import { accessOf, type TeamAccess } from "@/features/team";
 import { query } from "@/server/db";
 import { clientIp, HttpError } from "@/server/http";
 import type { Grant } from "@/server/sync/visibility";
@@ -24,6 +25,8 @@ export interface Account {
   totp_secret: string | null;
   password_hash: string | null;
   disabled_at: Date | null;
+  /** An admin's: what their role may see and do now (vm.team_role over features/team.ts). */
+  access?: TeamAccess;
 }
 
 export interface Session {
@@ -83,14 +86,15 @@ export async function readSession(request: Request): Promise<Session | null> {
   const found = tokenFrom(request);
   if (!found?.token || found.token.length > 200) return null;
   const tokenHash = sha256(found.token);
-  const [row] = await query<Account & { device: string; kind: "web" | "app"; two_step_ok: boolean; last_seen: Date }>(
+  const [row] = await query<Account & { device: string; kind: "web" | "app"; two_step_ok: boolean; last_seen: Date; saved: string[] | null }>(
     // An owner's device works on the business chosen on it (server/businesses), while they still own it.
     `SELECT a.id, a.phone, a.email, a.name, a.role, a.job, a.totp_secret, a.password_hash, a.disabled_at,
             CASE WHEN a.role = 'owner' AND s.shop_id IS NOT NULL
                   AND EXISTS (SELECT 1 FROM vm.owner_shop o WHERE o.account_id = a.id AND o.shop_id = s.shop_id)
                  THEN s.shop_id ELSE a.shop_id END AS shop_id,
-            s.device, s.kind, s.two_step_ok, s.last_seen
+            s.device, s.kind, s.two_step_ok, s.last_seen, r.access AS saved
        FROM vm.session s JOIN vm.account a ON a.id = s.account_id
+       LEFT JOIN vm.team_role r ON a.role = 'admin' AND r.name = a.job
       WHERE s.token_hash = $1 AND s.expires_at > now()`,
     [tokenHash]
   );
@@ -98,8 +102,9 @@ export async function readSession(request: Request): Promise<Session | null> {
   if (Date.now() - new Date(row.last_seen).getTime() > 5 * 60_000) {
     await query("UPDATE vm.session SET last_seen = now() WHERE token_hash = $1", [tokenHash]);
   }
-  const { device, kind, two_step_ok, last_seen: _seen, ...account } = row;
+  const { device, kind, two_step_ok, last_seen: _seen, saved, ...account } = row;
   void _seen;
+  if (account.role === "admin") account.access = accessOf(account.job, saved);
   return { account, tokenHash, device, kind, twoStepOk: two_step_ok };
 }
 
@@ -125,7 +130,7 @@ export async function grantFor(request: Request): Promise<Grant> {
       device: session.device,
       name: account.name,
       job: account.job ?? null,
-      ...(account.role === "admin" ? { ip: clientIp(request) } : {})
+      ...(account.role === "admin" ? { access: account.access ?? [], ip: clientIp(request) } : {})
     };
   }
   const device = cleanDevice(request.headers.get(DEVICE_HEADER)) ?? `anon${sha256(`${request.headers.get("user-agent")}`).slice(0, 12)}`;
@@ -139,5 +144,5 @@ export async function requireSession(request: Request) {
 }
 
 export function publicAccount(account: Account) {
-  return { id: account.id, name: account.name, phone: account.phone, email: account.email, role: account.role, shopId: account.shop_id, job: account.job ?? null };
+  return { id: account.id, name: account.name, phone: account.phone, email: account.email, role: account.role, shopId: account.shop_id, job: account.job ?? null, ...(account.role === "admin" ? { access: account.access ?? [] } : {}) };
 }

@@ -7,11 +7,12 @@ import Link from "@/ui/link";
 import { Inp, Pager, Seg, SEG_STYLE, Sheet, toast, usePaged } from "@/ui/vm";
 import { printDocument } from "@/features/print/web";
 import { planReceipt } from "@/features/print/receipt";
+import { useCan } from "./can";
 
 /**
  * A09 on real data: money from plans, payments shops made straight to us waiting for a check, plans
  * ending soon, every payment with its invoice, and recording a payment (UPI, bank transfer, cash,
- * cheque) in one sheet. Reads /api/v2/admin/billing (admins only) and refreshes the moment a shop's
+ * cheque) in one sheet. Reads /api/v2/admin/billing (roles that see billing) and refreshes the moment a shop's
  * plan or payment changes anywhere (its shop row changes in the sync log).
  */
 
@@ -77,6 +78,8 @@ type FeeAccount = FeesAdmin["accounts"][number];
 
 /** Each shop's balance for order fees, paused and lowest first, a page at a time. */
 function FeeBalances({ accounts, onTopup, onCorrect }: { accounts: FeeAccount[]; onTopup: (shopId: string) => void; onCorrect: (account: FeeAccount) => void }) {
+  const can = useCan();
+  const acts = can("billing.record") || can("fees.adjust");
   const [find, setFind] = useState("");
   const q = find.trim().toLowerCase();
   const list = useMemo(() => (q ? accounts.filter((a) => a.shop.toLowerCase().includes(q) || a.shopId.toLowerCase().includes(q)) : accounts), [accounts, q]);
@@ -92,7 +95,7 @@ function FeeBalances({ accounts, onTopup, onCorrect }: { accounts: FeeAccount[];
                 <th>Shop</th>
                 <th style={{ textAlign: "right" }}>Balance</th>
                 <th>Covers</th>
-                <th />
+                {acts && <th />}
               </tr>
             </thead>
             <tbody>
@@ -103,14 +106,14 @@ function FeeBalances({ accounts, onTopup, onCorrect }: { accounts: FeeAccount[];
                     {rupees(a.balance)}
                   </td>
                   <td>{a.paused ? <span className="chip bad">Paused</span> : `${a.left} orders${a.open ? `, ${a.open} open` : ""}`}</td>
-                  <td style={{ display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
-                    <button type="button" className="btn out sm" onClick={() => onTopup(a.shopId)}>
+                  {acts && <td style={{ display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
+                    {can("billing.record") && <button type="button" className="btn out sm" onClick={() => onTopup(a.shopId)}>
                       Record top-up
-                    </button>
-                    <button type="button" className="btn ghost sm" onClick={() => onCorrect(a)}>
+                    </button>}
+                    {can("fees.adjust") && <button type="button" className="btn ghost sm" onClick={() => onCorrect(a)}>
                       Correct
-                    </button>
-                  </td>
+                    </button>}
+                  </td>}
                 </tr>
               ))}
             </tbody>
@@ -127,6 +130,9 @@ function FeeBalances({ accounts, onTopup, onCorrect }: { accounts: FeeAccount[];
 }
 
 export function LiveBillingAdmin() {
+  const can = useCan();
+  const records = can("billing.record");
+  const gives = can("billing.refund");
   const [data, setData] = useState<AdminBilling | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -296,15 +302,15 @@ export function LiveBillingAdmin() {
         {stat("Renewal late", String(data.totals.pastDue))}
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 16, flexWrap: "wrap" }}>
-        <button type="button" className="btn signal" onClick={() => startRecord(data.shops[0]?.shopId ?? "")} disabled={!data.shops.length}>
+        {records && <button type="button" className="btn signal" onClick={() => startRecord(data.shops[0]?.shopId ?? "")} disabled={!data.shops.length}>
           Record a payment
-        </button>
+        </button>}
         {direct.invoicesReady === false ? (
-          <Link className="btn out" href="/admin/settings#company">Add the GSTIN so shops can pay</Link>
+          can("platform.company") && <Link className="btn out" href="/admin/settings#company">Add the GSTIN so shops can pay</Link>
         ) : direct.payee.upi ? (
           <span className="chip">Shops pay {direct.payee.upi}</span>
         ) : (
-          <Link className="btn out" href="/admin/settings#payee">Add a UPI ID so shops see where to pay</Link>
+          can("platform.payments") && <Link className="btn out" href="/admin/settings#payee">Add a UPI ID so shops see where to pay</Link>
         )}
       </div>
 
@@ -324,12 +330,12 @@ export function LiveBillingAdmin() {
                   {c.note ? `. ${c.note}` : ""}
                 </p>
               </div>
-              <button type="button" className="btn signal sm" onClick={() => startRecord(c.shopId, c.plan, c.cycle, c)}>
+              {records && <button type="button" className="btn signal sm" onClick={() => startRecord(c.shopId, c.plan, c.cycle, c)}>
                 Found it, record
-              </button>
-              <button type="button" className="btn out sm" onClick={() => setReject({ claim: c, reason: "" })}>
+              </button>}
+              {records && <button type="button" className="btn out sm" onClick={() => setReject({ claim: c, reason: "" })}>
                 Not in the bank
-              </button>
+              </button>}
             </div>
           ))}
         </div>
@@ -371,9 +377,9 @@ export function LiveBillingAdmin() {
                           Remind on WhatsApp
                         </a>
                       )}
-                      <button type="button" className="btn out sm" onClick={() => startRecord(d.shopId, d.plan, d.cycle)}>
+                      {records && <button type="button" className="btn out sm" onClick={() => startRecord(d.shopId, d.plan, d.cycle)}>
                         Record payment
-                      </button>
+                      </button>}
                     </td>
                   </tr>
                 );
@@ -452,7 +458,7 @@ export function LiveBillingAdmin() {
                   ) : (
                     "–"
                   )}
-                  {p.invoiceId && !p.refunded ? (
+                  {gives && p.invoiceId && !p.refunded ? (
                     <button type="button" className="btn ghost sm" onClick={() => void refund(p.invoiceId!, p.shop)}>
                       Refund
                     </button>
@@ -483,7 +489,7 @@ export function LiveBillingAdmin() {
               <th>Plan</th>
               <th>Status</th>
               <th>Period ends</th>
-              <th />
+              {(records || gives) && <th />}
             </tr>
           </thead>
           <tbody>
@@ -497,14 +503,14 @@ export function LiveBillingAdmin() {
                 </td>
                 <td>{s.status === "trialing" ? (s.founding ? "Free months" : "Free days") : s.status === "past_due" ? "Renewal late" : s.cancelAtEnd ? "Ends at period end" : "Active"}</td>
                 <td style={{ whiteSpace: "nowrap" }}>{s.periodEnd ? dateFmt.format(s.periodEnd) : "–"}</td>
-                <td style={{ display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
-                  <button type="button" className="btn out sm" onClick={() => startRecord(s.shopId, s.plan === "Growth" ? "growth" : "pro", s.cycle === "year" ? "year" : "month")}>
+                {(records || gives) && <td style={{ display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
+                  {records && <button type="button" className="btn out sm" onClick={() => startRecord(s.shopId, s.plan === "Growth" ? "growth" : "pro", s.cycle === "year" ? "year" : "month")}>
                     Record payment
-                  </button>
-                  <button type="button" className="btn ghost sm" onClick={() => setGrant({ shopId: s.shopId, plan: "pro", days: 30, reason: "" })}>
+                  </button>}
+                  {gives && <button type="button" className="btn ghost sm" onClick={() => setGrant({ shopId: s.shopId, plan: "pro", days: 30, reason: "" })}>
                     Give a plan
-                  </button>
-                </td>
+                  </button>}
+                </td>}
               </tr>
             ))}
           </tbody>

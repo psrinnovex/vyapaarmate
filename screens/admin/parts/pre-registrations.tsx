@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "@/ui/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { langName, isLang } from "@/features/i18n/langs";
 import type { PreKind } from "@/features/launch";
@@ -8,7 +7,7 @@ import { phone as fmtPhone, time } from "@/features/sync/format";
 import { waLink } from "@/features/whatsapp";
 import type { PreList, PreRow } from "@/server/preregister";
 import { Icon, Inp, Pager, Sheet, toast } from "@/ui/vm";
-import { useCan } from "./can";
+import { PageLink, useCan } from "./can";
 import { Chip, Confirm, dm, Num, Row, Rows } from "./kit";
 import { adminCall, useAdminGet } from "./team-live";
 
@@ -185,7 +184,7 @@ function Details({ row, data, run, remove }: { row: PreRow; data: PreList; run: 
         <p className="hint" style={{ marginTop: 12 }}>
           {row.letIn ? "They sign in at vyapaarmate.com/invited or in the apps. " : ""}
           {!data.phoneCodes && !row.email ? "Sign-in codes go by email until WhatsApp is connected, so ask for their email and add it too. " : ""}
-          <Link href="/admin/settings">Everyone let in is in Settings</Link>
+          <PageLink href="/admin/settings">Everyone let in is in Settings</PageLink>
         </p>
       )}
     </>

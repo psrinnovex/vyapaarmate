@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { teamCan } from "@/features/team";
 import { createMetadata } from "@/lib/seo";
 import { readSession, sessionActive } from "@/server/auth/session";
 import { checkInvoiceLink } from "@/server/billing/links";
@@ -20,7 +21,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   if (!allowed) {
     const session = await readSession(new Request("http://local/", { headers: await headers() }));
     const account = sessionActive(session) ? session.account : null;
-    allowed = Boolean(account && (account.role === "admin" || (account.role === "owner" && account.shop_id === found.shop_id)));
+    allowed = Boolean(account && ((account.role === "admin" && teamCan(account.access ?? [], "billing.see")) || (account.role === "owner" && account.shop_id === found.shop_id)));
   }
   if (!allowed) notFound();
   return <InvoicePage invoice={{ ...found, issuedAt: new Date(found.issued_at).getTime() }} />;

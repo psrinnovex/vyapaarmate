@@ -9,7 +9,7 @@ import { PLAN_NAMES, type PlanId } from "@/features/billing/plans";
 import { cleanPhone, istDay, statusWord, type Order, type Payment, type Shop, type Ticket, type World } from "@/features/sync/model";
 import type { GatewayEvent, RefundOpen } from "@/server/admin/payments";
 import { MIN } from "./data";
-import { useAct, useCan } from "./can";
+import { PageLink, useAct, useCan, useOpens } from "./can";
 import { dm, KV, Num, Row, Rows, useRowNav } from "./kit";
 import { useReady } from "./live";
 import { useAdminLive } from "./team-live";
@@ -174,7 +174,7 @@ export function OrdersLookup({ initial = "" }: { initial?: string }) {
                 {linkedTo.map((t, i) => (
                   <Fragment key={t.id}>
                     {i > 0 && ", "}
-                    <Link href={`/admin/support/${t.id}`} transitionTypes={["nav-forward"]}>{refOf(t)}</Link>
+                    <PageLink href={`/admin/support/${t.id}`}>{refOf(t)}</PageLink>
                   </Fragment>
                 ))}
               </span>
@@ -204,7 +204,7 @@ export function OrdersLookup({ initial = "" }: { initial?: string }) {
               </>
             )}
             {!candidates.length && !linkedTo.length && <span className="muted" style={{ fontSize: 14 }}>No open ticket about this order, its shop or its customer</span>}
-            <Link className="btn out sm" href={`/admin/shops/${shop.slug}`} transitionTypes={["nav-forward"]}>Open the shop</Link>
+            {can("shops.see") && <Link className="btn out sm" href={`/admin/shops/${shop.slug}`} transitionTypes={["nav-forward"]}>Open the shop</Link>}
           </div>
         </>
       )}
@@ -258,6 +258,7 @@ function gatewayRow(world: World, e: GatewayEvent): PayRow {
 
 export function PaymentsBoard() {
   const router = useRouter();
+  const opens = useOpens();
   const world = useSnapshot().world;
   const ready = useReady();
   const now = useNow(30_000);
@@ -300,7 +301,7 @@ export function PaymentsBoard() {
     const r = shown[i];
     if (!r?.open) return;
     if ("order" in r.open) router.push(`/admin/orders?q=${encodeURIComponent(r.open.order)}`, { transitionTypes: ["nav-forward"] });
-    else router.push(`/admin/shops/${r.open.shop}`, { transitionTypes: ["nav-forward"] });
+    else if (opens("/admin/shops")) router.push(`/admin/shops/${r.open.shop}`, { transitionTypes: ["nav-forward"] });
   };
   const [active, setActive] = useRowNav(shown.length, open);
 

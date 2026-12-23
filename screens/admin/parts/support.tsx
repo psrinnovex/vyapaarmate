@@ -9,7 +9,7 @@ import { useAccount } from "@/features/sync/account";
 import { ago, inr, time } from "@/features/sync/format";
 import { statusWord, type Order, type World } from "@/features/sync/model";
 import { billingOf, HOUR, PLAN_LABEL, type Msg, type TicketStatus } from "./data";
-import { useAct, useCan } from "./can";
+import { PageLink, useAct, useCan, useOpens } from "./can";
 import { Arrive, Chip, ChoiceSheet, dm, enterSends, KV, left, useRowNav } from "./kit";
 import { useReady, useTickets, type TicketRow } from "./live";
 import { useTeam } from "./team-live";
@@ -125,7 +125,7 @@ function Thread({ t, variant }: { t: TicketRow; variant: "inbox" | "ticket" }) {
 function AssignSheet({ t, open, onClose }: { t: TicketRow; open: boolean; onClose: () => void }) {
   const actions = useTicketActions();
   const { me, team } = useWho();
-  const people = team.filter((m) => m.state === "active");
+  const people = team.filter((m) => m.state === "active" && m.answers);
   return (
     <ChoiceSheet
       open={open}
@@ -142,6 +142,7 @@ function AssignSheet({ t, open, onClose }: { t: TicketRow; open: boolean; onClos
 function Composer({ t, initial, placeholder, label, variant }: { t: TicketRow; initial: string; placeholder: string; label?: string; variant: "inbox" | "ticket" }) {
   const router = useRouter();
   const actions = useTicketActions();
+  const can = useCan();
   const [text, setText] = useState(initial);
   const [error, setError] = useState("");
   const send = (mode: "reply" | "note" | "resolve") => {
@@ -156,6 +157,7 @@ function Composer({ t, initial, placeholder, label, variant }: { t: TicketRow; i
     setError("");
     if (mode === "resolve") router.push("/admin/support", { transitionTypes: ["nav-back"] });
   };
+  if (!can("ticket.reply")) return <p className="hint" style={{ marginTop: 16 }}>Your role reads tickets and doesn&apos;t answer them</p>;
   const box = (
     <Inp
       value={text}
@@ -210,11 +212,12 @@ function Preview({ t }: { t: TicketRow }) {
   const world = useSnapshot().world;
   const actions = useTicketActions();
   const can = useCan();
+  const opens = useOpens();
   const { me, name } = useWho();
   const [assigning, setAssigning] = useState(false);
   const { order } = useThread(t);
   const shop = t.shopId ? world.shops[t.shopId] : null;
-  const plan = shop ? PLAN_LABEL[billingOf(shop).plan] : null;
+  const plan = shop && (can("shops.see") || can("billing.see")) ? PLAN_LABEL[billingOf(shop).plan] : null;
   const mine = !!me && t.assignee === me;
   return (
     <>
@@ -222,8 +225,8 @@ function Preview({ t }: { t: TicketRow }) {
         <p className="d" style={{ fontSize: "24px", flex: "1 1 220px" }}>{t.subject}</p>
         <span className="chip">{t.meta.ref}</span>
         {can("case.assign") && (
-          <button className="btn out sm" type="button" onClick={() => (mine ? setAssigning(true) : actions.assign(t, me))}>
-            {mine ? "Assigned to you" : "Assign to me"}
+          <button className="btn out sm" type="button" onClick={() => (mine || !can("ticket.reply") ? setAssigning(true) : actions.assign(t, me))}>
+            {mine ? "Assigned to you" : can("ticket.reply") ? "Assign to me" : "Assign"}
           </button>
         )}
       </div>
@@ -237,7 +240,7 @@ function Preview({ t }: { t: TicketRow }) {
         <details className="panel" style={{ padding: "10px 14px", marginTop: "12px", fontSize: "14px" }}>
           <summary style={{ cursor: "pointer", fontWeight: 600 }}>Device report from {first(t.from)}</summary>
           <pre style={{ margin: "8px 0 0", whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontFamily: "inherit", fontSize: "13px", lineHeight: 1.5 }}>{t.device}</pre>
-          {t.shopId && (
+          {t.shopId && opens("/admin/health") && (
             <Link href={`/admin/health?shop=${encodeURIComponent(t.shopId)}`} transitionTypes={["nav-forward"]} style={{ fontSize: "13px", fontWeight: 600 }}>
               Problems at this shop
             </Link>
@@ -372,7 +375,7 @@ export function TicketPage({ id }: { id: string }) {
           <div style={{ marginTop: "8px", fontSize: "15px" }}>
             {order && shop ? (
               <>
-                <KV k="Order"><Link style={{ fontWeight: "600" }} href={`/admin/orders?q=${order.id}`} transitionTypes={["nav-forward"]}>#{order.token}</Link></KV>
+                <KV k="Order"><PageLink style={{ fontWeight: "600" }} href={`/admin/orders?q=${order.id}`}>#{order.token}</PageLink></KV>
                 <KV k="Total">{inr(order.total)}</KV>
                 <KV k="Received tap">{pay ? `${time(pay.at)}, ${first(shop.owner)}` : "Not yet"}</KV>
                 <KV k="Handed over">{handed ? time(handed.at) : statusWord(shop.kind, order.status, order.type)}</KV>
@@ -383,7 +386,7 @@ export function TicketPage({ id }: { id: string }) {
               </>
             ) : (
               <p className="muted">
-                No order linked. <Link href="/admin/orders" transitionTypes={["nav-forward"]}>Find it in Orders lookup</Link> and link it.
+                {!can("orders.see") ? "Your role doesn't see orders" : can("case.link") ? <>No order linked. <Link href="/admin/orders" transitionTypes={["nav-forward"]}>Find it in Orders lookup</Link> and link it.</> : "No order linked"}
               </p>
             )}
           </div>
@@ -394,8 +397,8 @@ export function TicketPage({ id }: { id: string }) {
             <KV k="Assigned">
               {name(t.assignee)}{" "}
               {can("case.assign") && (
-                <Act style={{ fontWeight: 600, marginLeft: 6 }} onClick={() => (t.assignee === me ? setAssigning(true) : actions.assign(t, me))}>
-                  {t.assignee === me ? "Change" : "Assign to me"}
+                <Act style={{ fontWeight: 600, marginLeft: 6 }} onClick={() => (t.assignee === me || !can("ticket.reply") ? setAssigning(true) : actions.assign(t, me))}>
+                  {t.assignee === me || !can("ticket.reply") ? "Change" : "Assign to me"}
                 </Act>
               )}
             </KV>

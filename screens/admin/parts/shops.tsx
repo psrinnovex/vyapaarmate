@@ -8,7 +8,7 @@ import { useClient, useNow, useSnapshot } from "@/features/sync/react";
 import { ago, date, phone as fmtPhone } from "@/features/sync/format";
 import { isFood, type ShopKind } from "@/features/sync/model";
 import { KIND_LABEL, PLAN_LABEL, type PlanKey } from "./data";
-import { useAct, useCan } from "./can";
+import { useAct, useCan, useOpens } from "./can";
 import { Arrive, Chip, ChoiceSheet, Confirm, dm, downloadCsv, enterSends, KV, Num, Row, Rows, useRowNav } from "./kit";
 import { pinCheck, SHOP_STATE, useDirectory, useReady, type ShopRow, type ShopState } from "./live";
 import { PinEditor } from "@/screens/console/parts/shop-pin";
@@ -37,7 +37,9 @@ export function ShopsBoard() {
   const [kind, setKind] = useState("all");
   const [plan, setPlan] = useState("all");
   const [pick, setPick] = useState<"city" | "kind" | "plan" | null>(null);
-  const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "last", desc: true });
+  // When a shop last had an order comes from the orders.
+  const orders = useCan()("orders.see");
+  const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>(orders ? { key: "last", desc: true } : { key: "name", desc: false });
 
   const needle = q.trim().toLowerCase();
   const digits = q.replace(/\D/g, "");
@@ -100,7 +102,7 @@ export function ShopsBoard() {
       <div style={{ overflowX: "auto", marginTop: "14px" }}>
         <table className="tbl" style={{ minWidth: "960px" }}>
           <thead>
-            <tr>{th("name", "Shop")}{th("kind", "Kind")}{th("city", "City")}{th("plan", "Plan")}{th("status", "Status")}{th("last", "Last order")}</tr>
+            <tr>{th("name", "Shop")}{th("kind", "Kind")}{th("city", "City")}{th("plan", "Plan")}{th("status", "Status")}{orders && th("last", "Last order")}</tr>
           </thead>
           <tbody>
             <Rows ready={ready}>
@@ -111,7 +113,7 @@ export function ShopsBoard() {
                   <td>{r.shop.city}</td>
                   <td>{PLAN_LABEL[r.billing.plan]}</td>
                   <td><span className={`chip ${SHOP_STATE[r.state].tone}`}>{SHOP_STATE[r.state].text}</span></td>
-                  <td>{r.lastOrderAt && now ? ago(r.lastOrderAt, now) : "—"}</td>
+                  {orders && <td>{r.lastOrderAt && now ? ago(r.lastOrderAt, now) : "—"}</td>}
                 </Row>
               ))}
             </Rows>
@@ -131,6 +133,7 @@ function ShopFor({ row }: { row: ShopRow }) {
   const client = useClient();
   const act = useAct();
   const can = useCan();
+  const opens = useOpens();
   const world = useSnapshot().world;
   const now = useNow(60_000);
   const { shop, billing, suspended } = row;
@@ -182,9 +185,9 @@ function ShopFor({ row }: { row: ShopRow }) {
         ) : shop.status === "APPROVED" ? (
           can("shop.suspend") && <button type="button" className="btn danger sm" onClick={() => setConfirm("suspend")}>Suspend shop</button>
         ) : (
-          <Link className="btn signal sm" href={`/admin/approvals/${shop.id}`} transitionTypes={["nav-forward"]}>Review application</Link>
+          opens("/admin/approvals") && <Link className="btn signal sm" href={`/admin/approvals/${shop.id}`} transitionTypes={["nav-forward"]}>Review application</Link>
         )}
-        <Link className="btn out sm" href={`/admin/health?shop=${encodeURIComponent(shop.id)}`} transitionTypes={["nav-forward"]}>Problems at this shop</Link>
+        {opens("/admin/health") && <Link className="btn out sm" href={`/admin/health?shop=${encodeURIComponent(shop.id)}`} transitionTypes={["nav-forward"]}>Problems at this shop</Link>}
       </div>
       <p className="muted" style={{ fontSize: "15px", marginTop: "4px" }}>
         {KIND_LABEL[shop.kind]}, {shop.area}, {shop.city}. Owner {shop.owner}, {fmtPhone(shop.phone)}. Joined {date(shop.createdAt)}.
@@ -203,19 +206,25 @@ function ShopFor({ row }: { row: ShopRow }) {
           <p className="num" style={{ fontSize: "32px", lineHeight: "1.1" }}>{planWord}</p>
           <p className="muted" style={{ fontSize: "13px", marginTop: "2px" }}>{planSub}</p>
         </div>
-        <div className="panel" style={{ padding: "14px" }}>
-          <p className="muted" style={{ fontSize: "13px" }}>Orders, last 30 days</p>
-          <p style={{ fontSize: "32px", lineHeight: "1.1" }}><Num value={orders30} /></p>
-        </div>
-        <div className="panel" style={{ padding: "14px" }}>
-          <p className="muted" style={{ fontSize: "13px" }}>Complaints</p>
-          <p style={{ fontSize: "32px", lineHeight: "1.1" }}><Num value={complaints.length} /></p>
-          <p className="muted" style={{ fontSize: "13px", marginTop: "2px" }}>{openComplaints} open</p>
-        </div>
-        <div className="panel" style={{ padding: "14px" }}>
-          <p className="muted" style={{ fontSize: "13px" }}>Listing reports</p>
-          <p style={{ fontSize: "32px", lineHeight: "1.1" }}><Num value={reports} /></p>
-        </div>
+        {can("orders.see") && (
+          <div className="panel" style={{ padding: "14px" }}>
+            <p className="muted" style={{ fontSize: "13px" }}>Orders, last 30 days</p>
+            <p style={{ fontSize: "32px", lineHeight: "1.1" }}><Num value={orders30} /></p>
+          </div>
+        )}
+        {can("support.see") && (
+          <>
+            <div className="panel" style={{ padding: "14px" }}>
+              <p className="muted" style={{ fontSize: "13px" }}>Complaints</p>
+              <p style={{ fontSize: "32px", lineHeight: "1.1" }}><Num value={complaints.length} /></p>
+              <p className="muted" style={{ fontSize: "13px", marginTop: "2px" }}>{openComplaints} open</p>
+            </div>
+            <div className="panel" style={{ padding: "14px" }}>
+              <p className="muted" style={{ fontSize: "13px" }}>Listing reports</p>
+              <p style={{ fontSize: "32px", lineHeight: "1.1" }}><Num value={reports} /></p>
+            </div>
+          </>
+        )}
       </div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: "20px", marginTop: "20px" }}>
         <section style={{ flex: "1 1 360px", minWidth: "0" }}>
@@ -252,7 +261,7 @@ function ShopFor({ row }: { row: ShopRow }) {
               {pin.gave}. <span className={`chip ${pin.result.tone}`}>{pin.result.text}</span>
             </KV>
           </div>
-          <div className="card" style={{ padding: "14px", marginTop: "14px" }}>
+          {can("shop.update") && <div className="card" style={{ padding: "14px", marginTop: "14px" }}>
             <p style={{ fontWeight: "600", marginBottom: 8 }}>Pin and reach</p>
             <PinEditor
               who="team"
@@ -284,7 +293,7 @@ function ShopFor({ row }: { row: ShopRow }) {
                 The new pin is right
               </button>
             )}
-          </div>
+          </div>}
         </section>
         <section style={{ flex: "1 1 360px", minWidth: "0" }}>
           <p className="d" style={{ fontSize: "22px" }}>Notes and history</p>
@@ -355,6 +364,7 @@ const CHANGE_LABEL: Record<string, string> = { name: "Shop name", local: "Name i
  * that spelling here before approving, because owners can't type it.
  */
 function ChangeWaiting({ shopId }: { shopId: string }) {
+  const can = useCan();
   const client = useClient();
   const shop = useSnapshot().world.shops[shopId];
   const [note, setNote] = useState("");
@@ -388,18 +398,24 @@ function ChangeWaiting({ shopId }: { shopId: string }) {
           ))}
         </tbody>
       </table>
-      {asked !== null && (
-        <label className="lbl">
-          Name in its language, as it goes live
-          <Inp value={spelling?.at === change.at ? spelling.text : asked} onChange={(e) => setSpelling({ at: change.at, text: e.target.value })} aria-label="Name in its language, as it goes live" />
-          <span className="hint">Written from the new name; fix the spelling to match the signboard before approving</span>
-        </label>
+      {can("shop.change") ? (
+        <>
+          {asked !== null && (
+            <label className="lbl">
+              Name in its language, as it goes live
+              <Inp value={spelling?.at === change.at ? spelling.text : asked} onChange={(e) => setSpelling({ at: change.at, text: e.target.value })} aria-label="Name in its language, as it goes live" />
+              <span className="hint">Written from the new name; fix the spelling to match the signboard before approving</span>
+            </label>
+          )}
+          <Inp value={note} onChange={(e) => setNote(e.target.value)} placeholder="Why it can't go live (needed to decline)" aria-label="Reason for declining" />
+          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+            <button type="button" className="btn signal sm" onClick={() => decide("APPROVED")}>Approve the new details</button>
+            <button type="button" className="btn out sm" disabled={!note.trim()} onClick={() => decide("REJECTED")}>Decline</button>
+          </div>
+        </>
+      ) : (
+        <p className="hint">Someone whose role approves shops checks these</p>
       )}
-      <Inp value={note} onChange={(e) => setNote(e.target.value)} placeholder="Why it can't go live (needed to decline)" aria-label="Reason for declining" />
-      <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-        <button type="button" className="btn signal sm" onClick={() => decide("APPROVED")}>Approve the new details</button>
-        <button type="button" className="btn out sm" disabled={!note.trim()} onClick={() => decide("REJECTED")}>Decline</button>
-      </div>
     </section>
   );
 }

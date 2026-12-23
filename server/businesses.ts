@@ -1,5 +1,6 @@
 import { query } from "@/server/db";
 import { HttpError } from "@/server/http";
+import { requireTeamSees } from "@/server/admin/roles";
 import { publicAccount, type Session } from "@/server/auth/session";
 import { businessLimit, planOf } from "@/features/sync/businesses";
 import { cardPhotos } from "@/features/shop-card";
@@ -81,7 +82,7 @@ export async function switchBusiness(session: Session, shopId: string) {
 
 /** For the team reviewing a business: the other businesses its owner runs or has sent, oldest first. */
 export async function sameOwner(grant: Grant, shopId: string) {
-  if (grant.role !== "admin") throw new HttpError(403, "Only the VyapaarMate team can see this.");
+  requireTeamSees(grant, "shops.review");
   const rows = await query<ShopRow>(
     `SELECT o2.shop_id AS id, r.data FROM vm.owner_shop o
        JOIN vm.owner_shop o2 ON o2.account_id = o.account_id AND o2.shop_id <> o.shop_id
