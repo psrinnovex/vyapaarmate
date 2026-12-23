@@ -119,6 +119,8 @@ Those whose role covers each part edit these on the team console, Settings, with
   `features/platform.ts`, on load, when they come back to the front and every five minutes.
 - The company's Cashfree keys (sealed) and where shops pay us directly. These need a fresh code from the
   Admin's authenticator app, and every Admin gets an email.
+- VyapaarMate's WhatsApp (sealed keys, `server/admin/whatsapp.ts`, migration 0028): connecting sets up the
+  number, the webhook and the templates at Meta ([whatsapp.md](whatsapp.md)).
 - The switches: orders from customers, new customer accounts, business registrations, WhatsApp offers.
 
 A saved value wins over its setting below; the setting stays as the fallback. Every change is in the
@@ -249,6 +251,7 @@ doubling to an hour, 8 tries) and record what failed.
 | `billing.tick` | Hourly: renewals, reminders, AutoPay notices and charges, grace, the move to Free. |
 | `billing.registered`, `billing.approved`, `billing.notify`, `billing.sync` | Founding 100 places on registering (and on approval for businesses that registered earlier); billing messages to the owner; the plan onto the shop. |
 | `payments.refundOrder`, `payments.refund` | Refunds a paid online order that was cancelled or paid twice. |
+| `whatsapp.check` | Asks Meta how our WhatsApp number, webhook, templates and account stand, and emails the Admins what changed ([whatsapp.md](whatsapp.md)). |
 | `retention` | Daily: prunes log entries older than 30 days (devices further behind reload), old change ids, sessions, codes, and failed uploads. |
 
 Jobs run right after the change that queued them (`after()` in the push route), from the daily
@@ -294,6 +297,7 @@ node --import tsx --test server/admin/team.test.ts             # the team (invit
 node --import tsx --test features/team.test.ts                 # what each role may see and do
 node --import tsx --test server/admin/access.test.ts           # each role held to it by the server, local Postgres
 node --import tsx --test server/admin/console.test.ts          # the console's settings facts and gateway events, local Postgres
+node --import tsx --test server/admin/whatsapp.test.ts         # WhatsApp connected from Settings, against a stand-in for Meta, local Postgres
 node --import tsx --test server/media/*.test.ts                # uploads, S3 signing
 node --import tsx --test server/jobs/jobs.test.ts              # messages, notifications, retries, clean-up
 node --import tsx --test server/billing/billing.test.ts        # plans, payments, renewals, invoices, codes (docs/billing.md)
@@ -313,9 +317,9 @@ python3 scripts/qa/remote_flow.py                              # two people in t
 | `VM_MIGRATE_ON_DEPLOY` | `1` makes each Production build apply the waiting v2 database updates (`server/migrations`) before building, over `VM_DATABASE_DIRECT_URL`, else `VM_DATABASE_URL`, else `DIRECT_URL` (when v2 shares the main database). A transaction pooler URL (port 6543) stops the build: set `VM_DATABASE_DIRECT_URL` then. Off by default: then they are applied by hand with `scripts/db/migrate.ts`. |
 | `VM_DATABASE_CA` | Supabase's CA certificate (Database settings, SSL configuration, Download certificate), as PEM text or with `\n` for line breaks. Needed with Supabase: node-postgres checks the certificate for `sslmode=require`, and Supabase's is signed by its own CA, so without this the v2 server, live stream, job worker and `scripts/db/migrate.ts` fail with "self-signed certificate in certificate chain". With it the connection stays encrypted and verified (`server/db-url.ts`). |
 | `VM_AUTH_SECRET` | Pepper for one-time codes. |
-| `VM_OTP_DRIVER` | `log` (development) or `whatsapp` (authentication template). Without `WHATSAPP_PHONE_NUMBER_ID` and `WHATSAPP_ACCESS_TOKEN`, phone codes are off and sign-in codes go by email. |
+| `VM_OTP_DRIVER` | `log` (development) or `whatsapp` (authentication template), used only while WhatsApp is not connected in Settings. Without `WHATSAPP_PHONE_NUMBER_ID` and `WHATSAPP_ACCESS_TOKEN`, phone codes are off and sign-in codes go by email. |
 | `VM_EMAIL_DRIVER` | `log` or `resend` (with `RESEND_API_KEY`, `VM_EMAIL_FROM`, optional `VM_EMAIL_REPLY_TO`). Every email uses one layout, `server/notify/email.ts`: sign-in codes, password resets and owner notices (plan, payments, refunds). |
-| `VM_MSG_DRIVER` | `log` or `whatsapp` (with `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`, and for receipts, STOP and replies `WHATSAPP_APP_SECRET` and `WHATSAPP_WEBHOOK_VERIFY_TOKEN`). Templates, campaigns and the Meta setup: [whatsapp.md](whatsapp.md). |
+| `VM_MSG_DRIVER` | `log` or `whatsapp`, used only while WhatsApp is not connected in Settings (with `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`, and for receipts, STOP and replies `WHATSAPP_APP_SECRET` and `WHATSAPP_WEBHOOK_VERIFY_TOKEN`). Templates, campaigns and the Meta setup: [whatsapp.md](whatsapp.md). |
 | `NEXT_PUBLIC_SYNC_MODE` | `remote` for real data; anything else keeps the in-browser demo. Pages under `/demo/` always run the demo. |
 | `VM_PUSH_DRIVER` | `log` or `expo` (optional `EXPO_ACCESS_TOKEN`). |
 | `CRON_SECRET` | Lets the scheduler call `/api/v2/jobs/run`. |

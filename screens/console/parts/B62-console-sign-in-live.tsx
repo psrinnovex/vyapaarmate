@@ -119,7 +119,7 @@ export function SignInForm() {
     }
     setCodeSent(true);
     setTried(false);
-    toast(byEmail ? `Code sent to ${email.trim()}` : `Code sent to +91 ${cleanPhone(mobile)} by SMS`, { tone: "ok" });
+    toast(byEmail ? `Code sent to ${email.trim()}` : `Code sent to +91 ${cleanPhone(mobile)} on WhatsApp`, { tone: "ok" });
   };
 
   const error = (id: string, text: string) =>
@@ -262,7 +262,7 @@ export function SignInForm() {
             </button>
           ) : (
             <>
-              <p style={{ fontWeight: 600, fontSize: 15, marginTop: 16 }}>{byEmail ? "Code from the email" : "Code from the SMS"}</p>
+              <p style={{ fontWeight: 600, fontSize: 15, marginTop: 16 }}>{byEmail ? "Code from the email" : "Code from WhatsApp"}</p>
               <Otp length={6} height={52} fontSize={24} style={{ marginTop: 8 }} error={!!failure} onChange={() => failure && setFailure("")} onComplete={(code) => done(code)} />
               {failure && (
                 <p className="field-error" role="alert" style={{ marginTop: 8 }}>

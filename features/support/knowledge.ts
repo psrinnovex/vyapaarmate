@@ -227,7 +227,7 @@ const CUSTOMER: Entry[] = [
     title: "Sign-in code",
     test: any(/\b(otp|sign[- ]?in code|login code|verification code|code (not|never|didn'?t)|didn'?t get (the|a|my) code|no code|sms)\b/, /ఓటీపీ/, /ओटीपी/),
     answer:
-      "Check the number is your 10-digit mobile number, wait 30 seconds and tap Send again. Make sure SMS from businesses isn't blocked on your phone. Still nothing? Sign in with your email instead, if you added one. We never ask for your code on a call or a message, so don't share it with anyone",
+      "Check the number is your 10-digit mobile number, wait 30 seconds and tap Send again. The code comes on WhatsApp, so the number must be on it. Still nothing? Sign in with your email instead, if you added one. We never ask for your code on a call or a message, so don't share it with anyone",
     href: "/help/sign-in-code",
     link: "I didn't get the sign-in code"
   },

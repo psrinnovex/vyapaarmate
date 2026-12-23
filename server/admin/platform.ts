@@ -26,10 +26,10 @@ import { requireTeamAction } from "./roles";
  * account also need a fresh authenticator code, and every Admin gets an email about them.
  */
 
-const bad = (message: string) => new HttpError(400, message);
+export const bad = (message: string) => new HttpError(400, message);
 const line = (value: string | null | undefined, most: number) => (value ?? "").replace(/\s+/g, " ").trim().slice(0, most) || null;
 
-async function save(grant: Grant, key: string, value: unknown, did: string, more?: (db: PoolClient) => Promise<unknown>) {
+export async function save(grant: Grant, key: string, value: unknown, did: string, more?: (db: PoolClient) => Promise<unknown>) {
   await tx(async (db) => {
     if (value === null) await db.query("DELETE FROM vm.platform_setting WHERE key = $1", [key]);
     else {
@@ -221,7 +221,7 @@ export const removeGuest = (grant: Grant, who: string) =>
 // ---------------------------------------------------------------- our payment keys and payout account
 
 /** One email per Admin (never the key itself), in the same transaction as the change. */
-const tellAdmins = (db: PoolClient, title: string, body: string) =>
+export const tellAdmins = (db: PoolClient, title: string, body: string) =>
   db.query(
     `INSERT INTO vm.job (kind, payload)
      SELECT 'admin.alert', jsonb_build_object('accountId', id, 'title', $1::text, 'body', $2::text)
@@ -229,7 +229,7 @@ const tellAdmins = (db: PoolClient, title: string, body: string) =>
     [title, body]
   );
 
-const who = (grant: Grant) => grant.name || "Someone on the team";
+export const who = (grant: Grant) => grant.name || "Someone on the team";
 
 export async function saveGateway(grant: Grant, input: { appId: string; secret: string; code: string }) {
   requireTeamAction(grant, "platform.payments");

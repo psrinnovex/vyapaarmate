@@ -17,7 +17,10 @@ export default function SignIn() {
   const { account } = useAccount();
   // Until WhatsApp is set up, codes go to an email address instead of the phone.
   const codeRoutes = useCodeRoutes();
-  const byEmail = codesByEmail(codeRoutes);
+  // Someone who joined with an email gets the code there, also once phone codes are on.
+  const [viaEmail, setViaEmail] = useState(false);
+  const canSwitch = !adding && !!codeRoutes?.phone && codeRoutes.email;
+  const byEmail = codesByEmail(codeRoutes) || (canSwitch && viaEmail);
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [tried, setTried] = useState(false);
@@ -74,7 +77,7 @@ export default function SignIn() {
             ? "Add the number you order with once. Next time you sign in with a code instead of a password."
             : byEmail
               ? "Use your email. We send a 6-digit code to it."
-              : "Use the phone number you order with. We send a 6-digit code by SMS."}
+              : "Use the phone number you order with. We send a 6-digit code on WhatsApp."}
       </Text>
       {!account && !adding && checkoutAfterSignIn() ? (
         <Panel style={{ marginTop: 16, paddingVertical: 12, paddingHorizontal: 16 }}>
@@ -134,6 +137,20 @@ export default function SignIn() {
           testID="phone"
         />
       )}
+      {canSwitch ? (
+        <Text size={15} style={{ marginTop: 12 }}>
+          <Act
+            weight={600}
+            onPress={() => {
+              setViaEmail(!viaEmail);
+              setTried(false);
+              setFailure("");
+            }}
+          >
+            {viaEmail ? "Use my mobile number instead" : "Joined with your email? Get the code there"}
+          </Act>
+        </Text>
+      ) : null}
       {adding && byEmail ? null : (
         <Button size="lg" full busy={busy} onPress={send} style={{ marginTop: 16 }} testID="send-code">
           Send code

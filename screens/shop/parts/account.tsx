@@ -602,11 +602,12 @@ export function DeleteAccount() {
   const router = useRouter();
   const { profile, loaded } = useShopState();
   const [why, setWhy] = useState<string>(leaving[0]);
-  // While phone codes are off the code goes to the email on the signed-in account.
+  // The code goes to the account's phone; to its email while phone codes are off or it has no phone.
   const byEmail = codesByEmail(useCodeRoutes());
   const { account } = useAccount();
   if (!loaded) return <Loading />;
-  const to = byEmail ? (account?.email ?? "") : profile.verified || profile.phone;
+  const phone = account ? account.phone : profile.verified || profile.phone;
+  const to = (byEmail ? null : phone) || account?.email || "";
   return (
     <>
       <p style={{ fontWeight: 600, marginTop: 12 }}>What happens</p>
@@ -618,7 +619,7 @@ export function DeleteAccount() {
       <p style={{ fontWeight: 600, marginTop: 16 }}>Why are you leaving? (optional)</p>
       <Choices label="Why are you leaving?" options={leaving.map((r) => ({ value: r, title: r }))} value={why} onChange={setWhy} style={{ marginTop: 8 }} />
       <div className="panel" style={{ padding: "14px 16px", marginTop: 14, fontSize: 14, lineHeight: 1.5 }}>
-        {to ? `We send a code to ${byEmail ? to : fmtPhone(to)} to make sure it's you.` : byEmail ? "Sign in with your email first, so we can send a code to make sure it's you." : "Sign in with your phone first, so we can send a code to make sure it's you."}
+        {to ? `We send a code to ${to.includes("@") ? to : fmtPhone(to)} to make sure it's you.` : byEmail ? "Sign in with your email first, so we can send a code to make sure it's you." : "Sign in with your phone first, so we can send a code to make sure it's you."}
       </div>
       <DockPortal>
         <button
@@ -728,7 +729,7 @@ export function Settings() {
 const faqs = [
   { q: "My payment went but the order shows waiting", a: "", href: "/help/accept-an-order" },
   { q: "How refunds work", a: "If a shop cancels or can't take your order, it sends UPI money back to the same account. Banks usually show it within a day; at most it takes 5 working days." },
-  { q: "I didn't get the code", a: "Wait 30 seconds and tap Send a new code. Check the number is right and that SMS from businesses isn't blocked on your phone." },
+  { q: "I didn't get the code", a: "Wait 30 seconds and tap Send a new code. Check the number is right and is on WhatsApp. If it isn't, sign in with your email." },
   { q: "Change or cancel a booking", a: "Open the booking from Your orders. You can change or cancel it free until two hours before. After that, call the shop." },
   { q: "Cancel an order", a: "You can cancel from the order's page until the shop accepts it. After that, call the shop." },
   { q: "Stop WhatsApp messages from a shop", a: "Go to Account, then Privacy and consent, and turn off updates or offers for that shop." }

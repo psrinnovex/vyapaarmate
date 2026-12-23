@@ -144,7 +144,7 @@ export function accessOf(job: string | null | undefined, saved?: readonly string
   return wholeAccess(saved ?? READY_ROLES.find((r) => r.name === job)?.access ?? []);
 }
 
-/** The permission each team action needs. Anything not here needs an Admin: the team, its roles and VyapaarMate's own payment keys. */
+/** The permission each team action needs. Anything not here needs an Admin: the team, its roles and VyapaarMate's own payment and WhatsApp keys. */
 const NEEDS = new Map<string, Permission>(Object.entries({
   "ticket.reply": "support.reply",
   "ticket.status": "support.reply",

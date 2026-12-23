@@ -15,9 +15,9 @@ export default function DeleteAccount() {
   const { account } = useAccount();
   const [why, setWhy] = useState<string>(LEAVING[0]);
   const [busy, setBusy] = useState(false);
-  // While phone codes are off the code goes to the email on the account.
+  // The code goes to the account's phone; to its email while phone codes are off or it has no phone.
   const byEmail = codesByEmail(useCodeRoutes());
-  const to = byEmail ? (account?.email ?? null) : (account?.phone ?? null);
+  const to = (byEmail ? null : account?.phone) || account?.email || null;
 
   const start = async () => {
     if (!account) {
@@ -89,7 +89,7 @@ export default function DeleteAccount() {
       </View>
       <Panel style={{ padding: 16, marginTop: 16 }}>
         <Text size={14} lh={1.5}>
-          {to ? `We send a code to ${byEmail ? to : fmtPhone(to)} to make sure it's you` : "Sign in with your phone first, so we can send a code to make sure it's you"}
+          {to ? `We send a code to ${to.includes("@") ? to : fmtPhone(to)} to make sure it's you` : "Sign in with your phone first, so we can send a code to make sure it's you"}
         </Text>
       </Panel>
     </Screen>

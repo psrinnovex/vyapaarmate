@@ -18,7 +18,7 @@ const demo = () => SYNC_MODE === "demo";
 export const codeTarget = (v: Verify) => (v.byEmail ? (v.email ?? "") : v.phone);
 
 /**
- * Sends a one-time code to the phone (real SMS with real sign-in; in the demo any 6 digits work),
+ * Sends a one-time code to the phone (on WhatsApp with real sign-in; in the demo any 6 digits work),
  * or to an email address (`to` has an @) while phone codes are off.
  */
 export function sendCode(to: string, purpose: Purpose, extra: Partial<Verify> = {}) {

@@ -4,6 +4,8 @@ import { COMPANY } from "@/features/company";
 import { teamCan } from "@/features/team";
 import { query } from "@/server/db";
 import { codeRoutes } from "@/server/notify/senders";
+import { savedWhatsApp, whatsAppSender } from "@/server/notify/whatsapp-settings";
+import { webhookUrl } from "@/server/notify/whatsapp-setup";
 import { appUrl, invoicesReady, providerName, shopProviderName } from "@/server/payments/provider";
 import { gatewayKeys, gatewayMode, payeeSettings } from "@/server/payments/settings";
 import { loadPlatform, savedParts } from "@/server/platform";
@@ -19,19 +21,21 @@ import { requireTeamSees } from "./roles";
 export async function consoleSettings(grant: Grant) {
   requireTeamSees(grant, "settings.see");
   const set = (name: string) => Boolean(process.env[name]?.trim());
-  const [hooks] = await query<{ plans: Date | null; shops: Date | null }>(
+  const [hooks] = await query<{ plans: Date | null; shops: Date | null; whatsapp: Date | null }>(
     `SELECT max(received_at) FILTER (WHERE provider IN ('cashfree', 'sandbox')) AS plans,
-            max(received_at) FILTER (WHERE provider LIKE '%:%') AS shops
-       FROM vm.webhook WHERE provider <> 'whatsapp'`
+            max(received_at) FILTER (WHERE provider LIKE '%:%') AS shops,
+            max(received_at) FILTER (WHERE provider = 'whatsapp') AS whatsapp
+       FROM vm.webhook`
   );
   const [gateways] = await query<{ active: number; onboarding: number }>(
     `SELECT count(*) FILTER (WHERE status = 'active')::int AS active, count(*) FILTER (WHERE status = 'onboarding')::int AS onboarding FROM vm.gateway_account`
   );
-  const msg = process.env.VM_MSG_DRIVER ?? "log";
-  const routes = codeRoutes();
   const at = (d: Date | null | undefined) => (d ? new Date(d).getTime() : null);
   const facts = await loadPlatform({ fresh: true });
-  const { gateway, launch } = await savedParts();
+  const routes = codeRoutes();
+  const { gateway, launch, whatsapp, "whatsapp-status": whatsappStatus } = await savedParts();
+  /** Whether this person may change the WhatsApp keys: only they see the account's ids and the webhook token. */
+  const connects = teamCan(accessIn(grant), "platform.whatsapp");
   const changes = await query<{ key: string; updated_at: Date; updated_by: string }>("SELECT key, updated_at, updated_by FROM vm.platform_setting");
   return {
     plans: {
@@ -43,7 +47,9 @@ export async function consoleSettings(grant: Grant) {
       lastWebhook: at(hooks?.plans)
     },
     shops: { gateway: shopProviderName(), active: gateways?.active ?? 0, onboarding: gateways?.onboarding ?? 0, lastWebhook: at(hooks?.shops) },
-    whatsapp: msg === "whatsapp" && set("WHATSAPP_PHONE_NUMBER_ID") && set("WHATSAPP_ACCESS_TOKEN"),
+    /** Messages go: from the number connected in Settings, else from the one in the environment. */
+    whatsapp: (savedWhatsApp() !== null || process.env.VM_MSG_DRIVER === "whatsapp") && whatsAppSender() !== null,
+    lastWhatsApp: at(hooks?.whatsapp),
     codes: routes,
     email: (process.env.VM_EMAIL_DRIVER ?? "log") === "resend" && set("RESEND_API_KEY") && set("VM_EMAIL_FROM"),
     invoices: invoicesReady(),
@@ -56,6 +62,20 @@ export async function consoleSettings(grant: Grant) {
       notice: facts.notice && facts.notice.until > Date.now() ? facts.notice : null,
       gateway: gateway ? { end: gateway.end, mode: gateway.mode } : null,
       payee: payeeSettings(),
+      /** What is connected here, as Meta last described it; null while nothing is. */
+      whatsapp: whatsapp
+        ? {
+            end: whatsapp.wabaId.slice(-4),
+            phoneId: whatsapp.phoneId,
+            codes: whatsapp.codes,
+            /** False when the keys no longer open, so they must be pasted again. */
+            opens: savedWhatsApp() !== null,
+            status: whatsappStatus ?? null,
+            ids: connects ? { appId: whatsapp.appId, wabaId: whatsapp.wabaId } : null,
+            /** For the app's own page at Meta, when it doesn't take the webhook from us. */
+            byHand: connects && whatsappStatus && !whatsappStatus.webhook && savedWhatsApp() ? { url: webhookUrl(), verify: savedWhatsApp()!.verify } : null
+          }
+        : null,
       /** The guest list holds people's numbers: only the server and those who let people in read it (server/launch-state.ts). */
       launch: { ...facts.launch, guests: teamCan(accessIn(grant), "platform.launch") ? (launch?.guests ?? []) : [] },
       /** Who changed each part last, and when. */

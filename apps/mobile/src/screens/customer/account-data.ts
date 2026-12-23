@@ -206,7 +206,7 @@ export interface Faq {
 export const FAQS: Faq[] = [
   { q: "My payment went but the order shows waiting", a: "", href: "/help/accept-an-order" },
   { q: "How refunds work", a: "If a shop cancels or can't take your order, it sends UPI money back to the same account. Banks usually show it within a day; at most it takes 5 working days." },
-  { q: "I didn't get the code", a: "Wait 30 seconds and tap Send a new code. Check the number is right and that SMS from businesses isn't blocked on your phone." },
+  { q: "I didn't get the code", a: "Wait 30 seconds and tap Send a new code. Check the number is right and is on WhatsApp. If it isn't, sign in with your email." },
   { q: "Change or cancel a booking", a: "Open the booking from Your orders. You can change or cancel it free until two hours before. After that, call the shop." },
   { q: "Cancel an order", a: "You can cancel from the order's page until the shop accepts it. After that, call the shop." },
   { q: "Stop WhatsApp messages from a shop", a: "Go to Account, then Privacy and consent, and turn off updates or offers for that shop." },

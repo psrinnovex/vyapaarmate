@@ -1,4 +1,5 @@
 import { query } from "@/server/db";
+import { WA_SEALED } from "@/server/notify/whatsapp-settings";
 import { GATEWAY_APP_CONTEXT, GATEWAY_SECRET_CONTEXT } from "@/server/payments/settings";
 import { isSealed, reseal } from "@/server/secrets";
 
@@ -30,6 +31,12 @@ const kinds: Kind[] = [
     name: `VyapaarMate's Cashfree ${field === "appId" ? "App ID" : "secret"}`,
     select: `SELECT key AS id, value->>'${field}' AS value FROM vm.platform_setting WHERE key = 'gateway' AND key > $1 ORDER BY key LIMIT $2`,
     context: () => (field === "appId" ? GATEWAY_APP_CONTEXT : GATEWAY_SECRET_CONTEXT),
+    update: `UPDATE vm.platform_setting p SET value = jsonb_set(p.value, '{${field}}', to_jsonb(u.fresh)) FROM unnest($1::text[], $2::text[], $3::text[]) AS u(id, old, fresh) WHERE p.key = u.id AND p.value->>'${field}' = u.old`,
+  })),
+  ...(Object.keys(WA_SEALED) as (keyof typeof WA_SEALED)[]).map<Kind>((field) => ({
+    name: `VyapaarMate's WhatsApp ${field}`,
+    select: `SELECT key AS id, value->>'${field}' AS value FROM vm.platform_setting WHERE key = 'whatsapp' AND value->>'${field}' IS NOT NULL AND key > $1 ORDER BY key LIMIT $2`,
+    context: () => WA_SEALED[field],
     update: `UPDATE vm.platform_setting p SET value = jsonb_set(p.value, '{${field}}', to_jsonb(u.fresh)) FROM unnest($1::text[], $2::text[], $3::text[]) AS u(id, old, fresh) WHERE p.key = u.id AND p.value->>'${field}' = u.old`,
   })),
   {
