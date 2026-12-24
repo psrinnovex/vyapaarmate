@@ -116,13 +116,20 @@ function Shopfront({ shop, scene, order, still, onPress }: { shop: StreetShop; s
   );
 }
 
+/**
+ * Faint behind the words, clear beside them. It stays out here with its own "worklet": the React Compiler
+ * lifts a function written inside the style below out of it, and the app then crashes on a phone.
+ */
+function clear(at: number) {
+  "worklet";
+  return interpolate(at, [0.52, 0.74], [0.3, 1], "clamp");
+}
+
 /** One piece in the air, moving as in ui/festival-scene.css. */
 function Moving({ piece, move, clock, still, width, height }: { piece: Piece; move: Scene["move"]; clock: SharedValue<number>; still: boolean; width: number; height: number }) {
   const { x, y, size, lasts, into, sway, turn } = piece;
   const kite = piece.picture.includes("/kite");
   const style = useAnimatedStyle(() => {
-    // Faint behind the words, clear beside them.
-    const clear = (at: number) => interpolate(at, [0.52, 0.74], [0.3, 1], "clamp");
     const seen = clear(x);
     if (still) return { opacity: seen, transform: [] };
     const long = move === "fly" && !kite ? lasts * 3 : lasts;
