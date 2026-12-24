@@ -13,6 +13,7 @@ VyapaarMate is for the shops on a customer's own street. A customer finds only t
 ## Where the customer is
 
 - The website asks the browser for the location (`features/sync/here.ts`). The phone app uses the phone's location (`apps/mobile/src/sync/here.ts`). Either way the customer can type or choose an area instead.
+- Someone who searches or picks a kind of shop before choosing an area is told to choose it first, on the website and in the phone app. Their words stay, so the shops that match show once they have.
 - The exact place stays on the device. The server only gets it rounded to about 1 km (`roundNear`): close enough to find shops within 15 km, too rough to find a home.
 - The server answers with a 0.8 km margin (`ROUNDING_KM`), and the device decides with the exact place. Nobody misses a shop because of the rounding (tested in `features/geo.test.ts`).
 - A GPS place older than 30 minutes is read again quietly when the browser already allows location.

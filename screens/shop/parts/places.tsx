@@ -55,6 +55,7 @@ export function FindShops() {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState(0);
   const [openOnly, setOpenOnly] = useState(true);
+  const [choosing, setChoosing] = useState(false);
   // Only the shops whose reach covers this customer (docs/reach.md), nearest first.
   const near = useNearShops(world);
   const shops = useMemo(() => {
@@ -91,7 +92,7 @@ export function FindShops() {
       <h1 className="d" style={{ fontSize: 34, marginTop: 18 }}>
         Find a shop
       </h1>
-      <PlaceBar world={world} />
+      <PlaceBar world={world} open={choosing} setOpen={setChoosing} />
       <Inp
         value={query}
         onChange={(e) => setQuery(e.target.value)}
@@ -106,6 +107,16 @@ export function FindShops() {
         <Switch on={openOnly} onChange={setOpenOnly} label="Open now" />
         Open now
       </p>
+      <div aria-live="polite">
+        {ready && !placeKnown && !near.shops.length && (query.trim() || filter > 0) && (
+          <div className="panel" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12, marginTop: 12, padding: "14px 16px" }}>
+            <p style={{ flex: "1 1 240px", fontSize: 15, lineHeight: 1.5 }}>Choose your area first to see the shops near you</p>
+            <button type="button" className="btn out sm" onClick={() => setChoosing(true)}>
+              Choose your area
+            </button>
+          </div>
+        )}
+      </div>
       {ready && (
         <FestivalNow
           shops={near.shops.map((n) => n.shop)}

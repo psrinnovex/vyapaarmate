@@ -32,10 +32,9 @@ export function useNearShops(world: World) {
 /** A GPS place older than this is read again when the browser already allows it. */
 const STALE_MS = 30 * 60_000;
 
-/** "Near Benz Circle, Vijayawada · Change", or the first-time ask. */
-export function PlaceBar({ world }: { world: World }) {
+/** "Near Benz Circle, Vijayawada · Change", or the first-time ask. The screen holds `open`, so its search can open the areas too. */
+export function PlaceBar({ world, open, setOpen }: { world: World; open: boolean; setOpen: (open: boolean) => void }) {
   const here = useHere();
-  const [open, setOpen] = useState(false);
   const checked = useRef(false);
 
   // A customer who allowed location before gets a fresh place quietly (they may have moved).
