@@ -28,6 +28,7 @@ import { refreshPlatform } from "@/features/platform-live";
 import { plural } from "@/features/sync/format";
 import { istDay, type ShopKind } from "@/features/sync/model";
 import { useNow } from "@/features/sync/react";
+import type { StreetShop } from "@/features/festival-street";
 import { FestivalStrip } from "@/screens/console/parts/festival";
 import { FestivalCard } from "@/screens/shop/parts/festival";
 import type { LookBoard } from "@/server/admin/look";
@@ -44,6 +45,13 @@ import { adminCall, useAdminGet } from "./team-live";
  */
 
 const DAY = 86_400_000;
+/** The street in the previews; customers see the shops near them. */
+const SAMPLE: StreetShop[] = [
+  { id: "1", name: "Tiffin centre", kind: "tiffin", closed: false },
+  { id: "2", name: "Bakery", kind: "bakery", closed: false },
+  { id: "3", name: "Salon", kind: "salon", closed: true },
+  { id: "4", name: "Kirana", kind: "kirana", closed: false },
+];
 const APPS: AppName[] = ["customer", "business"];
 const APP_NAME: Record<AppName, string> = { customer: "VyapaarMate", business: "VyapaarMate Business" };
 const KINDS = Object.keys(SEE_KIND) as ShopKind[];
@@ -240,7 +248,7 @@ function FestivalForm({ id, start, send, onClose }: { id: string | null; start: 
               </span>
               <span className="hint">Shown to customers with such a shop near them</span>
             </label>
-            <FestivalCard festival={{ ...value, name: f.name.trim() || "Festival", customers: { ...said.customers, text: said.customers.text.trim() || "What customers read shows here" } }} now={now} onSee={() => undefined} />
+            <FestivalCard festival={{ ...value, name: f.name.trim() || "Festival", customers: { ...said.customers, text: said.customers.text.trim() || "What customers read shows here" } }} now={now} shops={SAMPLE} onSee={() => undefined} />
           </>
         )}
       </fieldset>
@@ -263,8 +271,8 @@ function FestivalForm({ id, start, send, onClose }: { id: string | null; start: 
               onChange={(text) => setSaid({ ...said, businesses: { text } })}
               hint={`${said.businesses.text.length} of ${FESTIVAL_LIMITS.text} letters. Setting the day's hours, an offer and a WhatsApp message are added for each shop`}
             />
-            <FestivalStrip title={title} line="Open that day, with the shop's own hours">
-              <span className="btn out sm" aria-hidden>
+            <FestivalStrip title={title} line="Open that day, with the shop's own hours" art={value.art} shop={SAMPLE[0]}>
+              <span className="btn ink sm" aria-hidden>
                 Get ready
               </span>
             </FestivalStrip>

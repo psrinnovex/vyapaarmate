@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useSyncExternalStore, type ReactNode } from "react";
-import { festivalFor, festivalTitle } from "@/features/festivals";
+import { festivalFor, festivalTitle, type ReadyArt } from "@/features/festivals";
 import { festivalPrep, withHoliday, type FestivalPrep } from "@/features/festival-prep";
+import type { StreetShop } from "@/features/festival-street";
 import { istStart } from "@/features/platform";
 import { usePlatform } from "@/features/platform-live";
 import { useAccount } from "@/features/sync/account";
@@ -11,8 +12,9 @@ import { plural } from "@/features/sync/format";
 import type { World } from "@/features/sync/model";
 import { useClient } from "@/features/sync/react";
 import { syncMode } from "@/features/sync/runtime";
+import { FestivalScene } from "@/ui/festival-scene";
 import Link from "@/ui/link";
-import { Icon, Sheet, toast } from "@/ui/vm";
+import { Sheet, toast } from "@/ui/vm";
 import { COUNTER_SHOP } from "./live";
 
 const HIDDEN = "vm.festival.hidden";
@@ -29,21 +31,16 @@ const hiddenFestival = () => {
 export const openLineFor = (prep: Pick<FestivalPrep, "hours" | "closed">, today: boolean) => {
   const day = today ? "today" : "that day";
   if (prep.closed === "sunday") return `Closed ${day}, as on every Sunday`;
-  return prep.closed ? `Closed ${day}, customers can't order` : `Open ${day}, ${prep.hours}`;
+  return prep.closed ? `Closed ${day}, customers can't order` : `Open ${day}, ${prep.hours.replace(/ (am|pm)/g, "\u00a0$1")}`;
 };
 
-/** One line on the counter about a festival coming up. */
-export function FestivalStrip({ title, line, children }: { title: string; line: string; children?: ReactNode }) {
+/** A festival coming up, on the counter: the owner's own shop on the street, open or shut on the day. */
+export function FestivalStrip({ title, line, art, shop, children }: { title: string; line: string; art: ReadyArt; shop: StreetShop; children?: ReactNode }) {
   return (
-    <section className="panel" aria-label={title} style={{ display: "flex", gap: 12, padding: "10px 14px", alignItems: "center" }}>
-      <Icon name="calendar" size={20} />
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <p style={{ fontWeight: 600, fontSize: 15 }}>{title}</p>
-        <p className="muted" style={{ fontSize: 14 }}>
-          {line}
-        </p>
-      </div>
-      {children}
+    <section aria-label={title}>
+      <FestivalScene strip art={art} title={title} text={line} shops={[shop]}>
+        {children}
+      </FestivalScene>
     </section>
   );
 }
@@ -83,6 +80,7 @@ export function FestivalPlan({ world, now, style }: { world: World; now: number;
   const title = festivalTitle(festival, now);
   const today = festival.day === istStart(now);
   const hours = openLineFor(prep, today);
+  const strip = { title, line: hours, art: festival.art, shop: { id: shop.id, name: shop.name, kind: shop.kind, closed: Boolean(prep.closed) } };
 
   const mark = (shut: boolean) => {
     const done = client.mutate("shop.update", { shopId: shop.id, patch: { holidays: withHoliday(shop, festival, shut) } });
@@ -101,16 +99,14 @@ export function FestivalPlan({ world, now, style }: { world: World; now: number;
 
   return (
     <div style={style}>
-      <FestivalStrip title={title} line={hours}>
-        <button type="button" className="btn out sm" onClick={() => setOpen(true)}>
+      <FestivalStrip {...strip}>
+        <button type="button" className="btn ink sm" onClick={() => setOpen(true)}>
           Get ready
         </button>
       </FestivalStrip>
       <Sheet open={open} onClose={() => setOpen(false)} label={title} dialog>
-        <p className="d" style={{ fontSize: 26 }}>
-          {title}
-        </p>
-        <p className="muted" style={{ fontSize: 15, lineHeight: 1.5, marginTop: 6 }}>
+        <FestivalStrip {...strip} />
+        <p className="muted" style={{ fontSize: 15, lineHeight: 1.5, marginTop: 14 }}>
           {festival.businesses.text}
         </p>
         <div style={{ marginTop: 14, borderBottom: "1px solid #dfe3dc" }}>

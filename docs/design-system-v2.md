@@ -66,6 +66,21 @@ Night stage (one per page, and the app's dark mode): background `ink`, raised `#
 5. Durations 120 / 200 / 320 / 600ms; ease-out `cubic-bezier(.2,.8,.2,1)`; springs for physical
    things (stiffness 380, damping 32).
 6. `prefers-reduced-motion`: show end states, no loops, no parallax.
+7. The festival street below is the only exception to rule 1.
+
+## Festival street
+
+The one place where something moves for the look of it, on the days the team planned a festival
+(`ui/festival-scene.tsx`, `apps/mobile/src/screens/festival-scene.tsx`; how it is made: [festivals.md](festivals.md)).
+
+- It is the customer's own street: the shops near them, their real names on black signboards, and a
+  shutter with the word Closed on each shop that is shut on the festival's day. An owner sees their own shop.
+- 3D clay pictures with rooftop water tanks, coconut palms and a painted kerb. Each theme has its own sky,
+  time of day, decoration and pieces in the air (kites, gulal, snow, lamps, petals).
+- One per screen. Words sit on the sky, black by day and white by night, at 4.5:1 or more on every theme (tested).
+- Only transform and opacity move. It rests off the screen and behind another page, and is a still
+  picture when the person asks for less motion.
+- Consoles keep it to the one strip on the owner's counter; the team sees it as a preview.
 
 ## Live and sync language
 
@@ -83,7 +98,7 @@ and what to do. Demo data is labelled once, plainly.
 ## 3D icons (customer app and landing page)
 
 - Source: Microsoft Fluent Emoji, 3D style, MIT licence (https://github.com/microsoft/fluentui-emoji). Licence text ships with the icons.
-- Used only in the customer app (its festival card too) and, lightly, on the landing page (hero, "shops on your street", closing call). The business app, consoles and admin keep the line icons, because they are work tools.
+- Used only in the customer app, on the festival street and, lightly, on the landing page (hero, "shops on your street", closing call). The business app, consoles and admin keep the line icons, because they are work tools.
 - Sizes: 28 to 40 px in lists and tiles, 64 to 96 px for a screen's one hero moment, up to 150 px on the website. One hero icon per screen at most.
 - Each icon is decoration: `alt=""`, never the only way to tell what something is; the words next to it carry the meaning.
 - Not from IconScout: its free icons need on-screen credit to each artist and a signed-in download, and its licence is outside our MIT/Apache/BSD/ISC/OFL/CC0 list.

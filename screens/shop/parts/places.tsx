@@ -110,6 +110,7 @@ export function FindShops() {
         <FestivalNow
           shops={near.shops.map((n) => n.shop)}
           now={now}
+          href={shopHref}
           see={(kind) => {
             setFilter(filters.findIndex((f) => f.kinds.includes(kind)));
             // It is about ordering early, so shops closed at this hour show too.

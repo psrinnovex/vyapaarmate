@@ -75,6 +75,7 @@ self.addEventListener("fetch", (event) => {
   const safeStaticAsset =
     url.pathname.startsWith("/_next/static/") ||
     url.pathname.startsWith("/icons/") ||
+    url.pathname.startsWith("/festival/") ||
     url.pathname.startsWith("/lottie/") ||
     url.pathname.startsWith("/audio/") ||
     url.pathname === "/icon.svg" ||

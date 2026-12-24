@@ -1,0 +1,126 @@
+/*
+ * The festival street (ui/festival-scene.tsx). The one place where something may move for the look of it:
+ * docs/design-system-v2.md, "Festival street". Only transform and opacity move.
+ */
+/* The picture keeps its height at the bottom. A longer title or line makes the scene taller, and that part is sky. */
+.fest { position: relative; container-type: inline-size; --tall: 288px; min-height: var(--tall); overflow: hidden; border-radius: 14px; color: #000; isolation: isolate; }
+.fest[data-light="dusk"], .fest[data-light="night"] { color: #fff; }
+.vm .fest img { display: block; max-width: none; }
+.fest-street { position: absolute; inset: auto 0 0; width: 100%; height: max(var(--tall), 100cqw / 3.62); object-fit: cover; object-position: 50% 100%; }
+.fest-shade { position: absolute; inset: 0; }
+
+.fest-words { position: relative; width: min(100cqw - 116px, 440px); margin: 44px 0 172px 16px; }
+.fest-words h2 { font-size: 22px; line-height: 1.12; }
+.vm .fest-words p { margin-top: 6px; font-size: 14px; font-weight: 500; line-height: 1.4; }
+.fest-art { position: absolute; right: 16px; top: 44px; width: 84px; height: 84px; }
+
+/* Hung from the top edge, in drapes that meet. */
+.fest-hang { position: absolute; inset: 0 0 auto; height: 44px; transform-origin: 50% 0; }
+.fest-hang i { position: absolute; inset: 0; background-repeat: repeat-x; background-position: 50% 0; background-size: 140px auto; }
+
+/* The street to walk along: more shops than fit are a swipe away. */
+.vm .fest-shops { position: absolute; inset: auto 0 calc(max(var(--tall), 100cqw / 3.62) * .07 - 4px); display: flex; gap: 4px; margin: 0; padding: 4px 16px 0; list-style: none; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding: 16px; scrollbar-width: none; }
+.fest-shops::-webkit-scrollbar { display: none; }
+.fest-shops li { position: relative; flex: none; width: 100px; scroll-snap-align: start; }
+.fest-shop { position: relative; display: block; border-radius: 6px; color: inherit; text-decoration: none; transition: transform var(--t1) var(--ease); }
+a.fest-shop:active { transform: translateY(2px); }
+.fest-shop > img { width: 100%; height: auto; aspect-ratio: 319 / 399; }
+.fest-sign { position: absolute; display: flex; align-items: center; justify-content: center; color: #fff; }
+.fest-sign > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-anek), Anek, Arial, sans-serif; font-stretch: 75%; font-weight: 600; font-size: 12px; line-height: 1; }
+.fest-gate { position: absolute; overflow: hidden; }
+.fest-gate > span { position: absolute; inset: 0; transition: transform 600ms var(--ease); }
+.fest-gate > span[data-shut="false"] { transform: translateY(-102%); }
+.fest-gate img { width: 100%; height: 100%; }
+.fest-gate b { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 4px 8px; border-radius: 4px; background: #000; color: #fff; font-size: 12px; font-weight: 600; line-height: 1; }
+.fest-row { position: absolute; right: -16px; bottom: 0; width: 26px; height: 26px; z-index: 1; }
+
+/* The pieces in the air. Without an animation each one rests where it is. */
+/* Faint behind the words, clear beside them. */
+.fest-air { position: absolute; inset: 0; container-type: size; mask-image: linear-gradient(90deg, rgb(0 0 0 / .3) 52%, #000 74%); }
+.fest-air span { position: absolute; animation: var(--lasts) linear var(--into) infinite; }
+.fest-air img { width: 100%; height: 100%; }
+[data-move="fall"] .fest-air span { animation-name: fest-fall; }
+[data-move="rise"] .fest-air span { animation-name: fest-rise; }
+[data-move="fly"] .fest-air span { animation-name: fest-cross; animation-duration: calc(var(--lasts) * 3); animation-delay: calc(var(--into) * 3); }
+[data-move="fly"] .fest-air .fest-kite { animation: fest-hover var(--lasts) ease-in-out var(--into) infinite alternate; }
+[data-move="twinkle"] .fest-air span { animation-name: fest-twinkle; animation-timing-function: ease-in-out; animation-direction: alternate; }
+[data-move="burst"] .fest-air span { margin: -42px 0 0 -42px; animation-name: fest-burst; animation-timing-function: cubic-bezier(.1,.7,.3,1); }
+[data-move="puff"] .fest-air span { margin: -52px 0 0 -52px; animation-name: fest-puff; animation-timing-function: ease-out; }
+/* A kite's string runs down to whoever is flying it. */
+.fest-kite::after { content: ""; position: absolute; left: 42%; top: 88%; width: 1px; height: 120px; background: rgb(255 255 255 / .75); transform: rotate(14deg); transform-origin: 0 0; }
+.fest-hang { animation: fest-sway 5s ease-in-out infinite alternate; }
+.fest-hang i + i { animation: fest-lights 2.4s linear infinite; }
+.fest-art { animation: fest-float 4.6s ease-in-out infinite alternate; }
+.fest-row { animation: fest-flicker 1.7s ease-in-out infinite alternate; }
+.fest[data-on="false"] :is(.fest-air span, .fest-hang, .fest-hang i, .fest-art, .fest-row) { animation-play-state: paused; }
+
+@keyframes fest-fall {
+  0% { transform: translate3d(0, calc(-100cqh - 20px), 0) rotate(0); }
+  25% { transform: translate3d(var(--sway), -50cqh, 0) rotate(calc(var(--turn) * .25)); }
+  50% { transform: translate3d(0, 0, 0) rotate(calc(var(--turn) * .5)); }
+  75% { transform: translate3d(calc(var(--sway) * -1), 50cqh, 0) rotate(calc(var(--turn) * .75)); }
+  100% { transform: translate3d(0, 100cqh, 0) rotate(var(--turn)); }
+}
+@keyframes fest-rise {
+  0% { transform: translate3d(0, 100cqh, 0); }
+  25% { transform: translate3d(var(--sway), 50cqh, 0); }
+  50% { transform: translate3d(0, 0, 0); }
+  75% { transform: translate3d(calc(var(--sway) * -1), -50cqh, 0); }
+  100% { transform: translate3d(0, calc(-100cqh - 34px), 0); }
+}
+@keyframes fest-cross {
+  0% { transform: translate3d(60cqw, 12px, 0); }
+  25% { transform: translate3d(25cqw, -10px, 0) rotate(-6deg); }
+  50% { transform: translate3d(-15cqw, 10px, 0) rotate(4deg); }
+  75% { transform: translate3d(-55cqw, -12px, 0) rotate(-6deg); }
+  100% { transform: translate3d(-105cqw, 8px, 0); }
+}
+@keyframes fest-hover {
+  from { transform: translate3d(-8px, 6px, 0) rotate(-9deg); }
+  to { transform: translate3d(10px, -10px, 0) rotate(8deg); }
+}
+@keyframes fest-twinkle { from { opacity: .15; transform: scale(.55); } to { opacity: 1; transform: scale(1); } }
+@keyframes fest-burst { 0% { opacity: 0; transform: scale(.08); } 8% { opacity: 1; } 45% { opacity: 1; transform: scale(.94); } 70%, 100% { opacity: 0; transform: translate3d(0, 10px, 0) scale(1); } }
+@keyframes fest-puff { 0% { opacity: 0; transform: scale(.25); } 12% { opacity: .92; } 55% { opacity: .7; transform: translate3d(calc(var(--sway) * .5), -4px, 0) scale(1.02); } 90%, 100% { opacity: 0; transform: translate3d(var(--sway), -12px, 0) scale(1.18); } }
+@keyframes fest-sway { from { transform: skewX(-.7deg) scaleY(.97); } to { transform: skewX(.7deg) scaleY(1.03); } }
+@keyframes fest-lights { 0%, 46% { opacity: 1; } 50%, 96% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes fest-float { from { transform: translateY(4px) rotate(-2deg); } to { transform: translateY(-4px) rotate(2deg); } }
+@keyframes fest-flicker { from { transform: scale(.96) rotate(-1.5deg); } 40% { transform: scale(1.02) rotate(1deg); } to { transform: scale(1) rotate(0); } }
+
+/* The customers' card: under the street, who is closed and the shops to look at. */
+.fest-card { overflow: hidden; border-radius: 14px; background: #f2f4f0; }
+.fest-card .fest { border-radius: 0; }
+.fest-more { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; }
+.vm .fest-more p { font-size: 14px; line-height: 1.4; }
+.fest-more .btn { flex: none; }
+.fest-more .btn:only-child { flex: 1; }
+
+/* One shop, on its owner's counter. */
+.fest[data-strip] { --tall: 176px; }
+.fest[data-strip] .fest-words { width: calc(100cqw - 136px); margin-bottom: 12px; }
+.fest[data-strip] .fest-words h2 { font-size: 20px; }
+.fest[data-strip] .fest-art { display: none; }
+.fest-words .btn { margin-top: 12px; }
+.fest:is([data-light="dusk"], [data-light="night"]) .btn.ink { background: #fff; color: #000; }
+.vm .fest[data-strip] .fest-shops { left: auto; padding-right: 12px; }
+
+@container (min-width: 480px) {
+  .fest-words { width: min(60cqw, 440px); }
+}
+@container (min-width: 640px) {
+  .fest-words { margin: 52px 0 176px 24px; }
+  .fest-words h2 { font-size: 31px; }
+  .vm .fest-words p { font-size: 16px; }
+  .fest-art { right: 40px; top: 48px; width: 112px; height: 112px; }
+  .vm .fest-shops { padding: 4px 24px 0; gap: 8px; scroll-padding: 24px; }
+  .fest-shops li { width: 118px; }
+  .fest-sign > span { font-size: 14px; }
+  .fest[data-strip] .fest-words { margin: 44px 0 16px 24px; }
+  .fest[data-strip] .fest-words h2 { font-size: 25px; }
+  .fest[data-strip] .fest-art { display: block; right: 176px; top: auto; bottom: 20px; width: 84px; height: 84px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fest :is(.fest-air span, .fest-hang, .fest-hang i, .fest-art, .fest-row) { animation: none !important; }
+  .fest-gate > span, .fest-shop { transition: none; }
+}
+@media print { .fest-air { display: none; } }

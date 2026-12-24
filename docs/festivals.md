@@ -23,8 +23,8 @@ A phone that had version 1.0.10 or older may keep its old home-screen shortcut, 
 
 One festival is one entry in `vm.platform_setting`, row `festivals` (migration 0029): name, day, theme, an icon for each app, the days the icon and the customers' card show, a line for customers with the kind of shop its button opens, a line for businesses and how many days before the day they are told. `features/festivals.ts` decides what shows for the website, both apps and the server; it starts and ends by itself. When two overlap, the next one to come shows.
 
-- **Customers** see its card above the shops near them: the line, which nearby shops are closed that day, and a button to that kind of shop.
-- **Owners** see one line on their counter, with Get ready: open or closed that day, an offer with the festival's code, and a WhatsApp message to customers who agreed to offers. Each shows Done when it is (`features/festival-prep.ts` reads the shop's own holidays, offers and campaigns). They can hide it.
+- **Customers** see their own street, dressed for the festival, above the shops near them: up to eight real shops with their names on the signs, the festival's kind of shop first. A shop that is closed that day has its shutter down. Each shop opens its page. The team's line is on the sky, and under the street a button to that kind of shop.
+- **Owners** see their own shop on that street on their counter, with Get ready: open or closed that day, an offer with the festival's code, and a WhatsApp message to customers who agreed to offers. Each shows Done when it is (`features/festival-prep.ts` reads the shop's own holidays, offers and campaigns). Closing for the day brings the shutter down there and on every customer's street. They can hide it.
 - No notification is sent to anyone.
 
 **Plan all** plans every ready festival still to come. Festivals kept mostly in some states are planned one by one, because every customer would see them.
@@ -33,7 +33,7 @@ One festival is one entry in `vm.platform_setting`, row `festivals` (migration 0
 
 `features/festival-icons.json` has 45 themes. Each is VyapaarMate's mark, an object and a tile colour (light for the customer app, dark for the Business app). `npm run brand:festivals` draws the website's files into `public/icons/festival`; the app build draws its own (`apps/mobile/plugins/with-app-icons.js`).
 
-To add one: put its object in `assets/festival`, add an entry at the end of the JSON, run `npm run brand:festivals`, and add its day to `READY_FESTIVALS`. Phones have its home-screen icon from the next app version.
+To add one: put its object in `assets/festival`, add an entry at the end of the JSON and one in `features/festival-scenes.json`, run `npm run brand:festivals` and `npm run brand:scenes`, and add its day to `READY_FESTIVALS`. Phones have its home-screen icon from the next app version.
 
 **Never remove or rename a theme that has shipped.** A phone showing that icon would lose the app from its home screen with the update. A test in `features/festivals.test.ts` holds the list.
 
@@ -45,6 +45,19 @@ Before uploading a picture or adding a theme:
 - no national flag, Ashoka emblem, or name or picture of Gandhi, Nehru, Shivaji Maharaj or a serving President, Prime Minister or Governor (Emblems and Names (Prevention of Improper Use) Act, 1950);
 - no political party's symbol, such as a lotus, a hand, an elephant or a broom. The kite (Sankranti), the sun (Chhath) and the bow and arrow (Dasara) are the festivals' own signs, and parties use them too: near an election, choose another theme for that festival;
 - no picture of a deity or a holy text on an icon, because people press, delete and move icons.
+
+## The street
+
+`features/festival-street.ts` puts the shops on it and places the moving pieces; the website and the apps draw it (`ui/festival-scene.tsx`, `apps/mobile/src/screens/festival-scene.tsx`). `features/festival-scenes.json` gives each theme its light (day, dusk or night), sky, houses, what hangs across the street (marigolds, paper flags, lanterns or bulbs) and what is in the air.
+
+The pictures are ours, drawn in 3D by `scripts/scenes/street.js` with three.js (MIT, used only to draw them) and saved in `public/festival`. The goods on the counters and some pieces are the same Fluent Emoji objects as the icons. The apps load the pictures from the website, so a redrawn street needs no new app version; a new theme does.
+
+```bash
+npm i --no-save three
+npm run brand:scenes -- streets ugadi     # one street; without words after it, everything (about 15 minutes)
+```
+
+After adding or changing a theme, run `features/festival-street.test.ts`: it checks that every picture is there and that the words can be read on the sky, on a phone and on a desktop.
 
 ## The days
 
@@ -61,7 +74,7 @@ Each December, add the next year's days once the government lists are out, and t
 ## Checks
 
 ```bash
-node --import tsx --test features/festivals.test.ts features/festival-prep.test.ts
+node --import tsx --test features/festivals.test.ts features/festival-prep.test.ts features/festival-street.test.ts
 node --import tsx --test server/admin/look.test.ts      # local Postgres
 cd apps/mobile && npx jest src/sync/home-icon.test.ts src/sync/app-icons-plugin.test.ts
 ```

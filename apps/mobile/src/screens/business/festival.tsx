@@ -6,15 +6,16 @@ import { festivalPrep, withHoliday, type FestivalPrep } from "@shared/festival-p
 import { istStart } from "@shared/platform";
 import { plural } from "@shared/sync/format";
 import type { Shop, World } from "@shared/sync/model";
-import { Button, Chip, haptic, Icon, Muted, Panel, Row, Sheet, Text, toast } from "@/ui";
+import { Button, Chip, haptic, Muted, Panel, Row, Sheet, Text, toast } from "@/ui";
 import { prefs, SYNC_MODE, useAccount, useClient, usePlatform } from "@/sync";
 import { routes } from "@/routes";
+import { FestivalScene } from "@/screens/festival-scene";
 
 const HIDDEN = "festival.hidden";
 
 const openLine = (prep: FestivalPrep, day: string) => {
   if (prep.closed === "sunday") return `Closed ${day}, as on every Sunday`;
-  return prep.closed ? `Closed ${day}, customers can't order` : `Open ${day}, ${prep.hours}`;
+  return prep.closed ? `Closed ${day}, customers can't order` : `Open ${day}, ${prep.hours.replace(/ (am|pm)/g, "\u00a0$1")}`;
 };
 
 /**
@@ -36,6 +37,8 @@ export function FestivalPlan({ world, shop, now }: { world: World; shop: Shop; n
   const title = festivalTitle(festival, now);
   const day = festival.day === istStart(now) ? "today" : "that day";
   const hours = openLine(prep, day);
+  // The owner's own shop on the street: its shutter comes down when they close that day.
+  const scene = { art: festival.art, title, text: hours, shops: [{ id: shop.id, name: shop.name, kind: shop.kind, closed: Boolean(prep.closed) }] };
 
   const mark = (shut: boolean) => {
     // The engine shows why as a toast when it can't.
@@ -71,19 +74,17 @@ export function FestivalPlan({ world, shop, now }: { world: World; shop: Shop; n
 
   return (
     <>
-      <Panel style={{ marginTop: 12, paddingVertical: 10, paddingHorizontal: 12, flexDirection: "row", gap: 12, alignItems: "center" }}>
-        <Icon name="calendar" size={20} />
-        <View style={{ flex: 1 }}>
-          <Text size={15} weight={600}>
-            {title}
-          </Text>
-          <Muted size={14}>{hours}</Muted>
-        </View>
-        <Button size="sm" tone="out" onPress={() => setOpen(true)}>
-          Get ready
-        </Button>
+      <Panel style={{ marginTop: 12, padding: 0, overflow: "hidden" }}>
+        <FestivalScene strip {...scene}>
+          <Button size="sm" tone="ink" onPress={() => setOpen(true)} style={{ alignSelf: "flex-start", marginTop: 12 }}>
+            Get ready
+          </Button>
+        </FestivalScene>
       </Panel>
-      <Sheet open={open} onClose={() => setOpen(false)} label={title} title={title}>
+      <Sheet open={open} onClose={() => setOpen(false)} label={title}>
+        <View style={{ borderRadius: 14, overflow: "hidden", marginBottom: 8 }}>
+          <FestivalScene strip {...scene} />
+        </View>
         <Muted size={15} lh={1.5} style={{ marginTop: 6, marginBottom: 8 }}>
           {festival.businesses.text}
         </Muted>
