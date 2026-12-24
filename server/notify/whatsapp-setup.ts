@@ -28,8 +28,11 @@ const RUPEES_BY = Date.UTC(2027, 0, 1);
 
 const noAnswer = () => new HttpError(503, "Meta didn't answer, so nothing was saved. Try again in a minute");
 
+/** Meta's codes for something this app or account may not do. */
+const NOT_ALLOWED = [3, 10, 200];
+
 /** Meta said no, rather than not answering: the keys, an id or a permission is wrong. */
-const saidNo = (error: unknown) => error instanceof WhatsAppRefused || (error instanceof WhatsAppError && [3, 10, 190, 200].includes(error.code));
+const saidNo = (error: unknown) => error instanceof WhatsAppRefused || (error instanceof WhatsAppError && [...NOT_ALLOWED, 190].includes(error.code));
 
 /** Meta's own reason, as a line of ours: its sentence for people when there is one, else its code. */
 function reason(error: unknown) {
@@ -158,29 +161,33 @@ interface TemplateFacts {
   rejected_reason?: string;
 }
 
-async function templates(c: WhatsAppConnection, fix: boolean): Promise<Pick<WhatsAppStatus, "templates"> & { problem?: string }> {
+/** Reads how the templates stand, and submits those of `send` that the account doesn't have. */
+async function templates(c: WhatsAppConnection, send: readonly WaKind[]): Promise<Pick<WhatsAppStatus, "templates"> & { problem?: string; codeRefused: boolean }> {
   const { data = [] } = await graph<{ data?: TemplateFacts[] }>(`${c.wabaId}/message_templates`, { token: c.token, query: { fields: "name,status,category,language,rejected_reason", limit: "200" } });
   const found: WhatsAppStatus["templates"] = {};
   const failed: string[] = [];
+  let codeRefused = false;
   await Promise.all(
     WA_KINDS.map(async (kind) => {
       const { name, category, sends } = WA_TEMPLATES[kind];
       const facts = data.find((one) => one.name === name && one.language === WA_LANGUAGE);
       if (facts) {
         found[kind] = { status: facts.status, category: facts.category ?? null, reason: facts.rejected_reason && facts.rejected_reason !== "NONE" ? facts.rejected_reason : null };
-      } else if (fix) {
+      } else if (send.includes(kind)) {
         try {
           const made = await graph<{ status?: string; category?: string }>(`${c.wabaId}/message_templates`, { token: c.token, method: "POST", body: { name, language: WA_LANGUAGE, category, ...sends } });
           found[kind] = { status: made.status ?? "PENDING", category: made.category ?? category, reason: null };
         } catch (error) {
           failed.push(`${WA_KIND_NAME[kind]}: ${reason(error)}`);
+          // Not a fault in the template: Meta takes one for codes only from an account it trusts with more people.
+          if (kind === "code" && error instanceof WhatsAppError && NOT_ALLOWED.includes(error.code)) codeRefused = true;
         }
       }
     })
   );
   const dearer = found.update && found.update.category !== "UTILITY" && templateSends(found.update);
   const problem = failed.length ? `Meta didn't take a template. ${failed.join("; ")}` : dearer ? "Meta counts order updates as marketing, which costs more for each message" : undefined;
-  return { templates: found, ...(problem ? { problem } : {}) };
+  return { templates: found, codeRefused, ...(problem ? { problem } : {}) };
 }
 
 // ---------------------------------------------------------------- whether messages can go
@@ -210,7 +217,7 @@ async function health(c: WhatsAppConnection, phoneId: string, now: number) {
 export interface SetUp {
   /** What was known until now: a part Meta doesn't answer about stays as it was. */
   before: WhatsAppStatus | null;
-  /** Change what is missing at Meta (an Admin asked), or only look (the regular check). */
+  /** Change what is missing at Meta (an Admin asked), or only look (the regular check, which may still send a refused sign-in code template again). */
   fix: boolean;
   /** Keeps the number and its PIN, before Meta is asked to register it. */
   keep: (part: { phoneId: string; pin?: string | null }) => Promise<void>;
@@ -274,6 +281,16 @@ export async function setUp(c: WhatsAppConnection, { before, fix, keep, newPin, 
     }
   };
 
+  let refused = false;
+  const readTemplates = (send: readonly WaKind[]) =>
+    templates(c, send)
+      .then(({ templates: found, problem, codeRefused }) => {
+        status.templates = found;
+        refused = codeRefused;
+        if (problem) status.problems.templates = problem;
+      })
+      .catch((error: unknown) => (status.problems.templates = `The templates weren't read. ${reason(error)}`));
+
   await Promise.all([
     number().catch((error: unknown) => (status.problems.number = `The numbers weren't read. ${reason(error)}`)),
     webhook(c, fix)
@@ -282,13 +299,12 @@ export async function setUp(c: WhatsAppConnection, { before, fix, keep, newPin, 
         if (problem) status.problems.webhook = problem;
       })
       .catch((error: unknown) => (status.problems.webhook = `The webhook wasn't read. ${reason(error)}`)),
-    templates(c, fix)
-      .then(({ templates: found, problem }) => {
-        status.templates = found;
-        if (problem) status.problems.templates = problem;
-      })
-      .catch((error: unknown) => (status.problems.templates = `The templates weren't read. ${reason(error)}`))
+    readTemplates(fix ? WA_KINDS : [])
   ]);
+  // The one thing a look changes: a higher limit is when Meta may take the sign-in code template it refused.
+  if (!fix && c.codes && !status.templates.code && status.codeRefused !== undefined && (status.limit ?? 0) > status.codeRefused) await readTemplates(["code"]);
+  if (refused) status.codeRefused = status.limit ?? 0;
+  else if (status.templates.code) delete status.codeRefused;
   return status;
 }
 
@@ -311,6 +327,8 @@ export function news(before: WhatsAppStatus | null, after: WhatsAppStatus): stri
   if (before.webhook && !after.webhook) lines.push(after.problems.webhook ?? "Receipts, replies and STOP no longer reach VyapaarMate.");
   if (after.sending === "BLOCKED" && before.sending !== "BLOCKED") lines.push(`Meta has stopped messages from going. ${after.problems.sending ?? ""}`.trim());
   if (before.sending === "BLOCKED" && after.sending !== null && after.sending !== "BLOCKED") lines.push("Meta lets messages go again.");
+  if (before.codeRefused !== undefined && after.templates.code && templateWaits(after.templates.code)) lines.push("Sign-in codes: Meta took the template this time and is looking at it. You'll hear when it decides.");
+  if (before.codeRefused && (after.codeRefused ?? 0) > before.codeRefused) lines.push(`Sign-in codes: Meta refused the template again, at a limit of ${after.codeRefused!.toLocaleString("en-IN")} people a day. Codes keep going by email, and it is sent again if the limit rises.`);
   for (const kind of WA_KINDS) {
     const [was, is] = [before.templates[kind], after.templates[kind]];
     if (!is && templateSends(was)) lines.push(`${WA_KIND_NAME[kind]}: the template is no longer in the account. Press Check again in Settings to send it to Meta.`);

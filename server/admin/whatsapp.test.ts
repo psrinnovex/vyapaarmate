@@ -159,6 +159,50 @@ describe("WhatsApp connected from Settings", { skip: !enabled && "set VM_DATABAS
     assert.equal((await templatesInUse(admin)).templates[2].status.text, "Approved, codes go by email");
   });
 
+  test("a sign-in code template Meta refuses is sent again by itself each time the limit rises, and the Admins hear the answer once", async () => {
+    const posts = () => meta.calls.filter((c) => c === `POST ${meta.account.id}/message_templates`).length;
+    const look = async () => {
+      await query("DELETE FROM vm.job");
+      await call("phone_number_quality_update", { event: "UPGRADE" });
+      await work();
+      return (await jobs("admin.alert")).map((j) => j.payload.body);
+    };
+    meta.takesCodes = false;
+    await connectWhatsApp(admin, keys());
+    let { status } = await card();
+    assert.match(status!.problems.templates!, /Sign-in codes: Meta says: This WhatsApp Business account does not have permission/);
+    assert.deepEqual([status!.templates.code, status!.codeRefused], [undefined, 250]);
+    assert.match((await templatesInUse(admin)).templates[2].status.text, /^Refused by Meta for now, sent again by itself/);
+
+    // At the same limit the answer would be the same, so it isn't asked.
+    const asked = posts();
+    assert.deepEqual([await look(), posts()], [[], asked]);
+
+    // A higher limit: asked once, and told once.
+    meta.limit = "TIER_2K";
+    const told = await look();
+    assert.equal(told.length, 1);
+    assert.match(told[0], /^Sign-in codes: Meta refused the template again, at a limit of 2,000 people a day/);
+    assert.deepEqual([await look(), posts(), (await card()).status!.codeRefused], [[], asked + 1, 2000]);
+
+    // Meta not answering isn't an answer: the next look asks again. Codes switched off: nothing is asked.
+    meta.limit = "TIER_10K";
+    meta.takesCodes = true;
+    meta.down = /^POST .*message_templates/;
+    assert.deepEqual([await look(), (await card()).status!.codeRefused], [[], 2000]);
+    meta.down = null;
+    await codesOnWhatsApp(admin, false);
+    assert.deepEqual([await look(), meta.template("vyapaarmate_code")], [[], undefined]);
+    assert.equal((await templatesInUse(admin)).templates[2].status.text, "Not sent to Meta yet");
+    await codesOnWhatsApp(admin, true);
+    const taken = await look();
+    assert.equal(taken.length, 1);
+    assert.match(taken[0], /^Sign-in codes: Meta took the template this time and is looking at it/);
+    ({ status } = await card());
+    assert.deepEqual([status!.templates.code!.status, status!.codeRefused], ["PENDING", undefined]);
+    assert.deepEqual(await look(), []);
+  });
+
   test("a rejected or paused template stops only its own messages; Meta being slow stops none", async () => {
     await connectWhatsApp(admin, keys());
     approve("vyapaarmate_update", "vyapaarmate_offer");

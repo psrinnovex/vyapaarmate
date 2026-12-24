@@ -125,6 +125,7 @@ test("the templates keep to Meta's rules, and each answer about them reads plain
   assert.deepEqual(["APPROVED", "FLAGGED", "PENDING", "PAUSED"].map((s) => templateSends(state(s))), [true, true, false, false]);
   assert.deepEqual([templateSends(undefined), templateWaits(state("PENDING")), templateWaits(undefined)], [false, true, false]);
   assert.equal(templateWords(undefined).text, "Not sent to Meta yet");
+  assert.match(templateWords(undefined, true).text, /^Refused by Meta for now, sent again by itself/);
   assert.equal(templateWords(state("REJECTED", "PROMOTIONAL")).text, "Rejected, Meta reads it as an offer");
   assert.equal(templateWords(state("SOMETHING_NEW")).tone, "bad");
   assert.match(failWords(131026), /isn't on WhatsApp/);

@@ -152,7 +152,7 @@ export function WhatsAppCard({ data, send, when, allowed }: { data: ConsoleSetti
               />
             )}
             {status && WA_KINDS.map((kind) => {
-              const words = templateWords(status.templates[kind]);
+              const words = templateWords(status.templates[kind], kind === "code" && now.codes && status.codeRefused !== undefined);
               return <Fact key={kind} k={`${WA_KIND_NAME[kind]} template`} v={words.text} tone={words.tone === "bad" ? "bad" : words.tone === "wait" ? "muted" : undefined} />;
             })}
             {status && <Fact k="Receipts, replies and STOP" v={status.webhook ? "Reach VyapaarMate" : "Don't reach VyapaarMate"} tone={status.webhook ? undefined : "bad"} />}
