@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { createContext, useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { barsFor, onPlatform, platformFacts, setPlatform, type AppName, type PlatformFacts } from "@/features/platform";
 import { demoDocument, localKey } from "@/features/sync/demo-scope";
 import { useNow } from "@/features/sync/react";
@@ -18,8 +18,15 @@ export async function refreshPlatform(fresh = false) {
   if (next) setPlatform(next);
 }
 
-/** In the root layout: takes the settings the server made the page with before anything inside draws, then keeps them fresh. */
-export function PlatformProvider({ facts, children }: { facts: PlatformFacts; children: React.ReactNode }) {
+const MadeAt = createContext(0);
+/** The time to show a festival by: when the server made the page, until this device's own clock takes over. */
+export function useShownAt() {
+  const made = useContext(MadeAt);
+  return useNow() || made;
+}
+
+/** In the root layout: takes the settings the server made the page with (and when) before anything inside draws, then keeps them fresh. */
+export function PlatformProvider({ facts, at, children }: { facts: PlatformFacts; at: number; children: React.ReactNode }) {
   useState(() => setPlatform(facts));
   useEffect(() => {
     let asked = 0;
@@ -36,7 +43,7 @@ export function PlatformProvider({ facts, children }: { facts: PlatformFacts; ch
       document.removeEventListener("visibilitychange", ask);
     };
   }, []);
-  return children;
+  return <MadeAt value={at}>{children}</MadeAt>;
 }
 
 const HIDDEN = "vm.notice.hidden";

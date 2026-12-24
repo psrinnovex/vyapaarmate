@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "vyapaarmate-static-";
-const CACHE_NAME = `${CACHE_PREFIX}v2`;
+const CACHE_NAME = `${CACHE_PREFIX}v3`;
 const OFFLINE_URL = "/offline.html";
 const PRECACHE = [
   OFFLINE_URL,
@@ -56,12 +56,28 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  // It names the app's icon, which the team can change: the newest one when online, the kept one when not.
+  if (url.pathname === "/manifest.webmanifest") {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response.ok) {
+            const copy = response.clone();
+            void caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          }
+          return response;
+        })
+        .catch(async () => (await caches.match(request)) || Response.error())
+    );
+    return;
+  }
+
   const safeStaticAsset =
     url.pathname.startsWith("/_next/static/") ||
     url.pathname.startsWith("/icons/") ||
+    url.pathname.startsWith("/festival/") ||
     url.pathname.startsWith("/lottie/") ||
     url.pathname.startsWith("/audio/") ||
-    url.pathname === "/manifest.webmanifest" ||
     url.pathname === "/icon.svg" ||
     url.pathname === "/favicon.ico";
 

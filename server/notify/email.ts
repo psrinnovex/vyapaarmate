@@ -1,4 +1,6 @@
 import { COMPANY } from "@/features/company";
+import { iconPath } from "@/features/festivals";
+import { platformFacts } from "@/features/platform";
 
 /**
  * One layout for every email VyapaarMate sends: a plain-text part and an HTML part built from the
@@ -97,7 +99,7 @@ ${preview}
 <tr><td align="center" style="padding:32px 16px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;">
 <tr><td style="padding:0 4px 16px;">
-<a href="${e(base)}" style="text-decoration:none;color:${INK};"><img src="${e(base)}/icons/icon-192.png" width="32" height="32" alt="" style="vertical-align:middle;border:0;"> <span style="vertical-align:middle;font-size:18px;font-weight:600;color:${INK};">VyapaarMate</span></a>
+<a href="${e(base)}" style="text-decoration:none;color:${INK};"><img src="${e(base + iconPath("customer", platformFacts().icons.customer))}" width="32" height="32" alt="" style="vertical-align:middle;border:0;"> <span style="vertical-align:middle;font-size:18px;font-weight:600;color:${INK};">VyapaarMate</span></a>
 </td></tr>
 <tr><td style="background:#FFFFFF;border:1px solid ${RULE};border-radius:16px;padding:32px 28px;">
 <h1 style="margin:0 0 16px;font-size:24px;line-height:32px;font-weight:600;color:${INK};">${e(input.heading)}</h1>

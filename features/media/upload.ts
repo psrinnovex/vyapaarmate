@@ -7,7 +7,7 @@
 
 import { uploadEdge } from "./ref";
 
-export type Purpose = "shop-logo" | "shop-cover" | "shop-photo" | "item" | "avatar" | "document";
+export type Purpose = "shop-logo" | "shop-cover" | "shop-photo" | "item" | "avatar" | "document" | "app-icon";
 
 export interface Progress {
   stage: "preparing" | "uploading" | "processing";
@@ -133,7 +133,8 @@ function put(url: string, headers: Record<string, string>, blob: Blob, onProgres
 export async function uploadMedia(file: Blob, options: UploadOptions): Promise<Uploaded> {
   const report = (stage: Progress["stage"], value: number) => options.onProgress?.({ stage, value });
   report("preparing", 0.02);
-  const blob = await preparePhoto(file, uploadEdge(options.purpose));
+  // An icon's flat colours go up as they are: shrinking on the device would blur its edges.
+  const blob = options.purpose === "app-icon" && /^image\/(jpeg|png|webp)$/.test(file.type) ? file : await preparePhoto(file, uploadEdge(options.purpose));
   const contentType = blob.type || "image/jpeg";
   for (let attempt = 0; ; attempt++) {
     try {

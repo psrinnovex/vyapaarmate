@@ -57,6 +57,7 @@ const ADMIN_ITEMS: Item[] = [
   { key: "ai", icon: "star", label: "AI engine", href: "/admin/ai", match: ["/admin/ai"] },
   { key: "audit", icon: "refresh", label: "Audit log", href: "/admin/audit", match: ["/admin/audit"] },
   { key: "team", icon: "user", label: "Team and access", href: "/admin/team", match: ["/admin/team"] },
+  { key: "festivals", icon: "calendar", label: "Icon and festivals", href: "/admin/festivals", match: ["/admin/festivals"] },
   { key: "settings", icon: "settings", label: "Settings", href: "/admin/settings", match: ["/admin/settings"] }
 ];
 

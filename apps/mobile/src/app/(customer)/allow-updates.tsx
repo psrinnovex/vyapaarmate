@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { Platform, View } from "react-native";
-import { Image } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
 import { time } from "@shared/sync/format";
 import { Button, Clay, color, haptic, Headline, Num, Panel, Screen, Text, toast } from "@/ui";
 import { askForNotifications, useClock } from "@/sync";
 import { routes } from "@/routes";
+import { BrandMark } from "@/screens/brand-mark";
 import { goBack } from "@/screens/customer/kit";
 import { markWelcomed } from "@/screens/customer/onboarding";
 
@@ -63,7 +63,7 @@ export default function AllowUpdates() {
           {longDay.format(now).replace(",", "")}
         </Text>
         <View style={{ backgroundColor: "rgba(255,255,255,0.94)", borderRadius: 16, paddingVertical: 12, paddingHorizontal: 12, marginTop: 20, flexDirection: "row", gap: 12 }}>
-          <Image source={require("../../../assets/brand/mark-on-light.png")} style={{ width: 32, height: 32, borderRadius: 8 }} />
+          <BrandMark />
           <Text size={14} lh={1.35} style={{ flex: 1 }}>
             <Text size={14} weight={700}>
               Sri Sai Tiffins

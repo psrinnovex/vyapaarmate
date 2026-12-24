@@ -122,6 +122,8 @@ Those whose role covers each part edit these on the team console, Settings, with
 - VyapaarMate's WhatsApp (sealed keys, `server/admin/whatsapp.ts`, migration 0028): connecting sets up the
   number, the webhook and the templates at Meta ([whatsapp.md](whatsapp.md)).
 - The switches: orders from customers, new customer accounts, business registrations, WhatsApp offers.
+- Each app's icon and the festivals, on their own page, Icon and festivals (`server/admin/look.ts`, migration 0029;
+  [festivals.md](festivals.md)). Uploaded icons are served as PNG by `GET /api/v2/icon/<ref>/<size>.png`.
 
 A saved value wins over its setting below; the setting stays as the fallback. Every change is in the
 audit log.
@@ -298,6 +300,7 @@ node --import tsx --test features/team.test.ts                 # what each role 
 node --import tsx --test server/admin/access.test.ts           # each role held to it by the server, local Postgres
 node --import tsx --test server/admin/console.test.ts          # the console's settings facts and gateway events, local Postgres
 node --import tsx --test server/admin/whatsapp.test.ts         # WhatsApp connected from Settings, against a stand-in for Meta, local Postgres
+node --import tsx --test server/admin/look.test.ts             # app icons and festivals, local Postgres
 node --import tsx --test server/media/*.test.ts                # uploads, S3 signing
 node --import tsx --test server/jobs/jobs.test.ts              # messages, notifications, retries, clean-up
 node --import tsx --test server/billing/billing.test.ts        # plans, payments, renewals, invoices, codes (docs/billing.md)

@@ -94,6 +94,10 @@ Checks: `npx tsc --noEmit`, `npx expo lint`, `npx jest`, and `npx expo export -p
 Expo web is for checking layouts and flows here; the store apps are the iOS and Android builds
 (`eas build --profile preview` or `preview-business`).
 
+Every build carries the festival icons and the everyday icon the team uploaded ([festivals.md](festivals.md)). The
+home-screen icon switches with a native module in this repo (`apps/mobile/modules/app-icon`), so it needs a store or APK
+build; Expo Go and the web preview leave it out.
+
 Store build settings (EAS environment):
 
 - `EXPO_PUBLIC_API_URL`: the API's address (`https://www.vyapaarmate.com` by default).

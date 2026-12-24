@@ -1,6 +1,7 @@
 import Link from "@/ui/link";
 import { Screen } from "@/ui/vm";
 import { LangMenu } from "@/features/i18n/picker";
+import { BrandMark } from "@/features/app-icon";
 import { SignInForm, SignInLivePanel, WhoSignsIn } from "./parts/B62-console-sign-in-live";
 import "./shop-ops.css";
 
@@ -11,7 +12,7 @@ export default function ScreenB62ConsoleSignIn() {
       <div className="vm ops" style={{ width: "100%", minHeight: "100dvh", display: "flex", flexWrap: "wrap" }}>
         <section className="ops-signin-left" style={{ flex: "1 1 520px", minWidth: 0, padding: "48px 64px", display: "flex", flexDirection: "column" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            <img src="/brand/mark-on-light.webp" alt="" style={{ width: "36px", height: "36px" }} />
+            <BrandMark app="business" size={36} />
             <span className="d" style={{ fontSize: "22px" }}>
               VyapaarMate Business
             </span>

@@ -72,6 +72,7 @@ export const ACCESS_AREAS = [
       { key: "settings.company", label: "Change the company's details", short: "company" },
       { key: "settings.prices", label: "Change plan prices", short: "prices" },
       { key: "settings.apps", label: "Change app versions and the notice in the apps", short: "apps" },
+      { key: "settings.look", label: "Change the app icon and plan festivals", short: "icon and festivals" },
       { key: "settings.launch", label: "Open VyapaarMate, set the launch day and let people in early", short: "launch" },
       { key: "settings.pause", label: "Pause orders, sign-ups, offers or Mitra for everyone", short: "pause" }
     ]
@@ -129,7 +130,7 @@ export const READY_ROLES: readonly ReadyRole[] = [
   { name: "Accountant", team: "Finance", access: ["shops.see", "orders.see", "billing.see", "billing.record"] },
   { name: "Finance manager", team: "Finance", access: ["shops.see", "orders.see", "billing.see", "billing.record", "billing.refund", "billing.coupons", "settings.see", "settings.prices"] },
   { name: "Growth executive", team: "Growth", access: ["shops.see", "prereg.see", "prereg.contact"] },
-  { name: "Growth manager", team: "Growth", access: ["shops.see", "orders.see", "billing.see", "billing.coupons", "prereg.see", "prereg.contact", "prereg.manage", "settings.see", "settings.apps", "settings.launch"] },
+  { name: "Growth manager", team: "Growth", access: ["shops.see", "orders.see", "billing.see", "billing.coupons", "prereg.see", "prereg.contact", "prereg.manage", "settings.see", "settings.apps", "settings.look", "settings.launch"] },
   { name: "Grievance officer", team: "Legal and safety", access: ["support.see", "support.reply", "support.assign", "support.listings", "shops.see", "shops.suspend", "orders.see", "data.see", "data.incident", "audit.see"] },
   { name: "Engineer", team: "Technology", access: ["shops.see", "system.see", "system.fix"] },
   { name: "Engineering lead", team: "Technology", access: ["shops.see", "orders.see", "system.see", "system.fix", "settings.see", "settings.apps", "settings.pause", "data.see", "data.incident", "audit.see"] }
@@ -181,6 +182,7 @@ const NEEDS = new Map<string, Permission>(Object.entries({
   "platform.prices": "settings.prices",
   "platform.apps": "settings.apps",
   "platform.notice": "settings.apps",
+  "platform.look": "settings.look",
   "platform.launch": "settings.launch"
 } satisfies Record<string, Permission>));
 /** A team note can be about a ticket or a shop, so either job may write one. */
@@ -215,6 +217,7 @@ const PAGES: readonly (readonly [path: string, ...needs: Permission[]])[] = [
   ["/admin/health", "system.see"],
   ["/admin/ai", "system.see"],
   ["/admin/audit", "audit.see"],
+  ["/admin/festivals", "settings.see"],
   ["/admin/settings", "settings.see"]
 ];
 

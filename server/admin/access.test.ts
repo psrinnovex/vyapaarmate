@@ -22,6 +22,7 @@ import { listPreRegistrations } from "../preregister";
 import { pull, push, snapshot } from "../sync/service";
 import type { Grant } from "../sync/visibility";
 import { listAudit } from "./audit";
+import { lookBoard } from "./look";
 import { mitraUse } from "./mitra";
 import { gatewayEvents } from "./payments";
 import { consoleSettings } from "./settings";
@@ -131,6 +132,7 @@ describe("What each role sees and does", { skip: !enabled && "set VM_DATABASE_UR
       ["gateway events", "orders.see", (g) => gatewayEvents(g)],
       ["pre-registrations", "prereg.see", (g) => listPreRegistrations(g, {} as never)],
       ["settings", "settings.see", (g) => consoleSettings(g)],
+      ["icon and festivals", "settings.see", (g) => lookBoard(g)],
       ["templates", "system.see", (g) => templatesInUse(g)],
       ["Mitra's use", "system.see", (g) => mitraUse(g)],
       ["system health", "system.see", (g) => opsSummary(g)],

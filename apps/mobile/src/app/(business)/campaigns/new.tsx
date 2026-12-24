@@ -1,5 +1,8 @@
 import { useRef, useState } from "react";
 import { Linking, Pressable, View, type TextInput } from "react-native";
+import { useLocalSearchParams } from "expo-router";
+import { festivalPrep, messageStart } from "@shared/festival-prep";
+import { platformFacts } from "@shared/platform";
 import { kolkataTime, OFFER_FOOTER, offerIntro, quietHours } from "@shared/sync/campaigns";
 import { waShare } from "@shared/whatsapp";
 import { Button, color, DateField, Field, Headline, haptic, Muted, Panel, radius, Screen, Sheet, Skeleton, Text, TimeField, toast } from "@/ui";
@@ -38,14 +41,21 @@ function CampaignForm({ shopName }: { shopName: string }) {
   const { world } = useSnapshot();
   const client = useClient();
   const now = useClock(60_000);
+  // From a festival on the counter (screens/business/festival.tsx): words about it, with the offer made for it.
+  const { festival: festivalId } = useLocalSearchParams<{ festival?: string }>();
   // A real shop writes its own offer; only the demo starts with Sri Sai Tiffins' sample one.
-  const [initial] = useState(() => ({
-    name: demo ? "Saturday breakfast offer" : "New offer",
-    words: demo ? "Dosa Saturday: 15% off orders over ₹200 before 10 am. Use code SAT15." : "",
-    audience: "everyone" as Audience,
-    day: nextSaturday(Date.now()),
-    time: "07:30",
-  }));
+  const [initial] = useState(() => {
+    const festival = platformFacts().festivals.find((f) => f.id === festivalId);
+    const shop = shopId ? world.shops[shopId] : undefined;
+    return {
+      name: demo ? "Saturday breakfast offer" : "New offer",
+      words: demo ? "Dosa Saturday: 15% off orders over ₹200 before 10 am. Use code SAT15." : "",
+      audience: "everyone" as Audience,
+      day: nextSaturday(Date.now()),
+      time: "07:30",
+      ...(festival ? messageStart(festival, Date.now(), (shop && festivalPrep(world, shop, festival, Date.now()).offer) || "") : {}),
+    };
+  });
   const [v, setV] = useState(initial);
   const [submitted, setSubmitted] = useState(false);
   const [confirm, setConfirm] = useState(false);

@@ -133,6 +133,9 @@ export const routes = {
     /** B32 offers, B33 new offer. */
     offers: href("/(business)/offers"),
     offerNew: href("/(business)/offers/new"),
+    /** The same forms, filled in for a festival (src/screens/business/festival.tsx). */
+    offerFor: (festival: string) => href(`/(business)/offers/new?festival=${seg(festival)}`),
+    campaignFor: (festival: string) => href(`/(business)/campaigns/new?festival=${seg(festival)}`),
     /** B34 campaigns, B35 new campaign. */
     campaigns: href("/(business)/campaigns"),
     campaignNew: href("/(business)/campaigns/new"),

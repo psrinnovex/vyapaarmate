@@ -2,6 +2,7 @@
 
 import Link from "@/ui/link";
 import { useEffect, useRef, useState } from "react";
+import { BrandMark } from "@/features/app-icon";
 import { Act, Icon, Otp, PhoneScreen, toast } from "@/ui/vm";
 import { cleanMobile } from "./checks";
 import { Field, FieldError, FormProvider, TickField } from "./form";
@@ -83,7 +84,7 @@ export function AccountStep() {
         }
       >
         <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-          <img src="/brand/mark-on-light.webp" alt="" style={{ width: "32px", height: "32px" }} />
+          <BrandMark app="business" size={32} />
           <span className="d" style={{ fontSize: "20px", fontStretch: "110%" }}>
             VyapaarMate
           </span>

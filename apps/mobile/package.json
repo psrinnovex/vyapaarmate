@@ -66,6 +66,7 @@
     "ios": "expo run:ios",
     "postinstall": "node scripts/patch-expo-modules-jsi.mjs",
     "assets": "node scripts/generate-assets.mjs",
+    "eas-build-post-install": "node scripts/live-icon.mjs",
     "doctor": "expo-doctor",
     "lint": "expo lint",
     "test": "jest --runInBand",

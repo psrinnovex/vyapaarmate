@@ -30,6 +30,7 @@ import {
 } from "./live";
 import { useNewOrderAlert } from "./new-order";
 import { ShopSign } from "./shop-sign";
+import { FestivalPlan } from "./festival";
 import { syncMode } from "@/features/sync/runtime";
 import { autoKitchen, printSavedBill } from "@/features/print/shop";
 import { printSettings } from "@/features/print/web";
@@ -398,6 +399,7 @@ export function Counter() {
           </span>
         </div>
         {suspended}
+        <FestivalPlan world={world} now={now} style={{ marginTop: 12 }} />
         <h1 className="sr-only">Counter</h1>
         <div style={{ display: "grid", gridTemplateColumns: "1.4fr 1fr", gap: "8px", marginTop: "14px" }}>
           <div className="panel" style={{ padding: "10px 12px" }}>
@@ -562,6 +564,7 @@ export function Counter() {
         </Link>
       </div>
       {suspended}
+      <FestivalPlan world={world} now={now} style={{ marginTop: 14 }} />
       <div style={{ display: "flex", flexWrap: "wrap", gap: "20px", marginTop: "18px" }}>
         <LayoutGroup>
           <div className="live-counter-cols">

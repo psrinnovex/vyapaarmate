@@ -10,6 +10,8 @@ import { routes } from "@/routes";
 import { isActive, linesText, liveWords, ordersOf } from "@/screens/customer/words";
 import { CardGrid, cardStatus, OrderCard, ShopPhotoCard } from "@/screens/customer/shop-card";
 import { NeedTiles } from "@/screens/customer/kit";
+import { FestivalCard } from "@/screens/customer/festival";
+import { HomeIconOffer } from "@/screens/home-icon";
 
 /**
  * CA06 Home (customer): the area as the title, search, the live order card, what you need, your
@@ -70,6 +72,8 @@ export default function Home() {
       </Pressable>
 
       {data.live && data.liveShop && <LiveOrder order={data.live} shop={data.liveShop} />}
+      <FestivalCard shops={data.near} now={now} />
+      <HomeIconOffer />
 
       <Headline size={20} style={{ marginTop: 20 }}>
         What do you need?
@@ -134,6 +138,7 @@ function homeData(world: World, phone: string | null, account: string | null, he
   // them (docs/reach.md), nearest first. Sample mode without a place shows every sample shop.
   const listed = Object.values(world.shops).filter((s) => s.status === "APPROVED" && (counts.has(s.id) || (here ? withinReach(s, here) : SYNC_MODE !== "remote")));
   const away = (s: Shop) => (here && s.geo ? distanceKm(s.geo, here) : 99);
+  const near = Object.values(world.shops).filter((s) => s.status === "APPROVED" && here && withinReach(s, here));
   const regular = [...listed].sort((a, b) => (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0) || away(a) - away(b) || a.createdAt - b.createdAt).slice(0, 8);
   return {
     live,
@@ -142,6 +147,7 @@ function homeData(world: World, phone: string | null, account: string | null, he
     againShop: again ? (world.shops[again.shopId] ?? null) : null,
     latestShop: mine[0] ? (world.shops[mine[0].shopId] ?? null) : null,
     regular,
+    near,
     anyOrders: counts.size > 0,
   };
 }

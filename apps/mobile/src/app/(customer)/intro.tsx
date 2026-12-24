@@ -1,9 +1,9 @@
 import { useRef, useState, type ReactNode } from "react";
 import { ScrollView, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
-import { Image } from "expo-image";
 import { router } from "expo-router";
 import { Button, Clay, color, Headline, Night, Num, Screen, ShopBoard, Slip, Text, type ClayName } from "@/ui";
 import { routes } from "@/routes";
+import { BrandMark } from "@/screens/brand-mark";
 
 type Piece = { clay: ClayName; size: number; left: number; top: number; turn: number };
 
@@ -99,7 +99,7 @@ export default function Welcome() {
     >
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 24 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <Image source={require("../../../assets/brand/mark-on-light.png")} style={{ width: 32, height: 32 }} accessible={false} />
+          <BrandMark />
           <Headline size={20} accessibilityRole="text">
             VyapaarMate
           </Headline>

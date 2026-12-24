@@ -3,6 +3,7 @@
 import Link, { usePathname } from "@/ui/link";
 import { useEffect, useRef, useState } from "react";
 import { Icon, Sheet } from "@/ui/vm";
+import { BrandMark } from "@/features/app-icon";
 import { COMPANY, grievanceLine } from "@/features/company";
 import { LangMenu, LangPicker, LangRow } from "@/features/i18n/picker";
 import { StartLink, WhenOpen } from "@/features/launch-live";
@@ -69,7 +70,7 @@ export function SiteHeader() {
       </a>
       <div style={{ maxWidth: 1240, margin: "0 auto", padding: "0 24px", height: 68, display: "flex", alignItems: "center", gap: 24 }} className="site-header-row">
         <Link href="/" aria-label="VyapaarMate home" className="site-brand" style={{ display: "flex", alignItems: "center", gap: 10, textDecoration: "none", flexShrink: 0 }}>
-          <img src="/brand/mark-on-light.webp" alt="" style={{ width: 36, height: 36, flexShrink: 0 }} />
+          <BrandMark size={36} />
           <span className="d site-word" translate="no" style={{ fontSize: 22, fontStretch: "110%", whiteSpace: "nowrap" }}>
             VyapaarMate
           </span>
@@ -256,7 +257,7 @@ export function SiteFooter() {
       <div style={{ maxWidth: 1240, margin: "0 auto", padding: "56px 24px", display: "flex", flexWrap: "wrap", gap: 40, fontSize: 15 }}>
         <div style={{ flex: "1 1 280px", display: "grid", gap: 12, alignContent: "start" }}>
           <span style={{ display: "flex", alignItems: "center", gap: 10 }} translate="no">
-            <img src="/brand/mark-on-light.webp" alt="" style={{ width: 32, height: 32 }} />
+            <BrandMark size={32} />
             <b className="d" style={{ fontSize: 20 }}>
               VyapaarMate
             </b>

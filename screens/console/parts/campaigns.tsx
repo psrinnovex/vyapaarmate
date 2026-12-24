@@ -2,10 +2,13 @@
 
 import "@/screens/join/parts/forms.css";
 import Link, { useRouter } from "@/ui/link";
-import { useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { SyncProvider, useClient, useNow, useWorld } from "@/features/sync/react";
 import { ownerKey, syncMode } from "@/features/sync/runtime";
 import { waShare } from "@/features/whatsapp";
+import { festivalPrep, messageStart } from "@/features/festival-prep";
+import { platformFacts } from "@/features/platform";
 import { BUSINESS } from "@/features/sync/business";
 import type { Customer } from "@/features/sync/model";
 import { ConsoleMain, CountUp, Icon, Sheet, toast } from "@/ui/vm";
@@ -244,7 +247,13 @@ function CampaignEditorInner() {
   const now = useNow(60_000);
   const a = audiences(Object.values(world.customers), now);
   const shopName = world.shops[BUSINESS]?.name ?? "Your shop";
+  // From a festival on the counter (parts/festival.tsx): words about it, with the offer made for it.
+  const festivalId = useSearchParams().get("festival");
+  const [opened] = useState(() => ({ world, at: Date.now() }));
   const initial = useMemo(() => {
+    const festival = platformFacts().festivals.find((f) => f.id === festivalId);
+    const shop = opened.world.shops[BUSINESS];
+    if (festival) return { audience: "everyone", ...messageStart(festival, opened.at, (shop && festivalPrep(opened.world, shop, festival, opened.at).offer) || "") };
     const d = istNow();
     d.setUTCDate(d.getUTCDate() + ((6 - d.getUTCDay() + 7) % 7 || 7));
     const sample = syncMode() !== "remote";
@@ -255,7 +264,7 @@ function CampaignEditorInner() {
       day: d.toISOString().slice(0, 10),
       time: "07:30"
     };
-  }, []);
+  }, [festivalId, opened]);
   const { form, vals } = useLocalForm(initial);
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -407,7 +416,9 @@ function CampaignEditorInner() {
 export function CampaignEditor() {
   return (
     <SyncProvider device={ownerKey()}>
-      <CampaignEditorInner />
+      <Suspense fallback={null}>
+        <CampaignEditorInner />
+      </Suspense>
     </SyncProvider>
   );
 }

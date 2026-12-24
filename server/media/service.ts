@@ -1,7 +1,9 @@
 import { randomBytes } from "node:crypto";
-import sharp from "sharp";
-import { formatRef, mediaIdOf, BLUR, widthsFor } from "@/features/media/ref";
+import sharp, { type Sharp } from "sharp";
+import { formatRef, mediaIdOf, parseRef, BLUR, widthsFor } from "@/features/media/ref";
+import type { IconSize } from "@/features/festivals";
 import { recordShopAudit } from "@/server/admin/audit";
+import { requireTeamAction } from "@/server/admin/roles";
 import { query } from "@/server/db";
 import { HttpError } from "@/server/http";
 import { teamCan } from "@/features/team";
@@ -16,7 +18,7 @@ import { storage, type Area } from "./storage";
  * Photos are public; business documents stay private.
  */
 
-export type Purpose = "shop-logo" | "shop-cover" | "shop-photo" | "item" | "avatar" | "document";
+export type Purpose = "shop-logo" | "shop-cover" | "shop-photo" | "item" | "avatar" | "document" | "app-icon";
 
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const LIMIT_BYTES = 15 * 1024 * 1024;
@@ -49,7 +51,9 @@ export const DOCUMENT_LABELS = ["pan", "bank", "fssai", "gst", "clinic", "renewa
 export async function createUpload(grant: Grant, input: { purpose: Purpose; shopId: string | null; contentType: string; bytes: number; label?: string | null }) {
   if (!grant.accountId) throw new HttpError(401, "Sign in to upload photos.");
   const document = input.purpose === "document";
-  if (input.purpose !== "avatar" && !document && !mayUseShop(grant, input.shopId)) throw new HttpError(403, "Only this business's people can add its photos.");
+  const icon = input.purpose === "app-icon";
+  if (icon) requireTeamAction(grant, "platform.look");
+  if (input.purpose !== "avatar" && !icon && !document && !mayUseShop(grant, input.shopId)) throw new HttpError(403, "Only this business's people can add its photos.");
   // Documents: the business's people, or someone registering a business that has no id yet.
   if (document && input.shopId && !mayUseShop(grant, input.shopId)) throw new HttpError(403, "Only this business's people can add its documents.");
   const types = document ? [...IMAGE_TYPES, "application/pdf"] : IMAGE_TYPES;
@@ -95,6 +99,40 @@ async function owned(grant: Grant, id: string) {
 const refOf = (row: Pick<MediaRow, "id" | "width" | "height" | "color" | "private">) =>
   row.private ? `${row.id}.doc` : formatRef({ id: row.id, width: row.width ?? 1, height: row.height ?? 1, color: row.color ?? "#dfe3dc" });
 
+/** An app icon's smallest side: phone home screens and app stores ask for this much. */
+const ICON_LEAST = 512;
+const ICON_MOST = 1024;
+
+/** The middle square of a picture, see-through parts on white, kept exactly; `color` is its corner's, the tile behind the art. */
+async function squareIcon(base: () => Sharp, shortest: number) {
+  if (shortest < ICON_LEAST) throw new HttpError(400, `That picture is too small for an icon. Choose one at least ${ICON_LEAST} pixels on each side.`);
+  const side = Math.min(ICON_MOST, shortest);
+  const square = await base().resize({ width: side, height: side, fit: "cover" }).flatten({ background: "#ffffff" }).toColourspace("srgb").png().toBuffer();
+  const [r, g, b] = await sharp(square).extract({ left: 1, top: 1, width: 1, height: 1 }).raw().toBuffer();
+  return { side, file: await sharp(square).webp({ lossless: true, effort: 4 }).toBuffer(), color: [r, g, b].map((c) => c.toString(16).padStart(2, "0")).join("") };
+}
+
+/** Whether a reference is an icon the team uploaded that is ready to use. */
+export async function iconReady(ref: string) {
+  const icon = parseRef(ref);
+  if (!icon) return false;
+  const [row] = await query<MediaRow>("SELECT id, width, height, color, private FROM vm.media WHERE id = $1 AND purpose = 'app-icon' AND status = 'ready'", [icon.id]);
+  return Boolean(row) && refOf(row) === ref;
+}
+
+/**
+ * An uploaded icon as a PNG, which phones, browsers and email all take (storage keeps it as WebP).
+ * "mask" leaves room for a launcher that cuts icons to a circle, with the picture's edges carried on outwards.
+ */
+export async function iconPng(ref: string, size: IconSize | 1024): Promise<Buffer | null> {
+  if (!(await iconReady(ref))) return null;
+  const { id, width } = parseRef(ref)!;
+  const icon = sharp(await storage().read("public", `i/${id}/${width}.webp`));
+  if (size !== "mask") return icon.resize(size, size).png().toBuffer();
+  const [inner, room] = [412, 50];
+  return icon.resize(inner, inner).extend({ top: room, bottom: room, left: room, right: room, extendWith: "copy" }).png().toBuffer();
+}
+
 /** Checks and processes an upload. Safe to call again: a finished upload answers with its result. */
 export async function finishUpload(grant: Grant, id: string) {
   const row = await owned(grant, id);
@@ -127,6 +165,13 @@ export async function finishUpload(grant: Grant, id: string) {
     const height = (turned ? meta.width : meta.height) ?? 0;
     if (!width || !height) throw new HttpError(415, "That photo could not be read. Choose another.");
     if (width < 120 || height < 120) throw new HttpError(400, "That photo is too small. Choose one at least 120 pixels wide.");
+    if (row.purpose === "app-icon") {
+      const icon = await squareIcon(base, Math.min(width, height));
+      await store.write("public", `i/${id}/${icon.side}.webp`, icon.file, "image/webp");
+      await query("UPDATE vm.media SET status = 'ready', ready_at = now(), width = $2, height = $2, variants = $3, color = $4, error = NULL WHERE id = $1", [id, icon.side, JSON.stringify({ [icon.side]: `i/${id}/${icon.side}.webp` }), icon.color]);
+      await store.remove("private", row.original_key);
+      return { id, ref: refOf({ ...row, width: icon.side, height: icon.side, color: icon.color }), width: icon.side, height: icon.side };
+    }
 
     const widths = widthsFor(width);
     for (const w of widths) {
