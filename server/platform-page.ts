@@ -7,3 +7,6 @@ import { loadPlatform } from "./platform";
  * changes something (app/api/v2/admin/settings).
  */
 export const platformForPage = cache(() => loadPlatform({ fresh: true }));
+
+/** When this page is made: the time its festival is shown by, until the visitor's own clock takes over. */
+export const pageMadeAt = cache(() => Date.now());

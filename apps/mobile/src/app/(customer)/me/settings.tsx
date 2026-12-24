@@ -10,6 +10,7 @@ import { languageName } from "@/screens/customer/account-data";
 import { PageHead, Section } from "@/screens/customer/account-kit";
 import { setProfile, useProfile, type LocalProfile } from "@/screens/customer/profile";
 import { openSettings } from "@/screens/customer/push-off";
+import { HomeIconRow } from "@/screens/home-icon";
 
 type Kind = keyof LocalProfile["settings"];
 
@@ -67,6 +68,8 @@ export default function Settings() {
           </Act>
         </Text>
       </View>
+
+      <HomeIconRow />
 
       <Section style={{ marginTop: 20 }}>Notifications on this phone</Section>
       {NOTIFY.map((row, i) => (

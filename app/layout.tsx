@@ -9,8 +9,9 @@ import { KeyboardManager, TableFit, Toaster } from "@/ui/vm";
 import { IssueWatch } from "@/features/ops/watch";
 import { LangWatch } from "@/features/i18n/watch";
 import { DemoBoundary } from "@/features/shell/demo-boundary";
+import { AppIconLinks } from "@/features/app-icon";
 import { PlatformProvider } from "@/features/platform-live";
-import { platformForPage } from "@/server/platform-page";
+import { pageMadeAt, platformForPage } from "@/server/platform-page";
 import "./globals.css";
 import "./vm.css";
 
@@ -83,11 +84,6 @@ export const metadata: Metadata = {
   formatDetection: {
     telephone: false
   },
-  icons: {
-    icon: [{ url: "/icon.svg", type: "image/svg+xml" }, { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }],
-    shortcut: ["/icon.svg"],
-    apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" }]
-  },
   other: {
     "geo.region": launchSingleCityRestricted ? "IN-KA" : "IN",
     "geo.placename": siteConfig.market,
@@ -120,7 +116,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       </head>
       <body>
         <MarketingTags />
-        <PlatformProvider facts={facts}>{children}</PlatformProvider>
+        <PlatformProvider facts={facts} at={pageMadeAt()}>
+          <AppIconLinks />
+          {children}
+        </PlatformProvider>
         <Toaster />
         <KeyboardManager />
         <TableFit />

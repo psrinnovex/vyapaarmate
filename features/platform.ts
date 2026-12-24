@@ -6,6 +6,8 @@
  * it from here each time they are asked, so a change shows without a release. Nothing secret is here.
  */
 
+import type { Festival } from "./festivals";
+
 export interface CompanyFacts {
   cin: string | null;
   gstin: string | null;
@@ -51,6 +53,10 @@ export interface PlatformFacts {
   paused: { orders: boolean; signups: boolean };
   /** Whether everyone may use VyapaarMate, or only the team and people it invited (features/launch.ts); `day` is the day it opens, when told. */
   launch: { open: boolean; day: number | null };
+  /** Each app's everyday icon, chosen by the team; null is VyapaarMate's own (features/festivals.ts). */
+  icons: Record<AppName, string | null>;
+  /** The festivals on now and coming soon. */
+  festivals: Festival[];
 }
 
 export const PLATFORM_DEFAULTS: PlatformFacts = {
@@ -59,11 +65,13 @@ export const PLATFORM_DEFAULTS: PlatformFacts = {
   apps: { customer: { min: "1.0.0", link: null }, business: { min: "1.0.0", link: null } },
   notice: null,
   paused: { orders: false, signups: false },
-  launch: { open: true, day: null }
+  launch: { open: true, day: null },
+  icons: { customer: null, business: null },
+  festivals: []
 };
 
 /** The newest version of the phone apps (apps/mobile/app.config.ts); a test keeps the two the same. */
-export const APP_RELEASE = "1.0.10";
+export const APP_RELEASE = "1.0.11";
 
 /** What customers are told while ordering is paused. */
 export const ORDERS_PAUSED = "Ordering on VyapaarMate is paused for a short while. Try again soon, or call the shop";
@@ -77,7 +85,7 @@ export const platformFacts = () => state.facts;
 
 /** Takes what the server sent; parts it lacks (an older answer) keep their defaults. */
 export function setPlatform(next: Partial<PlatformFacts> | null) {
-  const merged: PlatformFacts = { ...PLATFORM_DEFAULTS, ...next, apps: { ...PLATFORM_DEFAULTS.apps, ...next?.apps }, paused: { ...PLATFORM_DEFAULTS.paused, ...next?.paused }, launch: { ...PLATFORM_DEFAULTS.launch, ...next?.launch } };
+  const merged: PlatformFacts = { ...PLATFORM_DEFAULTS, ...next, apps: { ...PLATFORM_DEFAULTS.apps, ...next?.apps }, paused: { ...PLATFORM_DEFAULTS.paused, ...next?.paused }, launch: { ...PLATFORM_DEFAULTS.launch, ...next?.launch }, icons: { ...PLATFORM_DEFAULTS.icons, ...next?.icons } };
   if (JSON.stringify(merged) === JSON.stringify(state.facts)) return;
   state.facts = merged;
   for (const tell of [...state.listeners]) tell();

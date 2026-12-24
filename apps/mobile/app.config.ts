@@ -24,7 +24,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   slug: "vyapaarmate",
   scheme: identity,
   owner: "pshr_innovex_org",
-  version: "1.0.10",
+  version: "1.0.11",
   orientation: "default",
   platforms: ["ios", "android", "web"],
   icon,
@@ -108,7 +108,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   android: {
     package: identity,
-    versionCode: 11,
+    versionCode: 12,
     allowBackup: false,
     intentFilters: [
       {
@@ -209,6 +209,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       },
     ],
     ["./plugins/with-strict-mobile-callback", { scheme: identity }],
+    // Every festival's icon, for the home screen (modules/app-icon).
+    ["./plugins/with-app-icons", { variant }],
     // Android crashes, freezes and memory closes reach System health on the next start.
     "./plugins/with-crash-capture",
     // Release builds are signed with VyapaarMate's own key, given to the build (never stored here).

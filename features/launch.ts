@@ -36,7 +36,7 @@ export const preRegisterFor = (path: string) => `${PRE_REGISTER}?for=${["/consol
 // ---------------------------------------------------------------- the server's API
 
 /** What the v2 API answers for anyone before launch; geo/* because the phone apps' map page carries no sign-in. Everything else needs a signed-in person who may come in. */
-const OPEN_API = /^\/api\/v2\/(?:platform|launch|app\/version|i18n|geo\/.+|stats|billing\/founding|ops\/report|intake\/[\w-]+|auth\/.+|account\/delete(?:\/[\w-]+)?|webhooks\/.+|jobs\/.+|media\/file\/.+)$/;
+const OPEN_API = /^\/api\/v2\/(?:platform|launch|app\/version|i18n|geo\/.+|stats|billing\/founding|ops\/report|intake\/[\w-]+|auth\/.+|account\/delete(?:\/[\w-]+)?|webhooks\/.+|jobs\/.+|media\/file\/.+|icon\/.+)$/;
 export const openApi = (path: string) => OPEN_API.test(path);
 
 /** The earlier app's API, which no screen uses now: only callbacks, jobs, deletion and the health check stay. */

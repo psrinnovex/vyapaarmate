@@ -1,10 +1,8 @@
 import { View } from "react-native";
-import { Image } from "expo-image";
 import { router } from "expo-router";
 import { Button, Chip, color, Headline, LiveDot, Num, Raised, Screen, Text } from "@/ui";
 import { routes } from "@/routes";
-
-const MARK = require("../../../assets/brand/mark-on-dark.png");
+import { BrandMark } from "@/screens/brand-mark";
 
 /**
  * BA08 Welcome (business, signed out): what the app does at a glance (an order ringing, UPI
@@ -30,7 +28,7 @@ export default function Welcome() {
       }
     >
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 4 }}>
-        <Image source={MARK} style={{ width: 32, height: 32 }} contentFit="contain" accessible={false} />
+        <BrandMark on="dark" />
         <Headline size={20} color={color.paper}>
           VyapaarMate Business
         </Headline>

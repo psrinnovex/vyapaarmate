@@ -1,12 +1,12 @@
 import { clsx } from "clsx";
 import QRCode from "qrcode";
+import { BrandMark } from "@/features/app-icon";
 
 /** VyapaarMate mark and wordmark. */
 export function Logo({ tone = "light", className, compact }: { tone?: "light" | "night"; className?: string; compact?: boolean }) {
   return (
     <span className={clsx("inline-flex items-center gap-2", className)}>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={tone === "night" ? "/brand/mark-on-dark.webp" : "/brand/mark-on-light.webp"} alt="" width={36} height={36} className="size-9 shrink-0" />
+      <BrandMark size={36} />
       {!compact && (
         <span className={clsx("font-display text-[22px] font-bold leading-none tracking-[-0.01em] [font-stretch:110%]", tone === "night" ? "text-paper" : "text-ink")}>
           VyapaarMate

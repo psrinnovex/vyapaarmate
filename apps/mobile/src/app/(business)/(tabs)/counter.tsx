@@ -7,6 +7,8 @@ import { Arrive, Button, Chip, color, CountUp, Flash, FlashOnChange, Headline, h
 import { refresh, useBusinessId, useClient, useClock, useSnapshot, useSyncEvents } from "@/sync";
 import { routes } from "@/routes";
 import { counterStep, isToday, itemsText, mins, moneyToday, ordinal, payChip, shopOrders, statusChip, typeWord } from "@/screens/business/live";
+import { FestivalPlan } from "@/screens/business/festival";
+import { HomeIconOffer } from "@/screens/home-icon";
 
 const byOld = (a: Order, b: Order) => a.createdAt - b.createdAt;
 const byNew = (a: Order, b: Order) => b.createdAt - a.createdAt;
@@ -112,6 +114,9 @@ export default function Counter() {
           </Text>
         </Panel>
       )}
+
+      <FestivalPlan world={world} shop={shop} now={now} />
+      <HomeIconOffer />
 
       <View style={{ flexDirection: "row", gap: 8, marginTop: 14 }}>
         <Panel style={{ flex: 1.4, paddingVertical: 10, paddingHorizontal: 12 }}>

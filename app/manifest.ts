@@ -1,7 +1,14 @@
 import type { MetadataRoute } from "next";
+import { iconPath } from "@/features/festivals";
 import { siteConfig } from "@/lib/site";
+import { loadPlatform } from "@/server/platform";
 
-export default function manifest(): MetadataRoute.Manifest {
+/** Read each time: it names the icon the team chose (features/festivals.ts). */
+export const dynamic = "force-dynamic";
+
+export default async function manifest(): Promise<MetadataRoute.Manifest> {
+  // The everyday icon, not a festival's: a browser looks here only now and then, so a festival would stay on home screens.
+  const icon = (await loadPlatform()).icons.customer;
   return {
     name: siteConfig.title,
     short_name: siteConfig.name,
@@ -23,29 +30,24 @@ export default function manifest(): MetadataRoute.Manifest {
     categories: ["business", "productivity", "shopping"],
     icons: [
       {
-        src: "/icons/icon-192.png",
+        src: iconPath("customer", icon, 192),
         sizes: "192x192",
         type: "image/png",
         purpose: "any"
       },
       {
-        src: "/icons/icon-512.png",
+        src: iconPath("customer", icon, 512),
         sizes: "512x512",
         type: "image/png",
         purpose: "any"
       },
       {
-        src: "/icons/icon-maskable-512.png",
+        src: iconPath("customer", icon, "mask"),
         sizes: "512x512",
         type: "image/png",
         purpose: "maskable"
       },
-      {
-        src: "/icon.svg",
-        sizes: "any",
-        type: "image/svg+xml",
-        purpose: "any"
-      }
+      ...(icon ? [] : [{ src: "/icon.svg", sizes: "any", type: "image/svg+xml", purpose: "any" as const }])
     ]
   };
 }

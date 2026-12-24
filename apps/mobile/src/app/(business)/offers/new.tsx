@@ -1,5 +1,8 @@
 import { useRef, useState } from "react";
 import { View, type TextInput } from "react-native";
+import { useLocalSearchParams } from "expo-router";
+import { offerStart } from "@shared/festival-prep";
+import { platformFacts } from "@shared/platform";
 import { Button, DateField, Field, haptic, Panel, Screen, Seg, Text, toast } from "@/ui";
 import { useBusinessId, useClient, useSnapshot } from "@/sync";
 import { routes } from "@/routes";
@@ -17,9 +20,12 @@ export default function OfferEditor() {
   const { world } = useSnapshot();
   const client = useClient();
   const [today] = useState(() => todayIso(Date.now()));
+  // From a festival on the counter (screens/business/festival.tsx): its code, on until the day.
+  const { festival: festivalId } = useLocalSearchParams<{ festival?: string }>();
   const [initial] = useState<OfferForm>(() => {
     const start = nextSaturday(Date.now());
-    return { code: "SAT15", kind: 0, discount: "15", min: "200", starts: start, ends: start, per: "1" };
+    const festival = platformFacts().festivals.find((f) => f.id === festivalId);
+    return { code: "SAT15", kind: 0, discount: "15", min: "200", starts: start, ends: start, per: "1", ...(festival ? offerStart(festival, Date.now()) : {}) };
   });
   const [form, setForm] = useState<OfferForm>(initial);
   const [touched, setTouched] = useState<Partial<Record<OfferField, boolean>>>({});

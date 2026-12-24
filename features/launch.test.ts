@@ -45,7 +45,7 @@ test("before launch the API answers only what the public pages, sign-in, callbac
   const v2 = addresses("route.ts").filter((path) => path.startsWith("/api/v2/"));
   assert.deepEqual(
     [...new Set(v2.filter(openApi).map((path) => path.split("/").slice(0, 4).join("/")))].sort(),
-    ["account", "app", "auth", "billing", "geo", "i18n", "intake", "jobs", "launch", "media", "ops", "platform", "stats", "webhooks"].map((part) => `/api/v2/${part}`)
+    ["account", "app", "auth", "billing", "geo", "i18n", "icon", "intake", "jobs", "launch", "media", "ops", "platform", "stats", "webhooks"].map((part) => `/api/v2/${part}`)
   );
   for (const path of ["/api/v2/shops", "/api/v2/sync/pull", "/api/v2/sync/push", "/api/v2/account", "/api/v2/account/businesses", "/api/v2/billing/subscribe", "/api/v2/media/upload", "/api/v2/mitra/ask", "/api/v2/payments/x", "/api/v2/admin/settings"]) assert.ok(!openApi(path), path);
   const old = addresses("route.ts").filter((path) => path.startsWith("/api/") && !path.startsWith("/api/v2/"));

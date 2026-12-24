@@ -71,6 +71,9 @@ jobs:
       - name: Install
         run: npm ci
 
+      - name: The icon the team set
+        run: node scripts/live-icon.mjs
+
       - name: Make the Android project
         run: npx expo prebuild --platform android --clean --no-install
 

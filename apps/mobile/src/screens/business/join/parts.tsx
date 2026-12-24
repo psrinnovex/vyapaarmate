@@ -1,19 +1,17 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { View } from "react-native";
-import { Image } from "expo-image";
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
 import * as WebBrowser from "expo-web-browser";
 import { Act, color, Headline, Icon, Muted, Screen, Skeleton, Text, useReduceMotion } from "@/ui";
 import { API_URL } from "@/sync/config";
 import { joinStore } from "./store";
-
-const MARK = require("../../../../assets/brand/mark-on-light.png");
+import { BrandMark } from "@/screens/brand-mark";
 
 /** The mark and the name, as on B01. */
 export function Brand() {
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-      <Image source={MARK} style={{ width: 32, height: 32 }} accessible={false} />
+      <BrandMark />
       <Headline size={20} accessibilityRole="text">
         VyapaarMate
       </Headline>

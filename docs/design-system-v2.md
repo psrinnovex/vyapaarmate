@@ -83,7 +83,7 @@ and what to do. Demo data is labelled once, plainly.
 ## 3D icons (customer app and landing page)
 
 - Source: Microsoft Fluent Emoji, 3D style, MIT licence (https://github.com/microsoft/fluentui-emoji). Licence text ships with the icons.
-- Used only in the customer app and, lightly, on the landing page (hero, "shops on your street", closing call). The business app, consoles and admin keep the line icons, because they are work tools.
+- Used only in the customer app (its festival card too) and, lightly, on the landing page (hero, "shops on your street", closing call). The business app, consoles and admin keep the line icons, because they are work tools.
 - Sizes: 28 to 40 px in lists and tiles, 64 to 96 px for a screen's one hero moment, up to 150 px on the website. One hero icon per screen at most.
 - Each icon is decoration: `alt=""`, never the only way to tell what something is; the words next to it carry the meaning.
 - Not from IconScout: its free icons need on-screen credit to each artist and a signed-in download, and its licence is outside our MIT/Apache/BSD/ISC/OFL/CC0 list.

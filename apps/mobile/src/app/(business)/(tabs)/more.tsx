@@ -5,6 +5,7 @@ import { Act, Button, color, haptic, Icon, Panel, Row, Screen, ShopBoard, Skelet
 import { signOut, SYNC_MODE, unregisterPushToken, useAccount, useBusinessId, useSnapshot } from "@/sync";
 import { routes } from "@/routes";
 import { planLine } from "@shared/plan-line";
+import { HomeIconRow } from "@/screens/home-icon";
 
 const TILES: { label: string; icon: IconName; to: Href }[] = [
   { label: "Bookings", icon: "calendar", to: routes.business.bookings },
@@ -79,6 +80,7 @@ export default function MoreTab() {
           <Row key={s.title} left={<Icon name={s.icon} size={22} />} title={<Text lh={1.35}>{s.title}</Text>} sub={s.sub || undefined} onPress={() => router.push(s.to)} chevron={false} pad={12} divider={i < settings.length - 1} />
         ))}
       </View>
+      <HomeIconRow />
       <Text size={15} style={{ marginTop: 12 }}>
         <Act weight={600} color={color.alert} onPress={() => !leaving && void leave()}>
           {leaving ? "Signing out" : "Sign out"}

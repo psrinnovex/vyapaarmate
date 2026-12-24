@@ -8,7 +8,7 @@ export const POST = route(async (request: Request) => {
   const input = await body(
     request,
     z.object({
-      purpose: z.enum(["shop-logo", "shop-cover", "shop-photo", "item", "avatar", "document"]),
+      purpose: z.enum(["shop-logo", "shop-cover", "shop-photo", "item", "avatar", "document", "app-icon"]),
       shopId: z.string().max(80).nullable().default(null),
       contentType: z.string().max(60),
       bytes: z.number().int().positive(),

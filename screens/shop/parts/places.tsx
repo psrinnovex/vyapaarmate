@@ -3,6 +3,7 @@
 import Link, { useRouter } from "@/ui/link";
 import { AnimatePresence } from "framer-motion";
 import { useEffect, useMemo, useState } from "react";
+import { BrandMark } from "@/features/app-icon";
 import { Flash, useNow, useSnapshot } from "@/features/sync/react";
 import { inr, plural, time } from "@/features/sync/format";
 import { isService, type Shop, type ShopKind } from "@/features/sync/model";
@@ -15,6 +16,7 @@ import { useOrderToasts } from "./order";
 import { ShopBoard } from "./shop-page";
 import { PlaceBar, useNearShops } from "./near";
 import { ShopPhotoCard } from "./shop-card";
+import { FestivalNow } from "./festival";
 import { MAX_REACH_KM } from "@/features/geo";
 import { LISTING_PROBLEMS, type ListingProblem } from "@/features/support/intake";
 import { LangMenu } from "@/features/i18n/picker";
@@ -69,7 +71,7 @@ export function FindShops() {
     <>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <Link href="/" style={{ display: "flex", alignItems: "center", gap: 8, textDecoration: "none" }} aria-label="VyapaarMate home">
-          <img src="/brand/mark-on-light.webp" alt="" style={{ width: 30, height: 30 }} />
+          <BrandMark size={30} />
           <span className="d" style={{ fontSize: 19, fontStretch: "110%" }}>
             VyapaarMate
           </span>
@@ -104,6 +106,17 @@ export function FindShops() {
         <Switch on={openOnly} onChange={setOpenOnly} label="Open now" />
         Open now
       </p>
+      {ready && (
+        <FestivalNow
+          shops={near.shops.map((n) => n.shop)}
+          now={now}
+          see={(kind) => {
+            setFilter(filters.findIndex((f) => f.kinds.includes(kind)));
+            // It is about ordering early, so shops closed at this hour show too.
+            setOpenOnly(false);
+          }}
+        />
+      )}
       <div className="shop-grid" style={{ marginTop: 12 }} aria-live="polite">
         {!ready &&
           [0, 1, 2, 3].map((i) => (

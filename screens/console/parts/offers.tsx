@@ -2,9 +2,12 @@
 
 import "@/screens/join/parts/forms.css";
 import Link, { useRouter } from "@/ui/link";
-import { Fragment, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Fragment, Suspense, useMemo, useState } from "react";
 import { SyncProvider, useClient, useNow, useSnapshot, useWorld } from "@/features/sync/react";
 import { ownerKey } from "@/features/sync/runtime";
+import { offerStart } from "@/features/festival-prep";
+import { platformFacts } from "@/features/platform";
 import { BUSINESS } from "@/features/sync/business";
 import { istDay, type Offer } from "@/features/sync/model";
 import { offerDay, offerGiven, offerState, offerWords } from "@/features/sync/offers";
@@ -154,7 +157,13 @@ function OfferEditorInner() {
     d.setUTCDate(d.getUTCDate() + ((6 - d.getUTCDay() + 7) % 7 || 7));
     return d.toISOString().slice(0, 10);
   });
-  const initial = useMemo(() => ({ code: "SAT15", kind: 0, discount: "15", min: "200", starts: start, ends: start, per: "1" }), [start]);
+  // From a festival on the counter (parts/festival.tsx): its code, on until the day.
+  const festivalId = useSearchParams().get("festival");
+  const [opened] = useState(() => Date.now());
+  const initial = useMemo(() => {
+    const festival = platformFacts().festivals.find((f) => f.id === festivalId);
+    return { code: "SAT15", kind: 0, discount: "15", min: "200", starts: start, ends: start, per: "1", ...(festival ? offerStart(festival, opened) : {}) };
+  }, [start, festivalId, opened]);
   const { form, vals } = useLocalForm(initial);
   const [today] = useState(todayIso);
   const dirty = Object.keys(initial).some((k) => String((vals as Record<string, unknown>)[k]) !== String((initial as Record<string, unknown>)[k]));
@@ -271,7 +280,9 @@ function OfferEditorInner() {
 export function OfferEditor() {
   return (
     <SyncProvider device={ownerKey()}>
-      <OfferEditorInner />
+      <Suspense fallback={null}>
+        <OfferEditorInner />
+      </Suspense>
     </SyncProvider>
   );
 }

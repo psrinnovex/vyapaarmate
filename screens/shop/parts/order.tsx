@@ -3,6 +3,7 @@
 import Link, { useRouter } from "@/ui/link";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
+import { BrandMark } from "@/features/app-icon";
 import { Flash, useClient, useNow, useSyncEvents } from "@/features/sync/react";
 import { date, inr, phone as fmtPhone, time } from "@/features/sync/format";
 import { billKind, gstRateOf, isService, type Order, type OrderStatus, type Shop } from "@/features/sync/model";
@@ -131,7 +132,7 @@ export function Placed({ orderKey: key }: { orderKey: string }) {
         </div>
       </div>
       <div className="panel" style={{ marginTop: 18, padding: "14px 16px", display: "flex", gap: 12, alignItems: "center" }}>
-        <img src="/brand/mark-on-light.webp" alt="" style={{ width: 36, height: 36 }} />
+        <BrandMark size={36} />
         <p style={{ flex: 1, fontSize: 14 }}>Add {shop.name} to your home screen to order in one tap next time.</p>
         <button
           className="btn out sm"
