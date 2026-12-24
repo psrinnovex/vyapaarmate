@@ -1,9 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { regionOpen } from "@/features/billing/place";
+import { usePlatform } from "@/features/platform-live";
 
-/** "Founding 100: Pro free for three months", with the real places left in each launch region. */
-export function FoundingLeft() {
+const NAMES: Record<string, string> = { bengaluru: "Bengaluru", "andhra-pradesh": "Andhra Pradesh" };
+
+/**
+ * The Founding 100 places left, " 50 places left in Bengaluru": only for the launch regions we are open in
+ * now. A region's places are kept for the day it opens.
+ */
+function usePlacesLeft() {
+  const { served } = usePlatform();
   const [left, setLeft] = useState<Record<string, number> | null>(null);
   useEffect(() => {
     let live = true;
@@ -15,26 +23,22 @@ export function FoundingLeft() {
       live = false;
     };
   }, []);
-  const b = left?.bengaluru;
-  const ap = left?.["andhra-pradesh"];
-  const counts = left ? (b || ap ? ` ${b ?? 0} places left in Bengaluru, ${ap ?? 0} in Andhra Pradesh` : " All places are taken") : "";
-  return <>Founding 100: Pro free for three months.{counts}</>;
+  if (!left) return "";
+  const open = Object.keys(NAMES).filter((region) => regionOpen(served, region));
+  if (!open.length) return "";
+  if (!open.some((region) => left[region])) return " All places are taken";
+  return ` ${open.map((region, i) => `${left[region] ?? 0}${i ? "" : " places left"} in ${NAMES[region]}`).join(", ")}`;
 }
 
-/** The Founding 100 places left across both launch regions, for the home page. */
+/** "Founding 100: Pro free for three months", with the real places left. */
+export function FoundingLeft() {
+  return <>Founding 100: Pro free for three months.{usePlacesLeft()}</>;
+}
+
+/** The same places inside the home page's sentence. */
 export function FoundingTotal() {
-  const [left, setLeft] = useState<number | null>(null);
-  useEffect(() => {
-    let live = true;
-    fetch("/api/v2/billing/founding")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d: { left?: Record<string, number> } | null) => live && d?.left && setLeft(Object.values(d.left).reduce((a, b) => a + b, 0)))
-      .catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, []);
-  return <>{left === null ? "" : left > 0 ? ` ${left} places left.` : " All places are taken."}</>;
+  const left = usePlacesLeft();
+  return <>{left && `${left}.`}</>;
 }
 
 /** One public number (shops, cities, orders), formatted with Indian digit grouping. */

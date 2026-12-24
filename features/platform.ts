@@ -6,6 +6,7 @@
  * it from here each time they are asked, so a change shows without a release. Nothing secret is here.
  */
 
+import { FIRST_CITIES, type Served } from "./cities";
 import type { Festival } from "./festivals";
 
 export interface CompanyFacts {
@@ -53,6 +54,8 @@ export interface PlatformFacts {
   paused: { orders: boolean; signups: boolean };
   /** Whether everyone may use VyapaarMate, or only the team and people it invited (features/launch.ts); `day` is the day it opens, when told. */
   launch: { open: boolean; day: number | null };
+  /** The cities customers find shops in and new shops join from (features/cities.ts). */
+  served: Served;
   /** Each app's everyday icon, chosen by the team; null is VyapaarMate's own (features/festivals.ts). */
   icons: Record<AppName, string | null>;
   /** The festivals on now and coming soon. */
@@ -66,6 +69,7 @@ export const PLATFORM_DEFAULTS: PlatformFacts = {
   notice: null,
   paused: { orders: false, signups: false },
   launch: { open: true, day: null },
+  served: FIRST_CITIES,
   icons: { customer: null, business: null },
   festivals: []
 };
@@ -85,7 +89,7 @@ export const platformFacts = () => state.facts;
 
 /** Takes what the server sent; parts it lacks (an older answer) keep their defaults. */
 export function setPlatform(next: Partial<PlatformFacts> | null) {
-  const merged: PlatformFacts = { ...PLATFORM_DEFAULTS, ...next, apps: { ...PLATFORM_DEFAULTS.apps, ...next?.apps }, paused: { ...PLATFORM_DEFAULTS.paused, ...next?.paused }, launch: { ...PLATFORM_DEFAULTS.launch, ...next?.launch }, icons: { ...PLATFORM_DEFAULTS.icons, ...next?.icons } };
+  const merged: PlatformFacts = { ...PLATFORM_DEFAULTS, ...next, apps: { ...PLATFORM_DEFAULTS.apps, ...next?.apps }, paused: { ...PLATFORM_DEFAULTS.paused, ...next?.paused }, launch: { ...PLATFORM_DEFAULTS.launch, ...next?.launch }, served: next?.served ?? PLATFORM_DEFAULTS.served, icons: { ...PLATFORM_DEFAULTS.icons, ...next?.icons } };
   if (JSON.stringify(merged) === JSON.stringify(state.facts)) return;
   state.facts = merged;
   for (const tell of [...state.listeners]) tell();

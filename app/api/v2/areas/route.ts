@@ -1,10 +1,12 @@
 import { json, route } from "@/server/http";
 import { query } from "@/server/db";
+import { openIn } from "@/features/cities";
 import { matchAreas, type Area } from "@/features/geo";
+import { platformFacts } from "@/features/platform";
 
 /**
  * Areas a customer can pick when they don't share their location (docs/reach.md): the areas of
- * approved, pinned shops with the middle of their pins. Public, like the shops' own addresses;
+ * approved, pinned shops in the open cities, with the middle of their pins. Public, like the shops' own addresses;
  * one query every five minutes whatever the traffic.
  */
 let cache: { at: number; areas: Area[] } | null = null;
@@ -27,6 +29,6 @@ async function allAreas(): Promise<Area[]> {
 
 export const GET = route(async (request: Request) => {
   const q = (new URL(request.url).searchParams.get("q") ?? "").slice(0, 60);
-  const areas = matchAreas(await allAreas(), q);
+  const areas = matchAreas((await allAreas()).filter((area) => openIn(platformFacts().served, area)), q);
   return json({ areas }, { headers: { "Cache-Control": "public, max-age=60" } });
 });

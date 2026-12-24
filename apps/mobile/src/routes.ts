@@ -53,6 +53,8 @@ export const routes = {
     /** CA02 welcome pages (first run), then CA03 language, CA04 location, CA05 updates with `first`. */
     welcome: href("/(customer)/intro"),
     language: (first?: boolean) => href(first ? "/(customer)/language?first=1" : "/(customer)/language"),
+    /** CA14 tell me when VyapaarMate opens here. */
+    waitingList: href("/(customer)/waiting-list"),
     locationFirst: href("/(customer)/location?first=1"),
     allowUpdates: (first?: boolean) => href(first ? "/(customer)/allow-updates?first=1" : "/(customer)/allow-updates"),
     /** CA10 update needed, CA11 offline. (CA02, CA09 and CA10 have their own names: the business app has /welcome, /notifications and /update.) */
@@ -151,6 +153,8 @@ export const routes = {
     join: {
       verify: href("/(business)/register/verify"),
       shop: href("/(business)/register/shop"),
+      /** BA11 the waiting list, for a shop where VyapaarMate isn't open yet. */
+      waitingList: href("/(business)/register/waiting-list"),
       legal: href("/(business)/register/legal"),
       legalClinic: href("/(business)/register/legal-clinic"),
       bank: href("/(business)/register/bank"),

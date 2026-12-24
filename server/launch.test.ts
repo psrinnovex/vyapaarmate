@@ -9,7 +9,7 @@ import { NextRequest } from "next/server";
 import { GET as preList } from "@/app/api/v2/admin/pre-registrations/route";
 import { GET as areas } from "@/app/api/v2/areas/route";
 import { POST as preRegister } from "@/app/api/v2/intake/pre-register/route";
-import { GET as launch } from "@/app/api/v2/launch/route";
+import { GET as launch, POST as askLaunch } from "@/app/api/v2/launch/route";
 import { GET as platformRoute } from "@/app/api/v2/platform/route";
 import { PRE_MONTHS } from "@/features/launch";
 import { proxy } from "@/proxy";
@@ -107,12 +107,32 @@ describe("Before launch", { skip: !enabled && "set VM_DATABASE_URL to a local da
     assert.equal((await ask({ phone: "9812300000", purpose: "join" })).status, 200, "someone new, invited");
   });
 
+  test("the invitation page asks who is on the list before any form opens", async () => {
+    const ask = async (who: string, ip?: string) => {
+      const res = await askLaunch(send("/api/v2/launch", { who }, ip));
+      return [res.status, (await res.json()).in] as const;
+    };
+    await inviteGuest(admin, { who: "9812300000", name: "Test shop" });
+    assert.deepEqual(await ask("+91 98123 00000"), [200, true], "invited, with no account yet");
+    assert.deepEqual(await ask("9812300001"), [200, false]);
+    assert.deepEqual(await ask("someone@example.com"), [200, false]);
+    assert.deepEqual(await ask("admin@pshrinnovex.in"), [200, true], "the team");
+    assert.deepEqual(await ask("12345"), [400, undefined]);
+    // Someone guessing numbers is stopped, on the sign-in too.
+    await query("INSERT INTO vm.attempt (key) SELECT 'invited:ip:10.9.9.9' FROM generate_series(1, 200)");
+    assert.equal((await ask("9812300001", "10.9.9.9"))[0], 429);
+    assert.equal((await route(requestCode)(send("/api/v2/auth/code", { phone: "9812300001", purpose: "customer" }, "10.9.9.9"))).status, 429);
+    await openLaunch(admin, true);
+    assert.deepEqual(await ask("9812300001"), [200, true], "everyone after launch");
+  });
+
   test("the product's pages and the earlier API lead to pre-registration", async () => {
     const to = async (path: string, token?: string) => (await visit(path, token))?.headers.get("location")?.replace("http://localhost:3100", "") ?? null;
     assert.equal(await to("/shops"), "/pre-register?for=customer");
     assert.equal(await to("/s/sri-sai-tiffins"), "/pre-register?for=customer");
     assert.equal(await to("/console/orders"), "/pre-register?for=shop");
     assert.equal(await to("/join"), "/pre-register?for=shop");
+    assert.equal(await to("/signup"), "/pre-register?for=customer", "no account without an invitation");
     for (const door of ["/join?invited=1", "/signin", "/console/sign-in"]) assert.equal(await to(door), null, door);
     assert.equal(await to("/shops", priya), null);
     assert.equal((await visit("/api/businesses")).status, 403);

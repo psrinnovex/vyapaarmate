@@ -3,7 +3,8 @@ import { View, type TextInput } from "react-native";
 import * as Location from "expo-location";
 import { router, useLocalSearchParams } from "expo-router";
 import { Act, Button, Chip, Clay, color, Field, haptic, Headline, Icon, Panel, Screen, Text, toast } from "@/ui";
-import { API_URL, prefs, saveHere, useHere } from "@/sync";
+import { API_URL, prefs, saveHere, SYNC_MODE, useHere, usePlatform } from "@/sync";
+import { openIn } from "@shared/cities";
 import { inIndia, MAX_REACH_KM, type LatLng } from "@shared/geo";
 import { areaName, type MapPlace } from "@shared/map-bridge";
 import { routes } from "@/routes";
@@ -37,12 +38,17 @@ export default function LocationScreen() {
     setMapOpen(true);
   }, [first, here]);
 
+  const { served } = usePlatform();
+  /** Where we aren't open yet, Home says so itself (src/screens/soon-street.tsx). */
+  const say = (spot: LatLng, name: string) => {
+    if (SYNC_MODE !== "remote" || openIn(served, spot)) toast(`Showing shops near ${name}`, { tone: "ok" });
+  };
   const next = () => (first ? router.replace(routes.customer.allowUpdates(true)) : goBack(routes.customer.home));
 
   const pinned = async (pin: LatLng, place?: MapPlace) => {
     const name = areaName(place) || (await nameNear(pin)) || "The pinned place";
     await saveHere({ ...pin, label: name, at: Date.now(), how: "map" });
-    toast(`Showing shops near ${name}`, { tone: "ok" });
+    say(pin, name);
     next();
   };
 
@@ -68,7 +74,7 @@ export default function LocationScreen() {
       const name = (await nameNear(spot)) || "Your location";
       await saveHere({ ...spot, label: name, at: Date.now(), how: "gps" });
       haptic.success();
-      toast(`Showing shops near ${name}`, { tone: "ok" });
+      say(spot, name);
       next();
     } catch {
       haptic.error();
@@ -83,7 +89,7 @@ export default function LocationScreen() {
     const name = area.trim().replace(/\s+/g, " ");
     if (name.length < 3) {
       haptic.error();
-      toast("Type your area, like Benz Circle, Vijayawada", { tone: "info" });
+      toast("Type your area, like Indiranagar, Bengaluru", { tone: "info" });
       return;
     }
     setBusy(true);
@@ -96,7 +102,7 @@ export default function LocationScreen() {
       }
       await saveHere({ ...spot, label: name, at: Date.now(), how: "area" });
       haptic.success();
-      toast(`Showing shops near ${name}`, { tone: "ok" });
+      say(spot, name);
       next();
     } finally {
       setBusy(false);
@@ -178,7 +184,7 @@ export default function LocationScreen() {
           label="Your area"
           value={area}
           onChangeText={setArea}
-          placeholder="Benz Circle, Vijayawada"
+          placeholder="Indiranagar, Bengaluru"
           autoComplete="postal-address-locality"
           textContentType="sublocality"
           returnKeyType="done"

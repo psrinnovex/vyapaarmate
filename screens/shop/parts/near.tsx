@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { areasOf, distanceKm, matchAreas, MAX_REACH_KM, withinReach, type Area } from "@/features/geo";
+import { openIn } from "@/features/cities";
+import { areasOf, distanceKm, findPlaces, matchAreas, MAX_REACH_KM, roundNear, withinReach, type Area, type Place } from "@/features/geo";
+import { usePlatform } from "@/features/platform-live";
 import { locationAllowed, readPosition, saveHere, type Here } from "@/features/sync/here";
 import { useHere } from "@/features/sync/use-here";
 import { syncMode } from "@/features/sync/runtime";
@@ -14,19 +16,24 @@ import { Icon, Inp, Sheet, toast } from "@/ui/vm";
  * server gets it rounded to about 1 km.
  */
 
-/** The approved shops whose reach covers this customer, nearest first, with how far each is. */
+/**
+ * The approved shops in the open cities whose reach covers this customer, nearest first, with how far
+ * each is; `soon` when VyapaarMate isn't open where they are (features/cities.ts). The sample shops of
+ * the demo stand in several towns and always show.
+ */
 export function useNearShops(world: World) {
   const here = useHere();
   const demo = syncMode() !== "remote";
+  const { served } = usePlatform();
   return useMemo(() => {
     const approved = Object.values(world.shops).filter((s) => s.status === "APPROVED");
-    if (!here) return { here, shops: demo ? approved.map((shop) => ({ shop, km: null as number | null })) : [] };
+    if (!here) return { here, soon: false, shops: demo ? approved.map((shop) => ({ shop, km: null as number | null })) : [] };
     const shops = approved
-      .filter((s) => withinReach(s, here))
+      .filter((s) => withinReach(s, here) && (demo || openIn(served, s.geo)))
       .map((shop) => ({ shop, km: shop.geo ? distanceKm(shop.geo, here) : null }))
       .sort((a, b) => (a.km ?? 99) - (b.km ?? 99));
-    return { here, shops };
-  }, [world.shops, here, demo]);
+    return { here, soon: !demo && !shops.length && !openIn(served, here), shops };
+  }, [world.shops, here, demo, served]);
 }
 
 /** A GPS place older than this is read again when the browser already allows it. */
@@ -114,7 +121,18 @@ function hereFrom(a: Area): Here {
   return { lat: a.lat, lng: a.lng, label: a.label, at: Date.now(), how: "area" };
 }
 
-/** Use my location, or pick an area (the areas of shops on VyapaarMate). */
+/** A place on the map as an area to pick: "Benz Circle, Vijayawada", and in the list also its state. */
+const areaOf = (p: Place): Area & { more: string } => ({
+  ...roundNear(p),
+  label: p.city && !p.name.includes(p.city) ? `${p.name}, ${p.city}` : p.name,
+  more: p.detail.replace(/\s*\d{6}$/, "").split(", ").at(-1) ?? "",
+  shops: 0
+});
+
+/**
+ * Use my location, or pick an area: the areas of shops on VyapaarMate, and when none has that name, places
+ * from the map, so someone where we aren't open yet learns it and can leave their number.
+ */
 function PlacePicker({ world, onDone }: { world: World; onDone: () => void }) {
   const [q, setQ] = useState("");
   // The server's answer and the words it answers; the last answer stays on screen while the next loads.
@@ -122,7 +140,9 @@ function PlacePicker({ world, onDone }: { world: World; onDone: () => void }) {
   const remote = syncMode() === "remote";
   const local = useMemo(() => (remote ? [] : areasOf(Object.values(world.shops))), [remote, world.shops]);
   const areas = useMemo(() => (remote ? (found?.areas ?? []) : matchAreas(local, q)), [remote, found, local, q]);
-  const loading = remote && found?.q !== q;
+  const [places, setPlaces] = useState<{ q: string; found: Place[] } | null>(null);
+  const seekPlaces = remote && found?.q === q && !found.areas.length && q.trim().length >= 3;
+  const loading = (remote && found?.q !== q) || (seekPlaces && places?.q !== q);
 
   useEffect(() => {
     if (!remote) return;
@@ -139,12 +159,23 @@ function PlacePicker({ world, onDone }: { world: World; onDone: () => void }) {
     };
   }, [q, remote]);
 
+  useEffect(() => {
+    if (!seekPlaces) return;
+    const stop = new AbortController();
+    findPlaces(q.trim(), null, stop.signal)
+      .then((all) => setPlaces({ q, found: all }))
+      .catch(() => stop.signal.aborted || setPlaces({ q, found: [] }));
+    return () => stop.abort();
+  }, [q, seekPlaces]);
+
+  const { served } = usePlatform();
   const pick = (a: Area) => {
     const here = hereFrom(a);
     saveHere(here);
-    toast(`Showing shops near ${a.label}`, { tone: "ok", ms: 1600 });
+    if (!remote || a.shops || openIn(served, a)) toast(`Showing shops near ${a.label}`, { tone: "ok", ms: 1600 });
     onDone();
   };
+  const choices: (Area & { more?: string })[] = areas.length ? areas : seekPlaces && places?.q === q ? places.found.map(areaOf) : [];
 
   return (
     <div data-form>
@@ -159,27 +190,32 @@ function PlacePicker({ world, onDone }: { world: World; onDone: () => void }) {
       </div>
       <label className="lbl" style={{ marginTop: 16 }}>
         Or choose your area
-        <Inp value={q} onChange={(e) => setQ(e.target.value)} type="search" placeholder="Benz Circle, Vijayawada" aria-label="Your area" pre={<Icon name="search" size={18} />} />
+        <Inp value={q} onChange={(e) => setQ(e.target.value)} type="search" placeholder="Indiranagar, Bengaluru" aria-label="Your area" pre={<Icon name="search" size={18} />} />
       </label>
       <div style={{ display: "grid", marginTop: 8 }} aria-live="polite">
-        {areas.map((a) => (
+        {choices.map((a) => (
           <button
-            key={a.label}
+            key={`${a.label}${a.lat}`}
             type="button"
             className="shop-plain"
             onClick={() => pick(a)}
             style={{ display: "flex", gap: 12, alignItems: "center", padding: "12px 4px", borderBottom: "1px solid #dfe3dc", textAlign: "left", width: "100%" }}
           >
             <Icon name="pin" size={18} />
-            <span style={{ flex: 1, fontSize: 15 }}>{a.label}</span>
-            <span className="muted" style={{ fontSize: 13 }}>
-              {a.shops} {a.shops === 1 ? "shop" : "shops"}
+            <span style={{ flex: 1, minWidth: 0, fontSize: 15 }}>
+              {a.label}
+              {a.more && !a.label.includes(a.more) && <span className="muted" style={{ display: "block", fontSize: 13 }}>{a.more}</span>}
             </span>
+            {(a.shops > 0 || !openIn(served, a)) && (
+              <span className="muted" style={{ fontSize: 13, whiteSpace: "nowrap" }}>
+                {a.shops ? `${a.shops} ${a.shops === 1 ? "shop" : "shops"}` : "Not open yet"}
+              </span>
+            )}
           </button>
         ))}
-        {!areas.length && !loading && (
+        {!choices.length && !loading && (
           <p className="muted" style={{ fontSize: 14, padding: "12px 4px" }}>
-            {q.trim() ? "No shops in an area by that name yet. Try the nearest town, or use your location" : "Type your area or town"}
+            {q.trim() ? "No area by that name. Try the nearest town, or use your location" : "Type your area or town"}
           </p>
         )}
       </div>

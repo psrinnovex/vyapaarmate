@@ -95,7 +95,7 @@ export default function RegisterLegal() {
         {d.gst !== "none" && (
           <Field
             ref={gstinRef}
-            label="GSTIN" placeholder="37ABCDE1234F1ZZ"
+            label="GSTIN" placeholder="29ABCDE1234F1ZZ"
             value={d.gstin}
             onChangeText={(text) => joinStore.set({ gstin: text.toUpperCase().replace(/\s/g, "") })}
             autoCapitalize="characters"

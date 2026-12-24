@@ -1,6 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { cancelPrices, inviteGuest, openLaunch, planLaunch, planPrices, removeGateway, removeGuest, saveAppRule, saveCompany, saveGateway, saveNotice, savePayee } from "@/server/admin/platform";
+import { closeCity, openCity, openEverywhere } from "@/server/admin/cities";
 import { consoleSettings } from "@/server/admin/settings";
 import { checkWhatsApp, chooseNumber, codesOnWhatsApp, connectWhatsApp, numberPin, removeWhatsApp, testWhatsApp } from "@/server/admin/whatsapp";
 import { grantFor } from "@/server/auth/session";
@@ -26,6 +27,12 @@ const change = z.discriminatedUnion("part", [
   z.object({ part: z.literal("launch-day"), value: z.number().int().nullable() }),
   z.object({ part: z.literal("guest"), value: z.object({ who: z.string().max(120), name: z.string().max(80) }) }),
   z.object({ part: z.literal("unguest"), who: z.string().max(120) }),
+  z.object({
+    part: z.literal("city"),
+    value: z.object({ id: z.string().max(60), name: z.string().max(60), also: text, lat: z.number(), lng: z.number(), km: z.number(), pins: z.array(z.string().max(6)).max(40) }).strict()
+  }),
+  z.object({ part: z.literal("uncity"), id: z.string().max(60) }),
+  z.object({ part: z.literal("everywhere"), on: z.boolean() }),
   z.object({ part: z.literal("gateway"), value: z.object({ appId: z.string().max(200), secret: z.string().max(300) }).nullable(), code }),
   z.object({ part: z.literal("payee"), value: z.object({ name: text, upi: text, bankAccount: text, ifsc: text, bankName: text, phone: text }), code }),
   z.object({ part: z.literal("whatsapp"), value: z.object({ appId: z.string().max(60), wabaId: z.string().max(60), secret: z.string().max(200), token: z.string().max(2000) }).nullable(), code }),
@@ -48,6 +55,9 @@ export const POST = route(async (request: Request) => {
   else if (input.part === "launch-day") await planLaunch(grant, input.value);
   else if (input.part === "guest") await inviteGuest(grant, input.value);
   else if (input.part === "unguest") await removeGuest(grant, input.who);
+  else if (input.part === "city") await openCity(grant, input.value);
+  else if (input.part === "uncity") await closeCity(grant, input.id);
+  else if (input.part === "everywhere") await openEverywhere(grant, input.on);
   else if (input.part === "gateway") await (input.value ? saveGateway(grant, { ...input.value, code: input.code }) : removeGateway(grant, input.code));
   else if (input.part === "payee") await savePayee(grant, { ...input.value, code: input.code });
   else {

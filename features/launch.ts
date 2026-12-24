@@ -11,6 +11,9 @@ export const PRE_REGISTER = "/pre-register";
 /** Where someone the team invited signs in while the rest is closed. */
 export const INVITED = "/invited";
 
+/** What someone who isn't on the team's list is told on the invitation page. */
+export const NOT_INVITED = "That isn't on our invited list. Check it's the one you gave our team, or pre-register and we'll tell you when we open.";
+
 /** What someone who isn't invited is told when they try to sign in or an app asks for data. */
 export const NOT_OPEN = "VyapaarMate isn't open yet. Pre-register at vyapaarmate.com/pre-register and we'll tell you when it opens";
 
@@ -19,12 +22,12 @@ export const NOT_OPEN = "VyapaarMate isn't open yet. Pre-register at vyapaarmate
 /** The parts of the website that are the product itself. proxy.ts lists the same in its matcher; a test keeps them the same. */
 export const CLOSED_AREAS = ["/console", "/demo", "/join", "/shops", "/s", "/o", "/booking", "/cart", "/checkout", "/me", "/signin", "/signup", "/reset-password", "/pay", "/invoice", "/install"] as const;
 
-/** Inside those, what stays open: the sign-in screens invited people come in by (/checkout/verify takes the code), and the way back from a bank's page. */
-const DOORS = ["/signin", "/signin/email", "/signup", "/checkout/verify", "/reset-password", "/reset-password/new", "/console/sign-in", "/join/verify", "/pay/back"];
+/** Inside those, what stays open: the sign-in screens invited people come in by (/checkout/verify takes the code), and the way back from a bank's page. Never /signup: an invited person without an account gets one by signing in with their code. */
+const DOORS = ["/signin", "/signin/email", "/checkout/verify", "/reset-password", "/reset-password/new", "/console/sign-in", "/join/verify", "/pay/back"];
 
 const within = (path: string, area: string) => path === area || path.startsWith(`${area}/`);
 
-/** Whether a page is closed before launch. /join opens only from the invitation page, which adds ?invited. */
+/** Whether a page is closed before launch. /join opens only from the invitation page, which adds ?invited; its form shows once the server says the person is on the list (screens/site/parts/invite-check.tsx). */
 export function closedPage(path: string, query?: URLSearchParams) {
   if (DOORS.includes(path) || (path === "/join" && query?.has("invited"))) return false;
   return CLOSED_AREAS.some((area) => within(path, area));
@@ -67,6 +70,24 @@ export type PreKind = "shop" | "customer";
 
 /** The kinds of business on the form; the last covers everything else. */
 export const PRE_SHOP_KINDS = ["Tiffin centre", "Restaurant or cloud kitchen", "Bakery or sweets", "Kirana or general store", "Salon or parlour", "Clinic", "Another kind"] as const;
+/** The same kinds as the shop registration names them. */
+export const PRE_KIND_OF: Record<"tiffin" | "restaurant" | "bakery" | "kirana" | "salon" | "clinic" | "other", (typeof PRE_SHOP_KINDS)[number]> = {
+  tiffin: "Tiffin centre",
+  restaurant: "Restaurant or cloud kitchen",
+  bakery: "Bakery or sweets",
+  kirana: "Kirana or general store",
+  salon: "Salon or parlour",
+  clinic: "Clinic",
+  other: "Another kind"
+};
+/** "Benz Circle Road, Vijayawada" from a shop's address: what its form asks as area and town. */
+export const townOf = (address: string) =>
+  address
+    .split(",")
+    .map((part) => part.trim())
+    .filter((part) => part && !/^\d{6}$/.test(part))
+    .slice(-2)
+    .join(", ");
 
 export interface PreRegistration {
   kind: PreKind;

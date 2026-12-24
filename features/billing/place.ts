@@ -1,3 +1,5 @@
+import type { Served } from "../cities";
+
 /**
  * The state a shop is in, from its GSTIN (first two digits) or else its PIN code (first digits).
  * Used for GST (place of supply) and the Founding 100 launch regions.
@@ -35,6 +37,10 @@ export function stateOf(input: { gstin?: string | null; pincode?: string | null 
   if (pin.length === 6) for (const [prefix, state] of PIN_STATES) if (pin.startsWith(prefix)) return state;
   return "";
 }
+
+/** Whether VyapaarMate is open anywhere in a launch region, so its Founding places can be taken now. */
+export const regionOpen = (served: Served, region: string) =>
+  served.everywhere || served.cities.some((city) => city.pins.some((start) => launchRegion({ pincode: start.padEnd(6, "0"), state: stateOf({ pincode: start.padEnd(6, "0") }) }) === region));
 
 /** The Founding 100 launch region a place is in, if any. */
 export function launchRegion(input: { city?: string; address?: string; state?: string; pincode?: string | null }): "bengaluru" | "andhra-pradesh" | null {

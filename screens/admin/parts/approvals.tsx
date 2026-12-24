@@ -3,13 +3,14 @@
 import Link, { useRouter } from "@/ui/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon, Inp, Pager, Sheet, toast, usePaged, useShortcuts } from "@/ui/vm";
+import { usePlatform } from "@/features/platform-live";
 import { useClient, useNow, useSnapshot } from "@/features/sync/react";
 import { ago } from "@/features/sync/format";
 import type { Shop } from "@/features/sync/model";
 import { KIND_LABEL } from "./data";
-import { useCan } from "./can";
+import { PageLink, useCan } from "./can";
 import { Chip, ChoiceSheet, Num, Row, Rows, useRowNav, waited } from "./kit";
-import { checksFor, missing, useDirectory, useReady } from "./live";
+import { checksFor, missing, outsideCities, useDirectory, useReady } from "./live";
 import { useAuditLog } from "./team-live";
 import { api } from "@/features/sync/account";
 import { documentUrl } from "@/features/media/upload";
@@ -234,9 +235,12 @@ function ReviewFor({ shop }: { shop: Shop }) {
   // The server gives Founding 100 places on registering, to shops in the launch regions while places last.
   const founding = shop.founding === true;
   const decided = shop.status === "APPROVED";
+  // The page follows the open cities as the team changes them; the server refuses the approval too.
+  usePlatform();
+  const outside = !decided && outsideCities(shop);
 
   const decide = (decision: "APPROVED" | "REJECTED") => {
-    if (busy || decided) return;
+    if (busy || decided || (decision === "APPROVED" && outside)) return;
     if (decision === "REJECTED" && !note.trim()) {
       setError("Write what the shop needs to fix. They see this note.");
       noteRef.current?.focus();
@@ -293,7 +297,7 @@ function ReviewFor({ shop }: { shop: Shop }) {
         </button>
       );
       // "Check it on the map" is what the button does, so the button stands in its place.
-      if (!shop.geoAnchor) result = null;
+      if (!shop.geoAnchor && !outside) result = null;
     }
     return { name: c.name, gave, result, action };
   });
@@ -394,11 +398,13 @@ function ReviewFor({ shop }: { shop: Shop }) {
           </label>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
             <button type="button" className="btn out" disabled={decided || busy} onClick={() => decide("REJECTED")}>Send back</button>
-            <button type="button" className={`btn signal${busy ? " busy" : ""}`} disabled={decided} title="Approve (A)" onClick={() => decide("APPROVED")}>Approve</button>
+            <button type="button" className={`btn signal${busy ? " busy" : ""}`} disabled={decided || outside} title="Approve (A)" onClick={() => decide("APPROVED")}>Approve</button>
           </div>
           <p className="hint">
             {decided ? (
               <>Approved and listed. To stop orders, suspend it from <Link href={`/admin/shops/${shop.slug}`} transitionTypes={["nav-forward"]}>the shop&apos;s page</Link>.</>
+            ) : outside ? (
+              <>VyapaarMate isn&apos;t open where this shop is. <PageLink href="/admin/settings#cities">Open its city in Settings</PageLink> first, or send it back.</>
             ) : founding ? (
               "Approving lists the shop, whose Founding 100 free months began the day it registered"
             ) : (

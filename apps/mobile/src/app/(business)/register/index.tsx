@@ -1,12 +1,15 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { View, type TextInput } from "react-native";
 import { router } from "expo-router";
-import { Button, Field, FieldPrefix, Headline, haptic, Muted, Screen, Text, Tick, ErrorText, toast } from "@/ui";
-import { codesByEmail, requestCode, SYNC_MODE, useCodeRoutes } from "@/sync";
+import { Act, Button, Field, FieldPrefix, Headline, haptic, Muted, Panel, Screen, Text, Tick, ErrorText, toast } from "@/ui";
+import { codesByEmail, requestCode, SYNC_MODE, useCodeRoutes, useInvited, useMayCome, usePlatform } from "@/sync";
 import { routes } from "@/routes";
 import { CHECKS, cleanMobile, fmtMobile } from "@/screens/business/checks";
 import { StepBar } from "@/screens/business/forms";
 import { formatPhoneInput } from "@/screens/business/sign-in-flow";
+import { InviteCheck } from "@/screens/invited";
+import { OpenCities } from "@/screens/soon-street";
+import { waitWith } from "@/screens/business/join/soon";
 import { Brand, JoinLoading, SiteLink, useJoinLoaded } from "@/screens/business/join/parts";
 import { goStep, joinStore, useJoin } from "@/screens/business/join/store";
 
@@ -24,7 +27,17 @@ export default function RegisterAccount() {
   const byEmail = codesByEmail(codeRoutes);
   const phoneRef = useRef<TextInput>(null);
   const emailRef = useRef<TextInput>(null);
+  const may = useMayCome();
+  const invited = useInvited();
+  const { served } = usePlatform();
+  // The number or email our team invited is the one the code can go to.
+  useEffect(() => {
+    if (!loaded || !invited) return;
+    const now = joinStore.get();
+    if (invited.includes("@") ? !now.email.trim() : !now.phone.trim()) joinStore.set(invited.includes("@") ? { email: invited } : { phone: formatPhoneInput(invited) });
+  }, [loaded, invited]);
   if (!loaded) return <JoinLoading />;
+  if (!may) return <InviteFirst />;
 
   const errors = {
     owner: CHECKS.name(d.owner),
@@ -107,6 +120,17 @@ export default function RegisterAccount() {
         Register your shop
       </Headline>
       <Text style={{ marginTop: 8 }}>About five minutes. You can save and finish later.</Text>
+      {SYNC_MODE === "remote" && !served.everywhere && (
+        <Panel style={{ marginTop: 16, paddingVertical: 12, paddingHorizontal: 16, gap: 4 }}>
+          <OpenCities />
+          <Text size={15}>
+            Is your shop somewhere else?{" "}
+            <Act weight={600} onPress={() => waitWith(d)}>
+              Put it on the list
+            </Act>
+          </Text>
+        </Panel>
+      )}
       <View style={{ gap: 14, marginTop: 20 }}>
         <Field
           label="Owner's full name" placeholder="Venkata Ramana"
@@ -166,6 +190,20 @@ export default function RegisterAccount() {
           {show("agree") ? <ErrorText style={{ marginLeft: 32 }}>{show("agree")}</ErrorText> : null}
         </View>
       </View>
+    </Screen>
+  );
+}
+
+/** Before launch, in place of the first step: only a shop our team invited may start. */
+function InviteFirst() {
+  return (
+    <Screen pad={[48, 16, 0]} back={router.canGoBack()}>
+      <Brand />
+      <Headline size={36} style={{ marginTop: 24 }}>
+        Register your shop
+      </Headline>
+      <Text style={{ marginTop: 8, marginBottom: 24 }}>VyapaarMate isn&apos;t open yet. If our team invited your shop, start with the mobile number or email you gave them.</Text>
+      <InviteCheck />
     </Screen>
   );
 }

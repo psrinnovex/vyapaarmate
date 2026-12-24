@@ -1,0 +1,19 @@
+/* The street that waits for VyapaarMate (ui/soon-street.tsx): the festival street's pieces, standing still. */
+.soon { border: 1px solid #dfe3dc; border-radius: 14px; overflow: hidden; background: #fff; }
+.soon .fest { border-radius: 0; background: #a8d8fb; }
+/* The stretch of street whose clouds stay clear of the words. */
+.soon .fest-street { object-position: -235px 100%; }
+.soon .fest-words { width: auto; margin: 24px 16px 176px; }
+.soon .fest-words .d { font-size: clamp(26px, 7cqw, 40px); line-height: 1.04; }
+.soon .fest-words .board { max-width: 100%; margin-bottom: 14px; padding: 8px 12px; border-radius: 8px; }
+.soon .fest-words .board .en { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.soon .fest-gate > span { transition: none; }
+/* About to open. */
+.soon .fest-gate > span[data-ajar] { transform: translateY(-46%); }
+.soon-more { display: grid; gap: 16px; padding: 16px; }
+.soon-more > p { font-size: 16px; line-height: 1.5; max-width: 62ch; }
+.soon-open { display: flex; align-items: baseline; gap: 8px; font-size: 15px; }
+.soon-open span { color: #5b6259; }
+.soon-open b { font-weight: 600; }
+.soon-do { display: flex; flex-wrap: wrap; gap: 8px; }
+.soon-do .btn { flex: 1 1 220px; }

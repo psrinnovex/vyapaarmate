@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, animate, motion, useReducedMotion } from "framer-motion";
-import { Opening, StartLink, WhenOpen } from "@/features/launch-live";
+import { InCities, Opening, StartLink, WhenOpen } from "@/features/launch-live";
 import Link from "@/ui/link";
 import { useEffect, useState } from "react";
 
@@ -63,13 +63,17 @@ export function Hero() {
           <WhenOpen
             before={
               <span>
-                <Opening place=" in Bengaluru and Andhra Pradesh" />
+                <Opening />
               </span>
             }
           >
             <span className="live still" />
-            <span className="only-wide">Now onboarding shops in Bengaluru and Andhra Pradesh</span>
-            <span className="only-narrow">Now onboarding in Bengaluru and Andhra Pradesh</span>
+            <span className="only-wide">
+              <InCities>Now onboarding shops in</InCities>
+            </span>
+            <span className="only-narrow">
+              <InCities>Now onboarding in</InCities>
+            </span>
           </WhenOpen>
         </p>
         <h1 className="d">

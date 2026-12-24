@@ -284,7 +284,7 @@ export const slugOf = (name: string) =>
     .replace(/(^-|-$)/g, "") || "your-shop";
 export const upiNameOf = (d: Pick<JoinData, "upiName" | "shopName">) => (d.upiName || d.shopName).toUpperCase();
 
-const KIND_MAP: Record<Kind, ShopKind> = { tiffin: "tiffin", restaurant: "kitchen", bakery: "bakery", kirana: "kirana", salon: "salon", clinic: "clinic", other: "kirana" };
+export const KIND_MAP: Record<Kind, ShopKind> = { tiffin: "tiffin", restaurant: "kitchen", bakery: "bakery", kirana: "kirana", salon: "salon", clinic: "clinic", other: "kirana" };
 
 function scriptOf(text: string): RegisterShopArgs["script"] {
   if (/[ಀ-೿]/.test(text)) return "kn";

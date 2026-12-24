@@ -1,3 +1,5 @@
+import { openIn } from "@/features/cities";
+import { platformFacts } from "@/features/platform";
 import type { Change } from "@/features/sync/model";
 import { cleanDevice, DEVICE_HEADER, grantFor } from "@/server/auth/session";
 import { query } from "@/server/db";
@@ -93,7 +95,7 @@ export async function GET(request: Request) {
             const moved = changes.some((c) => c.op !== "patch" || "geo" in c.patch || "reachKm" in c.patch || "status" in c.patch);
             if (moved) forgetReach(shopId);
             void shopReach(shopId).then((r) => {
-              if (withinReach(r, near, ROUNDING_KM)) send(`event: dir\ndata: ${json({ s: shopId, c: changes })}\n\n`);
+              if (withinReach(r, near, ROUNDING_KM) && openIn(platformFacts().served, r.geo)) send(`event: dir\ndata: ${json({ s: shopId, c: changes })}\n\n`);
             });
           }
         },

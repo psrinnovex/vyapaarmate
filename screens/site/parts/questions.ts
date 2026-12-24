@@ -1,12 +1,17 @@
-import { platformFacts } from "@/features/platform";
+import { cityWords } from "@/features/cities";
+import { platformFacts, type PlatformFacts } from "@/features/platform";
 
-const BEFORE_LAUNCH = [
-  { q: "When does VyapaarMate open?", a: "Soon, in Bengaluru and Andhra Pradesh. Pre-register and we message you when it opens in your area." },
+const beforeLaunch = ({ served }: PlatformFacts) => [
+  { q: "When does VyapaarMate open?", a: `Soon, in ${cityWords(served)}. Pre-register and we message you when it opens in your area.` },
   { q: "What does pre-registering commit me to?", a: "Nothing. It is free, it is not an account or a contract, and you can ask us to take your name off at any time." }
 ];
 
 /** The home page questions (W01), also given to search and answer engines as FAQ data and in /llms.txt. */
-export const questions = () => (platformFacts().launch.open ? QUESTIONS : [...BEFORE_LAUNCH, ...QUESTIONS]);
+export const questions = () => {
+  const facts = platformFacts();
+  if (!facts.launch.open) return [...beforeLaunch(facts), ...QUESTIONS];
+  return facts.served.everywhere ? QUESTIONS : [{ q: "Where is VyapaarMate open?", a: `In ${cityWords(facts.served)} for now. We add one city at a time: pre-register and we message you when it opens in your area.` }, ...QUESTIONS];
+};
 
 const QUESTIONS = [
   { q: "Do my customers need to install an app?", a: "No. They open your link or scan the QR standee at your counter and order in the browser. The VyapaarMate app is there for customers who want it, never required." },

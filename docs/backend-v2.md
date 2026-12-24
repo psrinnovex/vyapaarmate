@@ -122,6 +122,11 @@ Those whose role covers each part edit these on the team console, Settings, with
 - VyapaarMate's WhatsApp (sealed keys, `server/admin/whatsapp.ts`, migration 0028): connecting sets up the
   number, the webhook and the templates at Meta ([whatsapp.md](whatsapp.md)).
 - The switches: orders from customers, new customer accounts, business registrations, WhatsApp offers.
+- The open cities (`server/admin/cities.ts`, migration 0030; [reach.md](reach.md), Open cities).
+- Launch: closed until the team opens it. Before that only invited numbers and emails come in. The sign-in
+  screens and the shop form ask `POST /api/v2/launch {who}` first and open nothing for anyone else;
+  `/signup` stays shut, because an invited person gets an account by signing in with their code. The codes
+  and every API call check the list again (`server/launch.ts`), so a screen can't be talked round.
 - Each app's icon and the festivals, on their own page, Icon and festivals (`server/admin/look.ts`, migration 0029;
   [festivals.md](festivals.md)). Uploaded icons are served as PNG by `GET /api/v2/icon/<ref>/<size>.png`.
 

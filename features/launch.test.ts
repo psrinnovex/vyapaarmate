@@ -24,7 +24,7 @@ const PUBLIC_PAGES = [
   "/", "/about", "/accessibility", "/ai", "/complaints", "/contact", "/cookies", "/delete-account", "/for/x", "/help", "/help/x", "/invited", "/legal", "/maintenance", "/map/pick", "/offline", "/partners", "/pre-register", "/pricing",
   "/privacy", "/refunds", "/seller-agreement", "/sync-lab", "/technology", "/terms",
   // The sign-in screens invited people come in by.
-  "/checkout/verify", "/console/sign-in", "/join/verify", "/reset-password", "/reset-password/new", "/signin", "/signin/email", "/signup"
+  "/checkout/verify", "/console/sign-in", "/join/verify", "/reset-password", "/reset-password/new", "/signin", "/signin/email"
 ];
 
 test("every page is either public before launch or closed", () => {
@@ -32,6 +32,7 @@ test("every page is either public before launch or closed", () => {
   assert.deepEqual(open, [...PUBLIC_PAGES].sort());
   assert.ok(closedPage("/join") && !closedPage("/join", new URLSearchParams("invited=1")));
   assert.ok(closedPage("/join/tax", new URLSearchParams("invited=1")), "only the first step opens from the invitation");
+  assert.ok(closedPage("/signup"), "nobody makes an account before launch without an invitation");
   assert.ok(!closedPage("/pay/back"), "a bank sends its answer here");
   assert.ok(!closedPage("/sync-lab") && closedPage("/s/any-shop"));
 });

@@ -174,20 +174,22 @@ export async function saveNotice(grant: Grant, input: Pick<AppNotice, "text" | "
 
 const GUESTS_MOST = 500;
 
-/** Changes the launch settings from what is saved now, one change at a time, so two Admins don't undo each other. */
-async function changeLaunch(grant: Grant, change: (now: SavedLaunch) => { next: SavedLaunch; did: string }) {
+/** Changes a setting from what is saved now, one change at a time, so two Admins don't undo each other. */
+export async function changeSaved<T>(grant: Grant, key: string, start: T, change: (now: T, db: PoolClient) => Promise<{ next: T; did: string }> | { next: T; did: string }) {
   requireTeamAction(grant, "platform.launch");
   await tx(async (db) => {
-    const { rows } = await db.query<{ value: SavedLaunch }>("SELECT value FROM vm.platform_setting WHERE key = 'launch' FOR UPDATE");
-    const { next, did } = change(rows[0]?.value ?? { open: true, day: null, guests: [] });
+    const { rows } = await db.query<{ value: T }>("SELECT value FROM vm.platform_setting WHERE key = $1 FOR UPDATE", [key]);
+    const { next, did } = await change(rows[0]?.value ?? start, db);
     await db.query(
-      "INSERT INTO vm.platform_setting (key, value, updated_by) VALUES ('launch', $1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now(), updated_by = EXCLUDED.updated_by",
-      [JSON.stringify(next), grant.name || "VyapaarMate team"]
+      "INSERT INTO vm.platform_setting (key, value, updated_by) VALUES ($1, $2, $3) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now(), updated_by = EXCLUDED.updated_by",
+      [key, JSON.stringify(next), grant.name || "VyapaarMate team"]
     );
     await recordAudit({ grant, kind: "settings", did, on: "VyapaarMate" }, db);
   });
   await loadPlatform({ fresh: true });
 }
+
+const changeLaunch = (grant: Grant, change: (now: SavedLaunch) => { next: SavedLaunch; did: string }) => changeSaved<SavedLaunch>(grant, "launch", { open: true, day: null, guests: [] }, change);
 
 /** Opens VyapaarMate to everyone, or closes it to all but the team and its guests. */
 export const openLaunch = (grant: Grant, open: boolean) =>

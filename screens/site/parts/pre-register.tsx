@@ -1,8 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { cityWords, openInPin } from "@/features/cities";
 import { currentLang } from "@/features/i18n/engine";
 import { PRE_FIELDS, PRE_SHOP_KINDS, preProblem, type PreField, type PreKind, type PreRegistration } from "@/features/launch";
+import { usePlatform } from "@/features/platform-live";
+import { takeForPreRegister } from "@/features/pre-fill";
 import { waShare } from "@/features/whatsapp";
 import { absoluteUrl } from "@/lib/site";
 import { typedMobile } from "@/screens/join/parts/checks";
@@ -39,6 +42,15 @@ export function PreRegister() {
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<{ ref: string; form: PreRegistration } | null>(null);
   const form = useRef<HTMLFormElement>(null);
+  // What they typed before coming here from the shop finder or the shop registration.
+  useEffect(() => {
+    const known = takeForPreRegister();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read once on arrival
+    setValues((now) => ({ ...now, ...known, kind: now.kind }));
+  }, []);
+  const { launch, served } = usePlatform();
+  /** Nothing to wait for: VyapaarMate is open where this PIN code is. */
+  const openThere = launch.open && /^\d{6}$/.test(values.pin) && openInPin(served, values.pin);
 
   const all: PreRegistration = { ...values, kind };
   const set = (field: PreField, value: string) => setValues((now) => ({ ...now, [field]: value }));
@@ -151,6 +163,7 @@ export function PreRegister() {
           {text("town", "Area and town", { placeholder: "Jayanagar, Bengaluru", autoComplete: "address-level2", maxLength: 80 })}
           {text("pin", "PIN code", { inputMode: "numeric", autoComplete: "postal-code", placeholder: "560041", maxLength: 6, onChange: (e: { target: { value: string } }) => set("pin", e.target.value.replace(/\D/g, "").slice(0, 6)) })}
         </div>
+        {openThere && <OpenThere kind={kind} />}
         {text("email", <span>Email <span className="muted" style={{ fontWeight: 400 }}>if you have one</span></span>, { type: "email", inputMode: "email", autoComplete: "email", maxLength: 120 })}
 
         {/* People never see or reach this; form robots fill it in. */}
@@ -197,6 +210,18 @@ export function PreRegister() {
   );
 }
 
+/** Under the PIN code when we are open there already. */
+function OpenThere({ kind }: { kind: PreKind }) {
+  return (
+    <div className="panel" role="status" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12, padding: "14px 16px" }}>
+      <p style={{ flex: "1 1 220px", fontSize: 15 }}>We are open at this PIN code already</p>
+      <Link className="btn out sm" href={kind === "shop" ? "/join" : "/shops"}>
+        {kind === "shop" ? "Register your shop" : "Find a shop"}
+      </Link>
+    </div>
+  );
+}
+
 function Problem({ field, error }: { field: string; error: string | null }) {
   if (!error) return null;
   return (
@@ -233,7 +258,8 @@ function Done({ reference, form, again }: { reference: string; form: PreRegistra
     heading.current?.focus({ preventScroll: true });
     heading.current?.scrollIntoView({ block: "center" });
   }, []);
-  const share = `VyapaarMate is opening soon in Bengaluru and Andhra Pradesh. Shops and customers can pre-register free: ${absoluteUrl("/pre-register?from=share")}`;
+  const { launch, served } = usePlatform();
+  const share = `VyapaarMate is ${launch.open ? "open" : "opening soon"} in ${cityWords(served)}${served.everywhere ? "" : " and comes to more cities one by one"}. Shops and customers can pre-register free: ${absoluteUrl("/pre-register?from=share")}`;
   return (
     <div className="s-pre-cols s-success">
       <div className="s-pre-form" role="status">

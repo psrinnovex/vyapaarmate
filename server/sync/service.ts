@@ -1,3 +1,4 @@
+import { approvalRefusal, FIRST_CITIES, openIn, shopRefusal, type Served } from "@/features/cities";
 import { MAX_REACH_KM, ROUNDING_KM, inIndia, roundNear, withinReach, type LatLng } from "@/features/geo";
 import { disputeMark, markOrder, trustOf } from "@/server/trust";
 import type { PoolClient } from "pg";
@@ -6,7 +7,7 @@ import { pool, query, tx, type Db } from "@/server/db";
 import { parseMutation } from "./args";
 import { dayTotals } from "./history";
 import { mergeHistory } from "@/features/mitra/days";
-import { ORDERS_PAUSED } from "@/features/platform";
+import { ORDERS_PAUSED, platformFacts } from "@/features/platform";
 import { checkRefs } from "@/server/media/service";
 import { accessIn, audienceOf, BUSINESS, isStaffOf, orderAudience, PUBLIC, shapeChange, shapeRow, teamSees, ticketAudience, type Grant } from "./visibility";
 import { loadFor, PLATFORM, TEAM_TABLES, targetShop, writeRows } from "./store";
@@ -141,6 +142,13 @@ export async function pushOne(grant: Grant, mutation: Mutation): Promise<PushRes
             const off = await switchedOff(db, mutation.name === "shop.register" ? "registrations" : "offers");
             if (off) throw new MutationError(mutation.name === "shop.register" ? "New businesses can't register right now. Try again later, or write to support" : "WhatsApp offers are paused for every business right now. Try again later");
           }
+          // New shops join, and are approved, in the open cities (features/cities.ts). Without a pin the team sets it first.
+          if (mutation.name === "shop.register" || (mutation.name === "shop.review" && (mutation.args as { decision: string }).decision === "APPROVED")) {
+            const shop = mutation.name === "shop.review" ? before.shops[shopId] : null;
+            const pin = shop ? shop.geo : (mutation.args as { geo?: LatLng | null }).geo;
+            const served = await openCities(db);
+            if (pin && !openIn(served, pin)) throw new MutationError(shop ? approvalRefusal(shop.name) : shopRefusal(served));
+          }
           // Only what customers send: a shop still takes orders by phone and at the counter.
           if (mutation.name === "order.place" && (grant.role === "customer" || grant.shopId !== shopId) && (await switchedOff(db, "orders"))) throw new MutationError(ORDERS_PAUSED);
           // How many businesses an owner may run follows their best plan (features/sync/businesses).
@@ -214,6 +222,12 @@ export async function pushOne(grant: Grant, mutation: Mutation): Promise<PushRes
 export async function switchedOff(db: Db, key: "registrations" | "offers" | "mitra" | "orders" | "signups") {
   const { rows } = await db.query("SELECT data FROM vm.row WHERE tbl = 'settings' AND id = $1", [SWITCHES_ID]);
   return rows[0]?.data?.[key] === false;
+}
+
+/** The cities open now, as the team last saved them: a server's copy can be some seconds old. */
+async function openCities(db: Db): Promise<Served> {
+  const { rows } = await db.query("SELECT value FROM vm.platform_setting WHERE key = 'cities'");
+  return (rows[0]?.value as Served | undefined) ?? FIRST_CITIES;
 }
 
 /** Tickets go only to people on the VyapaarMate team whose role answers them. */
@@ -468,8 +482,8 @@ async function publicRows(db: Db, shopId: string): Promise<RowRecord[]> {
 }
 
 /**
- * The approved businesses whose reach covers a place (docs/reach.md): a box of MAX_REACH_KM around
- * it from the pin index, then each shop's own reach. Customers in the same ~1 km square share one
+ * The approved businesses in the open cities whose reach covers a place (docs/reach.md): a box of
+ * MAX_REACH_KM around it from the pin index, then each shop's own reach. Customers in the same ~1 km square share one
  * answer for 15 seconds, so a whole town opening the app costs a handful of queries.
  */
 const nearCache = new Map<string, { at: number; rows: RowRecord[] }>();
@@ -477,7 +491,8 @@ async function directoryNear(db: Db, near: LatLng): Promise<RowRecord[]> {
   const here = roundNear(near);
   const key = `${here.lat},${here.lng}`;
   const hit = nearCache.get(key);
-  if (hit && Date.now() - hit.at < 15_000) return hit.rows;
+  const inCities = (rows: RowRecord[]) => rows.filter((r) => openIn(platformFacts().served, r.data.geo as LatLng));
+  if (hit && Date.now() - hit.at < 15_000) return inCities(hit.rows);
   const span = MAX_REACH_KM + ROUNDING_KM;
   const dLat = span / 111;
   const dLng = span / (111 * Math.max(0.2, Math.cos((here.lat * Math.PI) / 180)));
@@ -492,7 +507,7 @@ async function directoryNear(db: Db, near: LatLng): Promise<RowRecord[]> {
   nearCache.delete(key);
   nearCache.set(key, { at: Date.now(), rows: within });
   if (nearCache.size > 2_000) nearCache.delete(nearCache.keys().next().value as string);
-  return within;
+  return inCities(within);
 }
 
 /** A shop's pin and reach, for deciding which live streams hear about it (cached 10 minutes). */

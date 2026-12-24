@@ -3,9 +3,10 @@ import { View, type TextInput } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { cleanPhone, phonePattern } from "@shared/sync/model";
 import { Act, Button, ErrorText, Field, FieldPrefix, Headline, haptic, Icon, IconButton, Panel, Screen, Seg, Text, toast } from "@/ui";
-import { codesByEmail, passwordSignIn, SYNC_MODE, useCodeRoutes } from "@/sync";
+import { codesByEmail, passwordSignIn, SYNC_MODE, useClosed, useCodeRoutes } from "@/sync";
 import { routes } from "@/routes";
 import { formatPhoneInput, sendBusinessCode } from "@/screens/business/sign-in-flow";
+import { openPreRegister } from "@/screens/invited";
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -22,18 +23,29 @@ export default function SignIn() {
   const [viaEmail, setViaEmail] = useState(false);
   const emailCodes = SYNC_MODE === "demo" || !!codeRoutes?.email;
   const byEmail = codesByEmail(codeRoutes) || (viaEmail && emailCodes);
+  // Before launch a new shop starts from its invitation, on the opening screen.
+  const closed = useClosed();
   const canSwitch = !codesByEmail(codeRoutes) && !!codeRoutes?.phone && emailCodes;
   return (
     <Screen
       pad={[48, 16, 0]}
       back={router.canGoBack()}
       dock={
-        <Text size={15} center>
-          New shop?{" "}
-          <Act weight={700} onPress={() => router.push(routes.business.register)}>
-            Register
-          </Act>
-        </Text>
+        closed ? (
+          <Text size={15} center>
+            Not on VyapaarMate yet?{" "}
+            <Act weight={700} onPress={openPreRegister}>
+              Pre-register your shop
+            </Act>
+          </Text>
+        ) : (
+          <Text size={15} center>
+            New shop?{" "}
+            <Act weight={700} onPress={() => router.push(routes.business.register)}>
+              Register
+            </Act>
+          </Text>
+        )
       }
     >
       <Headline size={40} style={{ marginTop: router.canGoBack() ? 8 : 52 }}>

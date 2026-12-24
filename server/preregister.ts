@@ -1,5 +1,7 @@
 import { randomInt } from "node:crypto";
+import { openInPin, type Served } from "@/features/cities";
 import { PRE_FIELDS, preProblem, type PreKind, type PreRegistration } from "@/features/launch";
+import { platformFacts } from "@/features/platform";
 import { cleanPhone, istDay } from "@/features/sync/model";
 import { checkAttempts, failAttempt } from "@/server/auth/limits";
 import { tx, query } from "@/server/db";
@@ -75,11 +77,24 @@ export interface PreRow {
   contactedBy: string | null;
   /** On the list of people who may use VyapaarMate before it opens (Settings, Launch). */
   letIn: boolean;
+  /** Outside the open cities (Settings, Cities): waiting for VyapaarMate to reach their area. */
+  soon: boolean;
+}
+
+/** People waiting outside the open cities, by the first three digits of their PIN code. */
+export interface WaitingArea {
+  pin: string;
+  /** The town most of them wrote. */
+  town: string;
+  shops: number;
+  customers: number;
 }
 
 export interface PreFilter {
   kind?: PreKind | null;
   todo?: boolean;
+  /** What the PIN code starts with. */
+  area?: string | null;
   find?: string;
   page?: number;
 }
@@ -118,14 +133,16 @@ const shown = (r: Saved): PreRow => ({
   at: r.created_at.getTime(),
   contactedAt: r.contacted_at?.getTime() ?? null,
   contactedBy: r.contacted_by,
-  letIn: invitedKeys().some((key) => key === r.phone || key === r.email)
+  letIn: invitedKeys().some((key) => key === r.phone || key === r.email),
+  soon: !openInPin(platformFacts().served, r.pin)
 });
 
-function where({ kind, todo, find }: PreFilter) {
+function where({ kind, todo, area, find }: PreFilter) {
   const values: unknown[] = [];
   const parts: string[] = [];
   if (kind) parts.push(`kind = $${values.push(kind)}`);
   if (todo) parts.push("contacted_at IS NULL");
+  if (area && /^\d{1,6}$/.test(area)) parts.push(`pin LIKE $${values.push(`${area}%`)}`);
   const text = (find ?? "").trim().slice(0, 60);
   if (text) {
     const like = `$${values.push(`%${text.replace(/[\\%_]/g, "\\$&")}%`)}`;
@@ -133,6 +150,18 @@ function where({ kind, todo, find }: PreFilter) {
     parts.push(`(name ILIKE ${like} OR shop_name ILIKE ${like} OR town ILIKE ${like} OR pin LIKE ${like} OR email ILIKE ${like} OR id ILIKE ${like}${digits.length >= 4 ? ` OR phone LIKE $${values.push(`%${digits.slice(-10)}%`)}` : ""})`);
   }
   return { sql: parts.length ? `WHERE ${parts.join(" AND ")}` : "", values };
+}
+
+/** Where people outside the open cities wait, the most first: where to open next. */
+async function waitingAreas({ everywhere, cities }: Served): Promise<WaitingArea[]> {
+  if (everywhere) return [];
+  return query<WaitingArea>(
+    `SELECT left(pin, 3) AS pin, mode() WITHIN GROUP (ORDER BY initcap(trim(split_part(town, ',', -1)))) AS town,
+            count(*) FILTER (WHERE kind = 'shop')::int AS shops, count(*) FILTER (WHERE kind = 'customer')::int AS customers
+       FROM vm.preregistration WHERE NOT (pin LIKE ANY ($1::text[]))
+      GROUP BY left(pin, 3) ORDER BY count(*) FILTER (WHERE kind = 'shop') DESC, count(*) DESC, left(pin, 3) LIMIT 12`,
+    [cities.flatMap((city) => city.pins).map((start) => `${start}%`)]
+  );
 }
 
 /** One page of the list, newest first, with the totals over everything. */
@@ -148,7 +177,7 @@ export async function listPreRegistrations(grant: Grant, filter: PreFilter) {
             count(*) FILTER (WHERE contacted_at IS NULL)::int AS todo, count(*) FILTER (WHERE source = 'poster')::int AS poster
        FROM vm.preregistration`
   );
-  return { rows: rows.map(shown), total: n, page, size: PRE_PAGE, totals, open: await launchOpen(), phoneCodes: codeRoutes().phone };
+  return { rows: rows.map(shown), total: n, page, size: PRE_PAGE, totals, areas: await waitingAreas(platformFacts().served), open: await launchOpen(), phoneCodes: codeRoutes().phone };
 }
 export type PreList = Awaited<ReturnType<typeof listPreRegistrations>>;
 
@@ -187,7 +216,7 @@ export async function exportPreRegistrations(grant: Grant, filter: PreFilter) {
   const { sql, values } = where(filter);
   const rows = (await query<Saved>(`SELECT ${COLUMNS} FROM vm.preregistration ${sql} ORDER BY created_at DESC, id`, values)).map(shown);
   await recordAudit({ grant, kind: "export", did: `Downloaded ${rows.length} pre-registration${rows.length === 1 ? "" : "s"}`, on: "Pre-registrations" });
-  const head = ["Reference", "Kind", "Name", "Mobile", "Email", "Business", "Kind of business", "Area and town", "PIN code", "Language", "Came from", "Date", "Contacted"];
-  const lines = rows.map((r) => [r.id, r.kind === "shop" ? "Business" : "Customer", r.name, r.phone, r.email, r.shopName, r.shopKind, r.town, r.pin, r.lang, r.source, istDay(r.at), r.contactedAt ? istDay(r.contactedAt) : null].map(cell).join(","));
+  const head = ["Reference", "Kind", "Name", "Mobile", "Email", "Business", "Kind of business", "Area and town", "PIN code", "Open there", "Language", "Came from", "Date", "Contacted"];
+  const lines = rows.map((r) => [r.id, r.kind === "shop" ? "Business" : "Customer", r.name, r.phone, r.email, r.shopName, r.shopKind, r.town, r.pin, r.soon ? "Not yet" : "Yes", r.lang, r.source, istDay(r.at), r.contactedAt ? istDay(r.contactedAt) : null].map(cell).join(","));
   return `\uFEFF${[head.map(cell).join(","), ...lines].join("\r\n")}\r\n`;
 }

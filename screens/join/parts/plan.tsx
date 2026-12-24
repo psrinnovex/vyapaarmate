@@ -124,7 +124,7 @@ export function PlanStep() {
           ]}
         />
         <p style={{ fontWeight: "600", marginTop: "12px" }}>For our invoice to you</p>
-        <Field name="billingAddress" placeholder="12-3-45, Benz Circle, Vijayawada 520010" label="Billing address" check="addressWithPin" type="text" autoComplete="street-address" labelStyle={{ marginTop: "6px" }} style={{ height: "44px", gap: "8px" }} />
+        <Field name="billingAddress" placeholder="12, 100 Feet Road, Indiranagar, Bengaluru 560038" label="Billing address" check="addressWithPin" type="text" autoComplete="street-address" labelStyle={{ marginTop: "6px" }} style={{ height: "44px", gap: "8px" }} />
         <Field name="billingGstin" label="GSTIN (optional)" check="gstinOptional" placeholder="Add to claim input tax credit" type="text" transform="upper" maxLength={15} labelStyle={{ marginTop: "10px" }} style={{ height: "44px", gap: "8px" }} />
       </PhoneScreen>
     </FormProvider>

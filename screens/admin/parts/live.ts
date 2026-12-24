@@ -1,8 +1,11 @@
 "use client";
 
+import { openIn } from "@/features/cities";
 import { distanceKm, kmText, reachOf } from "@/features/geo";
+import { platformFacts } from "@/features/platform";
 import { useEffect, useMemo, useState } from "react";
 import { useNow, useSnapshot, useSyncEvents } from "@/features/sync/react";
+import { syncMode } from "@/features/sync/runtime";
 import { istDay, isFood, phonePattern, upiPattern, type Item, type Shop, type Ticket, type TicketMessage, type World } from "@/features/sync/model";
 import { TITLE as REASON_TITLE } from "@/features/support/mitra";
 import { billingOf, FOUNDING_LIMIT, KIND_LABEL, type Billing, type PlanKey, type TicketMeta, type TicketStatus } from "./data";
@@ -120,9 +123,13 @@ export function checksFor(shop: Shop, items: Item[]): Check[] {
  * The shop's pin decides which customers find it (docs/reach.md). The team opens it on a map and
  * compares it with the address before approving; an owner's later move shows here until checked.
  */
+/** Whether a shop's pin is where VyapaarMate isn't open yet: the server refuses to approve it (server/sync/service.ts). */
+export const outsideCities = (shop: Shop) => syncMode() === "remote" && Boolean(shop.geo) && !openIn(platformFacts().served, shop.geo);
+
 export function pinCheck(shop: Shop): Check {
   if (!shop.geo) return { name: "Shop pin", gave: "No pin yet", result: { text: "Set the pin", tone: "bad" } };
   const at = `${shop.geo.lat.toFixed(5)}, ${shop.geo.lng.toFixed(5)}, reach ${reachOf(shop)} km`;
+  if (outsideCities(shop)) return { name: "Shop pin", gave: at, result: { text: "Outside the open cities", tone: "bad" } };
   if (!shop.geoAnchor) return { name: "Shop pin", gave: at, result: { text: "Check it on the map", tone: "wait" } };
   const moved = distanceKm(shop.geoAnchor, shop.geo);
   return moved > 0.05

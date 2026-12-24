@@ -10,6 +10,8 @@ import { BackLink, joinStore, StepBar, useJoinForm, useStepNav } from "./join";
 import { codesByEmail, confirmCode, confirmEmailCode, requestCode, requestEmailCode, useCodeRoutes } from "@/features/sync/account";
 import { syncMode } from "@/features/sync/runtime";
 import { LangMenu } from "@/features/i18n/picker";
+import { useInvited } from "@/features/invited";
+import { OpenCitiesLine } from "./soon";
 
 const DEMO_PHONE_CODE = "481920";
 const DEMO_EMAIL_CODE = "370415";
@@ -27,6 +29,13 @@ export function AccountStep() {
   // Until WhatsApp is set up, the code goes to the email; the team checks the number when approving.
   const routes = useCodeRoutes();
   const byEmail = codesByEmail(routes);
+  // The number or email our team invited is the one the code can go to.
+  const invited = useInvited();
+  useEffect(() => {
+    if (!invited) return;
+    const d = joinStore.get();
+    if (invited.includes("@") ? !d.email.trim() : !d.phone.trim()) joinStore.set(invited.includes("@") ? { email: invited } : { phone: invited });
+  }, [invited]);
   const submit = () => {
     if (!form.validateAll() || busy) return;
     const d = joinStore.get();
@@ -98,6 +107,7 @@ export function AccountStep() {
           Register your shop
         </h1>
         <p style={{ fontSize: "16px", marginTop: "8px" }}>About five minutes. You can save and finish later.</p>
+        <OpenCitiesLine />
         <div style={{ display: "grid", gap: "14px", marginTop: "20px" }}>
           <Field name="owner" placeholder="Venkata Ramana" label="Owner's full name" check="name" autoComplete="name" />
           <Field

@@ -52,4 +52,5 @@ export { prefs } from "./storage";
 export { APP_VERSION, useUpdateLink, useUpdateRequired } from "./version";
 export { hideNotice, useBars, usePlatform, usePlatformUpdates } from "./platform";
 export { useEntry, type Entry } from "./launch";
+export { askInvited, useClosed, useInvited, useMayCome } from "./invited";
 export { billing, billingDate, openPage, openPayment, RETURN_URL, useBillingSummary, type BillingSummary, type Quote } from "./billing";

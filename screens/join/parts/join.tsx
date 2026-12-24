@@ -359,7 +359,7 @@ export function DemoNote({ children }: { children: ReactNode }) {
 
 // ---------- the demo world: registering the shop and the team's review ----------
 
-const KIND_MAP: Record<Kind, ShopKind> = { tiffin: "tiffin", restaurant: "kitchen", bakery: "bakery", kirana: "kirana", salon: "salon", clinic: "clinic", other: "kirana" };
+export const KIND_MAP: Record<Kind, ShopKind> = { tiffin: "tiffin", restaurant: "kitchen", bakery: "bakery", kirana: "kirana", salon: "salon", clinic: "clinic", other: "kirana" };
 
 function scriptOf(text: string): RegisterShopArgs["script"] {
   if (/[ಀ-೿]/.test(text)) return "kn";

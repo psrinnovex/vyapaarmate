@@ -3,12 +3,14 @@ import { View, type TextInput } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { isService, onMenu, type Item, type Shop, type ShopKind } from "@shared/sync/model";
 import { ChipFilter, Field, Icon, IconButton, Panel, Screen, Seg, Text } from "@/ui";
-import { prefs, refresh, SYNC_MODE, useClock, useFollow, useHere, useSnapshot } from "@/sync";
+import { prefs, refresh, SYNC_MODE, useClock, useFollow, useHere, usePlatform, useSnapshot } from "@/sync";
+import { openIn } from "@shared/cities";
 import { distanceKm, withinReach } from "@shared/geo";
 import { routes } from "@/routes";
 import { itemSlug, kindWord } from "@/screens/customer/data";
 import { CardGrid, cardStatus, DishCard, ShopPhotoCard } from "@/screens/customer/shop-card";
 import { NeedTiles } from "@/screens/customer/kit";
+import { SoonHere } from "@/screens/customer/soon";
 
 const KINDS: { label: string; kinds: ShopKind[]; key: string }[] = [
   { label: "All", kinds: [], key: "" },
@@ -41,12 +43,13 @@ export default function Search() {
   const field = useRef<TextInput>(null);
   // Only the shops whose reach covers this customer (docs/reach.md); sample mode without a place shows all.
   const here = useHere();
+  const { served } = usePlatform();
   const listed = useMemo(
     () =>
       Object.values(snap.world.shops)
-        .filter((s) => s.status === "APPROVED" && (here ? withinReach(s, here) : SYNC_MODE !== "remote"))
+        .filter((s) => s.status === "APPROVED" && (here ? withinReach(s, here) && (SYNC_MODE !== "remote" || openIn(served, s.geo)) : SYNC_MODE !== "remote"))
         .sort((a, b) => (here && a.geo && b.geo ? distanceKm(a.geo, here) - distanceKm(b.geo, here) : 0)),
-    [snap.world.shops, here],
+    [snap.world.shops, here, served],
   );
   const directory = useFollow({ directory: true });
   // Dishes need the menus: the first 20 shops of the directory.
@@ -110,6 +113,14 @@ export default function Search() {
       </Text>
     </Panel>
   );
+
+  // Not open here yet, and no shop of an open city reaches this far.
+  if (SYNC_MODE === "remote" && here && !listed.length && !openIn(served, here))
+    return (
+      <Screen pad={[52, 16, 0]} onRefresh={refresh}>
+        <SoonHere here={here} />
+      </Screen>
+    );
 
   return (
     <Screen pad={[52, 16, 0]} onRefresh={refresh}>

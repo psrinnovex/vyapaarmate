@@ -2,6 +2,7 @@ import Link from "@/ui/link";
 import { Screen } from "@/ui/vm";
 import { LangMenu } from "@/features/i18n/picker";
 import { BrandMark } from "@/features/app-icon";
+import { WhenOpen } from "@/features/launch-live";
 import { SignInForm, SignInLivePanel, WhoSignsIn } from "./parts/B62-console-sign-in-live";
 import "./shop-ops.css";
 
@@ -24,12 +25,23 @@ export default function ScreenB62ConsoleSignIn() {
             </h1>
             <WhoSignsIn />
             <SignInForm />
-            <p style={{ fontSize: "15px", marginTop: "18px" }}>
-              New shop?{" "}
-              <Link style={{ fontWeight: "600" }} href="/join" transitionTypes={["nav-forward"]}>
-                Register
-              </Link>
-            </p>
+            <WhenOpen
+              before={
+                <p style={{ fontSize: "15px", marginTop: "18px" }}>
+                  Not on VyapaarMate yet?{" "}
+                  <Link style={{ fontWeight: "600" }} href="/pre-register?for=shop" transitionTypes={["nav-forward"]}>
+                    Pre-register your shop
+                  </Link>
+                </p>
+              }
+            >
+              <p style={{ fontSize: "15px", marginTop: "18px" }}>
+                New shop?{" "}
+                <Link style={{ fontWeight: "600" }} href="/join" transitionTypes={["nav-forward"]}>
+                  Register
+                </Link>
+              </p>
+            </WhenOpen>
             <p style={{ fontSize: "15px", marginTop: "8px" }}>
               Ordering from a shop?{" "}
               <Link style={{ fontWeight: "600" }} href="/signin" transitionTypes={["nav-forward"]}>
