@@ -102,6 +102,14 @@ export default function Search() {
   const openDish = (item: Item, shop: Shop) => router.push(isService(shop.kind) ? routes.customer.shop(shop.slug) : routes.customer.item(shop.slug, itemSlug(item)));
   const dishCard = ({ item, shop }: { item: Item; shop: Shop }, i: number) => <DishCard item={item} shop={shop} km={km(shop)} first={i === 0} onPress={() => openDish(item, shop)} />;
   const areaName = area?.split(",")[0]?.trim();
+  // No area chosen yet, or no shop reaches it: said the same for dishes, shops and browsing.
+  const nobody = (
+    <Panel onPress={() => router.push(routes.customer.location)} style={{ paddingVertical: 16, paddingHorizontal: 16 }}>
+      <Text size={15} lh={1.5}>
+        {here ? `No shops on VyapaarMate reach ${here.label} yet. Tap to change area.` : "Choose your area first to see the shops near you"}
+      </Text>
+    </Panel>
+  );
 
   return (
     <Screen pad={[52, 16, 0]} onRefresh={refresh}>
@@ -122,6 +130,8 @@ export default function Search() {
 
       {!ready ? (
         <CardGrid items={[]} render={() => null} loading style={{ marginTop: 16 }} />
+      ) : !listed.length && (q || kind > 0) ? (
+        <View style={{ marginTop: 16 }}>{nobody}</View>
       ) : q && tab === 0 ? (
         <>
           <Text weight={700} style={{ marginTop: 16 }}>
@@ -140,9 +150,9 @@ export default function Search() {
       ) : q || kind > 0 ? (
         <View style={{ marginTop: 16 }}>
           {!shops.length ? (
-            <Panel onPress={listed.length ? undefined : () => router.push(routes.customer.location)} style={{ paddingVertical: 16, paddingHorizontal: 16 }}>
+            <Panel style={{ paddingVertical: 16, paddingHorizontal: 16 }}>
               <Text size={15} lh={1.5}>
-                {listed.length ? "No shops match. Try another name." : here ? `No shops on VyapaarMate reach ${here.label} yet. Tap to change area.` : "Choose your area to see the shops that reach you."}
+                No shops match. Try another name.
               </Text>
             </Panel>
           ) : (
@@ -166,7 +176,7 @@ export default function Search() {
           <Text weight={700} style={{ marginTop: 20 }}>
             {areaName ? `Shops near ${areaName}` : "Shops"}
           </Text>
-          <CardGrid items={shops.slice(0, 8)} render={card} style={{ marginTop: 8 }} />
+          <View style={{ marginTop: 8 }}>{listed.length ? <CardGrid items={shops.slice(0, 8)} render={card} /> : nobody}</View>
         </>
       )}
     </Screen>
