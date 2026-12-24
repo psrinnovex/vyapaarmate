@@ -45,9 +45,10 @@ export const arrive = {
  * move. Use for live lists (orders, payments, messages), not for every section.
  */
 export function Arrive({ children, from = "top", style }: { children: ReactNode; from?: "top" | "left" | "fade"; style?: StyleProp<ViewStyle> }) {
+  const reduce = useReducedMotion();
   const entering = from === "left" ? arrive.fromLeft : from === "fade" ? arrive.fade : arrive.fromTop;
   return (
-    <Animated.View entering={entering} exiting={arrive.leave} layout={arrive.layout} style={style}>
+    <Animated.View entering={reduce ? undefined : entering} exiting={reduce ? undefined : arrive.leave} layout={reduce ? undefined : arrive.layout} style={style}>
       {children}
     </Animated.View>
   );

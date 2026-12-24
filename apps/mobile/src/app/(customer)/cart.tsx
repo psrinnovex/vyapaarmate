@@ -5,7 +5,7 @@ import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { inr, time } from "@shared/sync/format";
 import { gstRateOf, isService, istDay, type Shop } from "@shared/sync/model";
 import { offerAmount, offerWords, shownOffer } from "@shared/sync/offers";
-import { Act, arrive, Button, Chip, color, ErrorText, FoodMark, haptic, Num, Panel, Screen, Seg, Text, toast } from "@/ui";
+import { Act, arrive, Button, Chip, color, ErrorText, FoodMark, haptic, Num, Panel, Screen, Seg, Text, toast, useReduceMotion } from "@/ui";
 import { refresh, useAccount, useClock, useSnapshot } from "@/sync";
 import { routes } from "@/routes";
 import { cartType, laterOptions, orderByKey, orderTypes, shortDate, type Quote } from "@/screens/customer/data";
@@ -23,6 +23,7 @@ export default function Cart() {
   const { world } = useSnapshot();
   const { ready, shop, q, cart } = useTarget();
   const now = useClock(30_000);
+  const reduce = useReduceMotion();
   const [picking, setPicking] = useState(false);
   const filled = useRef(false);
   // Orders belong to an account: a guest signs in or creates one, then checkout opens by itself.
@@ -99,7 +100,7 @@ export default function Cart() {
       <LayoutAnimationConfig skipEntering>
         <View style={{ marginTop: 8 }}>
           {q.lines.map((l) => (
-            <Animated.View key={l.item.id} entering={arrive.fade} exiting={arrive.leave} layout={arrive.layout}>
+            <Animated.View key={l.item.id} entering={reduce ? undefined : arrive.fade} exiting={reduce ? undefined : arrive.leave} layout={reduce ? undefined : arrive.layout}>
               <View style={{ flexDirection: "row", gap: 12, alignItems: "center", paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: color.rule }}>
                 {l.item.food ? <FoodMark food={l.item.food} /> : null}
                 <View style={{ flex: 1, minWidth: 0 }}>

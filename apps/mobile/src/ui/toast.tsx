@@ -1,6 +1,6 @@
 import { useSyncExternalStore, type ReactNode } from "react";
 import { AccessibilityInfo, Pressable, View } from "react-native";
-import Animated, { FadeInUp, FadeOutDown, LinearTransition, useAnimatedStyle } from "react-native-reanimated";
+import Animated, { FadeInUp, FadeOutDown, LinearTransition, useAnimatedStyle, useReducedMotion } from "react-native-reanimated";
 import { useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { haptic } from "./haptics";
@@ -73,6 +73,7 @@ export function Toaster() {
     () => bottomInset
   );
   const safe = useSafeAreaInsets();
+  const reduce = useReducedMotion();
   const { height } = useReanimatedKeyboardAnimation();
   // Above the focused screen's tab bar and dock (which already clear the home indicator).
   const base = inset || safe.bottom;
@@ -87,7 +88,7 @@ export function Toaster() {
               key={t.id}
               entering={FadeInUp.springify().stiffness(motion.spring.stiffness).damping(motion.spring.damping)}
               exiting={FadeOutDown.duration(motion.t2)}
-              layout={LinearTransition.springify().stiffness(motion.spring.stiffness).damping(motion.spring.damping)}
+              layout={reduce ? undefined : LinearTransition.springify().stiffness(motion.spring.stiffness).damping(motion.spring.damping)}
               accessibilityLiveRegion="polite"
               accessibilityRole={t.tone === "bad" ? "alert" : "text"}
               style={[{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 12, backgroundColor: color.ink }, shadow]}
