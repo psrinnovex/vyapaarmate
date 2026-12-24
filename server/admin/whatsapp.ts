@@ -64,7 +64,7 @@ async function refresh(fix: boolean) {
   kickJobs();
 }
 
-/** Job: how things stand now. It only looks; what is changed at Meta is changed by a person. */
+/** Job: how things stand now. It only looks, and sends a sign-in code template Meta refused again once the limit rises; anything else at Meta is changed by a person. */
 export async function checkJob() {
   await refresh(false);
 }

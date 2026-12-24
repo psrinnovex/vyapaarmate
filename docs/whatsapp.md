@@ -102,7 +102,10 @@ authenticator app. The server then does the rest, and the card shows how each st
   PIN asks for it. With several numbers, the Admin chooses one. Meta's test number is never used.
 - It points the app's webhook to `/api/v2/webhooks/whatsapp` and subscribes the account to it. If Meta
   doesn't take that from us, the card gives the two values to paste by hand.
-- It submits the three templates.
+- It submits the three templates. Meta may refuse the one for sign-in codes (error 10, "does not have
+  permission to create message template") while the account is new or its daily limit is low. Codes then
+  keep going by email, and the template goes again by itself each time Meta raises the limit, unless
+  "Sign-in codes on WhatsApp" is switched off.
 
 Nothing goes until the number is on and Meta has approved the template a message uses. Then it starts by
 itself, and every Admin gets an email. Sign-in codes start on WhatsApp the same way, unless "Sign-in
@@ -115,10 +118,11 @@ and campaigns are refused with "WhatsApp offers start once VyapaarMate's WhatsAp
 ## Keeping an eye on it
 
 The job `whatsapp.check` asks Meta how the number, the webhook, the templates and the account stand. It
-only looks; only an Admin's own press changes anything at Meta. It runs every day, every half hour while
+only looks, apart from sending a refused sign-in code template again after a rise in the daily limit
+(`codeRefused` in the status); only an Admin's own press changes anything else at Meta. It runs every day, every half hour while
 a template waits for review or Meta has stopped sending, when Meta tells us a template or the account
 changed, and when a message is refused because of our account. Every Admin gets one email when something
-changes: a template approved, rejected or paused, the number off, receipts not reaching us, sending
+changes: a template approved, rejected or paused, Meta's answer to the sign-in code template sent again, the number off, receipts not reaching us, sending
 stopped, the keys no longer working, or the token ending within 10 days. If Meta doesn't answer, the
 last known answer stays, so messages keep going.
 

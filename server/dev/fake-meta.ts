@@ -46,6 +46,10 @@ export class FakeMeta {
   takesWebhook = true;
   /** The error the next message gets. */
   refuseNext: number | null = null;
+  /** The number's daily limit, in Meta's words. */
+  limit = "TIER_250";
+  /** Whether the account may have a sign-in code template; Meta refuses one to a small or unverified account. */
+  takesCodes = true;
 
   /** `ours` answers Meta's own call to our webhook address. */
   constructor(private ours: (url: string) => Promise<Response>) {
@@ -107,6 +111,7 @@ export class FakeMeta {
         if (method === "GET") return answer({ data: this.templates.map((template) => ({ ...template, sent: undefined })) });
         const { name, language, category, ...sent } = body as Record<string, string>;
         if (this.template(name)) return refuse(100, "Invalid parameter", 400, "Content in this language already exists.");
+        if (category === "AUTHENTICATION" && !this.takesCodes) return refuse(10, "Application does not have permission for this action", 400, "This WhatsApp Business account does not have permission to create message template");
         this.templates.push({ name, language, category, status: "PENDING", rejected_reason: "NONE", sent });
         return answer({ id: String(this.templates.length), status: "PENDING", category });
       }
@@ -114,7 +119,7 @@ export class FakeMeta {
 
     const number = this.numbers.find((one) => one.id === id);
     if (number) {
-      if (!edge) return answer({ id, health_status: this.health, whatsapp_business_manager_messaging_limit: "TIER_250" });
+      if (!edge) return answer({ id, health_status: this.health, whatsapp_business_manager_messaging_limit: this.limit });
       if (edge === "register") {
         if (number.code_verification_status !== "VERIFIED") return refuse(133006, "Phone number re-verification needed");
         if (number.pin && number.pin !== body.pin) return refuse(133005, "Two-step verification PIN mismatch");

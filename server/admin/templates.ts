@@ -63,7 +63,7 @@ export async function templatesInUse(grant: Grant) {
   const status = (kind: WaKind, counts: TemplateUse["counts"]): TemplateUse["status"] => {
     if (!saved && !whatsAppSender()) return logged && process.env.NODE_ENV !== "production" ? { text: "Testing, written to the log", tone: "new" } : { text: "WhatsApp not connected", tone: "wait" };
     // Connected in Settings: Meta says whether it may be used.
-    if (saved && !templateSends(known[kind])) return templateWords(known[kind]);
+    if (saved && !templateSends(known[kind])) return templateWords(known[kind], kind === "code" && saved.codes && whatsAppStatus()?.codeRefused !== undefined);
     if (saved && !whatsAppSender()) return { text: "Approved, the number isn't ready", tone: "wait" };
     if (kind === "code") return codesGo ? { text: "Sending codes", tone: "ok" } : { text: "Approved, codes go by email", tone: "new" };
     return counts.failed > counts.delivered ? { text: "Failing, check in Meta", tone: "bad" } : { text: "Sending", tone: "ok" };

@@ -31,6 +31,8 @@ export interface WhatsAppStatus {
   /** Receipts, replies and STOP reach us. */
   webhook: boolean;
   templates: Partial<Record<WaKind, WaTemplateState>>;
+  /** The daily limit when Meta last refused the sign-in code template. It goes again by itself once the limit is higher. */
+  codeRefused?: number;
   /** Whether messages can go at all, in Meta's words: AVAILABLE, LIMITED or BLOCKED. */
   sending: string | null;
   /** How many people we may write to first in a day; Meta raises it with use and once the business is verified. */
@@ -84,9 +86,11 @@ const REASONS: Record<string, string> = {
   SCAM: "Meta reads the words as a scam"
 };
 
-export function templateWords(state: WaTemplateState | undefined): { text: string; tone: "ok" | "wait" | "bad" } {
+/** `refused`: Meta didn't take the template from this account, and it goes again by itself (codeRefused above). */
+export function templateWords(state: WaTemplateState | undefined, refused = false): { text: string; tone: "ok" | "wait" | "bad" } {
   switch (state?.status) {
     case undefined:
+      if (refused) return { text: "Refused by Meta for now, sent again by itself when the daily limit rises", tone: "wait" };
       return { text: "Not sent to Meta yet", tone: "wait" };
     case "APPROVED":
       return { text: "Approved", tone: "ok" };
