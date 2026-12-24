@@ -5,7 +5,7 @@ import * as Linking from "expo-linking";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { inr, time } from "@shared/sync/format";
 import { isService, type OrderStatus } from "@shared/sync/model";
-import { Act, arrive, Button, Card, Chip, color, Flash, haptic, Headline, Icon, Night, Num, Screen, Text, type ChipTone } from "@/ui";
+import { Act, arrive, Button, Card, Chip, color, Flash, haptic, Headline, Icon, Night, Num, Screen, Text, useReduceMotion, type ChipTone } from "@/ui";
 import { refresh } from "@/sync";
 import { routes } from "@/routes";
 import { linesList, stepsFor } from "@/screens/customer/data";
@@ -22,6 +22,7 @@ import { stepWord } from "@/screens/customer/words";
 export default function Track() {
   const { key = "" } = useLocalSearchParams<{ key: string }>();
   const { ready, order, shop, refused, missing } = useOrder(key);
+  const reduce = useReduceMotion();
   useOrderToasts(order, shop);
   const status = order?.status;
   const last = useRef(status);
@@ -67,7 +68,7 @@ export default function Track() {
       </Night>
       <View style={{ marginTop: 20 }} accessibilityLabel="Order steps">
         {rows.map((r, i) => (
-          <Animated.View key={r.status} layout={arrive.layout} style={{ flexDirection: "row", gap: 16, alignItems: "center", paddingBottom: i === rows.length - 1 ? 0 : 14 }}>
+          <Animated.View key={r.status} layout={reduce ? undefined : arrive.layout} style={{ flexDirection: "row", gap: 16, alignItems: "center", paddingBottom: i === rows.length - 1 ? 0 : 14 }}>
             <StepMark state={r.state} />
             <Text weight={r.state === "now" || r.state === "bad" ? 700 : 400} muted={r.state === "next"} style={{ flex: 1 }}>
               {stepWord(shop.kind, r.status, order.type)}

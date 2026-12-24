@@ -3,6 +3,7 @@
 // - every package (React above all) resolves only from this project's node_modules, never the
 //   website's, so there is exactly one React;
 // - features/sync/react.tsx gets the app's client in place of the website's runtime.ts.
+const { createHash } = require("node:crypto");
 const os = require("node:os");
 const path = require("node:path");
 const { getDefaultConfig } = require("expo/metro-config");
@@ -21,6 +22,11 @@ const config = getDefaultConfig(projectRoot);
 // the bundle, so a cache shared by both would serve one app's config to the other.
 const variant = process.env.APP_VARIANT === "business" ? "business" : "customer";
 config.cacheStores = [new FileStore({ root: path.join(os.tmpdir(), `metro-cache-vyapaarmate-${variant}`) })];
+
+// EXPO_PUBLIC_* values are inlined too: a store build must not reuse code that holds a local
+// build's server address.
+const inlined = Object.entries(process.env).filter(([name]) => name.startsWith("EXPO_PUBLIC_")).sort(([a], [b]) => (a < b ? -1 : 1));
+config.cacheVersion = createHash("sha256").update(JSON.stringify([config.cacheVersion, inlined])).digest("hex");
 
 config.watchFolders = [...new Set([...(config.watchFolders ?? []), shared])];
 config.resolver.nodeModulesPaths = [appModules];
