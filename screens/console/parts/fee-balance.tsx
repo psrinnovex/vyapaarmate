@@ -5,6 +5,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { billing, type FeeSummary } from "@/features/billing/client";
 import { BUSINESS_FEE, CUSTOMER_FEE, FEE_PER_ORDER, MIN_TOPUP, TOPUP_CHOICES, ordersLeft } from "@/features/billing/fees";
 import { rupees } from "@/features/billing/plans";
+import { openIn, SHOP_OUTSIDE } from "@/features/cities";
+import { usePlatform } from "@/features/platform-live";
 import { useSnapshot } from "@/features/sync/react";
 import { syncMode } from "@/features/sync/runtime";
 import { Inp, Qr, Seg, SEG_STYLE, toast } from "@/ui/vm";
@@ -252,11 +254,19 @@ export function FeeBanner() {
 function Banner() {
   const shop = useSnapshot().world.shops[COUNTER_SHOP];
   const path = usePathname();
+  const { served } = usePlatform();
   const fees = shop?.fees;
   // One banner at a time: money first, then a shop that customers can't find (no pin, docs/reach.md).
   const feeNeeded = !!fees && !path.startsWith("/console/money") && (fees.paused || ordersLeft(fees) < 5);
   if (!feeNeeded) {
-    if (!shop || shop.geo || path.startsWith("/console/settings")) return null;
+    if (!shop) return null;
+    if (syncMode() === "remote" && shop.status === "APPROVED" && shop.geo && !openIn(served, shop.geo))
+      return (
+        <div className="fee-banner" role="status">
+          <span>{SHOP_OUTSIDE}</span>
+        </div>
+      );
+    if (shop.geo || path.startsWith("/console/settings")) return null;
     return (
       <div className="fee-banner" role="status">
         <span>Customers nearby can&apos;t find your shop until you set its pin</span>

@@ -6,7 +6,7 @@ import { cleanPhone, phonePattern } from "@/features/sync/model";
 import { pool, query, tx } from "@/server/db";
 import { body, clientIp, HttpError, json } from "@/server/http";
 import { recordAudit } from "@/server/admin/audit";
-import { requireInvited } from "@/server/launch";
+import { requireInvited, requireOnTheList } from "@/server/launch";
 import { resetEmail } from "@/server/notify/email";
 import { codeRoutes, sendEmail } from "@/server/notify/senders";
 import { isSealed, open, seal } from "@/server/secrets";
@@ -91,7 +91,7 @@ export async function codeOptions() {
 export async function requestCode(request: Request) {
   const input = await body(request, z.union([z.object({ phone, purpose }), z.object({ email, purpose })]));
   // Before launch, no code goes to someone who couldn't come in with it.
-  await requireInvited("email" in input ? { phone: null, email: input.email } : { phone: input.phone, email: null });
+  await requireOnTheList("email" in input ? { phone: null, email: input.email } : { phone: input.phone, email: null }, clientIp(request));
   if ("email" in input) return requestEmailSignInCode(request, input.email, input.purpose);
   if (input.purpose === "business") {
     const account = await accountByPhone(input.phone);

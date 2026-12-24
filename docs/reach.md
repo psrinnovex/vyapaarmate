@@ -10,6 +10,19 @@ VyapaarMate is for the shops on a customer's own street. A customer finds only t
 - A shop without a pin is not shown to anyone in discovery.
 - **Discovery is limited; relationships are not.** A shop's own link and QR open from anywhere. So do saved shops, past orders and tracking links. The shop brought that customer itself.
 
+## Open cities
+
+VyapaarMate opens one city at a time (`features/cities.ts`). Until the team changes it, **Bengaluru is the only open city**: 35 km around its middle, PIN codes starting 560 and 562.
+
+- **Customers outside every open city** see "We will be here soon" with their area on the signboard, in place of the shop list (web `/shops`, app Home and Search). They can join the waiting list there or choose another area. Someone just outside a city still sees a shop inside it that reaches them.
+- **Shops outside** can't send a registration. After the pin step they see the same screen and join the waiting list with what they typed already filled in. The server refuses them too (`shop.register`), and the team can't approve one (`shop.review`) without opening its city first.
+- **Shops approved before this, outside the open cities,** keep their console, link, QR, saved customers and orders. Customers nearby don't find them, and the owner sees a notice saying so.
+- The map pin decides. PIN codes are used only to sort the waiting list.
+- The waiting list is pre-registration (`/pre-register`, and a form inside each app). It stays open after launch for every area that isn't open.
+- **The team opens and closes cities** in Settings, Cities: search a city, choose how far it goes, give its PIN code beginnings. "Open all over India" ends the limit. It works at once on the website and both apps, with no release. Pre-registrations shows how many people wait in each area, with a link that opens the city.
+- The demo is never limited.
+- Saved in `vm.platform_setting` under `cities` (migration 0030). With nothing saved, or the database out of reach, it is Bengaluru.
+
 ## Where the customer is
 
 - The website asks the browser for the location (`features/sync/here.ts`). The phone app uses the phone's location (`apps/mobile/src/sync/here.ts`). Either way the customer can type or choose an area instead.

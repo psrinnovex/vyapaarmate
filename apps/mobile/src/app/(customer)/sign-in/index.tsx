@@ -2,10 +2,11 @@ import { useState } from "react";
 import { View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { Act, Button, Clay, Field, FieldPrefix, Headline, haptic, Panel, Rule, Screen, Text } from "@/ui";
-import { codesByEmail, SYNC_MODE, useAccount, useCodeRoutes } from "@/sync";
+import { askInvited, codesByEmail, SYNC_MODE, useAccount, useClosed, useCodeRoutes, usePlatform } from "@/sync";
 import { routes } from "@/routes";
 import { emailError, formatPhoneInput, phoneError } from "@/screens/customer/account-data";
 import { checkoutAfterSignIn, sendCustomerCode } from "@/screens/customer/sign-in-flow";
+import { NotInvited, openPreRegister } from "@/screens/invited";
 
 /**
  * C18 Sign in with a code: the phone the customer orders with, a 6-digit code next (the code
@@ -26,6 +27,10 @@ export default function SignIn() {
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
+  // Before launch only people the team invited get a code; everyone else is told so here.
+  const closed = useClosed();
+  const { paused } = usePlatform();
+  const [refused, setRefused] = useState(false);
   const problem = byEmail ? emailError(email) : phoneError(phone);
   const back = router.canGoBack();
 
@@ -33,12 +38,18 @@ export default function SignIn() {
     if (!codeRoutes) return;
     setTried(true);
     setFailure("");
+    setRefused(false);
     if (problem) {
       haptic.error();
       return;
     }
     setBusy(true);
     try {
+      if (closed && !adding && !(await askInvited(byEmail ? email : phone))) {
+        haptic.warning();
+        setRefused(true);
+        return;
+      }
       await sendCustomerCode(byEmail ? email : phone, adding ? "add" : "signin");
       router.push(routes.customer.signInCode);
     } catch (error) {
@@ -151,6 +162,7 @@ export default function SignIn() {
           </Act>
         </Text>
       ) : null}
+      {refused && <NotInvited />}
       {adding && byEmail ? null : (
         <Button size="lg" full busy={busy} onPress={send} style={{ marginTop: 16 }} testID="send-code">
           Send code
@@ -173,12 +185,25 @@ export default function SignIn() {
           <Button tone="out" size="lg" full icon="mail" onPress={() => router.push(routes.customer.signInEmail)} style={{ marginTop: 16 }}>
             Sign in with email and password
           </Button>
-          <Text center style={{ marginTop: 24 }}>
-            New here?{" "}
-            <Act weight={700} onPress={() => router.push(routes.customer.signUp)}>
-              Create an account
-            </Act>
-          </Text>
+          {closed ? (
+            !refused && (
+              <Text center style={{ marginTop: 24 }}>
+                Not invited yet?{" "}
+                <Act weight={700} onPress={openPreRegister}>
+                  Pre-register
+                </Act>
+              </Text>
+            )
+          ) : (
+            !paused.signups && (
+              <Text center style={{ marginTop: 24 }}>
+                New here?{" "}
+                <Act weight={700} onPress={() => router.push(routes.customer.signUp)}>
+                  Create an account
+                </Act>
+              </Text>
+            )
+          )}
         </>
       )}
     </Screen>

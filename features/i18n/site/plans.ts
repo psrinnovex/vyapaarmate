@@ -27,7 +27,6 @@ const FOUNDING_SHORT: Row = [
   "ફાઉન્ડિંગ 100: ત્રણ મહિના પ્રો મફત."
 ];
 const NO_CARD: Row = ["कार्ड की ज़रूरत नहीं।", "కార్డ్ అవసరం లేదు.", "கார்டு தேவையில்லை.", "ಕಾರ್ಡ್ ಬೇಕಿಲ್ಲ.", "കാർഡ് വേണ്ട.", "कार्डची गरज नाही.", "কার্ড লাগবে না।", "કાર્ડની જરૂર નથી."];
-const PLACES_LEFT: Row = ["{0} जगहें बाकी।", "ఇంకా {0} స్థానాలు ఉన్నాయి.", "இன்னும் {0} இடங்கள் உள்ளன.", "ಇನ್ನೂ {0} ಸ್ಥಾನಗಳಿವೆ.", "ഇനി {0} സ്ഥാനങ്ങൾ ബാക്കി.", "अजून {0} जागा शिल्लक.", "আর {0}টি জায়গা বাকি।", "હજુ {0} જગ્યા બાકી."];
 const ALL_TAKEN: Row = ["सभी जगहें भर चुकी हैं।", "అన్ని స్థానాలు నిండిపోయాయి.", "எல்லா இடங்களும் நிரம்பிவிட்டன.", "ಎಲ್ಲಾ ಸ್ಥಾನಗಳು ಭರ್ತಿಯಾಗಿವೆ.", "എല്ലാ സ്ഥാനങ്ങളും നിറഞ്ഞു.", "सर्व जागा भरल्या आहेत.", "সব জায়গা ভরে গেছে।", "બધી જગ્યા ભરાઈ ગઈ છે."];
 const BY_REGION: Row = [
   "बेंगलुरु में {0} और आंध्र प्रदेश में {1} जगहें बाकी",
@@ -39,7 +38,19 @@ const BY_REGION: Row = [
   "বেঙ্গালুরুতে {0}টি, অন্ধ্রপ্রদেশে {1}টি জায়গা বাকি",
   "બેંગલુરુમાં {0} અને આંધ્ર પ્રદેશમાં {1} જગ્યા બાકી"
 ];
+const IN_BENGALURU: Row = [
+  "बेंगलुरु में {0} जगहें बाकी",
+  "బెంగళూరులో {0} స్థానాలు మిగిలాయి",
+  "பெங்களூருவில் {0} இடங்கள் உள்ளன",
+  "ಬೆಂಗಳೂರಿನಲ್ಲಿ {0} ಸ್ಥಾನಗಳು ಬಾಕಿ",
+  "ബെംഗളൂരുവിൽ {0} സ്ഥാനങ്ങൾ ബാക്കി",
+  "बंगळुरूमध्ये {0} जागा शिल्लक",
+  "বেঙ্গালুরুতে {0}টি জায়গা বাকি",
+  "બેંગલુરુમાં {0} જગ્યા બાકી"
+];
 const join = (...parts: Row[]): Row => parts[0].map((_, i) => parts.map((p) => p[i]).join(" ")) as Row;
+/** With the full stop each language uses. */
+const stop = (row: Row): Row => row.map((t, i) => `${t}${[0, 6].includes(i) ? "।" : "."}`) as Row;
 const strip = (row: Row): Row => row.map((t) => t.replace(/[।.]$/, "")) as Row;
 
 export const PLANS: Record<string, Row> = {
@@ -59,9 +70,10 @@ export const PLANS: Record<string, Row> = {
   "Yearly, 2 months free": ["सालाना, 2 महीने मुफ़्त", "సంవత్సరానికి, 2 నెలలు ఉచితం", "ஆண்டுக்கு, 2 மாதம் இலவசம்", "ವಾರ್ಷಿಕ, 2 ತಿಂಗಳು ಉಚಿತ", "വാർഷികം, 2 മാസം സൗജന്യം", "वार्षिक, 2 महिने मोफत", "বার্ষিক, 2 মাস ফ্রি", "વાર્ષિક, 2 મહિના મફત"],
   Billing: ["बिलिंग", "బిల్లింగ్", "கட்டணம்", "ಬಿಲ್ಲಿಂಗ್", "ബില്ലിംഗ്", "बिलिंग", "বিলিং", "બિલિંગ"],
   "Founding 100: Pro free for three months for the first 100 shops. No card needed.": join(FOUNDING_LONG, NO_CARD),
-  "Founding 100: Pro free for three months for the first 100 shops. {0} places left. No card needed.": join(FOUNDING_LONG, PLACES_LEFT, NO_CARD),
+  "Founding 100: Pro free for three months for the first 100 shops. {0} places left in Bengaluru. No card needed.": join(FOUNDING_LONG, stop(IN_BENGALURU), NO_CARD),
   "Founding 100: Pro free for three months for the first 100 shops. All places are taken. No card needed.": join(FOUNDING_LONG, ALL_TAKEN, NO_CARD),
   "Founding 100: Pro free for three months.": FOUNDING_SHORT,
+  "Founding 100: Pro free for three months. {0} places left in Bengaluru": join(FOUNDING_SHORT, IN_BENGALURU),
   "Founding 100: Pro free for three months. {0} places left in Bengaluru, {1} in Andhra Pradesh": join(FOUNDING_SHORT, BY_REGION),
   "Founding 100: Pro free for three months. All places are taken": join(FOUNDING_SHORT, strip(ALL_TAKEN)),
   "Founding 100: Pro free for three months. No card.": ["फ़ाउंडिंग 100: तीन महीने प्रो मुफ़्त। कोई कार्ड नहीं।", "ఫౌండింగ్ 100: మూడు నెలలు ప్రో ఉచితం. కార్డ్ వద్దు.", "ஃபவுண்டிங் 100: மூன்று மாதம் ப்ரோ இலவசம். கார்டு வேண்டாம்.", "ಫೌಂಡಿಂಗ್ 100: ಮೂರು ತಿಂಗಳು ಪ್ರೋ ಉಚಿತ. ಕಾರ್ಡ್ ಬೇಡ.", "ഫൗണ്ടിംഗ് 100: മൂന്ന് മാസം പ്രോ സൗജന്യം. കാർഡ് വേണ്ട.", "फाउंडिंग 100: तीन महिने प्रो मोफत. कार्ड नको.", "ফাউন্ডিং 100: তিন মাস প্রো ফ্রি। কার্ড লাগবে না।", "ફાઉન્ડિંગ 100: ત્રણ મહિના પ્રો મફત. કાર્ડ નહીં."],

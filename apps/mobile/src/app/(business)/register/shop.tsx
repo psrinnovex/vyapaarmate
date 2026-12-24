@@ -1,4 +1,6 @@
 import { useRef, useState } from "react";
+import { openIn } from "@shared/cities";
+import { SYNC_MODE, usePlatform } from "@/sync";
 import { Pressable, View, type TextInput } from "react-native";
 import { Chip, Field, FieldPrefix, haptic, HoursPicker, hoursProblem, Icon, Muted, Screen, ShopBoard, Text, toast } from "@/ui";
 import { PinCard } from "@/screens/business/pin";
@@ -8,6 +10,7 @@ import { DockButton, TitleHead } from "@/screens/business/forms";
 import { asksShopPhone, KINDS } from "@/screens/business/join/logic";
 import { formatPhoneInput } from "@/screens/business/sign-in-flow";
 import { JoinLoading, useJoinLoaded } from "@/screens/business/join/parts";
+import { ShopSoon } from "@/screens/business/join/soon";
 import { goStep, joinStore, useJoin } from "@/screens/business/join/store";
 import { transliterate, type SignScript } from "@shared/i18n/translit";
 import { addressOf } from "@shared/map-bridge";
@@ -33,6 +36,8 @@ export default function RegisterShop() {
   const phoneRef = useRef<TextInput>(null);
   // What the hours picker says is missing (its half-chosen times aren't kept in the answers).
   const [hoursIssue, setHoursIssue] = useState<string | null | undefined>(undefined);
+  const { served } = usePlatform();
+  const [soon, setSoon] = useState(false);
   if (!loaded) return <JoinLoading />;
   const script: SignScript = d.signScript ?? (/[\u0C80-\u0CFF]/.test(d.shopLocal) ? "kn" : /[\u0900-\u097F]/.test(d.shopLocal) ? "hi" : "te");
   const askPhone = asksShopPhone(d);
@@ -60,9 +65,12 @@ export default function RegisterShop() {
       toast("Set your shop's pin, so customers nearby can find you", { tone: "bad", ms: 4500 });
       return;
     }
+    // Shops join where VyapaarMate is open; elsewhere this one goes on the waiting list (features/cities.ts).
+    if (SYNC_MODE === "remote" && !openIn(served, d.geo)) return setSoon(true);
     goStep(d.kind === "clinic" ? routes.business.join.legalClinic : routes.business.join.legal);
   };
 
+  if (soon) return <ShopSoon d={d} onBack={() => setSoon(false)} />;
   return (
     <Screen pad={[48, 16, 0]} dock={<DockButton onPress={submit}>Continue</DockButton>}>
       <TitleHead title="Your shop" back={d.another ? routes.business.chooseShop : routes.business.join.verify} step={3} />
@@ -150,7 +158,7 @@ export default function RegisterShop() {
         </View>
         <Field
           ref={addressRef}
-          label="Shop address" placeholder="Shop 4, Benz Circle Road, Vijayawada"
+          label="Shop address" placeholder="Shop 4, 100 Feet Road, Indiranagar, Bengaluru"
           value={d.address}
           onChangeText={(address) => joinStore.set({ address })}
           pre={<Icon name="pin" size={18} />}
@@ -162,7 +170,7 @@ export default function RegisterShop() {
         />
         <Field
           ref={pinRef}
-          label="Pincode" placeholder="520010"
+          label="Pincode" placeholder="560038"
           value={d.pincode}
           onChangeText={(text) => joinStore.set({ pincode: text.replace(/\D/g, "").slice(0, 6) })}
           keyboardType="number-pad"

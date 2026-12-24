@@ -2,6 +2,8 @@
 
 import Link, { useRouter } from "@/ui/link";
 import { useRef, useState } from "react";
+import { askInvited, useInvited } from "@/features/invited";
+import { usePlatform } from "@/features/platform-live";
 import { useNow } from "@/features/sync/react";
 import { cleanPhone, phonePattern } from "@/features/sync/model";
 import { Act, Icon, Inp, Tick, toast } from "@/ui/vm";
@@ -11,6 +13,7 @@ import { peekAfterSignIn, sendCode, setAfterSignIn, setProfile, takeAfterSignIn,
 import { codesByEmail, passwordSignIn, requestReset, resetPassword, useCodeRoutes } from "@/features/sync/account";
 import { syncMode } from "@/features/sync/runtime";
 import { typedMobile } from "@/screens/join/parts/checks";
+import { NotInvited } from "@/screens/site/parts/invite-check";
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -119,20 +122,41 @@ export function SignIn({ adding }: { adding?: boolean }) {
   const [viaEmail, setViaEmail] = useState(false);
   const canSwitch = !adding && Boolean(routes?.phone && routes.email);
   const byEmail = codesByEmail(routes) || (canSwitch && viaEmail);
-  const [phone, setPhone] = useState("");
-  const [email, setEmail] = useState("");
+  // Before launch only people the team invited come in: the one they gave is filled in, and nobody else gets further.
+  const { launch, paused } = usePlatform();
+  const closed = !launch.open && syncMode() === "remote";
+  const invited = useInvited() ?? "";
+  const [typedPhone, setPhone] = useState<string | null>(null);
+  const [typedEmail, setEmail] = useState<string | null>(null);
+  const phone = typedPhone ?? (closed && !invited.includes("@") ? typedMobile(invited) : "");
+  const email = typedEmail ?? (closed && invited.includes("@") ? invited : "");
+  const [refused, setRefused] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
   const [touched, setTouched] = useState(false);
   // Sent here from checkout: the order waits and comes back after signing in (read once hydrated).
   const forOrder = loaded && peekAfterSignIn() === "/checkout";
   const ref = useRef<HTMLInputElement>(null);
   const check = () => (byEmail ? emailError(email) : phoneError(phone));
   const error = touched ? check() : null;
-  const send = () => {
-    if (syncMode() === "remote" && !routes) return;
+  const send = async () => {
+    if (busy || (syncMode() === "remote" && !routes)) return;
     setTouched(true);
+    setFailure(null);
+    setRefused(false);
     if (check()) {
       ref.current?.focus();
       return;
+    }
+    if (closed) {
+      setBusy(true);
+      try {
+        if (!(await askInvited(byEmail ? email : phone))) return setRefused(true);
+      } catch (problem) {
+        return setFailure((problem as Error).message);
+      } finally {
+        setBusy(false);
+      }
     }
     // Adding a phone from the account page comes back to it; after an email sign-in it goes on to the shops
     if (adding && !peekAfterSignIn()) setAfterSignIn("/me");
@@ -192,7 +216,13 @@ export function SignIn({ adding }: { adding?: boolean }) {
           {viaEmail ? "Use my mobile number instead" : "Joined with your email? Get the code there"}
         </Act>
       )}
-      <button type="button" data-submit className="btn signal lg" style={{ width: "100%", marginTop: 18 }} onClick={send}>
+      <FieldError id="err-send">{failure}</FieldError>
+      {refused && (
+        <div style={{ marginTop: 14 }}>
+          <NotInvited who="customer" />
+        </div>
+      )}
+      <button type="button" data-submit className={`btn signal lg${busy ? " busy" : ""}`} aria-busy={busy} style={{ width: "100%", marginTop: 18 }} onClick={() => void send()}>
         Send code
       </button>
       {!adding && (
@@ -208,12 +238,25 @@ export function SignIn({ adding }: { adding?: boolean }) {
             <Icon name="mail" size={20} />
             Sign in with email and password
           </Link>
-          <p style={{ fontSize: 16, marginTop: 22, textAlign: "center" }}>
-            New here?{" "}
-            <Link style={{ fontWeight: 600 }} href="/signup" transitionTypes={["nav-forward"]}>
-              Create an account
-            </Link>
-          </p>
+          {closed ? (
+            !refused && (
+              <p style={{ fontSize: 16, marginTop: 22, textAlign: "center" }}>
+                Not invited yet?{" "}
+                <Link style={{ fontWeight: 600 }} href="/pre-register?for=customer" transitionTypes={["nav-forward"]}>
+                  Pre-register
+                </Link>
+              </p>
+            )
+          ) : (
+            !paused.signups && (
+              <p style={{ fontSize: 16, marginTop: 22, textAlign: "center" }}>
+                New here?{" "}
+                <Link style={{ fontWeight: 600 }} href="/signup" transitionTypes={["nav-forward"]}>
+                  Create an account
+                </Link>
+              </p>
+            )
+          )}
           <p className="muted" style={{ fontSize: 15, marginTop: 8, textAlign: "center" }}>
             Own a shop?{" "}
             <Link style={{ fontWeight: 600 }} href="/console/sign-in" transitionTypes={["nav-forward"]}>

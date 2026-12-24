@@ -3,6 +3,8 @@
 import Link, { useRouter } from "@/ui/link";
 import { useMemo, useState } from "react";
 import { Icon, Inp, Switch, Tick, toast } from "@/ui/vm";
+import { cityWords } from "@/features/cities";
+import { usePlatform } from "@/features/platform-live";
 import { useNow, useSnapshot } from "@/features/sync/react";
 import { time } from "@/features/sync/format";
 import { INCIDENT_STEPS, IST_OFFSET_MS, istDay, switchesOf, type Incident, type World } from "@/features/sync/model";
@@ -21,7 +23,8 @@ function mondayOf(now: number) {
 // ---------- A18 Pilot programme ----------
 export function WeekOf() {
   const now = useNow(60_000);
-  return <>Bengaluru and Andhra Pradesh pilot shops{now ? `, week of ${dm(Date.parse(`${mondayOf(now)}T12:00:00+05:30`))}` : ""}.</>;
+  const { served } = usePlatform();
+  return <>Pilot shops in {cityWords(served)}{now ? `, week of ${dm(Date.parse(`${mondayOf(now)}T12:00:00+05:30`))}` : ""}.</>;
 }
 
 export function PilotBoard() {

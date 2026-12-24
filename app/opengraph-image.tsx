@@ -1,9 +1,13 @@
 import { ImageResponse } from "next/og";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { launchMarket, launchOffer } from "@/lib/launch-policy";
+import { cityWords } from "@/features/cities";
+import { launchOffer } from "@/lib/launch-policy";
+import { loadPlatform } from "@/server/platform";
 
-export const alt = `VyapaarMate ${launchMarket.displayName} launch for local businesses`;
+/** Made again each hour, so it names the cities that are open. */
+export const revalidate = 3600;
+export const alt = "VyapaarMate for local businesses: take orders, get paid, grow";
 export const size = {
   width: 1200,
   height: 630
@@ -20,6 +24,7 @@ const ivory = "#ffffff";
 const sand = "#dfe3dc";
 
 export default async function OpenGraphImage() {
+  const { served } = await loadPlatform({ fresh: true });
   const [logo, poppinsBold, interSemiBold] = await Promise.all([
     readFile(join(process.cwd(), "public/icons/icon-192.png")),
     readFile(join(process.cwd(), "app/fonts/og/AnekLatin-Bold.ttf")),
@@ -58,7 +63,7 @@ export default async function OpenGraphImage() {
               }}
             >
               <div style={{ width: 9, height: 9, borderRadius: 9, background: ivory }} />
-              Now onboarding · {launchMarket.displayName}
+              {`Now onboarding in ${cityWords(served)}`}
             </div>
             <div style={{ display: "flex", flexDirection: "column", marginTop: 26, fontFamily: "Poppins", fontSize: 82, lineHeight: 1, letterSpacing: -3 }}>
               <span>Take orders.</span>

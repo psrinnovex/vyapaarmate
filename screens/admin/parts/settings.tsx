@@ -12,6 +12,7 @@ import { useNow } from "@/features/sync/react";
 import type { ConsoleSettings } from "@/server/admin/settings";
 import { Seg, SEG_STYLE, Sheet, toast } from "@/ui/vm";
 import { PageLink, useCan } from "./can";
+import { CitiesCard } from "./cities-card";
 import { Confirm, dm } from "./kit";
 import { FeatureSwitches } from "./ops";
 import { Card, Copy, EditButton, Fact, Field, Form, type FormProps, type Send } from "./settings-kit";
@@ -319,6 +320,8 @@ export function SettingsBoard() {
               <PageLink href="/admin/pre-registrations">See who pre-registered</PageLink>
             </p>
           </Card>
+
+          <CitiesCard edit={edit} send={send} />
 
           <Card id="switches" title="On and off" note="For every shop and customer at once, in the apps and on the web">
             <FeatureSwitches />

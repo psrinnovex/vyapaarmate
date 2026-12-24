@@ -9,9 +9,9 @@ import { artPath, type ReadyArt } from "@shared/festivals";
 import { Headline, light, motion, night, Text, ThemeContext, useReduceMotion } from "@/ui";
 import { API_URL } from "@/sync";
 
-const at = (path: string) => ({ uri: `${API_URL}${path}` });
+export const at = (path: string) => ({ uri: `${API_URL}${path}` });
 const DRAPE = 140;
-const share = (box: { left: number; top: number; width: number; height: number }) => ({ position: "absolute", left: `${box.left * 100}%`, top: `${box.top * 100}%`, width: `${box.width * 100}%`, height: `${box.height * 100}%` }) as const;
+export const share = (box: { left: number; top: number; width: number; height: number }) => ({ position: "absolute", left: `${box.left * 100}%`, top: `${box.top * 100}%`, width: `${box.width * 100}%`, height: `${box.height * 100}%` }) as const;
 
 /**
  * A festival over the street of shops near someone, as on the website (ui/festival-scene.tsx,

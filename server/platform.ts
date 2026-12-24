@@ -1,4 +1,5 @@
 import { PLATFORM_DEFAULTS, setPlatform, platformFacts, type AppNotice, type AppRule, type CompanyFacts, type PlatformFacts, type PriceChange } from "@/features/platform";
+import type { Served } from "@/features/cities";
 import { soonFestivals, type Festival } from "@/features/festivals";
 import { SWITCHES_ID, type Switches } from "@/features/sync/model";
 import { databaseUrl, query } from "@/server/db";
@@ -22,6 +23,7 @@ export interface SavedParts {
   gateway?: SavedGateway;
   payee?: SavedPayee;
   launch?: SavedLaunch;
+  cities?: Served;
   whatsapp?: SavedWhatsApp;
   "whatsapp-status"?: WhatsAppStatus;
   icons?: PlatformFacts["icons"];
@@ -55,6 +57,7 @@ function apply(parts: SavedParts) {
     notice: parts.notice ?? null,
     paused: { orders: parts.switches?.orders === false, signups: parts.switches?.signups === false },
     launch: { open: parts.launch?.open ?? true, day: parts.launch?.day ?? null },
+    served: parts.cities,
     icons: parts.icons,
     festivals: soonFestivals(parts.festivals ?? [], Date.now())
   });

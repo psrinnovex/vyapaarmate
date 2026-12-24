@@ -46,7 +46,7 @@ const paper = (qr, bleed) =>
       ${shutter}
       <div class="paint"><h1 class="d">The shops on<br>your street are<br>opening online</h1></div>
       <div class="fill inside"></div><div class="fill rail"></div>
-      <div class="pitch" style="left:48px;top:500px;width:360px"><p class="d" style="font-size:30px">Pre&#8209;register free,<br>be ready when we open</p><span>In Bengaluru and Andhra Pradesh</span></div>
+      <div class="pitch" style="left:48px;top:500px;width:360px"><p class="d" style="font-size:30px">Pre&#8209;register free,<br>be ready when we open</p><span>In Bengaluru</span></div>
       <div class="fill counter"></div>
       ${thing("pot_of_food", 124, 44)}${thing("barber_pole", 116, 168)}${thing("shopping_bags", 124, 280)}
       ${stand(qr)}
@@ -75,7 +75,7 @@ const instagram = (qr) =>
       ${stand(qr)}
       <div class="front">
         <p class="address d" style="margin-top:28px;font-size:42px">vyapaarmate.com/pre&#8209;register</p>
-        <p style="font-size:21px;font-weight:500;margin-top:10px">For shops and customers in Bengaluru and Andhra Pradesh</p>
+        <p style="font-size:21px;font-weight:500;margin-top:10px">For shops and customers in Bengaluru</p>
         <p class="small" style="font-size:13px;bottom:24px">18 or older. Terms and privacy at vyapaarmate.com/terms. PSHR INNOVEX PRIVATE LIMITED</p>
       </div>`,
   });
@@ -97,7 +97,7 @@ const status = (qr) =>
       ${stand(qr)}
       <div class="front">
         <p class="address d" style="margin-top:20px;font-size:31px">vyapaarmate.com/pre&#8209;register</p>
-        <p style="font-size:16.5px;font-weight:500;margin-top:6px">For shops and customers in Bengaluru and Andhra Pradesh</p>
+        <p style="font-size:16.5px;font-weight:500;margin-top:6px">For shops and customers in Bengaluru</p>
         <p class="small" style="font-size:10.5px;bottom:auto;top:92px">18 or older. Terms and privacy at vyapaarmate.com/terms. PSHR INNOVEX PRIVATE LIMITED</p>
       </div>`,
   });

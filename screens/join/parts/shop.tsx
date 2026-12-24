@@ -1,13 +1,17 @@
 "use client";
 
-import { useRef, type KeyboardEvent } from "react";
-import { Act, Icon, PhoneScreen, Seg, toast } from "@/ui/vm";
+import { useRef, useState, type KeyboardEvent } from "react";
+import { openIn } from "@/features/cities";
+import { usePlatform } from "@/features/platform-live";
+import { syncMode } from "@/features/sync/runtime";
+import { Act, Icon, PhoneScreen, Seg, SEG_STYLE, toast } from "@/ui/vm";
 import { transliterate, type SignScript } from "@/features/i18n/translit";
 import { asksShopPhone, CHECKS } from "./checks";
 import { gstinPlaceError, panLegalError, panOfGstin } from "@/features/tax-ids";
 import { Field, FormProvider, HoursField, MonthField, RadioRows, SwitchField } from "./form";
 import { PinEditor } from "@/screens/console/parts/shop-pin";
 import { fssaiApplies, InlineHead, isFoodKind, joinStore, KINDS, legalNameOf, TitleHead, upiNameOf, useJoinForm, useStepNav, type Kind } from "./join";
+import { ShopSoon } from "./soon";
 
 function ContinueDock({ onClick, label = "Continue" }: { onClick: () => void; label?: string }) {
   return (
@@ -75,6 +79,8 @@ export function ShopStep() {
   const script: SignScript = data.signScript ?? defaultScript(data.shopLocal);
   const askPhone = asksShopPhone(data);
   const go = useStepNav();
+  const { served } = usePlatform();
+  const [soon, setSoon] = useState(false);
   const submit = () => {
     if (!form.validateAll()) return;
     if (!joinStore.get().geo) {
@@ -82,8 +88,11 @@ export function ShopStep() {
       document.getElementById("shop-pin")?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
+    // Shops join where VyapaarMate is open; elsewhere this one goes on the waiting list (features/cities.ts).
+    if (syncMode() === "remote" && !openIn(served, joinStore.get().geo)) return setSoon(true);
     go(joinStore.get().kind === "clinic" ? "/join/legal/clinic" : "/join/legal");
   };
+  if (soon) return <ShopSoon onBack={() => setSoon(false)} />;
   return (
     <FormProvider form={form}>
       <PhoneScreen area="join" pad="48px 20px 0" bottom={<ContinueDock onClick={submit} />}>
@@ -109,6 +118,7 @@ export function ShopStep() {
               label="Signboard language"
               items={SIGN_SCRIPTS.map((x) => x.label)}
               index={SIGN_SCRIPTS.findIndex((x) => x.id === script)}
+              {...SEG_STYLE}
               onChange={(i) => {
                 const next = SIGN_SCRIPTS[i].id;
                 joinStore.set({ signScript: next, ...(data.localByHand ? {} : { shopLocal: transliterate(data.shopName, next) }) });
@@ -142,7 +152,7 @@ export function ShopStep() {
             <KindChips value={data.kind} onPick={(kind) => joinStore.set({ kind })} />
           </div>
           <Field
-            name="address" placeholder="Shop 4, Benz Circle Road, Vijayawada"
+            name="address" placeholder="Shop 4, 100 Feet Road, Indiranagar, Bengaluru"
             label="Shop address"
             check="address"
             type="text"
@@ -151,7 +161,7 @@ export function ShopStep() {
             pre={<Icon name="pin" size={18} />}
             hint="Customers see this address"
           />
-          <Field name="pincode" placeholder="520010" label="Pincode" check="pincode" type="text" inputMode="numeric" autoComplete="postal-code" maxLength={6} transform="digits" style={{ maxWidth: "200px" }} />
+          <Field name="pincode" placeholder="560038" label="Pincode" check="pincode" type="text" inputMode="numeric" autoComplete="postal-code" maxLength={6} transform="digits" style={{ maxWidth: "200px" }} />
           {askPhone && (
             <Field
               name="phone"
@@ -230,7 +240,7 @@ export function LegalStep() {
           </div>
           {data.gst !== "none" && (
             <Field
-              name="gstin" placeholder="37ABCDE1234F1ZZ"
+              name="gstin" placeholder="29ABCDE1234F1ZZ"
               label="GSTIN"
               check="gstin"
               also={(v) => {

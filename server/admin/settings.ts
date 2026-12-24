@@ -10,6 +10,7 @@ import { appUrl, invoicesReady, providerName, shopProviderName } from "@/server/
 import { gatewayKeys, gatewayMode, payeeSettings } from "@/server/payments/settings";
 import { loadPlatform, savedParts } from "@/server/platform";
 import { accessIn, type Grant } from "@/server/sync/visibility";
+import { shopsByCity } from "./cities";
 import { COMPANY_KEYS } from "./platform";
 import { requireTeamSees } from "./roles";
 
@@ -78,6 +79,7 @@ export async function consoleSettings(grant: Grant) {
         : null,
       /** The guest list holds people's numbers: only the server and those who let people in read it (server/launch-state.ts). */
       launch: { ...facts.launch, guests: teamCan(accessIn(grant), "platform.launch") ? (launch?.guests ?? []) : [] },
+      cities: { ...facts.served, shops: await shopsByCity(facts.served) },
       /** Who changed each part last, and when. */
       changed: Object.fromEntries(changes.map((c) => [c.key, { at: c.updated_at.getTime(), by: c.updated_by }])) as Record<string, { at: number; by: string } | undefined>
     }

@@ -15,6 +15,7 @@ import { DockPortal } from "./checkout";
 import { useOrderToasts } from "./order";
 import { ShopBoard } from "./shop-page";
 import { PlaceBar, useNearShops } from "./near";
+import { SoonHere } from "./soon";
 import { ShopPhotoCard } from "./shop-card";
 import { FestivalNow } from "./festival";
 import { MAX_REACH_KM } from "@/features/geo";
@@ -93,67 +94,73 @@ export function FindShops() {
         Find a shop
       </h1>
       <PlaceBar world={world} open={choosing} setOpen={setChoosing} />
-      <Inp
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder="Shop name or area"
-        type="search"
-        aria-label="Shop name or area"
-        style={{ marginTop: 12, gap: 10, background: "#f2f4f0", borderColor: "#f2f4f0" }}
-        pre={<Icon name="search" size={20} />}
-      />
-      <ChipFilter label="Kind of shop" index={filter} onChange={setFilter} items={filters.map((f) => ({ label: f.label }))} style={{ display: "flex", gap: 6, marginTop: 10, overflowX: "auto", scrollbarWidth: "none" }} />
-      <p style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 10, fontSize: 14 }}>
-        <Switch on={openOnly} onChange={setOpenOnly} label="Open now" />
-        Open now
-      </p>
-      <div aria-live="polite">
-        {ready && !placeKnown && !near.shops.length && (query.trim() || filter > 0) && (
-          <div className="panel" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12, marginTop: 12, padding: "14px 16px" }}>
-            <p style={{ flex: "1 1 240px", fontSize: 15, lineHeight: 1.5 }}>Choose your area first to see the shops near you</p>
-            <button type="button" className="btn out sm" onClick={() => setChoosing(true)}>
-              Choose your area
-            </button>
+            {near.here && ready && near.soon ? (
+        <SoonHere here={near.here} onChange={() => setChoosing(true)} />
+      ) : (
+        <>
+          <Inp
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Shop name or area"
+            type="search"
+            aria-label="Shop name or area"
+            style={{ marginTop: 12, gap: 10, background: "#f2f4f0", borderColor: "#f2f4f0" }}
+            pre={<Icon name="search" size={20} />}
+          />
+          <ChipFilter label="Kind of shop" index={filter} onChange={setFilter} items={filters.map((f) => ({ label: f.label }))} style={{ display: "flex", gap: 6, marginTop: 10, overflowX: "auto", scrollbarWidth: "none" }} />
+          <p style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 10, fontSize: 14 }}>
+            <Switch on={openOnly} onChange={setOpenOnly} label="Open now" />
+            Open now
+          </p>
+          <div aria-live="polite">
+            {ready && !placeKnown && !near.shops.length && (query.trim() || filter > 0) && (
+              <div className="panel" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12, marginTop: 12, padding: "14px 16px" }}>
+                <p style={{ flex: "1 1 240px", fontSize: 15, lineHeight: 1.5 }}>Choose your area first to see the shops near you</p>
+                <button type="button" className="btn out sm" onClick={() => setChoosing(true)}>
+                  Choose your area
+                </button>
+              </div>
+            )}
           </div>
-        )}
-      </div>
-      {ready && (
-        <FestivalNow
-          shops={near.shops.map((n) => n.shop)}
-          now={now}
-          href={shopHref}
-          see={(kind) => {
-            setFilter(filters.findIndex((f) => f.kinds.includes(kind)));
-            // It is about ordering early, so shops closed at this hour show too.
-            setOpenOnly(false);
-          }}
-        />
+          {ready && (
+            <FestivalNow
+              shops={near.shops.map((n) => n.shop)}
+              now={now}
+              href={shopHref}
+              see={(kind) => {
+                setFilter(filters.findIndex((f) => f.kinds.includes(kind)));
+                // It is about ordering early, so shops closed at this hour show too.
+                setOpenOnly(false);
+              }}
+            />
+          )}
+          <div className="shop-grid" style={{ marginTop: 12 }} aria-live="polite">
+            {!ready &&
+              [0, 1, 2, 3].map((i) => (
+                <div key={i} className="shop-card-cell">
+                  <Skeleton h={232} style={{ borderRadius: 14 }} />
+                </div>
+              ))}
+            {ready && placeKnown && !near.shops.length && (
+              <p className="panel" style={{ padding: "14px 16px", fontSize: 15, lineHeight: 1.5 }}>
+                No shops on VyapaarMate reach {near.here?.label === "Your location" ? "your location" : near.here?.label} yet. Each shop serves customers within {MAX_REACH_KM} km or less. A shop&apos;s own link or QR opens from anywhere.
+              </p>
+            )}
+            {ready && near.shops.length > 0 && !shops.length && (
+              <p className="panel" style={{ padding: "14px 16px", fontSize: 15 }}>
+                No shops match. Try another name{openOnly ? ", or turn off Open now" : ""}.
+              </p>
+            )}
+            <AnimatePresence initial={false}>
+              {shops.map(({ shop, km }, i) => (
+                <Arrive key={shop.id} id={shop.id} className="shop-card-cell">
+                  <ShopPhotoCard shop={shop} km={placeKnown ? km : null} line={statusLine(shop, now, ready ? queueOf(world, shop.id, now).waiting.length : 0)} href={shopHref(shop)} first={i === 0} />
+                </Arrive>
+              ))}
+            </AnimatePresence>
+          </div>
+        </>
       )}
-      <div className="shop-grid" style={{ marginTop: 12 }} aria-live="polite">
-        {!ready &&
-          [0, 1, 2, 3].map((i) => (
-            <div key={i} className="shop-card-cell">
-              <Skeleton h={232} style={{ borderRadius: 14 }} />
-            </div>
-          ))}
-        {ready && placeKnown && !near.shops.length && (
-          <p className="panel" style={{ padding: "14px 16px", fontSize: 15, lineHeight: 1.5 }}>
-            No shops on VyapaarMate reach {near.here?.label === "Your location" ? "your location" : near.here?.label} yet. Each shop serves customers within {MAX_REACH_KM} km or less. A shop&apos;s own link or QR opens from anywhere.
-          </p>
-        )}
-        {ready && near.shops.length > 0 && !shops.length && (
-          <p className="panel" style={{ padding: "14px 16px", fontSize: 15 }}>
-            No shops match. Try another name{openOnly ? ", or turn off Open now" : ""}.
-          </p>
-        )}
-        <AnimatePresence initial={false}>
-          {shops.map(({ shop, km }, i) => (
-            <Arrive key={shop.id} id={shop.id} className="shop-card-cell">
-              <ShopPhotoCard shop={shop} km={placeKnown ? km : null} line={statusLine(shop, now, ready ? queueOf(world, shop.id, now).waiting.length : 0)} href={shopHref(shop)} first={i === 0} />
-            </Arrive>
-          ))}
-        </AnimatePresence>
-      </div>
     </>
   );
 }

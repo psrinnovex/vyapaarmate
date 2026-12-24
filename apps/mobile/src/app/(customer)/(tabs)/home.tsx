@@ -4,13 +4,15 @@ import { router, useFocusEffect } from "expo-router";
 import { inr } from "@shared/sync/format";
 import { isService, type Order, type Shop, type World } from "@shared/sync/model";
 import { Arrive, Button, Clay, color, Flash, Headline, Icon, LiveDot, Night, Num, Panel, Screen, Text } from "@/ui";
-import { prefs, refresh, SYNC_MODE, useAccount, useClock, useFollow, useHere, useSnapshot } from "@/sync";
+import { prefs, refresh, SYNC_MODE, useAccount, useClock, useFollow, useHere, usePlatform, useSnapshot } from "@/sync";
+import { openIn, type Served } from "@shared/cities";
 import { distanceKm, MAX_REACH_KM, withinReach, type LatLng } from "@shared/geo";
 import { routes } from "@/routes";
 import { isActive, linesText, liveWords, ordersOf } from "@/screens/customer/words";
 import { CardGrid, cardStatus, OrderCard, ShopPhotoCard } from "@/screens/customer/shop-card";
 import { NeedTiles } from "@/screens/customer/kit";
 import { FestivalCard } from "@/screens/customer/festival";
+import { SoonHere } from "@/screens/customer/soon";
 import { HomeIconOffer } from "@/screens/home-icon";
 
 /**
@@ -33,7 +35,8 @@ export default function Home() {
 
   const here = useHere();
   const now = useClock(60_000);
-  const data = useMemo(() => homeData(snap.world, account?.phone ?? null, account?.id ?? null, here ?? null), [snap.world, account?.phone, account?.id, here]);
+  const { served } = usePlatform();
+  const data = useMemo(() => homeData(snap.world, account?.phone ?? null, account?.id ?? null, here ?? null, served), [snap.world, account?.phone, account?.id, here, served]);
   const place = area ?? (data.latestShop ? `${data.latestShop.area}, ${data.latestShop.city}` : null);
 
   return (
@@ -72,18 +75,26 @@ export default function Home() {
       </Pressable>
 
       {data.live && data.liveShop && <LiveOrder order={data.live} shop={data.liveShop} />}
-      <FestivalCard shops={data.near} now={now} />
+      {!data.soon && <FestivalCard shops={data.near} now={now} />}
       <HomeIconOffer />
 
-      <Headline size={20} style={{ marginTop: 20 }}>
-        What do you need?
-      </Headline>
-      <NeedTiles onPick={(need) => router.push(routes.customer.search(need.kind, need.q))} style={{ marginTop: 10 }} />
+      {here && data.soon ? (
+        <SoonHere here={here} />
+      ) : (
+        <>
+          <Headline size={20} style={{ marginTop: 20 }}>
+            What do you need?
+          </Headline>
+          <NeedTiles onPick={(need) => router.push(routes.customer.search(need.kind, need.q))} style={{ marginTop: 10 }} />
+        </>
+      )}
 
-      <Headline size={20} style={{ marginTop: 20 }}>
-        {data.anyOrders ? "Your regular shops" : "Shops near you"}
-      </Headline>
-      {ready && !data.regular.length && (
+      {(!data.soon || data.anyOrders) && (
+        <Headline size={20} style={{ marginTop: 20 }}>
+          {data.anyOrders ? "Your regular shops" : "Shops near you"}
+        </Headline>
+      )}
+      {ready && !data.soon && !data.regular.length && (
         <Panel onPress={() => router.push(routes.customer.location)} accessibilityLabel={here ? "No shops reach this area yet. Change area" : "Choose your area to see shops near you"} style={{ marginTop: 10, paddingVertical: 12, paddingHorizontal: 14 }}>
           <Text size={14} lh={1.5}>
             {here ? `No shops on VyapaarMate reach ${here.label} yet. Each shop serves customers within ${MAX_REACH_KM} km or less. A shop's QR opens from anywhere.` : "Choose your area, or allow location, to see the shops that reach you"}
@@ -92,7 +103,7 @@ export default function Home() {
       )}
       <CardGrid
         items={data.regular}
-        loading={!ready}
+        loading={!ready && !data.soon}
         style={{ marginTop: 10 }}
         render={(shop, i) => <ShopPhotoCard shop={shop} km={here && shop.geo ? distanceKm(shop.geo, here) : null} status={cardStatus(snap.world, shop, now)} first={i === 0} />}
       />
@@ -128,7 +139,7 @@ export default function Home() {
   );
 }
 
-function homeData(world: World, phone: string | null, account: string | null, here: LatLng | null) {
+function homeData(world: World, phone: string | null, account: string | null, here: LatLng | null, served: Served) {
   const mine = ordersOf(world, phone, account);
   const live = mine.find(isActive) ?? null;
   const again = mine.find((o) => o.status === "DELIVERED") ?? null;
@@ -136,9 +147,11 @@ function homeData(world: World, phone: string | null, account: string | null, he
   for (const o of mine) counts.set(o.shopId, (counts.get(o.shopId) ?? 0) + 1);
   // Shops this customer already orders from, wherever they are, then the ones whose reach covers
   // them (docs/reach.md), nearest first. Sample mode without a place shows every sample shop.
-  const listed = Object.values(world.shops).filter((s) => s.status === "APPROVED" && (counts.has(s.id) || (here ? withinReach(s, here) : SYNC_MODE !== "remote")));
+  // Shops are found where VyapaarMate is open; the ones they already order from stay either way.
+  const found = (s: Shop) => !!here && withinReach(s, here) && (SYNC_MODE !== "remote" || openIn(served, s.geo));
+  const listed = Object.values(world.shops).filter((s) => s.status === "APPROVED" && (counts.has(s.id) || (here ? found(s) : SYNC_MODE !== "remote")));
   const away = (s: Shop) => (here && s.geo ? distanceKm(s.geo, here) : 99);
-  const near = Object.values(world.shops).filter((s) => s.status === "APPROVED" && here && withinReach(s, here));
+  const near = Object.values(world.shops).filter((s) => s.status === "APPROVED" && found(s));
   const regular = [...listed].sort((a, b) => (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0) || away(a) - away(b) || a.createdAt - b.createdAt).slice(0, 8);
   return {
     live,
@@ -148,6 +161,8 @@ function homeData(world: World, phone: string | null, account: string | null, he
     latestShop: mine[0] ? (world.shops[mine[0].shopId] ?? null) : null,
     regular,
     near,
+    /** Not open here yet, and no shop of an open city reaches this far. */
+    soon: SYNC_MODE === "remote" && !!here && !near.length && !openIn(served, here),
     anyOrders: counts.size > 0,
   };
 }

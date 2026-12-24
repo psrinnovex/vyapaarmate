@@ -14,19 +14,19 @@ export const siteConfig = {
   name: company.product,
   companyName: company.name,
   title: launchMarketRestricted
-    ? `VyapaarMate ${launchMarket.displayName} | WhatsApp Commerce, UPI Payments and CRM`
+    ? `VyapaarMate ${launchMarket.city} | WhatsApp Commerce, UPI Payments and CRM`
     : "VyapaarMate | WhatsApp Commerce, UPI Payments and CRM for Local Businesses",
   description:
     launchMarketRestricted
-      ? `VyapaarMate is currently onboarding local businesses in ${launchMarket.displayName} for direct orders and bookings, UPI payments, WhatsApp updates, CRM, campaigns, and dashboards.`
+      ? `VyapaarMate is currently onboarding local businesses in ${launchMarket.city} for direct orders and bookings, UPI payments, WhatsApp updates, CRM, campaigns, and dashboards.`
       : "VyapaarMate helps Indian local businesses take direct orders and bookings, collect UPI payments, send WhatsApp updates, manage CRM, campaigns, and dashboards.",
   shortDescription:
     launchMarketRestricted
-      ? `Website orders and bookings, UPI QR payments, WhatsApp updates, CRM, campaigns, and owner dashboards for businesses in ${launchMarket.displayName}.`
+      ? `Website orders and bookings, UPI QR payments, WhatsApp updates, CRM, campaigns, and owner dashboards for businesses in ${launchMarket.city}.`
       : "Website orders and bookings, UPI QR payments, WhatsApp updates, CRM, campaigns, and owner dashboards for Indian local businesses.",
   locale: "en_IN",
   themeColor: "#000000",
-  market: launchMarketRestricted ? launchMarket.displayName : launchMarket.country,
+  market: launchMarketRestricted ? launchMarket.city : launchMarket.country,
   language: "en-IN",
   alternateNames: ["Vyapaar Mate", "vyapaarmate", "vyapaar mate"] as readonly string[],
   keywords: [

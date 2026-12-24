@@ -1,23 +1,27 @@
 import type { ReactNode } from "react";
-import { Linking, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { router, usePathname } from "expo-router";
+import { cityWords } from "@shared/cities";
 import { launchDay } from "@shared/launch";
-import { API_URL, signOut, useAccount, useEntry, useNow, usePlatform, VARIANT } from "@/sync";
+import { signOut, useAccount, useEntry, useInvited, useNow, usePlatform, VARIANT } from "@/sync";
 import { routes } from "@/routes";
-import { Button, Clay, Headline, Panel, Screen, Text, toast } from "@/ui";
+import { Button, Clay, Headline, Panel, Screen, Text } from "@/ui";
+import { openPreRegister } from "./invited";
 import { Splash } from "./splash";
 
 const business = VARIANT === "business";
 
-/** The screens someone the team invited comes in by, open to whoever isn't signed in. */
-const DOORS = business ? ["/sign-in", "/code", "/forgot-password", "/register"] : ["/sign-in", "/sign-up", "/reset-password", "/legal"];
+/** The screens someone the team invited comes in by, open to whoever isn't signed in. Never /sign-up: an invited person without an account gets one by signing in with their code. */
+const DOORS = business ? ["/sign-in", "/code", "/forgot-password", "/register"] : ["/sign-in", "/reset-password", "/legal"];
 
 /** Around each app's screens: until VyapaarMate opens to everyone, the opening screen covers them for whoever isn't let in. */
 export function LaunchGate({ children }: { children: ReactNode }) {
   const entry = useEntry();
   const { account } = useAccount();
   const path = usePathname();
-  const atDoor = DOORS.some((door) => path === door || path.startsWith(`${door}/`));
+  const invited = useInvited();
+  // The steps after the first are for a shop the server found on the list (src/screens/invited.tsx).
+  const atDoor = DOORS.some((door) => path === door || path.startsWith(`${door}/`)) && (!path.startsWith("/register/") || !!invited || !!account);
   // Between the code and the server's word on a new account, the door stays: no flash of the splash.
   const covered = entry === "asking" ? !atDoor : entry === "shut" && (!!account || !atDoor);
   return (
@@ -32,17 +36,16 @@ export function LaunchGate({ children }: { children: ReactNode }) {
 
 /** CA13 / BA10 Opening soon: pre-register on the website, or sign in when invited. */
 function OpeningSoon() {
-  const { day } = usePlatform().launch;
+  const { launch: { day }, served } = usePlatform();
   const { account } = useAccount();
   const now = useNow();
   const told = now ? launchDay(day, now) : null;
-  const preRegister = () => void Linking.openURL(`${API_URL}/pre-register?for=${business ? "shop" : "customer"}&from=app`).catch(() => toast("Open vyapaarmate.com/pre-register in your browser", { tone: "info" }));
   const who = account?.phone ? `+91 ${account.phone.slice(0, 5)} ${account.phone.slice(5)}` : (account?.email ?? account?.name);
   return (
     <Screen
       dock={
         <>
-          <Button size="lg" full onPress={preRegister} testID="pre-register">
+          <Button size="lg" full onPress={openPreRegister} testID="pre-register">
             {business ? "Pre-register your shop" : "Pre-register"}
           </Button>
           {account ? (
@@ -68,8 +71,8 @@ function OpeningSoon() {
       </Headline>
       <Text size={17} style={{ marginTop: 12 }}>
         {business
-          ? "VyapaarMate Business is getting ready for shops in Bengaluru and Andhra Pradesh. Pre-register and we message you when it opens, then help you set up your menu and link."
-          : "VyapaarMate is getting ready in Bengaluru and Andhra Pradesh. Pre-register and we message you when you can order and book from shops near you."}
+          ? `VyapaarMate Business is getting ready for shops in ${cityWords(served)}. Pre-register and we message you when it opens in your area, then help you set up your menu and link.`
+          : `VyapaarMate is getting ready in ${cityWords(served)}. Pre-register and we message you when you can order and book from shops near you.`}
       </Text>
       {account && (
         <Panel style={{ paddingVertical: 16, paddingHorizontal: 16, marginTop: 24 }}>

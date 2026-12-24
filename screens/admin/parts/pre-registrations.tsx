@@ -5,7 +5,7 @@ import { langName, isLang } from "@/features/i18n/langs";
 import type { PreKind } from "@/features/launch";
 import { phone as fmtPhone, time } from "@/features/sync/format";
 import { waLink } from "@/features/whatsapp";
-import type { PreList, PreRow } from "@/server/preregister";
+import type { PreList, PreRow, WaitingArea } from "@/server/preregister";
 import { Icon, Inp, Pager, Sheet, toast } from "@/ui/vm";
 import { PageLink, useCan } from "./can";
 import { Chip, Confirm, dm, Num, Row, Rows } from "./kit";
@@ -13,7 +13,7 @@ import { adminCall, useAdminGet } from "./team-live";
 
 const PATH = "/api/v2/admin/pre-registrations";
 /** Where people came from, as the links and the QR codes say (?from=). */
-const SOURCES: Record<string, string> = { poster: "Poster", share: "Shared link", site: "Website QR", app: "Phone app", whatsapp: "WhatsApp picture", instagram: "Instagram picture" };
+const SOURCES: Record<string, string> = { poster: "Poster", share: "Shared link", site: "Website QR", app: "Phone app", area: "Shop finder", join: "Registering a shop", whatsapp: "WhatsApp picture", instagram: "Instagram picture" };
 const from = (row: PreRow) => (row.source ? (SOURCES[row.source] ?? row.source) : "Website");
 const hello = (row: PreRow) => `Namaste ${row.name.split(" ")[0]}, this is VyapaarMate. You pre-registered ${row.shopName ?? "with us"} (${row.id}).`;
 
@@ -21,6 +21,7 @@ export function PreRegistrationsBoard() {
   const can = useCan();
   const [kind, setKind] = useState<PreKind | "all">("all");
   const [todo, setTodo] = useState(false);
+  const [area, setArea] = useState<string | null>(null);
   const [typed, setTyped] = useState("");
   const [find, setFind] = useState("");
   const [page, setPage] = useState(0);
@@ -36,7 +37,7 @@ export function PreRegistrationsBoard() {
     return () => clearTimeout(timer);
   }, [typed]);
 
-  const filter = new URLSearchParams({ ...(kind === "all" ? {} : { kind }), ...(todo ? { todo: "1" } : {}), ...(find ? { find } : {}) });
+  const filter = new URLSearchParams({ ...(kind === "all" ? {} : { kind }), ...(todo ? { todo: "1" } : {}), ...(area ? { area } : {}), ...(find ? { find } : {}) });
   const { data, error, reload } = useAdminGet<PreList>(`${PATH}?${new URLSearchParams([...filter, ["page", String(page)]])}`, 20_000);
   const totals = data?.totals;
   const total = data?.total ?? 0;
@@ -86,6 +87,7 @@ export function PreRegistrationsBoard() {
         ))}
         <Chip on={todo} onClick={() => choose(setTodo)(!todo)}>Not contacted yet</Chip>
       </div>
+      {data && data.areas.length > 0 && <Waiting areas={data.areas} area={area} choose={choose(setArea)} />}
       {error && <p className="field-error" role="alert" style={{ marginTop: 12 }}>{error}</p>}
       <div style={{ overflowX: "auto", marginTop: 12 }}>
         <table className="tbl" style={{ minWidth: 880 }}>
@@ -100,14 +102,14 @@ export function PreRegistrationsBoard() {
                     <span className="muted" style={{ fontSize: 13 }}>{r.kind === "shop" ? `${r.shopKind}, ${r.name}` : "Customer"}</span>
                   </td>
                   <td className="num">{fmtPhone(r.phone)}</td>
-                  <td>{r.town}<br /><span className="muted num" style={{ fontSize: 13 }}>{r.pin}</span></td>
+                  <td>{r.town}<br /><span className="muted num" style={{ fontSize: 13 }}>{r.pin}</span>{r.soon && <span className="muted" style={{ fontSize: 13 }}> Not open yet</span>}</td>
                   <td>{from(r)}</td>
                   <td>{dm(r.at)}, {time(r.at)}</td>
                   <td><span className={`chip ${r.letIn ? "new" : r.contactedAt ? "ok" : ""}`}>{r.letIn ? "Let in" : r.contactedAt ? "Contacted" : "Waiting"}</span></td>
                 </Row>
               ))}
             </Rows>
-            {data && !data.rows.length && <tr><td colSpan={6} className="muted">{find || todo || kind !== "all" ? "Nobody matches. Clear the search or a filter." : "Nobody has pre-registered yet"}</td></tr>}
+            {data && !data.rows.length && <tr><td colSpan={6} className="muted">{find || todo || area || kind !== "all" ? "Nobody matches. Clear the search or a filter." : "Nobody has pre-registered yet"}</td></tr>}
           </tbody>
         </table>
         <Pager paged={{ rows: data?.rows ?? [], page, pages, total, from: total ? page * (data?.size ?? 1) + 1 : 0, to: page * (data?.size ?? 1) + (data?.rows.length ?? 0), setPage }} label="people" />
@@ -133,6 +135,30 @@ export function PreRegistrationsBoard() {
   );
 }
 
+/** Where people outside the open cities wait, most shops first: where to open next. */
+function Waiting({ areas, area, choose }: { areas: WaitingArea[]; area: string | null; choose: (pin: string | null) => void }) {
+  const can = useCan();
+  return (
+    <section style={{ marginTop: 24 }} aria-labelledby="waiting-title">
+      <h2 id="waiting-title" className="d" style={{ fontSize: 22 }}>Waiting where we aren&apos;t open</h2>
+      <ul className="adm-waiting">
+        {areas.map((one) => (
+          <li key={one.pin} data-on={area === one.pin || undefined}>
+            <button type="button" className="shop-plain" aria-pressed={area === one.pin} onClick={() => choose(area === one.pin ? null : one.pin)}>
+              <b>{one.town}</b>
+              <span className="muted num">{one.pin}xxx</span>
+              <span>
+                {one.shops} {one.shops === 1 ? "shop" : "shops"}, {one.customers} {one.customers === 1 ? "customer" : "customers"}
+              </span>
+            </button>
+            {can("platform.launch") && <PageLink href={`/admin/settings?open-city=${encodeURIComponent(one.town)}`}>Open here</PageLink>}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function Tile({ name, value }: { name: string; value: number | undefined }) {
   return (
     <div className="panel" style={{ padding: "12px 16px" }}>
@@ -150,6 +176,7 @@ function Details({ row, data, run, remove }: { row: PreRow; data: PreList; run: 
     ["Email", row.email ? <a key="mail" href={`mailto:${row.email}`}>{row.email}</a> : "Not given"],
     ...(row.kind === "shop" ? ([["Owner or contact", row.name], ["Kind of business", row.shopKind]] as [string, ReactNode][]) : []),
     ["Place", `${row.town}, ${row.pin}`],
+    ["Open there", row.soon ? "Not yet" : "Yes"],
     ["Language", isLang(row.lang) ? langName(row.lang) : row.lang],
     ["Came from", from(row)],
     ["Pre-registered", `${dm(row.at)}, ${time(row.at)}`],

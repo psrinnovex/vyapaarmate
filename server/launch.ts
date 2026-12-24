@@ -1,5 +1,6 @@
 import { NOT_OPEN } from "@/features/launch";
 import { readSession, sessionActive } from "@/server/auth/session";
+import { checkAttempts, failAttempt } from "@/server/auth/limits";
 import { query } from "@/server/db";
 import { HttpError } from "@/server/http";
 import { invitedKeys } from "@/server/launch-state";
@@ -46,6 +47,24 @@ const closed = () => new HttpError(403, NOT_OPEN, { closed: true });
 /** For the API: stops a request from someone who may not come in yet. */
 export async function requireEntry(request: Request) {
   if (!(await mayEnter(request))) throw closed();
+}
+
+/**
+ * Whether someone may come in, by the number or email they gave the team: asked before any form opens
+ * to them and before a code is sent. Whole streets share one address on Indian mobile networks, so the
+ * count of refusals by address is wide.
+ */
+export async function onTheList(person: Person, ip: string) {
+  if (await launchOpen()) return true;
+  const key = `invited:ip:${ip}`;
+  await checkAttempts(key, 200, 60);
+  if (await invited(person)) return true;
+  await failAttempt(key);
+  return false;
+}
+
+export async function requireOnTheList(person: Person, ip: string) {
+  if (!(await onTheList(person, ip))) throw closed();
 }
 
 /** For sign-in: stops someone who couldn't use anything once signed in. */
