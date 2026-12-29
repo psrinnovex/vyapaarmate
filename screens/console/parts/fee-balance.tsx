@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { billing, type FeeSummary } from "@/features/billing/client";
 import { BUSINESS_FEE, CUSTOMER_FEE, FEE_PER_ORDER, MIN_TOPUP, TOPUP_CHOICES, ordersLeft } from "@/features/billing/fees";
 import { rupees } from "@/features/billing/plans";
-import { openIn, SHOP_OUTSIDE } from "@/features/cities";
+import { openIn, SHOP_OUTSIDE } from "@/features/areas";
 import { usePlatform } from "@/features/platform-live";
 import { useSnapshot } from "@/features/sync/react";
 import { syncMode } from "@/features/sync/runtime";

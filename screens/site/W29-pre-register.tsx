@@ -1,6 +1,6 @@
-import { Opening, WhenOpen, WhileCities } from "@/features/launch-live";
+import { Opening, WhenOpen, WhileAreas } from "@/features/launch-live";
 import Link from "@/ui/link";
-import { OpenCities } from "@/ui/soon-street";
+import { OpenAreas } from "@/ui/soon-street";
 import { SitePage } from "@/ui/vm";
 import { PreRegister } from "./parts/pre-register";
 
@@ -36,7 +36,7 @@ export default function ScreenW29PreRegister() {
             </>
           }
         >
-          <WhileCities
+          <WhileAreas
             everywhere={
               <div className="s-pre-head">
                 <h1 className="d">VyapaarMate is open</h1>
@@ -47,16 +47,16 @@ export default function ScreenW29PreRegister() {
           >
             <div className="s-pre-head">
               <h1 className="d">Coming to your area</h1>
-              <p className="s-pre-lead">VyapaarMate opens one city at a time. Leave your number and we message you when we open where you are.</p>
+              <p className="s-pre-lead">VyapaarMate opens one area at a time. Leave your number and we message you when we open where you are.</p>
               <div className="panel" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12, marginTop: 24, padding: "14px 16px" }}>
                 <div style={{ flex: "1 1 200px" }}>
-                  <OpenCities />
+                  <OpenAreas />
                 </div>
                 {START}
               </div>
             </div>
             <PreRegister />
-          </WhileCities>
+          </WhileAreas>
         </WhenOpen>
       </section>
     </SitePage>

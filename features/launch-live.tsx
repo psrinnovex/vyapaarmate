@@ -2,7 +2,7 @@
 
 import type { ComponentProps, ReactNode } from "react";
 import Link from "@/ui/link";
-import { cityWords } from "./cities";
+import { areaWords } from "./areas";
 import { launchDay, PRE_REGISTER, type PreKind } from "./launch";
 import { usePlatform } from "./platform-live";
 import { useNow } from "./sync/react";
@@ -12,8 +12,8 @@ export function WhenOpen({ children, before = null }: { children: ReactNode; bef
   return usePlatform().launch.open ? children : before;
 }
 
-/** `children` while VyapaarMate opens one city at a time, and `everywhere` once it is open all over India. */
-export function WhileCities({ children, everywhere = null }: { children: ReactNode; everywhere?: ReactNode }) {
+/** `children` while VyapaarMate opens one area at a time, and `everywhere` once it is open all over India. */
+export function WhileAreas({ children, everywhere = null }: { children: ReactNode; everywhere?: ReactNode }) {
   return usePlatform().served.everywhere ? everywhere : children;
 }
 
@@ -27,9 +27,9 @@ export function StartLink({ who = "shop", before = "Pre-register", href, childre
   );
 }
 
-/** A sentence that names the open cities, like "Now onboarding shops in Bengaluru". */
-export function InCities({ children }: { children: string }) {
-  return <>{`${children} ${cityWords(usePlatform().served)}`}</>;
+/** A sentence that names the open areas, like "Now onboarding shops in Bengaluru". */
+export function InAreas({ children }: { children: string }) {
+  return <>{`${children} ${areaWords(usePlatform().served)}`}</>;
 }
 
 /** "Opening soon in Bengaluru", or with the day when the team set one. */
@@ -37,5 +37,5 @@ export function Opening() {
   const { launch: { day }, served } = usePlatform();
   const now = useNow();
   const told = now ? launchDay(day, now) : null;
-  return <>{`${told ? `Opening ${told}` : "Opening soon"} in ${cityWords(served)}`}</>;
+  return <>{`${told ? `Opening ${told}` : "Opening soon"} in ${areaWords(served)}`}</>;
 }

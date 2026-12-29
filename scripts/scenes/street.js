@@ -354,6 +354,13 @@ const PIECES = {
   "confetti-blue": () => mesh(new THREE.TorusGeometry(0.42, 0.13, 16, 40), "#45A8FF", V(0, 0, 0), V(0.6, 0.4, 0)),
   snow: () => mesh(ball(0.6), clay("#FFFFFF", { emissive: "#DCEBFF", emissiveIntensity: 0.4 })),
   ember: () => mesh(ball(0.45), lit("#FFB347", 1.1)),
+  /** Where a shop will be, as on the maps. */
+  "map-pin"() {
+    const g = new THREE.Group();
+    g.add(turned([[0, -0.84], [0.1, -0.68], [0.28, -0.34], [0.44, 0], [0.48, 0.26], [0.4, 0.52], [0.22, 0.68], [0, 0.73]], "#15181A"));
+    g.add(mesh(ball(0.27), "#FFFFFF", V(0, 0.24, 0.3)), mesh(ball(0.17), "#1EC926", V(0, 0.25, 0.46)));
+    return g;
+  },
   "sky-lantern"() {
     const g = new THREE.Group();
     g.add(mesh(new THREE.CylinderGeometry(0.52, 0.36, 0.95, 32), clay("#FFB65C", { emissive: "#FF8A2B", emissiveIntensity: 0.7 }), V(0, 0.05, 0)));
@@ -409,6 +416,134 @@ const GRAINS = {
   "firework-blue": [["#7CD0FF", "#5B8CFF"], true],
   "firework-green": [["#8CF0A4", "#3FD58A"], true],
 };
+
+// ---------- the people on the street ----------
+/** A stick of clay with round ends, from one point to another. */
+function limb(from, to, r, color) {
+  const way = to.clone().sub(from);
+  const m = mesh(new THREE.CapsuleGeometry(r, way.length(), 12, 28), color, from.clone().add(to).multiplyScalar(0.5));
+  m.quaternion.setFromUnitVectors(V(0, 1, 0), way.normalize());
+  return m;
+}
+const squashed = (m, x, y, z) => (m.scale.set(x, y, z), m);
+const turned = (points, color, from = 0, long = Math.PI * 2) => mesh(new THREE.LatheGeometry(points.map(([r, y]) => new THREE.Vector2(r, y)), 64, from, long), clay(color, { side: THREE.DoubleSide }));
+
+const SHOULDER = V(0.5, 1.72, 0.05);
+const NECK = V(0, 1.86, 0);
+const EYE = { x: 0.225, y: 2.5, z: 0.6 };
+const LOOKS = {
+  /** The shopkeeper: a white shirt with the sleeves rolled up, a green apron and a moustache. */
+  keeper: { skin: "#B9754A", hair: "#1F1A1C", top: "#FFF6E8", legs: "#33406B", shoes: "#6B3E26" },
+  /** The customer who is looking for a shop: a marigold kurta, a bun and a cloth bag. */
+  seeker: { skin: "#C98A5B", hair: "#2A1B1A", top: "#F6A21E", legs: "#B8326A", shoes: "#7A3B2A" }
+};
+
+function hand(at, skin) {
+  const g = new THREE.Group();
+  g.add(mesh(ball(0.15), skin), mesh(ball(0.065), skin, V(-0.12, 0.06, 0.05)));
+  g.position.copy(at);
+  return g;
+}
+
+const PEOPLE = {
+  body(who) {
+    const { skin, top, legs, shoes } = LOOKS[who];
+    const g = new THREE.Group();
+    for (const side of [-1, 1]) g.add(limb(V(side * 0.21, 0.18, 0), V(side * 0.19, 0.8, 0), 0.17, legs), squashed(mesh(ball(0.2), shoes, V(side * 0.24, 0.1, 0.09)), 0.95, 0.62, 1.4));
+    g.add(limb(V(0, 1.75, 0), V(0, 1.95, 0), 0.17, skin));
+    if (who === "keeper") {
+      const shape = [[0, 0.62], [0.42, 0.62], [0.47, 0.68], [0.48, 0.95], [0.5, 1.3], [0.49, 1.6], [0.4, 1.8], [0.2, 1.9], [0, 1.92]];
+      g.add(turned(shape, top));
+      // The apron goes round the front, with its strings over the shoulders.
+      const front = [[0.5, 0.5], [0.53, 0.52], [0.535, 0.95], [0.545, 1.22]];
+      g.add(turned(front, "#1EA83A", -1.25, 2.5), turned([[0.542, 1.2], [0.542, 1.3], [0.528, 1.56], [0.5, 1.58]], "#1EA83A", -0.62, 1.24));
+      g.add(mesh(new THREE.TorusGeometry(0.535, 0.028, 12, 64), "#127A28", V(0, 1.22, 0), V(Math.PI / 2, 0, 0)));
+      g.add(mesh(box(0.42, 0.26, 0.05, 0.05), "#17922F", V(0, 0.92, 0.53)), mesh(box(0.06, 0.3, 0.05, 0.02), "#FFC928", V(0.1, 1.04, 0.52)));
+      for (const side of [-1, 1]) g.add(limb(V(side * 0.27, 1.54, 0.42), V(side * 0.24, 1.86, 0.1), 0.032, "#17922F"));
+      // His other arm carries a steel tiffin box.
+      g.add(limb(V(-0.5, 1.7, 0.03), V(-0.72, 1.34, 0.08), 0.15, top), limb(V(-0.72, 1.34, 0.08), V(-0.76, 0.98, 0.2), 0.105, skin));
+      const steel = (color) => clay(color, { roughness: 0.28, metalness: 0.55, envMapIntensity: 1.3 });
+      for (const [y, h] of [[0.32, 0.2], [0.53, 0.18], [0.72, 0.16]]) g.add(mesh(tube(0.2, h), steel("#D9DFE2"), V(-0.78, y, 0.26)), mesh(new THREE.TorusGeometry(0.2, 0.016, 10, 48), steel("#AEB8BD"), V(-0.78, y + h / 2, 0.26), V(Math.PI / 2, 0, 0)));
+      g.add(mesh(new THREE.TorusGeometry(0.19, 0.024, 10, 40, Math.PI), steel("#AEB8BD"), V(-0.78, 0.76, 0.26)), hand(V(-0.77, 0.92, 0.26), skin));
+      return g;
+    }
+    g.add(turned([[0, 0.55], [0.56, 0.55], [0.58, 0.6], [0.52, 0.95], [0.45, 1.25], [0.46, 1.55], [0.38, 1.78], [0.18, 1.9], [0, 1.92]], top));
+    g.add(mesh(new THREE.TorusGeometry(0.565, 0.035, 12, 64), "#B8326A", V(0, 0.61, 0), V(Math.PI / 2, 0, 0)));
+    g.add(mesh(new THREE.TorusGeometry(0.2, 0.03, 12, 48), "#B8326A", V(0, 1.86, 0.03), V(Math.PI / 2 - 0.25, 0, 0)));
+    for (let i = 0; i < 3; i++) g.add(mesh(ball(0.03), "#FFF6E8", V(0, 1.66 - i * 0.15, 0.44 + i * 0.012)));
+    // Her other arm carries a cloth bag with greens in it.
+    g.add(limb(V(-0.46, 1.7, 0.03), V(-0.7, 1.36, 0.06), 0.145, top), limb(V(-0.7, 1.36, 0.06), V(-0.72, 1.06, 0.2), 0.1, skin), hand(V(-0.72, 0.98, 0.24), skin));
+    g.add(mesh(new THREE.TorusGeometry(0.16, 0.024, 10, 40, Math.PI), "#8A5A2C", V(-0.74, 0.76, 0.28)));
+    for (const [x, y, turn] of [[-0.88, 0.82, 0.35], [-0.76, 0.88, 0.05], [-0.64, 0.82, -0.3]]) g.add(squashed(mesh(ball(0.12), "#4FA24B", V(x, y, 0.22), V(0, 0, turn)), 0.55, 1.5, 0.4));
+    g.add(mesh(box(0.5, 0.5, 0.24, 0.09), "#E9D3A6", V(-0.75, 0.52, 0.28)), mesh(box(0.51, 0.09, 0.25, 0.03), "#1E7480", V(-0.75, 0.5, 0.28)));
+    return g;
+  },
+  head(who) {
+    const { skin, hair } = LOOKS[who];
+    const g = new THREE.Group();
+    g.add(squashed(mesh(ball(0.62), skin, V(0, 2.45, 0)), 1, 1.02, 0.96));
+    for (const side of [-1, 1]) {
+      g.add(squashed(mesh(ball(0.13), skin, V(side * 0.61, 2.4, -0.02)), 0.6, 1, 0.8));
+      g.add(squashed(mesh(ball(0.075), clay("#171314", { roughness: 0.25 }), V(side * EYE.x, EYE.y, EYE.z - 0.08)), 1, 1.25, 0.6));
+      g.add(mesh(ball(0.02), lit("#FFFFFF"), V(side * EYE.x + 0.025, EYE.y + 0.04, EYE.z - 0.025)));
+      g.add(squashed(mesh(ball(0.1), clay(mix(skin, "#F0605A", 0.45), { roughness: 0.9 }), V(side * 0.38, 2.31, 0.445)), 1, 0.7, 0.3));
+      g.add(limb(V(side * 0.15, 2.7, 0.55), V(side * 0.31, 2.69, 0.5), who === "keeper" ? 0.032 : 0.022, hair));
+    }
+    g.add(mesh(ball(0.075), mix(skin, "#8A3B2A", 0.12), V(0, 2.4, 0.6)));
+    const smile = mesh(new THREE.TorusGeometry(0.15, 0.022, 10, 40, Math.PI * 0.8), "#7A2A22", V(0, who === "keeper" ? 2.23 : 2.27, 0.565), V(0.12, 0, Math.PI * 1.1));
+    g.add(smile);
+    // The hair is a cap a little larger than the head, open at the face.
+    const cap = mesh(new THREE.SphereGeometry(0.665, 48, 32, 0, Math.PI * 2, 0, 1.45), clay(hair, { roughness: 0.5, side: THREE.DoubleSide }), V(0, 2.47, -0.03), V(-0.52, 0, 0));
+    g.add(cap);
+    if (who === "keeper") {
+      for (const side of [-1, 1]) g.add(squashed(mesh(ball(0.13), hair, V(side * 0.1, 2.31, 0.6), V(0, 0, side * -0.3)), 1.15, 0.42, 0.5));
+      for (const [x, y, z, r] of [[-0.3, 2.95, 0.27, 0.19], [-0.08, 3.03, 0.29, 0.2], [0.15, 3.02, 0.25, 0.18], [0.33, 2.93, 0.2, 0.15]]) g.add(squashed(mesh(ball(r), clay(hair, { roughness: 0.5 }), V(x, y, z)), 1.2, 0.75, 1));
+    } else {
+      for (const side of [-1, 1]) g.add(squashed(mesh(ball(0.3), clay(hair, { roughness: 0.5 }), V(side * 0.27, 2.84, 0.24), V(0, 0, side * -0.5)), 1.25, 0.55, 0.9), mesh(ball(0.045), clay("#FFC928", { roughness: 0.3 }), V(side * 0.63, 2.24, 0.04)));
+      g.add(mesh(ball(0.27), clay(hair, { roughness: 0.5 }), V(0.08, 3.16, -0.18)));
+      for (let i = 0; i < 9; i++) g.add(mesh(ball(0.065), "#FFF6E8", V(0.08 + Math.cos((i / 9) * 6.28) * 0.24, 3.02 + Math.sin((i / 9) * 6.28) * 0.02, -0.14 + Math.sin((i / 9) * 6.28) * 0.24)));
+      g.add(mesh(ball(0.035), "#B8326A", V(0, 2.68, 0.58)));
+    }
+    return g;
+  },
+  /** Eyelids, shown for a moment over the open eyes. */
+  blink(who) {
+    const { skin } = LOOKS[who];
+    const g = new THREE.Group();
+    for (const side of [-1, 1]) {
+      g.add(squashed(mesh(ball(0.105), skin, V(side * EYE.x, EYE.y, EYE.z - 0.06)), 1, 1.15, 0.6));
+      g.add(mesh(new THREE.TorusGeometry(0.075, 0.016, 8, 24, Math.PI), "#171314", V(side * EYE.x, EYE.y + 0.01, EYE.z + 0.012), V(0, 0, Math.PI)));
+    }
+    return g;
+  },
+  /** The arm that moves: a wave, or a magnifying glass held up to look around. */
+  arm(who) {
+    const { skin, top } = LOOKS[who];
+    const g = new THREE.Group();
+    if (who === "keeper") {
+      const [elbow, wrist] = [V(0.98, 1.62, 0.12), V(1.16, 2.16, 0.2)];
+      g.add(limb(SHOULDER, elbow, 0.155, top), limb(elbow, wrist, 0.105, skin), squashed(mesh(ball(0.17), skin, V(1.2, 2.34, 0.22)), 0.95, 1.05, 0.6));
+      g.add(mesh(new THREE.TorusGeometry(0.135, 0.04, 12, 40), top, V(1.0, 1.7, 0.13), V(Math.PI / 2 - 0.2, 0.3, 0)));
+      for (const [x, y] of [[1.08, 2.58], [1.18, 2.63], [1.28, 2.61], [1.37, 2.54]]) g.add(limb(V(1.2 + (x - 1.22) * 0.75, 2.4, 0.22), V(x, y, 0.22), 0.047, skin));
+      g.add(limb(V(1.1, 2.3, 0.24), V(0.99, 2.42, 0.27), 0.05, skin));
+      return g;
+    }
+    const [elbow, wrist] = [V(0.92, 1.42, 0.3), V(0.78, 1.86, 0.72)];
+    g.add(limb(SHOULDER, elbow, 0.145, top), limb(elbow, wrist, 0.1, skin), hand(V(0.75, 1.96, 0.8), skin));
+    const glass = new THREE.Group();
+    glass.add(limb(V(0, -0.78, 0), V(0, -0.4, 0), 0.05, "#7A3B1E"), mesh(tube(0.045, 0.1), "#D9A300", V(0, -0.36, 0)));
+    glass.add(mesh(new THREE.TorusGeometry(0.33, 0.05, 16, 64), clay("#F2B705", { roughness: 0.35 })));
+    // What she sees with, larger behind the lens.
+    glass.add(mesh(new THREE.CircleGeometry(0.31, 64), clay(mix(skin, "#FFFFFF", 0.22), { roughness: 0.4 }), V(0, 0, -0.02)));
+    glass.add(squashed(mesh(ball(0.15), clay("#171314", { roughness: 0.2 }), V(-0.02, 0, -0.02)), 1, 1.22, 0.3), mesh(ball(0.042), lit("#FFFFFF"), V(0.035, 0.08, 0.05)));
+    glass.add(limb(V(-0.2, 0.13, 0.03), V(-0.11, 0.21, 0.03), 0.022, lit("#FFFFFF")));
+    glass.position.set(0.34, 2.5, 0.92);
+    glass.rotation.z = 0.62;
+    g.add(glass);
+    return g;
+  }
+};
+const FRAME = { w: 3.2, h: 4, y: -0.12 };
 
 // ---------- the camera ----------
 const quad = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -510,6 +645,26 @@ window.draw = {
     const view = { w: HANG, h: 1.25, y: -1.17 };
     return shoot(g, { width: size * HANG, height: Math.round(size * view.h), view, light: "day", passes: 40 });
   },
+};
+/** One layer of a person; they all share one frame, so they stand on top of each other. */
+window.draw.person = (who, layer, size, passes = 48) => {
+  const made = PEOPLE[layer](who);
+  if (layer === "body") {
+    // A soft patch where they stand, that ends inside the frame.
+    const c = document.createElement("canvas");
+    c.width = c.height = 128;
+    const p = c.getContext("2d");
+    const soft = p.createRadialGradient(64, 64, 12, 64, 64, 64);
+    soft.addColorStop(0, "rgba(20, 16, 30, 0.5)");
+    soft.addColorStop(1, "rgba(20, 16, 30, 0)");
+    p.fillStyle = soft;
+    p.fillRect(0, 0, 128, 128);
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.9), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.set(-0.06, 0.005, 0.1);
+    made.add(ground);
+  }
+  return shoot(made, { width: Math.round(size * FRAME.w), height: Math.round(size * FRAME.h), view: FRAME, light: "day", passes });
 };
 window.pieces = [...Object.keys(PIECES), ...Object.keys(GRAINS)];
 window.ready = true;

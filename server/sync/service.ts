@@ -1,4 +1,4 @@
-import { approvalRefusal, FIRST_CITIES, openIn, shopRefusal, type Served } from "@/features/cities";
+import { approvalRefusal, FIRST_AREAS, openIn, shopRefusal, type Served } from "@/features/areas";
 import { MAX_REACH_KM, ROUNDING_KM, inIndia, roundNear, withinReach, type LatLng } from "@/features/geo";
 import { disputeMark, markOrder, trustOf } from "@/server/trust";
 import type { PoolClient } from "pg";
@@ -142,11 +142,11 @@ export async function pushOne(grant: Grant, mutation: Mutation): Promise<PushRes
             const off = await switchedOff(db, mutation.name === "shop.register" ? "registrations" : "offers");
             if (off) throw new MutationError(mutation.name === "shop.register" ? "New businesses can't register right now. Try again later, or write to support" : "WhatsApp offers are paused for every business right now. Try again later");
           }
-          // New shops join, and are approved, in the open cities (features/cities.ts). Without a pin the team sets it first.
+          // New shops join, and are approved, in the open areas (features/areas.ts). Without a pin the team sets it first.
           if (mutation.name === "shop.register" || (mutation.name === "shop.review" && (mutation.args as { decision: string }).decision === "APPROVED")) {
             const shop = mutation.name === "shop.review" ? before.shops[shopId] : null;
             const pin = shop ? shop.geo : (mutation.args as { geo?: LatLng | null }).geo;
-            const served = await openCities(db);
+            const served = await openAreas(db);
             if (pin && !openIn(served, pin)) throw new MutationError(shop ? approvalRefusal(shop.name) : shopRefusal(served));
           }
           // Only what customers send: a shop still takes orders by phone and at the counter.
@@ -224,10 +224,10 @@ export async function switchedOff(db: Db, key: "registrations" | "offers" | "mit
   return rows[0]?.data?.[key] === false;
 }
 
-/** The cities open now, as the team last saved them: a server's copy can be some seconds old. */
-async function openCities(db: Db): Promise<Served> {
+/** The areas open now, as the team last saved them: a server's copy can be some seconds old. */
+async function openAreas(db: Db): Promise<Served> {
   const { rows } = await db.query("SELECT value FROM vm.platform_setting WHERE key = 'cities'");
-  return (rows[0]?.value as Served | undefined) ?? FIRST_CITIES;
+  return (rows[0]?.value as Served | undefined) ?? FIRST_AREAS;
 }
 
 /** Tickets go only to people on the VyapaarMate team whose role answers them. */
@@ -482,17 +482,21 @@ async function publicRows(db: Db, shopId: string): Promise<RowRecord[]> {
 }
 
 /**
- * The approved businesses in the open cities whose reach covers a place (docs/reach.md): a box of
- * MAX_REACH_KM around it from the pin index, then each shop's own reach. Customers in the same ~1 km square share one
- * answer for 15 seconds, so a whole town opening the app costs a handful of queries.
+ * The approved businesses in the open areas whose reach covers a place in one of them (docs/reach.md): a
+ * box of MAX_REACH_KM around it from the pin index, then each shop's own reach. A place outside the open
+ * areas gets none; near an area's edge the rounded place gets the benefit and the device, which knows the
+ * exact one, decides. Customers in the same ~1 km square share one answer for 15 seconds, so a whole town
+ * opening the app costs a handful of queries.
  */
 const nearCache = new Map<string, { at: number; rows: RowRecord[] }>();
 async function directoryNear(db: Db, near: LatLng): Promise<RowRecord[]> {
   const here = roundNear(near);
+  const { served } = platformFacts();
+  if (!openIn(served, here, ROUNDING_KM)) return [];
   const key = `${here.lat},${here.lng}`;
   const hit = nearCache.get(key);
-  const inCities = (rows: RowRecord[]) => rows.filter((r) => openIn(platformFacts().served, r.data.geo as LatLng));
-  if (hit && Date.now() - hit.at < 15_000) return inCities(hit.rows);
+  const inAreas = (rows: RowRecord[]) => rows.filter((r) => openIn(served, r.data.geo as LatLng));
+  if (hit && Date.now() - hit.at < 15_000) return inAreas(hit.rows);
   const span = MAX_REACH_KM + ROUNDING_KM;
   const dLat = span / 111;
   const dLng = span / (111 * Math.max(0.2, Math.cos((here.lat * Math.PI) / 180)));
@@ -507,7 +511,7 @@ async function directoryNear(db: Db, near: LatLng): Promise<RowRecord[]> {
   nearCache.delete(key);
   nearCache.set(key, { at: Date.now(), rows: within });
   if (nearCache.size > 2_000) nearCache.delete(nearCache.keys().next().value as string);
-  return inCities(within);
+  return inAreas(within);
 }
 
 /** A shop's pin and reach, for deciding which live streams hear about it (cached 10 minutes). */

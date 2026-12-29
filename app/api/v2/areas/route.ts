@@ -1,12 +1,12 @@
 import { json, route } from "@/server/http";
 import { query } from "@/server/db";
-import { openIn } from "@/features/cities";
+import { openIn } from "@/features/areas";
 import { matchAreas, type Area } from "@/features/geo";
 import { platformFacts } from "@/features/platform";
 
 /**
  * Areas a customer can pick when they don't share their location (docs/reach.md): the areas of
- * approved, pinned shops in the open cities, with the middle of their pins. Public, like the shops' own addresses;
+ * approved, pinned shops in the open areas, with the middle of their pins. Public, like the shops' own addresses;
  * one query every five minutes whatever the traffic.
  */
 let cache: { at: number; areas: Area[] } | null = null;

@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, animate, motion, useReducedMotion } from "framer-motion";
-import { InCities, Opening, StartLink, WhenOpen } from "@/features/launch-live";
+import { InAreas, Opening, StartLink, WhenOpen } from "@/features/launch-live";
 import Link from "@/ui/link";
 import { useEffect, useState } from "react";
 
@@ -69,10 +69,10 @@ export function Hero() {
           >
             <span className="live still" />
             <span className="only-wide">
-              <InCities>Now onboarding shops in</InCities>
+              <InAreas>Now onboarding shops in</InAreas>
             </span>
             <span className="only-narrow">
-              <InCities>Now onboarding in</InCities>
+              <InAreas>Now onboarding in</InAreas>
             </span>
           </WhenOpen>
         </p>

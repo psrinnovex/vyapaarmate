@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { nearbyPlace, placesFrom, searchPlaces, type Get } from "./places";
+import { edgeFor, nearbyPlace, placesFrom, searchPlaces, type Get } from "./places";
 
 /** A Photon answer (GeoJSON) for the features given. */
 function answer(features: { at: [number, number]; props: Record<string, unknown> }[]) {
@@ -90,4 +90,36 @@ test("the place under the pin is looked up at about 11 m, so nearby pins share o
 test("no place under the pin gives null, not an error", async () => {
   const { get } = photon(answer([]));
   assert.equal(await nearbyPlace({ lat: 17.1, lng: 81.1 }, get), null);
+});
+
+const HSR = { lat: 12.9116, lng: 77.6474 };
+/** A square `half` degrees to each side, as the map gives an edge: longitude first and the first corner again at the end. */
+const square = (lat: number, lng: number, half: number) => [[lng - half, lat - half], [lng + half, lat - half], [lng + half, lat + half], [lng - half, lat + half], [lng - half, lat - half]];
+
+test("an area's edge comes from the map, the piece around the place chosen", async () => {
+  const { get, asked } = photon([
+    { category: "place", geojson: { type: "Point", coordinates: [77.6474, 12.9116] } },
+    { category: "amenity", geojson: { type: "Polygon", coordinates: [square(12.9116, 77.6474, 0.001)] } },
+    { category: "boundary", geojson: { type: "Polygon", coordinates: [square(13.1, 77.6, 0.01)] } },
+    { category: "place", geojson: { type: "MultiPolygon", coordinates: [[square(12.94, 77.6474, 0.002)], [square(12.9116, 77.6474, 0.01)]] } }
+  ]);
+  const edge = await edgeFor("HSR Layout", "Bengaluru", HSR, get);
+  assert.deepEqual(edge, [[12.9016, 77.6374], [12.9016, 77.6574], [12.9216, 77.6574], [12.9216, 77.6374]]);
+  const url = new URL(asked[0]);
+  assert.equal(url.host, "nominatim.openstreetmap.org");
+  assert.equal(url.searchParams.get("q"), "HSR Layout, Bengaluru");
+  assert.equal(url.searchParams.get("polygon_geojson"), "1");
+  assert.equal(url.searchParams.get("countrycodes"), "in");
+  await edgeFor("hsr layout", "bengaluru", HSR, get);
+  assert.equal(asked.length, 1, "asked once a day at most");
+});
+
+test("where the map has no edge for an area, or one far away or far too large, there is none", async () => {
+  const only = (geojson: unknown, category = "place") => photon([{ category, geojson }]).get;
+  assert.equal(await edgeFor("Benz Circle", "Vijayawada", HSR, only({ type: "Point", coordinates: [80.65, 16.49] })), null);
+  assert.equal(await edgeFor("Far Away", "Bengaluru", HSR, only({ type: "Polygon", coordinates: [square(13.1, 77.6, 0.01)] })), null);
+  assert.equal(await edgeFor("All Of It", "Bengaluru", HSR, only({ type: "Polygon", coordinates: [square(12.9116, 77.6474, 0.3)] })), null);
+  assert.equal(await edgeFor("Odd One", "Bengaluru", HSR, only({ type: "Polygon", coordinates: "x" })), null);
+  assert.equal(await edgeFor("Nothing", "Bengaluru", HSR, photon(null).get), null);
+  await assert.rejects(edgeFor("Busy Day", "Bengaluru", HSR, photon({}, 503).get), /isn't working/);
 });

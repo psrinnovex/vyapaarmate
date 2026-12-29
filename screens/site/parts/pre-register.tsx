@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { cityWords, openInPin } from "@/features/cities";
+import { areaWords, openInPin } from "@/features/areas";
 import { currentLang } from "@/features/i18n/engine";
 import { PRE_FIELDS, PRE_SHOP_KINDS, preProblem, type PreField, type PreKind, type PreRegistration } from "@/features/launch";
 import { usePlatform } from "@/features/platform-live";
@@ -259,7 +259,7 @@ function Done({ reference, form, again }: { reference: string; form: PreRegistra
     heading.current?.scrollIntoView({ block: "center" });
   }, []);
   const { launch, served } = usePlatform();
-  const share = `VyapaarMate is ${launch.open ? "open" : "opening soon"} in ${cityWords(served)}${served.everywhere ? "" : " and comes to more cities one by one"}. Shops and customers can pre-register free: ${absoluteUrl("/pre-register?from=share")}`;
+  const share = `VyapaarMate is ${launch.open ? "open" : "opening soon"} in ${areaWords(served)}${served.everywhere ? "" : " and comes to more areas one by one"}. Shops and customers can pre-register free: ${absoluteUrl("/pre-register?from=share")}`;
   return (
     <div className="s-pre-cols s-success">
       <div className="s-pre-form" role="status">

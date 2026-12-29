@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { router, usePathname } from "expo-router";
-import { cityWords } from "@shared/cities";
+import { areaWords } from "@shared/areas";
 import { launchDay } from "@shared/launch";
 import { signOut, useAccount, useEntry, useInvited, useNow, usePlatform, VARIANT } from "@/sync";
 import { routes } from "@/routes";
@@ -71,8 +71,8 @@ function OpeningSoon() {
       </Headline>
       <Text size={17} style={{ marginTop: 12 }}>
         {business
-          ? `VyapaarMate Business is getting ready for shops in ${cityWords(served)}. Pre-register and we message you when it opens in your area, then help you set up your menu and link.`
-          : `VyapaarMate is getting ready in ${cityWords(served)}. Pre-register and we message you when you can order and book from shops near you.`}
+          ? `VyapaarMate Business is getting ready for shops in ${areaWords(served)}. Pre-register and we message you when it opens in your area, then help you set up your menu and link.`
+          : `VyapaarMate is getting ready in ${areaWords(served)}. Pre-register and we message you when you can order and book from shops near you.`}
       </Text>
       {account && (
         <Panel style={{ paddingVertical: 16, paddingHorizontal: 16, marginTop: 24 }}>

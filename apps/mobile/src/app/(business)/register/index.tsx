@@ -8,7 +8,7 @@ import { CHECKS, cleanMobile, fmtMobile } from "@/screens/business/checks";
 import { StepBar } from "@/screens/business/forms";
 import { formatPhoneInput } from "@/screens/business/sign-in-flow";
 import { InviteCheck } from "@/screens/invited";
-import { OpenCities } from "@/screens/soon-street";
+import { OpenAreas } from "@/screens/soon-street";
 import { waitWith } from "@/screens/business/join/soon";
 import { Brand, JoinLoading, SiteLink, useJoinLoaded } from "@/screens/business/join/parts";
 import { goStep, joinStore, useJoin } from "@/screens/business/join/store";
@@ -122,7 +122,7 @@ export default function RegisterAccount() {
       <Text style={{ marginTop: 8 }}>About five minutes. You can save and finish later.</Text>
       {SYNC_MODE === "remote" && !served.everywhere && (
         <Panel style={{ marginTop: 16, paddingVertical: 12, paddingHorizontal: 16, gap: 4 }}>
-          <OpenCities />
+          <OpenAreas />
           <Text size={15}>
             Is your shop somewhere else?{" "}
             <Act weight={600} onPress={() => waitWith(d)}>

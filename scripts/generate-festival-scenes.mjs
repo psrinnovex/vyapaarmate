@@ -4,7 +4,7 @@
 //
 //   npm i --no-save three && npm run brand:scenes            # everything
 //   npm run brand:scenes -- streets ugadi holi               # these streets only
-//   npm run brand:scenes -- shops | festoons | pieces
+//   npm run brand:scenes -- shops | festoons | pieces | people
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import http from "node:http";
 import { createRequire } from "node:module";
@@ -56,6 +56,8 @@ if (wants("festoons")) {
   // Two pictures of the same bulbs, every other one lit, that take turns.
   for (const on of [0, 1]) draw("festoon", ["bulbs", 150, on], save(`hang/bulbs-${on}`));
 }
+// The people of ui/street-person.tsx, in layers that move on their own.
+if (wants("people")) for (const who of ["keeper", "seeker"]) for (const layer of ["body", "head", "blink", "arm"]) draw("person", [who, layer, 110], save(`people/${who}-${layer}`));
 
 const page = async () => {
   const p = await browser.newPage();
@@ -64,7 +66,7 @@ const page = async () => {
   await p.waitForFunction("window.ready", null, { timeout: 60_000 });
   return p;
 };
-for (const folder of ["street", "shop", "hang", "piece"]) await mkdir(`${OUT}/${folder}`, { recursive: true });
+for (const folder of ["street", "shop", "hang", "piece", "people"]) await mkdir(`${OUT}/${folder}`, { recursive: true });
 if (wants("pieces")) {
   const first = await page();
   const made = await first.evaluate(() => window.pieces);

@@ -3,12 +3,15 @@
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./map.css";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
-import type { Map as MapLibre } from "maplibre-gl";
+import type { GeoJSONSource, Map as MapLibre } from "maplibre-gl";
+import type { OpenArea } from "@/features/areas";
 import { findPlaces, inIndia, mapsLink, placeNear, type LatLng, type Place } from "@/features/geo";
 import type { MapPurpose } from "@/features/map-bridge";
+import { CORNERS, roundShape, withCorner, type Shape } from "@/features/shape";
 import { readPosition } from "@/features/sync/here";
 import { Icon, toast } from "@/ui/vm";
 import { borderLayers, INDIA_VIEW } from "./borders";
+import { around } from "./strip";
 
 /**
  * Real maps for the shop pin (docs/reach.md): OpenStreetMap through OpenFreeMap's free vector tiles
@@ -529,6 +532,124 @@ export function PinView({ pin }: { pin: LatLng }) {
           Google Maps
         </a>
       </div>
+    </div>
+  );
+}
+
+const edgeOf = (area: OpenArea) => area.shape ?? roundShape(area, 72);
+/** A line as GeoJSON has it: longitude first, and back to where it began. */
+const closed = (shape: Shape) => [...shape, shape[0]].map(([lat, lng]) => [lng, lat]);
+
+type Drawn = { on: boolean; edge: Shape; near: number };
+/** The areas themselves, and a lighter band for the streets around each that count as in it. */
+function features(drawn: Drawn[]): GeoJSON.Feature[] {
+  const feature = (on: boolean, band: boolean, geometry: GeoJSON.Geometry): GeoJSON.Feature => ({ type: "Feature", properties: { on, band }, geometry });
+  return drawn.flatMap(({ on, edge, near }) => {
+    if (edge.length < 2) return [];
+    if (edge.length === 2) return [feature(on, false, { type: "LineString", coordinates: closed(edge) })];
+    const area = feature(on, false, { type: "Polygon", coordinates: [closed(edge)] });
+    return near ? [area, feature(on, true, { type: "Polygon", coordinates: [...around(edge, near), edge].map(closed) })] : [area];
+  });
+}
+
+/**
+ * Open areas on a real map. The one being set is green: a tap on the map adds a corner to its edge, a drag
+ * moves one and a tap on a corner takes it away (the arrow keys and Delete do the same).
+ */
+export function AreaMap({ areas, setting, onShape }: { areas: OpenArea[]; setting?: OpenArea; onShape?: (shape: Shape) => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const libRef = useRef<typeof import("maplibre-gl") | null>(null);
+  const tap = useRef<(at: LatLng) => void>(() => undefined);
+  const dragged = useRef(0);
+  const focus = useRef(-1);
+  // A whole city that is still a circle is changed by corners too, few enough to take hold of.
+  const corners = setting && (setting.shape ?? roundShape(setting));
+  const { state, mapRef } = useMapIn(box, setting ?? areas[0] ?? INDIA, setting ? 12 : 10, (map, lib) => {
+    libRef.current = lib;
+    // Letting go of a corner can count as a tap on the map below it.
+    map.on("click", (e) => Date.now() - dragged.current > 300 && tap.current(exact(e.lngLat)));
+    map.once("load", () => {
+      map.addSource("areas", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      const color: ["case", ["get", "on"], string, string] = ["case", ["get", "on"], "#06702a", "#000"];
+      map.addLayer({ id: "areas", type: "fill", source: "areas", filter: ["==", ["geometry-type"], "Polygon"], paint: { "fill-color": color, "fill-opacity": ["case", ["get", "band"], ["case", ["get", "on"], 0.12, 0.04], ["case", ["get", "on"], 0.28, 0.12]] } });
+      map.addLayer({ id: "areas-edge", type: "line", source: "areas", filter: ["!", ["get", "band"]], layout: { "line-join": "round" }, paint: { "line-color": color, "line-width": 2 } });
+    });
+  });
+  useEffect(() => {
+    tap.current = (at) => corners && onShape && corners.length < CORNERS.most && onShape(withCorner(corners, at));
+  });
+  // The numbers, not the objects: a form makes new objects as it draws.
+  const others = JSON.stringify(areas.map((area): Drawn => ({ on: false, edge: edgeOf(area), near: area.shape ? (area.near ?? 0) : 0 })));
+  const own = JSON.stringify(corners ?? null);
+  const near = setting?.shape ? (setting.near ?? 0) : 0;
+  const editable = !!onShape;
+  const change = useRef(onShape);
+  useEffect(() => {
+    change.current = onShape;
+  }, [onShape]);
+  useEffect(() => {
+    const [map, lib] = [mapRef.current, libRef.current];
+    if (state !== "ready" || !map || !lib) return;
+    const rest = JSON.parse(others) as Drawn[];
+    const edge = JSON.parse(own) as Shape | null;
+    const show = (now: Shape | null) => (map.getSource("areas") as GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features: features([...rest, ...(now ? [{ on: true, edge: now, near }] : [])]) });
+    show(edge);
+    if (!edge || !editable) return;
+    const moved = (i: number, { lng, lat }: { lng: number; lat: number }): Shape => {
+      const at = exact({ lat, lng });
+      return edge.map((corner, j) => (j === i ? [at.lat, at.lng] : corner));
+    };
+    const markers = edge.map(([lat, lng], i) => {
+      const el = document.createElement("button");
+      el.type = "button";
+      el.className = "pinmap-corner";
+      el.setAttribute("aria-label", `Corner ${i + 1} of ${edge.length}. Arrow keys move it, Enter takes it away`);
+      const marker = new lib.Marker({ element: el, draggable: true }).setLngLat([lng, lat]).addTo(map);
+      marker.on("drag", () => show(moved(i, marker.getLngLat())));
+      marker.on("dragend", () => {
+        dragged.current = Date.now();
+        change.current?.(moved(i, marker.getLngLat()));
+      });
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (Date.now() - dragged.current > 300) change.current?.(edge.filter((_, j) => j !== i));
+      });
+      el.addEventListener("keydown", (e) => {
+        const [x, y] = ({ ArrowLeft: [-8, 0], ArrowRight: [8, 0], ArrowUp: [0, -8], ArrowDown: [0, 8] } as Record<string, [number, number]>)[e.key] ?? [0, 0];
+        const gone = e.key === "Delete" || e.key === "Backspace";
+        if (!x && !y && !gone) return;
+        e.preventDefault();
+        e.stopPropagation();
+        focus.current = gone ? Math.max(0, i - 1) : i;
+        const from = map.project([lng, lat]);
+        change.current?.(gone ? edge.filter((_, j) => j !== i) : moved(i, map.unproject([from.x + x, from.y + y])));
+      });
+      return marker;
+    });
+    // The corners are made again with every change, so the one being moved by keyboard keeps the focus.
+    if (focus.current >= 0) markers[focus.current]?.getElement().focus({ preventScroll: true });
+    focus.current = -1;
+    return () => markers.forEach((marker) => marker.remove());
+  }, [state, others, own, near, editable, mapRef]);
+  // All of it in view to begin with, and again as the band around it grows; not while its corners move.
+  const latest = useRef<Shape[]>([]);
+  useEffect(() => {
+    latest.current = corners ? [corners] : areas.map(edgeOf);
+  });
+  const overview = corners ? "" : others;
+  useEffect(() => {
+    const map = mapRef.current;
+    const seen = latest.current.flat();
+    if (state !== "ready" || !map || !seen.length) return;
+    const [lats, lngs] = [seen.map(([lat]) => lat), seen.map(([, lng]) => lng)];
+    const room = near / 111;
+    map.fitBounds([[Math.min(...lngs) - room, Math.min(...lats) - room], [Math.max(...lngs) + room, Math.max(...lats) + room]], { padding: 32, duration: 320, maxZoom: 16 });
+  }, [state, near, overview, mapRef]);
+  return (
+    <div className="pinmap-stage">
+      <div className="pinmap-canvas" ref={box} />
+      <ZoomTools map={() => mapRef.current} />
+      <MapNote state={state} />
     </div>
   );
 }

@@ -5,7 +5,7 @@ import { roundNear, type Place } from "@shared/geo";
 import { api, useAccount, type Here } from "@/sync";
 import { routes } from "@/routes";
 import { Button, Muted } from "@/ui";
-import { SoonStreet } from "@/screens/soon-street";
+import { QuietStreet, SoonStreet } from "@/screens/soon-street";
 import { keepForWaitingList } from "@/screens/waiting-list";
 
 /** In place of the shops where VyapaarMate isn't open yet: their town, and leaving their number for when it is. */
@@ -41,6 +41,22 @@ export function SoonHere({ here }: { here: Here }) {
           A shop&apos;s own link or QR opens from anywhere
         </Muted>
       </SoonStreet>
+    </View>
+  );
+}
+
+/** In place of the shops where we are open and none reaches them yet, or before they choose an area. */
+export function NoShops({ here }: { here: Here | null }) {
+  return (
+    <View style={{ marginTop: 16 }}>
+      <QuietStreet why={here ? "none" : "where"} place={here?.label ?? ""}>
+        <Button size="lg" full onPress={() => router.push(routes.customer.location)} testID="choose-area">
+          {here ? "Choose another area" : "Choose your area"}
+        </Button>
+        <Button size="lg" tone="out" full onPress={() => router.push(routes.customer.scan)} testID="scan-shop">
+          Scan a shop&apos;s QR
+        </Button>
+      </QuietStreet>
     </View>
   );
 }
