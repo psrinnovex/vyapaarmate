@@ -13,6 +13,22 @@ export const at = (path: string) => ({ uri: `${API_URL}${path}` });
 const DRAPE = 140;
 export const share = (box: { left: number; top: number; width: number; height: number }) => ({ position: "absolute", left: `${box.left * 100}%`, top: `${box.top * 100}%`, width: `${box.width * 100}%`, height: `${box.height * 100}%` }) as const;
 
+/** One clock that moves a whole scene, in seconds. It runs only while the page is in front, and stays at 0 when the phone asks for less motion. */
+export function useSceneClock(rest = false) {
+  const front = useIsFocused();
+  const still = useReduceMotion();
+  const clock = useSharedValue(0);
+  const ticking = useFrameCallback((frame) => {
+    clock.value += (frame.timeSincePreviousFrame ?? 0) / 1000;
+  }, false);
+  const runs = front && !still && !rest;
+  useEffect(() => {
+    ticking.setActive(runs);
+    return () => ticking.setActive(false);
+  }, [runs, ticking]);
+  return { clock, still };
+}
+
 /**
  * A festival over the street of shops near someone, as on the website (ui/festival-scene.tsx,
  * features/festival-street.ts): real names on the signs, and a shutter down on each shop that is closed
@@ -23,18 +39,7 @@ export function FestivalScene({ art, title, text, shops, strip = false, onShop, 
   const [{ width, height }, setSize] = useState({ width: 0, height: 0 });
   // Without its picture, from a phone that is offline, only the words show.
   const [bare, setBare] = useState(false);
-  const front = useIsFocused();
-  const still = useReduceMotion();
-  // One clock moves everything, in seconds.
-  const clock = useSharedValue(0);
-  const ticking = useFrameCallback((frame) => {
-    clock.value += (frame.timeSincePreviousFrame ?? 0) / 1000;
-  }, false);
-  const runs = front && !still && !bare;
-  useEffect(() => {
-    ticking.setActive(runs);
-    return () => ticking.setActive(false);
-  }, [runs, ticking]);
+  const { clock, still } = useSceneClock(bare);
 
   // The picture keeps its height at the bottom. A longer title or line makes the scene taller, and that part is sky.
   const least = strip ? 176 : 288;

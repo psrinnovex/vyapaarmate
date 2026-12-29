@@ -1,8 +1,8 @@
-import { cityWords } from "@/features/cities";
+import { areaWords } from "@/features/areas";
 import { platformFacts, type PlatformFacts } from "@/features/platform";
 
 const beforeLaunch = ({ served }: PlatformFacts) => [
-  { q: "When does VyapaarMate open?", a: `Soon, in ${cityWords(served)}. Pre-register and we message you when it opens in your area.` },
+  { q: "When does VyapaarMate open?", a: `Soon, in ${areaWords(served)}. Pre-register and we message you when it opens in your area.` },
   { q: "What does pre-registering commit me to?", a: "Nothing. It is free, it is not an account or a contract, and you can ask us to take your name off at any time." }
 ];
 
@@ -10,7 +10,7 @@ const beforeLaunch = ({ served }: PlatformFacts) => [
 export const questions = () => {
   const facts = platformFacts();
   if (!facts.launch.open) return [...beforeLaunch(facts), ...QUESTIONS];
-  return facts.served.everywhere ? QUESTIONS : [{ q: "Where is VyapaarMate open?", a: `In ${cityWords(facts.served)} for now. We add one city at a time: pre-register and we message you when it opens in your area.` }, ...QUESTIONS];
+  return facts.served.everywhere ? QUESTIONS : [{ q: "Where is VyapaarMate open?", a: `In ${areaWords(facts.served)} for now. We add one area at a time: pre-register and we message you when it opens in your area.` }, ...QUESTIONS];
 };
 
 const QUESTIONS = [

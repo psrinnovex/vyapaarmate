@@ -10,7 +10,7 @@ import type { Shop } from "@/features/sync/model";
 import { KIND_LABEL } from "./data";
 import { PageLink, useCan } from "./can";
 import { Chip, ChoiceSheet, Num, Row, Rows, useRowNav, waited } from "./kit";
-import { checksFor, missing, outsideCities, useDirectory, useReady } from "./live";
+import { checksFor, missing, outsideAreas, useDirectory, useReady } from "./live";
 import { useAuditLog } from "./team-live";
 import { api } from "@/features/sync/account";
 import { documentUrl } from "@/features/media/upload";
@@ -235,9 +235,9 @@ function ReviewFor({ shop }: { shop: Shop }) {
   // The server gives Founding 100 places on registering, to shops in the launch regions while places last.
   const founding = shop.founding === true;
   const decided = shop.status === "APPROVED";
-  // The page follows the open cities as the team changes them; the server refuses the approval too.
+  // The page follows the open areas as the team changes them; the server refuses the approval too.
   usePlatform();
-  const outside = !decided && outsideCities(shop);
+  const outside = !decided && outsideAreas(shop);
 
   const decide = (decision: "APPROVED" | "REJECTED") => {
     if (busy || decided || (decision === "APPROVED" && outside)) return;
@@ -404,7 +404,7 @@ function ReviewFor({ shop }: { shop: Shop }) {
             {decided ? (
               <>Approved and listed. To stop orders, suspend it from <Link href={`/admin/shops/${shop.slug}`} transitionTypes={["nav-forward"]}>the shop&apos;s page</Link>.</>
             ) : outside ? (
-              <>VyapaarMate isn&apos;t open where this shop is. <PageLink href="/admin/settings#cities">Open its city in Settings</PageLink> first, or send it back.</>
+              <>VyapaarMate isn&apos;t open where this shop is. <PageLink href="/admin/settings#areas">Open its area in Settings</PageLink> first, or send it back.</>
             ) : founding ? (
               "Approving lists the shop, whose Founding 100 free months began the day it registered"
             ) : (

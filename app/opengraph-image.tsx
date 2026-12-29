@@ -1,11 +1,11 @@
 import { ImageResponse } from "next/og";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { cityWords } from "@/features/cities";
+import { areaWords } from "@/features/areas";
 import { launchOffer } from "@/lib/launch-policy";
 import { loadPlatform } from "@/server/platform";
 
-/** Made again each hour, so it names the cities that are open. */
+/** Made again each hour, so it names the areas that are open. */
 export const revalidate = 3600;
 export const alt = "VyapaarMate for local businesses: take orders, get paid, grow";
 export const size = {
@@ -63,7 +63,7 @@ export default async function OpenGraphImage() {
               }}
             >
               <div style={{ width: 9, height: 9, borderRadius: 9, background: ivory }} />
-              {`Now onboarding in ${cityWords(served)}`}
+              {`Now onboarding in ${areaWords(served)}`}
             </div>
             <div style={{ display: "flex", flexDirection: "column", marginTop: 26, fontFamily: "Poppins", fontSize: 82, lineHeight: 1, letterSpacing: -3 }}>
               <span>Take orders.</span>

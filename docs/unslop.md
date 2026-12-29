@@ -54,4 +54,5 @@ even though unslop asks for 400 to 500 headings on other products. Only display 
   - Nothing loops unless it is live: the live dot, a new order waiting, a review in progress, a
     loading state.
   - One short entrance per screen.
-  - The festival street is the one exception, for the days of a festival ([design-system-v2.md](design-system-v2.md)).
+  - The festival street is the one exception, for the days of a festival and where there are no shops to show
+    ([design-system-v2.md](design-system-v2.md)).

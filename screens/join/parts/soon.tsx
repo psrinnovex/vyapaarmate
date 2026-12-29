@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { BrandMark } from "@/features/app-icon";
-import { cityWords } from "@/features/cities";
+import { areaLabel } from "@/features/areas";
 import { LangMenu } from "@/features/i18n/picker";
 import { PRE_KIND_OF, townOf } from "@/features/launch";
 import { usePlatform } from "@/features/platform-live";
@@ -42,7 +42,7 @@ export function InviteFirst() {
 }
 
 /** On the first step: where shops can join now, so nobody fills in a form for a town we aren't in yet. */
-export function OpenCitiesLine() {
+export function OpenAreasLine() {
   const { served } = usePlatform();
   if (served.everywhere || syncMode() !== "remote") return null;
   return (
@@ -51,7 +51,7 @@ export function OpenCitiesLine() {
       <span>
         <span className="soon-open">
           <span>Open now</span>
-          <b>{cityWords(served)}</b>
+          <b>{areaLabel(served)}</b>
         </span>
         <span style={{ display: "block", marginTop: 4 }}>
           Is your shop somewhere else?{" "}
@@ -67,7 +67,7 @@ export function OpenCitiesLine() {
 /** What the owner has typed so far, for the waiting list's form. */
 const typed = (d: JoinData) => ({ name: d.owner, phone: cleanMobile(d.phone), email: d.email.trim(), shopName: d.shopName, shopKind: d.shopName.trim() ? PRE_KIND_OF[d.kind] : "", town: townOf(d.address), pin: d.pincode });
 
-/** Instead of the next step, when the shop's pin is outside the open cities: their own shop with its shutter going up, and the waiting list. */
+/** Instead of the next step, when the shop's pin is outside the open areas: their own shop with its shutter going up, and the waiting list. */
 export function ShopSoon({ onBack }: { onBack: () => void }) {
   const data = joinStore.use();
   useEffect(() => {

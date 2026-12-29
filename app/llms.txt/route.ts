@@ -1,5 +1,5 @@
 import { LIMITS, MONTHLY_PRICE, rupees } from "@/features/billing/plans";
-import { cityWords } from "@/features/cities";
+import { areaWords } from "@/features/areas";
 import { absoluteUrl, company } from "@/lib/site";
 import { ARTICLES } from "@/screens/site/parts/help-articles";
 import { KINDS } from "@/screens/site/parts/kinds";
@@ -22,7 +22,7 @@ export async function GET() {
     "",
     "> VyapaarMate gives small Indian shops (tiffin centres, kirana stores, bakeries, cloud kitchens, salons and clinics) their own order and booking link, UPI payments straight to the shop's own bank account, WhatsApp updates and GST bills. It takes 0% commission: customers pay the shop's UPI ID directly.",
     "",
-    `VyapaarMate is made by ${company.name}, India, and is ${open ? "open" : "launching"} in ${cityWords(served)}${served.everywhere ? "" : " first, with more cities to follow"}. ${open ? "" : "It is not open to the public yet: shops and customers can pre-register. "} Customers order in the browser or the VyapaarMate app; shops run on the VyapaarMate Business app and a counter screen that stay in sync live.`,
+    `VyapaarMate is made by ${company.name}, India, and is ${open ? "open" : "launching"} in ${areaWords(served)}${served.everywhere ? "" : " first, with more areas to follow"}. ${open ? "" : "It is not open to the public yet: shops and customers can pre-register. "} Customers order in the browser or the VyapaarMate app; shops run on the VyapaarMate Business app and a counter screen that stay in sync live.`,
     "",
     "## Plans",
     "",

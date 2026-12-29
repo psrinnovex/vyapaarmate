@@ -10,6 +10,8 @@ import { Sheet } from "@/ui/vm";
  */
 const Waiting = () => <div className="pinmap-wait">Opening the map</div>;
 const PinPicker = dynamic(() => import("./pin-map"), { ssr: false, loading: Waiting });
+/** Open areas by their edges (Settings, Areas). */
+export const AreaMap = dynamic(() => import("./pin-map").then((m) => m.AreaMap), { ssr: false, loading: Waiting });
 const PinView = dynamic(() => import("./pin-map").then((m) => m.PinView), { ssr: false, loading: Waiting });
 
 /** Set the pin on a real map: drag the map, tap a spot or search. */

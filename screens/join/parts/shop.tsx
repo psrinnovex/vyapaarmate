@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type KeyboardEvent } from "react";
-import { openIn } from "@/features/cities";
+import { openIn } from "@/features/areas";
 import { usePlatform } from "@/features/platform-live";
 import { syncMode } from "@/features/sync/runtime";
 import { Act, Icon, PhoneScreen, Seg, SEG_STYLE, toast } from "@/ui/vm";
@@ -88,7 +88,7 @@ export function ShopStep() {
       document.getElementById("shop-pin")?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
-    // Shops join where VyapaarMate is open; elsewhere this one goes on the waiting list (features/cities.ts).
+    // Shops join where VyapaarMate is open; elsewhere this one goes on the waiting list (features/areas.ts).
     if (syncMode() === "remote" && !openIn(served, joinStore.get().geo)) return setSoon(true);
     go(joinStore.get().kind === "clinic" ? "/join/legal/clinic" : "/join/legal");
   };

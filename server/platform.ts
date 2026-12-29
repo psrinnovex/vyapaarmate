@@ -1,5 +1,5 @@
 import { PLATFORM_DEFAULTS, setPlatform, platformFacts, type AppNotice, type AppRule, type CompanyFacts, type PlatformFacts, type PriceChange } from "@/features/platform";
-import type { Served } from "@/features/cities";
+import type { Served } from "@/features/areas";
 import { soonFestivals, type Festival } from "@/features/festivals";
 import { SWITCHES_ID, type Switches } from "@/features/sync/model";
 import { databaseUrl, query } from "@/server/db";

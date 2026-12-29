@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { router } from "expo-router";
-import { openIn, SHOP_OUTSIDE } from "@shared/cities";
+import { openIn, SHOP_OUTSIDE } from "@shared/areas";
 import { count, inr } from "@shared/sync/format";
 import type { Order, Payment, World } from "@shared/sync/model";
 import { Arrive, Button, Chip, color, CountUp, Flash, FlashOnChange, Headline, haptic, Icon, LiveDot, Muted, Night, Num, Panel, Row, Screen, ShopBoard, Skeleton, Slip, Switch, Text, toast } from "@/ui";

@@ -1,5 +1,5 @@
 import { randomInt } from "node:crypto";
-import { openInPin, type Served } from "@/features/cities";
+import { openInPin, type Served } from "@/features/areas";
 import { PRE_FIELDS, preProblem, type PreKind, type PreRegistration } from "@/features/launch";
 import { platformFacts } from "@/features/platform";
 import { cleanPhone, istDay } from "@/features/sync/model";
@@ -77,15 +77,16 @@ export interface PreRow {
   contactedBy: string | null;
   /** On the list of people who may use VyapaarMate before it opens (Settings, Launch). */
   letIn: boolean;
-  /** Outside the open cities (Settings, Cities): waiting for VyapaarMate to reach their area. */
+  /** Outside the open areas (Settings, Areas): waiting for VyapaarMate to reach their area. */
   soon: boolean;
 }
 
-/** People waiting outside the open cities, by the first three digits of their PIN code. */
+/** People waiting outside the open areas, by their PIN code. */
 export interface WaitingArea {
   pin: string;
-  /** The town most of them wrote. */
-  town: string;
+  /** The area most of them wrote, "Jayanagar", and the town after it, or "" when they wrote one name only. */
+  area: string;
+  city: string;
   shops: number;
   customers: number;
 }
@@ -152,15 +153,18 @@ function where({ kind, todo, area, find }: PreFilter) {
   return { sql: parts.length ? `WHERE ${parts.join(" AND ")}` : "", values };
 }
 
-/** Where people outside the open cities wait, the most first: where to open next. */
+/** Names as most people wrote them; one written all in small letters gets its capitals. */
+const written = (part: string) => `mode() WITHIN GROUP (ORDER BY CASE WHEN ${part} = lower(${part}) THEN initcap(${part}) ELSE ${part} END)`;
+
+/** Where people outside the open areas wait, the most first: where to open next. */
 async function waitingAreas({ everywhere, cities }: Served): Promise<WaitingArea[]> {
   if (everywhere) return [];
   return query<WaitingArea>(
-    `SELECT left(pin, 3) AS pin, mode() WITHIN GROUP (ORDER BY initcap(trim(split_part(town, ',', -1)))) AS town,
+    `SELECT pin, ${written("trim(split_part(town, ',', 1))")} AS area, ${written("trim(CASE WHEN town LIKE '%,%' THEN split_part(town, ',', -1) ELSE '' END)")} AS city,
             count(*) FILTER (WHERE kind = 'shop')::int AS shops, count(*) FILTER (WHERE kind = 'customer')::int AS customers
        FROM vm.preregistration WHERE NOT (pin LIKE ANY ($1::text[]))
-      GROUP BY left(pin, 3) ORDER BY count(*) FILTER (WHERE kind = 'shop') DESC, count(*) DESC, left(pin, 3) LIMIT 12`,
-    [cities.flatMap((city) => city.pins).map((start) => `${start}%`)]
+      GROUP BY pin ORDER BY count(*) FILTER (WHERE kind = 'shop') DESC, count(*) DESC, pin LIMIT 24`,
+    [cities.flatMap((area) => area.pins).map((start) => `${start}%`)]
   );
 }
 

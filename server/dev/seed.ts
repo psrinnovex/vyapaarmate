@@ -5,7 +5,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { Client } from "pg";
-import { FIRST_CITIES } from "../../features/cities";
+import { FIRST_AREAS } from "../../features/areas";
 import { seedWorld } from "../../features/sync/seed";
 import { TABLES, shopIdOf } from "../sync/store";
 import { hashPassword } from "../auth/passwords";
@@ -36,8 +36,8 @@ export async function seedLocal(url: string, options: { adminPassword?: string; 
     await client.query("TRUNCATE vm.row, vm.event, vm.shop_head, vm.mutation, vm.day_stat, vm.session, vm.otp, vm.job, vm.account, vm.attempt, vm.reset_token, vm.recovery_code, vm.media, vm.push_token, vm.webhook, vm.subscription, vm.billing_order, vm.invoice, vm.invoice_counter, vm.gateway_account, vm.order_payment, vm.sandbox_session, vm.mitra_use, vm.wa_message, vm.audit, vm.coupon_use, vm.preregistration CASCADE");
     // The sample shops are open to everyone; a new database starts closed (migration 0026).
     await client.query("DELETE FROM vm.platform_setting WHERE key = 'launch'");
-    // They stand in five towns, so the sample opens all over India (features/cities.ts starts with one city).
-    await client.query("INSERT INTO vm.platform_setting (key, value, updated_by) VALUES ('cities', $1, 'Sample data') ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [JSON.stringify({ ...FIRST_CITIES, everywhere: true })]);
+    // They stand in five towns, so the sample opens all over India (features/areas.ts starts with one city).
+    await client.query("INSERT INTO vm.platform_setting (key, value, updated_by) VALUES ('cities', $1, 'Sample data') ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [JSON.stringify({ ...FIRST_AREAS, everywhere: true })]);
     for (const table of TABLES) {
       const rows = Object.values(world[table] as unknown as Record<string, Record<string, unknown>>);
       if (!rows.length) continue;

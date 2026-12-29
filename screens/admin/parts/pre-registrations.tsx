@@ -135,7 +135,7 @@ export function PreRegistrationsBoard() {
   );
 }
 
-/** Where people outside the open cities wait, most shops first: where to open next. */
+/** Where people outside the open areas wait, most shops first: where to open next. */
 function Waiting({ areas, area, choose }: { areas: WaitingArea[]; area: string | null; choose: (pin: string | null) => void }) {
   const can = useCan();
   return (
@@ -145,13 +145,13 @@ function Waiting({ areas, area, choose }: { areas: WaitingArea[]; area: string |
         {areas.map((one) => (
           <li key={one.pin} data-on={area === one.pin || undefined}>
             <button type="button" className="shop-plain" aria-pressed={area === one.pin} onClick={() => choose(area === one.pin ? null : one.pin)}>
-              <b>{one.town}</b>
-              <span className="muted num">{one.pin}xxx</span>
+              <b>{one.area}</b>
+              <span className="muted">{[one.city, one.pin].filter(Boolean).join(" ")}</span>
               <span>
                 {one.shops} {one.shops === 1 ? "shop" : "shops"}, {one.customers} {one.customers === 1 ? "customer" : "customers"}
               </span>
             </button>
-            {can("platform.launch") && <PageLink href={`/admin/settings?open-city=${encodeURIComponent(one.town)}`}>Open here</PageLink>}
+            {can("platform.launch") && <PageLink href={`/admin/settings?${new URLSearchParams({ "open-area": [one.area, one.city].filter(Boolean).join(", "), pin: one.pin })}`}>Open here</PageLink>}
           </li>
         ))}
       </ul>

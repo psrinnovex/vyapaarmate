@@ -1,19 +1,51 @@
-/* The street that waits for VyapaarMate (ui/soon-street.tsx): the festival street's pieces, standing still. */
+/*
+ * The street where there are no shops to show (ui/soon-street.tsx): the festival street's pieces, and one of
+ * the clay people. Only transform and opacity move (docs/design-system-v2.md, "Festival street"); the app
+ * moves them the same way (apps/mobile/src/screens/street-person.tsx).
+ */
 .soon { border: 1px solid #dfe3dc; border-radius: 14px; overflow: hidden; background: #fff; }
 .soon .fest { border-radius: 0; background: #a8d8fb; }
 /* The stretch of street whose clouds stay clear of the words. */
 .soon .fest-street { object-position: -235px 100%; }
 .soon .fest-words { width: auto; margin: 24px 16px 176px; }
-.soon .fest-words .d { font-size: clamp(26px, 7cqw, 40px); line-height: 1.04; }
+.soon .fest-words .d { font-size: clamp(26px, 7cqw, 36px); line-height: 1.04; }
 .soon .fest-words .board { max-width: 100%; margin-bottom: 14px; padding: 8px 12px; border-radius: 8px; }
 .soon .fest-words .board .en { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .soon .fest-gate > span { transition: none; }
 /* About to open. */
-.soon .fest-gate > span[data-ajar] { transform: translateY(-46%); }
+.soon .fest-gate > span[data-ajar] { transform: translateY(-46%); animation: soon-ajar 2.4s ease-in-out infinite alternate; }
+
+/* Closer than the shops, so taller than them. */
+.soon-person { position: absolute; right: 8px; bottom: 4px; width: 128px; aspect-ratio: 352 / 440; pointer-events: none; animation: soon-breathe 1.6s ease-in-out infinite alternate; }
+.soon-person :is(img, span) { position: absolute; inset: 0; width: 100%; height: 100%; }
+.soon-person [data-part="blink"] { opacity: 0; animation: soon-blink 4.1s linear infinite; }
+.soon-person[data-who="keeper"] > [data-part="look"] { animation: soon-nod 2.4s ease-in-out infinite alternate; }
+.soon-person[data-who="keeper"] > [data-part="arm"] { animation: soon-wave 4.8s ease-in-out infinite; }
+.soon-person[data-who="seeker"] > [data-part="look"] { animation: soon-look 6s ease-in-out infinite; }
+/* Where shops will be. */
+.soon-pins span { position: absolute; animation: soon-pin 7.2s var(--ease) infinite; }
+.soon-pins span::before { content: ""; position: absolute; left: 25%; right: 25%; bottom: -3px; height: 8px; border-radius: 50%; background: rgb(20 16 30 / .28); }
+.soon-pins img { position: relative; width: 100%; height: 100%; }
+.soon .fest[data-on="false"] :is([data-ajar], .soon-person, .soon-person *, .soon-pins span) { animation-play-state: paused; }
+
+@keyframes soon-ajar { from { transform: translateY(-40%); } to { transform: translateY(-54%); } }
+@keyframes soon-breathe { from { transform: scaleY(1); } to { transform: scaleY(1.012); } }
+@keyframes soon-blink { 0%, 95.9% { opacity: 0; } 96%, 99.9% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes soon-nod { from { transform: rotate(-2.5deg); } to { transform: rotate(2.5deg); } }
+@keyframes soon-wave { 0%, 50%, 100% { transform: rotate(0); } 8%, 24%, 40% { transform: rotate(9deg); } 16%, 32% { transform: rotate(-12deg); } }
+@keyframes soon-look { 0%, 38%, 100% { transform: translateX(-3%) rotate(-5deg); } 50%, 88% { transform: translateX(3%) rotate(5deg); } }
+@keyframes soon-pin { 0% { opacity: 0; transform: translateY(-12px); } 8%, 80% { opacity: 1; transform: none; } 88%, 100% { opacity: 0; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .soon :is([data-ajar], .soon-person, .soon-person *, .soon-pins span) { animation: none !important; }
+}
+@container (min-width: 480px) {
+  .soon-person { right: 24px; width: 144px; }
+  .soon .fest-street { object-position: -215px 100%; }
+}
 .soon-more { display: grid; gap: 16px; padding: 16px; }
 .soon-more > p { font-size: 16px; line-height: 1.5; max-width: 62ch; }
 .soon-open { display: flex; align-items: baseline; gap: 8px; font-size: 15px; }
-.soon-open span { color: #5b6259; }
+.soon-open span { flex: none; color: #5b6259; }
 .soon-open b { font-weight: 600; }
 .soon-do { display: flex; flex-wrap: wrap; gap: 8px; }
 .soon-do .btn { flex: 1 1 220px; }

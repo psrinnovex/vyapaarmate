@@ -10,7 +10,7 @@ import { isFood, type ShopKind } from "@/features/sync/model";
 import { KIND_LABEL, PLAN_LABEL, type PlanKey } from "./data";
 import { useAct, useCan, useOpens } from "./can";
 import { Arrive, Chip, ChoiceSheet, Confirm, dm, downloadCsv, enterSends, KV, Num, Row, Rows, useRowNav } from "./kit";
-import { outsideCities, pinCheck, SHOP_STATE, useDirectory, useReady, type ShopRow, type ShopState } from "./live";
+import { outsideAreas, pinCheck, SHOP_STATE, useDirectory, useReady, type ShopRow, type ShopState } from "./live";
 import { PinEditor } from "@/screens/console/parts/shop-pin";
 import { addressLine } from "@/features/geo";
 import { fssaiError, gstinError, gstinPlaceError } from "@/features/tax-ids";
@@ -259,7 +259,7 @@ function ShopFor({ row }: { row: ShopRow }) {
             <KV k="Own Cashfree">{shop.autoConfirm ? "Connected, customers can pay online" : "Not connected"}</KV>
             <KV k="Shop pin">
               {pin.gave}. <span className={`chip ${pin.result.tone}`}>{pin.result.text}</span>
-              {outsideCities(shop) && shop.status === "APPROVED" && <span className="muted" style={{ display: "block", fontSize: 14 }}>Customers nearby don&apos;t find it until its city opens. Its link, QR and orders work.</span>}
+              {outsideAreas(shop) && shop.status === "APPROVED" && <span className="muted" style={{ display: "block", fontSize: 14 }}>Customers nearby don&apos;t find it until its area opens. Its link, QR and orders work.</span>}
             </KV>
           </div>
           {can("shop.update") && <div className="card" style={{ padding: "14px", marginTop: "14px" }}>

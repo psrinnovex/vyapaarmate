@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { openIn } from "@/features/cities";
+import { openIn } from "@/features/areas";
 import { areasOf, distanceKm, findPlaces, matchAreas, MAX_REACH_KM, roundNear, withinReach, type Area, type Place } from "@/features/geo";
 import { usePlatform } from "@/features/platform-live";
 import { locationAllowed, readPosition, saveHere, type Here } from "@/features/sync/here";
@@ -17,9 +17,9 @@ import { Icon, Inp, Sheet, toast } from "@/ui/vm";
  */
 
 /**
- * The approved shops in the open cities whose reach covers this customer, nearest first, with how far
- * each is; `soon` when VyapaarMate isn't open where they are (features/cities.ts). The sample shops of
- * the demo stand in several towns and always show.
+ * The approved shops in the open areas whose reach covers this customer, nearest first, with how far
+ * each is. Where VyapaarMate isn't open (features/areas.ts) it is `soon` and there are none, even when a
+ * shop of an open area could reach them. The sample shops of the demo stand in several towns and always show.
  */
 export function useNearShops(world: World) {
   const here = useHere();
@@ -28,11 +28,12 @@ export function useNearShops(world: World) {
   return useMemo(() => {
     const approved = Object.values(world.shops).filter((s) => s.status === "APPROVED");
     if (!here) return { here, soon: false, shops: demo ? approved.map((shop) => ({ shop, km: null as number | null })) : [] };
+    if (!demo && !openIn(served, here)) return { here, soon: true, shops: [] };
     const shops = approved
       .filter((s) => withinReach(s, here) && (demo || openIn(served, s.geo)))
       .map((shop) => ({ shop, km: shop.geo ? distanceKm(shop.geo, here) : null }))
       .sort((a, b) => (a.km ?? 99) - (b.km ?? 99));
-    return { here, soon: !demo && !shops.length && !openIn(served, here), shops };
+    return { here, soon: false, shops };
   }, [world.shops, here, demo, served]);
 }
 

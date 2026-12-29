@@ -70,7 +70,7 @@ Night stage (one per page, and the app's dark mode): background `ink`, raised `#
 
 ## Festival street
 
-The one place where something moves for the look of it, on the days the team planned a festival
+The one place where something moves for the look of it, on the days the team planned a festival (and, below, where there are no shops to show)
 (`ui/festival-scene.tsx`, `apps/mobile/src/screens/festival-scene.tsx`; how it is made: [festivals.md](festivals.md)).
 
 - It is the customer's own street: the shops near them, their real names on black signboards, and a
@@ -81,6 +81,11 @@ The one place where something moves for the look of it, on the days the team pla
 - Only transform and opacity move. It rests off the screen and behind another page, and is a still
   picture when the person asks for less motion.
 - Consoles keep it to the one strip on the owner's counter; the team sees it as a preview.
+- **Where there are no shops to show** the same street has one clay person on it (`ui/soon-street.tsx`,
+  `apps/mobile/src/screens/street-person.tsx`, `features/street-people.ts`). Not open there yet: the shopkeeper
+  waves beside the shutter that is going up. Open, and no shop reaches: a customer looks around with a
+  magnifying glass while pins come up where shops will be. The rules above hold: one per screen, transform and
+  opacity only, at rest off the screen, still when asked for less motion, hidden from screen readers.
 
 ## Live and sync language
 

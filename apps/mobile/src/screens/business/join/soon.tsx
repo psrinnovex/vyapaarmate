@@ -13,7 +13,7 @@ export function waitWith(d: JoinData) {
   router.push(routes.business.join.waitingList);
 }
 
-/** Instead of the next step, when the shop's pin is outside the open cities. */
+/** Instead of the next step, when the shop's pin is outside the open areas. */
 export function ShopSoon({ d, onBack }: { d: JoinData; onBack: () => void }) {
   return (
     <Screen pad={[48, 16, 24]}>

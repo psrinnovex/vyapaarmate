@@ -1,10 +1,10 @@
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { Text, TextInput } from "react-native";
-import { FIRST_CITIES } from "@shared/cities";
+import { FIRST_AREAS } from "@shared/areas";
 import { NOT_INVITED } from "@shared/launch";
 
 /** Before launch nobody makes an account or registers a shop unless the team invited them, whichever way they came. */
-const mockServed = FIRST_CITIES;
+const mockServed = FIRST_AREAS;
 let mockOpen = false;
 let mockInvited = "";
 let mockPath = "/";
@@ -130,7 +130,7 @@ describe("the opening screen", () => {
     mockPath = "/sign-in";
     expect(words(await show(app))).not.toMatch(/Opening soon/);
   });
-  it("names only the open cities", async () => {
+  it("names only the open areas", async () => {
     const seen = words(await show(app));
     expect(seen).toMatch(/getting ready in Bengaluru\./);
     expect(seen).not.toMatch(/Andhra/);

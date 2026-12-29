@@ -4,13 +4,13 @@ import { router, useLocalSearchParams } from "expo-router";
 import { isService, onMenu, type Item, type Shop, type ShopKind } from "@shared/sync/model";
 import { ChipFilter, Field, Icon, IconButton, Panel, Screen, Seg, Text } from "@/ui";
 import { prefs, refresh, SYNC_MODE, useClock, useFollow, useHere, usePlatform, useSnapshot } from "@/sync";
-import { openIn } from "@shared/cities";
+import { openIn } from "@shared/areas";
 import { distanceKm, withinReach } from "@shared/geo";
 import { routes } from "@/routes";
 import { itemSlug, kindWord } from "@/screens/customer/data";
 import { CardGrid, cardStatus, DishCard, ShopPhotoCard } from "@/screens/customer/shop-card";
 import { NeedTiles } from "@/screens/customer/kit";
-import { SoonHere } from "@/screens/customer/soon";
+import { NoShops, SoonHere } from "@/screens/customer/soon";
 
 const KINDS: { label: string; kinds: ShopKind[]; key: string }[] = [
   { label: "All", kinds: [], key: "" },
@@ -44,6 +44,7 @@ export default function Search() {
   // Only the shops whose reach covers this customer (docs/reach.md); sample mode without a place shows all.
   const here = useHere();
   const { served } = usePlatform();
+  const soon = SYNC_MODE === "remote" && !!here && !openIn(served, here);
   const listed = useMemo(
     () =>
       Object.values(snap.world.shops)
@@ -105,17 +106,9 @@ export default function Search() {
   const openDish = (item: Item, shop: Shop) => router.push(isService(shop.kind) ? routes.customer.shop(shop.slug) : routes.customer.item(shop.slug, itemSlug(item)));
   const dishCard = ({ item, shop }: { item: Item; shop: Shop }, i: number) => <DishCard item={item} shop={shop} km={km(shop)} first={i === 0} onPress={() => openDish(item, shop)} />;
   const areaName = area?.split(",")[0]?.trim();
-  // No area chosen yet, or no shop reaches it: said the same for dishes, shops and browsing.
-  const nobody = (
-    <Panel onPress={() => router.push(routes.customer.location)} style={{ paddingVertical: 16, paddingHorizontal: 16 }}>
-      <Text size={15} lh={1.5}>
-        {here ? `No shops on VyapaarMate reach ${here.label} yet. Tap to change area.` : "Choose your area first to see the shops near you"}
-      </Text>
-    </Panel>
-  );
 
-  // Not open here yet, and no shop of an open city reaches this far.
-  if (SYNC_MODE === "remote" && here && !listed.length && !openIn(served, here))
+  // Not open here yet, even when a shop of an open area could reach this far.
+  if (here && soon)
     return (
       <Screen pad={[52, 16, 0]} onRefresh={refresh}>
         <SoonHere here={here} />
@@ -139,10 +132,10 @@ export default function Search() {
       {q ? <Seg label="Show" items={[`Dishes ${dishes.length}`, `Shops ${shops.length}`]} index={tab} onChange={setTab} style={{ marginTop: 16 }} /> : null}
       <ChipFilter label="Kind of shop" items={KINDS.map((k) => ({ label: k.label }))} index={kind} onChange={setKind} style={{ marginTop: 12 }} />
 
-      {!ready ? (
+      {!ready || here === undefined ? (
         <CardGrid items={[]} render={() => null} loading style={{ marginTop: 16 }} />
-      ) : !listed.length && (q || kind > 0) ? (
-        <View style={{ marginTop: 16 }}>{nobody}</View>
+      ) : !listed.length ? (
+        <NoShops here={here ?? null} />
       ) : q && tab === 0 ? (
         <>
           <Text weight={700} style={{ marginTop: 16 }}>
@@ -187,7 +180,9 @@ export default function Search() {
           <Text weight={700} style={{ marginTop: 20 }}>
             {areaName ? `Shops near ${areaName}` : "Shops"}
           </Text>
-          <View style={{ marginTop: 8 }}>{listed.length ? <CardGrid items={shops.slice(0, 8)} render={card} /> : nobody}</View>
+          <View style={{ marginTop: 8 }}>
+            <CardGrid items={shops.slice(0, 8)} render={card} />
+          </View>
         </>
       )}
     </Screen>

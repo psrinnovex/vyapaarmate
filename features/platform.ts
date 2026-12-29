@@ -6,7 +6,7 @@
  * it from here each time they are asked, so a change shows without a release. Nothing secret is here.
  */
 
-import { FIRST_CITIES, type Served } from "./cities";
+import { FIRST_AREAS, type Served } from "./areas";
 import type { Festival } from "./festivals";
 
 export interface CompanyFacts {
@@ -54,7 +54,7 @@ export interface PlatformFacts {
   paused: { orders: boolean; signups: boolean };
   /** Whether everyone may use VyapaarMate, or only the team and people it invited (features/launch.ts); `day` is the day it opens, when told. */
   launch: { open: boolean; day: number | null };
-  /** The cities customers find shops in and new shops join from (features/cities.ts). */
+  /** The areas customers find shops in and new shops join from (features/areas.ts). */
   served: Served;
   /** Each app's everyday icon, chosen by the team; null is VyapaarMate's own (features/festivals.ts). */
   icons: Record<AppName, string | null>;
@@ -69,7 +69,7 @@ export const PLATFORM_DEFAULTS: PlatformFacts = {
   notice: null,
   paused: { orders: false, signups: false },
   launch: { open: true, day: null },
-  served: FIRST_CITIES,
+  served: FIRST_AREAS,
   icons: { customer: null, business: null },
   festivals: []
 };

@@ -4,7 +4,7 @@ import * as Location from "expo-location";
 import { router, useLocalSearchParams } from "expo-router";
 import { Act, Button, Chip, Clay, color, Field, haptic, Headline, Icon, Panel, Screen, Text, toast } from "@/ui";
 import { API_URL, prefs, saveHere, SYNC_MODE, useHere, usePlatform } from "@/sync";
-import { openIn } from "@shared/cities";
+import { openIn } from "@shared/areas";
 import { inIndia, MAX_REACH_KM, type LatLng } from "@shared/geo";
 import { areaName, type MapPlace } from "@shared/map-bridge";
 import { routes } from "@/routes";

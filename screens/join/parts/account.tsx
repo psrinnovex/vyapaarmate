@@ -11,7 +11,7 @@ import { codesByEmail, confirmCode, confirmEmailCode, requestCode, requestEmailC
 import { syncMode } from "@/features/sync/runtime";
 import { LangMenu } from "@/features/i18n/picker";
 import { useInvited } from "@/features/invited";
-import { OpenCitiesLine } from "./soon";
+import { OpenAreasLine } from "./soon";
 
 const DEMO_PHONE_CODE = "481920";
 const DEMO_EMAIL_CODE = "370415";
@@ -107,7 +107,7 @@ export function AccountStep() {
           Register your shop
         </h1>
         <p style={{ fontSize: "16px", marginTop: "8px" }}>About five minutes. You can save and finish later.</p>
-        <OpenCitiesLine />
+        <OpenAreasLine />
         <div style={{ display: "grid", gap: "14px", marginTop: "20px" }}>
           <Field name="owner" placeholder="Venkata Ramana" label="Owner's full name" check="name" autoComplete="name" />
           <Field

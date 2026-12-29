@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { openIn } from "@shared/cities";
+import { openIn } from "@shared/areas";
 import { SYNC_MODE, usePlatform } from "@/sync";
 import { Pressable, View, type TextInput } from "react-native";
 import { Chip, Field, FieldPrefix, haptic, HoursPicker, hoursProblem, Icon, Muted, Screen, ShopBoard, Text, toast } from "@/ui";
@@ -65,7 +65,7 @@ export default function RegisterShop() {
       toast("Set your shop's pin, so customers nearby can find you", { tone: "bad", ms: 4500 });
       return;
     }
-    // Shops join where VyapaarMate is open; elsewhere this one goes on the waiting list (features/cities.ts).
+    // Shops join where VyapaarMate is open; elsewhere this one goes on the waiting list (features/areas.ts).
     if (SYNC_MODE === "remote" && !openIn(served, d.geo)) return setSoon(true);
     goStep(d.kind === "clinic" ? routes.business.join.legalClinic : routes.business.join.legal);
   };

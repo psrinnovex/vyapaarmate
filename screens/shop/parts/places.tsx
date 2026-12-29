@@ -15,10 +15,9 @@ import { DockPortal } from "./checkout";
 import { useOrderToasts } from "./order";
 import { ShopBoard } from "./shop-page";
 import { PlaceBar, useNearShops } from "./near";
-import { SoonHere } from "./soon";
+import { NoShops, SoonHere } from "./soon";
 import { ShopPhotoCard } from "./shop-card";
 import { FestivalNow } from "./festival";
-import { MAX_REACH_KM } from "@/features/geo";
 import { LISTING_PROBLEMS, type ListingProblem } from "@/features/support/intake";
 import { LangMenu } from "@/features/i18n/picker";
 import { setProfile, startCart, useShopState } from "./store";
@@ -94,8 +93,10 @@ export function FindShops() {
         Find a shop
       </h1>
       <PlaceBar world={world} open={choosing} setOpen={setChoosing} />
-            {near.here && ready && near.soon ? (
+      {near.here && ready && near.soon ? (
         <SoonHere here={near.here} onChange={() => setChoosing(true)} />
+      ) : near.here && ready && !near.shops.length ? (
+        <NoShops here={near.here} onChange={() => setChoosing(true)} />
       ) : (
         <>
           <Inp
@@ -141,11 +142,6 @@ export function FindShops() {
                   <Skeleton h={232} style={{ borderRadius: 14 }} />
                 </div>
               ))}
-            {ready && placeKnown && !near.shops.length && (
-              <p className="panel" style={{ padding: "14px 16px", fontSize: 15, lineHeight: 1.5 }}>
-                No shops on VyapaarMate reach {near.here?.label === "Your location" ? "your location" : near.here?.label} yet. Each shop serves customers within {MAX_REACH_KM} km or less. A shop&apos;s own link or QR opens from anywhere.
-              </p>
-            )}
             {ready && near.shops.length > 0 && !shops.length && (
               <p className="panel" style={{ padding: "14px 16px", fontSize: 15 }}>
                 No shops match. Try another name{openOnly ? ", or turn off Open now" : ""}.

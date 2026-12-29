@@ -3,16 +3,16 @@ import { Pressable, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { inr } from "@shared/sync/format";
 import { isService, type Order, type Shop, type World } from "@shared/sync/model";
-import { Arrive, Button, Clay, color, Flash, Headline, Icon, LiveDot, Night, Num, Panel, Screen, Text } from "@/ui";
+import { Arrive, Button, Clay, color, Flash, Headline, Icon, LiveDot, Night, Num, Screen, Text } from "@/ui";
 import { prefs, refresh, SYNC_MODE, useAccount, useClock, useFollow, useHere, usePlatform, useSnapshot } from "@/sync";
-import { openIn, type Served } from "@shared/cities";
-import { distanceKm, MAX_REACH_KM, withinReach, type LatLng } from "@shared/geo";
+import { openIn, type Served } from "@shared/areas";
+import { distanceKm, withinReach, type LatLng } from "@shared/geo";
 import { routes } from "@/routes";
 import { isActive, linesText, liveWords, ordersOf } from "@/screens/customer/words";
 import { CardGrid, cardStatus, OrderCard, ShopPhotoCard } from "@/screens/customer/shop-card";
 import { NeedTiles } from "@/screens/customer/kit";
 import { FestivalCard } from "@/screens/customer/festival";
-import { SoonHere } from "@/screens/customer/soon";
+import { NoShops, SoonHere } from "@/screens/customer/soon";
 import { HomeIconOffer } from "@/screens/home-icon";
 
 /**
@@ -37,6 +37,8 @@ export default function Home() {
   const now = useClock(60_000);
   const { served } = usePlatform();
   const data = useMemo(() => homeData(snap.world, account?.phone ?? null, account?.id ?? null, here ?? null, served), [snap.world, account?.phone, account?.id, here, served]);
+  // Open here and no shop reaches them, or no area chosen and nothing ordered yet.
+  const quiet = ready && here !== undefined && !data.soon && (here ? !data.near.length : !data.regular.length);
   const place = area ?? (data.latestShop ? `${data.latestShop.area}, ${data.latestShop.city}` : null);
 
   return (
@@ -75,11 +77,13 @@ export default function Home() {
       </Pressable>
 
       {data.live && data.liveShop && <LiveOrder order={data.live} shop={data.liveShop} />}
-      {!data.soon && <FestivalCard shops={data.near} now={now} />}
+      {!data.soon && !quiet && <FestivalCard shops={data.near} now={now} />}
       <HomeIconOffer />
 
       {here && data.soon ? (
         <SoonHere here={here} />
+      ) : quiet ? (
+        <NoShops here={here ?? null} />
       ) : (
         <>
           <Headline size={20} style={{ marginTop: 20 }}>
@@ -89,17 +93,10 @@ export default function Home() {
         </>
       )}
 
-      {(!data.soon || data.anyOrders) && (
+      {((!data.soon && !quiet) || data.anyOrders) && (
         <Headline size={20} style={{ marginTop: 20 }}>
           {data.anyOrders ? "Your regular shops" : "Shops near you"}
         </Headline>
-      )}
-      {ready && !data.soon && !data.regular.length && (
-        <Panel onPress={() => router.push(routes.customer.location)} accessibilityLabel={here ? "No shops reach this area yet. Change area" : "Choose your area to see shops near you"} style={{ marginTop: 10, paddingVertical: 12, paddingHorizontal: 14 }}>
-          <Text size={14} lh={1.5}>
-            {here ? `No shops on VyapaarMate reach ${here.label} yet. Each shop serves customers within ${MAX_REACH_KM} km or less. A shop's QR opens from anywhere.` : "Choose your area, or allow location, to see the shops that reach you"}
-          </Text>
-        </Panel>
       )}
       <CardGrid
         items={data.regular}
@@ -147,8 +144,9 @@ function homeData(world: World, phone: string | null, account: string | null, he
   for (const o of mine) counts.set(o.shopId, (counts.get(o.shopId) ?? 0) + 1);
   // Shops this customer already orders from, wherever they are, then the ones whose reach covers
   // them (docs/reach.md), nearest first. Sample mode without a place shows every sample shop.
-  // Shops are found where VyapaarMate is open; the ones they already order from stay either way.
-  const found = (s: Shop) => !!here && withinReach(s, here) && (SYNC_MODE !== "remote" || openIn(served, s.geo));
+  // Shops are found where VyapaarMate is open, both the shop and the customer; the ones they already order from stay either way.
+  const soon = SYNC_MODE === "remote" && !!here && !openIn(served, here);
+  const found = (s: Shop) => !!here && !soon && withinReach(s, here) && (SYNC_MODE !== "remote" || openIn(served, s.geo));
   const listed = Object.values(world.shops).filter((s) => s.status === "APPROVED" && (counts.has(s.id) || (here ? found(s) : SYNC_MODE !== "remote")));
   const away = (s: Shop) => (here && s.geo ? distanceKm(s.geo, here) : 99);
   const near = Object.values(world.shops).filter((s) => s.status === "APPROVED" && found(s));
@@ -161,8 +159,8 @@ function homeData(world: World, phone: string | null, account: string | null, he
     latestShop: mine[0] ? (world.shops[mine[0].shopId] ?? null) : null,
     regular,
     near,
-    /** Not open here yet, and no shop of an open city reaches this far. */
-    soon: SYNC_MODE === "remote" && !!here && !near.length && !openIn(served, here),
+    /** Not open here yet, even when a shop of an open area could reach this far. */
+    soon,
     anyOrders: counts.size > 0,
   };
 }

@@ -1,4 +1,4 @@
-import { openIn } from "@/features/cities";
+import { openIn } from "@/features/areas";
 import { platformFacts } from "@/features/platform";
 import type { Change } from "@/features/sync/model";
 import { cleanDevice, DEVICE_HEADER, grantFor } from "@/server/auth/session";
@@ -50,7 +50,7 @@ export async function GET(request: Request) {
   const v2 = url.searchParams.get("v") === "2";
   const shops = [...new Set((url.searchParams.get("shops") ?? "").split(",").filter(Boolean))].slice(0, 50);
   const all = url.searchParams.get("all") === "1" && grant.role === "admin";
-  // The directory stream carries only businesses whose reach covers where the customer is.
+  // The directory stream carries only businesses whose reach covers where the customer is, in the open areas.
   const nearParam = (url.searchParams.get("near") ?? "").split(",").map(Number);
   const near = nearParam.length === 2 && inIndia({ lat: nearParam[0], lng: nearParam[1] }) ? roundNear({ lat: nearParam[0], lng: nearParam[1] }) : null;
   const directory = v2 && url.searchParams.get("dir") === "1" && !!near;
@@ -95,7 +95,8 @@ export async function GET(request: Request) {
             const moved = changes.some((c) => c.op !== "patch" || "geo" in c.patch || "reachKm" in c.patch || "status" in c.patch);
             if (moved) forgetReach(shopId);
             void shopReach(shopId).then((r) => {
-              if (withinReach(r, near, ROUNDING_KM) && openIn(platformFacts().served, r.geo)) send(`event: dir\ndata: ${json({ s: shopId, c: changes })}\n\n`);
+              const { served } = platformFacts();
+              if (withinReach(r, near, ROUNDING_KM) && openIn(served, near, ROUNDING_KM) && openIn(served, r.geo)) send(`event: dir\ndata: ${json({ s: shopId, c: changes })}\n\n`);
             });
           }
         },

@@ -5,7 +5,7 @@ import { placeNear, roundNear, type Place } from "@/features/geo";
 import { keepForPreRegister } from "@/features/pre-fill";
 import type { Here } from "@/features/sync/here";
 import Link from "@/ui/link";
-import { SoonStreet } from "@/ui/soon-street";
+import { QuietStreet, SoonStreet } from "@/ui/soon-street";
 import { useShopState } from "./store";
 
 /** In place of the shops where VyapaarMate isn't open yet: their town, and leaving their number for when it is. */
@@ -36,6 +36,19 @@ export function SoonHere({ here, onChange }: { here: Here; onChange: () => void 
           Choose another area
         </button>
       </SoonStreet>
+    </div>
+  );
+}
+
+/** In place of the shops where we are open and none reaches the customer yet. */
+export function NoShops({ here, onChange }: { here: Here; onChange: () => void }) {
+  return (
+    <div style={{ marginTop: 16 }}>
+      <QuietStreet place={here.how === "area" ? here.label : ""}>
+        <button type="button" className="btn signal lg" onClick={onChange}>
+          Choose another area
+        </button>
+      </QuietStreet>
     </div>
   );
 }

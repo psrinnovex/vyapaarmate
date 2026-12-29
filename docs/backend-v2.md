@@ -122,7 +122,7 @@ Those whose role covers each part edit these on the team console, Settings, with
 - VyapaarMate's WhatsApp (sealed keys, `server/admin/whatsapp.ts`, migration 0028): connecting sets up the
   number, the webhook and the templates at Meta ([whatsapp.md](whatsapp.md)).
 - The switches: orders from customers, new customer accounts, business registrations, WhatsApp offers.
-- The open cities (`server/admin/cities.ts`, migration 0030; [reach.md](reach.md), Open cities).
+- The open areas (`server/admin/areas.ts`, migration 0030; [reach.md](reach.md), Open areas).
 - Launch: closed until the team opens it. Before that only invited numbers and emails come in. The sign-in
   screens and the shop form ask `POST /api/v2/launch {who}` first and open nothing for anyone else;
   `/signup` stays shut, because an invited person gets an account by signing in with their code. The codes
@@ -214,8 +214,8 @@ Storage, AWS S3, R2, MinIO) with `VM_S3_ENDPOINT`, `VM_S3_REGION`, `VM_S3_ACCESS
 public bucket's URL or a CDN in front of it). The private bucket needs CORS allowing `PUT` from the
 app's origins.
 
-On vyapaarmate.com (Supabase project `leavfxauztmjgftipvuc`, region `ap-northeast-2`), set up on
-13 Dec 2026:
+On vyapaarmate.com (Supabase project `xtxiigpsysomqhfhriie`, region `ap-south-1`, Mumbai), set up on
+14 Dec 2026. The first project, `leavfxauztmjgftipvuc` in Seoul, is retired: nothing may point at it.
 
 | Bucket | Access | Limit | Types |
 | --- | --- | --- | --- |
