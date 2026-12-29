@@ -16,3 +16,7 @@ prisma/dev.db
 
 # Local uploaded images (development storage driver)
 .data
+
+# What the Supabase CLI keeps about the project it is linked to on this computer
+supabase/.temp
+supabase/.branches

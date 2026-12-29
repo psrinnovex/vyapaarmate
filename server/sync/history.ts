@@ -35,34 +35,33 @@ export async function dayTotals(db: Db, shopIds: string[], now: number): Promise
       (data->>'total')::bigint - coalesce((data->>'platformFee')::bigint, 0) AS sale
     FROM vm.row WHERE tbl = 'orders' AND shop_id = ANY($1::text[]) AND (data->>'createdAt')::bigint >= $2 AND (data->>'createdAt')::bigint < $3`;
   const args = [shopIds, from, todayStart];
-  const [days, hours, lines, pays] = await Promise.all([
-    db.query(
-      `WITH o AS (${orders}) SELECT shop_id, day,
-         count(*) FILTER (WHERE NOT gone) AS orders,
-         coalesce(sum(sale) FILTER (WHERE NOT gone), 0) AS sales,
-         count(*) FILTER (WHERE gone) AS cancelled,
-         coalesce(sum(sale) FILTER (WHERE gone), 0) AS cancelled_sales,
-         count(DISTINCT nullif(data->>'customerId', '')) FILTER (WHERE NOT gone) + count(*) FILTER (WHERE NOT gone AND coalesce(data->>'customerId', '') = '') AS customers,
-         coalesce(sum((data->>'discount')::bigint) FILTER (WHERE NOT gone), 0) AS discount,
-         count(*) FILTER (WHERE NOT gone AND coalesce(data->>'offerCode', '') <> '') AS offer_orders,
-         count(*) FILTER (WHERE jsonb_typeof(data->'rating') = 'object') AS rated,
-         coalesce(sum((data->'rating'->>'stars')::int) FILTER (WHERE jsonb_typeof(data->'rating') = 'object'), 0) AS stars
-       FROM o GROUP BY 1, 2`,
-      args
-    ),
-    db.query(`WITH o AS (${orders}) SELECT shop_id, day, ${hourOfMs("(data->>'createdAt')::bigint")} AS hour, count(*) AS n FROM o WHERE NOT gone GROUP BY 1, 2, 3`, args),
-    db.query(
-      `WITH o AS (${orders}) SELECT shop_id, day, l->>'name' AS name, sum((l->>'qty')::int) AS qty, sum((l->>'qty')::int * (l->>'price')::bigint) AS money
-       FROM o, jsonb_array_elements(o.data->'lines') l WHERE NOT gone GROUP BY 1, 2, 3`,
-      args
-    ),
-    db.query(
-      `SELECT shop_id, ${dayOfMs("(data->>'at')::bigint")} AS day, data->>'method' AS method, sum((data->>'amount')::bigint) AS money
-       FROM vm.row WHERE tbl = 'payments' AND shop_id = ANY($1::text[]) AND (data->>'at')::bigint >= $2 AND (data->>'at')::bigint < $3 AND data->>'status' = 'COMPLETED'
-       GROUP BY 1, 2, 3`,
-      args
-    )
-  ]);
+  // One after another: they share the snapshot's one connection, which runs a query at a time.
+  const days = await db.query(
+    `WITH o AS (${orders}) SELECT shop_id, day,
+       count(*) FILTER (WHERE NOT gone) AS orders,
+       coalesce(sum(sale) FILTER (WHERE NOT gone), 0) AS sales,
+       count(*) FILTER (WHERE gone) AS cancelled,
+       coalesce(sum(sale) FILTER (WHERE gone), 0) AS cancelled_sales,
+       count(DISTINCT nullif(data->>'customerId', '')) FILTER (WHERE NOT gone) + count(*) FILTER (WHERE NOT gone AND coalesce(data->>'customerId', '') = '') AS customers,
+       coalesce(sum((data->>'discount')::bigint) FILTER (WHERE NOT gone), 0) AS discount,
+       count(*) FILTER (WHERE NOT gone AND coalesce(data->>'offerCode', '') <> '') AS offer_orders,
+       count(*) FILTER (WHERE jsonb_typeof(data->'rating') = 'object') AS rated,
+       coalesce(sum((data->'rating'->>'stars')::int) FILTER (WHERE jsonb_typeof(data->'rating') = 'object'), 0) AS stars
+     FROM o GROUP BY 1, 2`,
+    args
+  );
+  const hours = await db.query(`WITH o AS (${orders}) SELECT shop_id, day, ${hourOfMs("(data->>'createdAt')::bigint")} AS hour, count(*) AS n FROM o WHERE NOT gone GROUP BY 1, 2, 3`, args);
+  const lines = await db.query(
+    `WITH o AS (${orders}) SELECT shop_id, day, l->>'name' AS name, sum((l->>'qty')::int) AS qty, sum((l->>'qty')::int * (l->>'price')::bigint) AS money
+     FROM o, jsonb_array_elements(o.data->'lines') l WHERE NOT gone GROUP BY 1, 2, 3`,
+    args
+  );
+  const pays = await db.query(
+    `SELECT shop_id, ${dayOfMs("(data->>'at')::bigint")} AS day, data->>'method' AS method, sum((data->>'amount')::bigint) AS money
+     FROM vm.row WHERE tbl = 'payments' AND shop_id = ANY($1::text[]) AND (data->>'at')::bigint >= $2 AND (data->>'at')::bigint < $3 AND data->>'status' = 'COMPLETED'
+     GROUP BY 1, 2, 3`,
+    args
+  );
 
   const out = new Map<string, DayStat>();
   const at = (shopId: string, day: string) => {
